@@ -84,6 +84,7 @@ def write(events: list[dict], mdir: Path, info: dict, found: dict | None = None)
     info["shapes_s"] = round(time.perf_counter() - t, 2)
     info["shapes"] = {"convergence": [x["says"] for x in found["convergence"]],
                       "scalers": [x["says"] for x in found["scalers"]],
+                      "laws": [x["says"] for x in found.get("laws") or []],
                       "reactions": [{"says": x["says"], "strong": x.get("strong")} for x in found["reactions"]]}
     return info
 

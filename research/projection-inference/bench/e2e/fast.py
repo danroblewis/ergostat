@@ -599,7 +599,7 @@ def expand(names: list[str], seeds: list[int], decoys: list[str | None], heldout
     the held-out ones only) at each seed, with no decoy and each decoy (aws and held-out cases take none)."""
     import heldout as ho
     if not names:
-        names = list(ho.CASES[:3]) if heldout else [c for c in cs.CASES if c != "aws-two-spike"]
+        names = list(ho.CASES[:3]) + list(ho.NODEC) if heldout else [c for c in cs.CASES if c != "aws-two-spike"]
     out = []
     for n in names:
         if "@" in n or "+" in n:

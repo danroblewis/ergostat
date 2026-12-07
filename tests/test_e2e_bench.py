@@ -569,3 +569,28 @@ def test_a_work_sim_world_is_a_case_graded_part_by_part(tmp_path):
     g = parts.grade(doc, [e for e in events if e["source"] != "score"], t)["parts"]
     assert g["proj.key"] >= 0.66 and g["proj.clean"] >= 0.66 and g["stocks.R"] == 1.0, g
     assert worksim.is_worksim("work-pr@3") and not worksim.is_worksim("farm")
+
+
+def test_a_system_without_decision_records_is_graded_by_evidence(tmp_path):
+    """heldout/nodec.py's systems leave no decision record: their truth names where the decisions show (a field, or the
+    objects made), the sensor's family and field and the valves' families, and parts.py grades a drafted loop on them
+    (``match: evidence``); a loop deciding a decoy field of the same family is a decoy, never a true one."""
+    import fast
+    import parts
+    ev, t = fast.case_inputs("held-nodec1", tmp_path)
+    assert len(ev) > 1000 and t["match"] == "evidence" and t["decoy_fields"]
+    (name, y), = t["loops"].items()
+    w = y["evidence"]
+    fam, dpath, spath = w["decides"]["family"], w["decides"]["path"], w["sensor"][0]["path"]
+    good = {"b": {"sign": y["sign"], "lag_s": 30.0}}
+    says = {"b": {"evidence": {"decides": {"family": fam, "path": dpath}, "sensor": {"family": fam, "path": spath},
+                               "valves": [fam], "setpoint": y["setpoint"]}}}
+    lp = parts.grade_loops(good, t, None, doc={}, says=says)
+    assert lp["found"] == 1.0 and lp["decides"] == lp["sensor"] == lp["sign"] == lp["setpoint"] == 1.0, lp
+    bad = {"evidence": {"decides": {"family": fam, "path": t["decoy_fields"][0]["path"]},
+                        "sensor": {"family": fam, "path": spath}, "valves": [fam]}}
+    lp = parts.grade_loops(good, t, None, doc={}, says={"b": bad})
+    assert lp["found"] == 0.0 and lp["decoy"] == ["b"], lp
+    for k in (2, 3):
+        _ev, t = fast.case_inputs(f"held-nodec{k}", tmp_path)
+        assert all(x["evidence"]["valves"] and x["per_object"] for x in t["loops"].values())

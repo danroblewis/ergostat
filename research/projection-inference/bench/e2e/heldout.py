@@ -9,6 +9,14 @@ JUDGE §3.4: held-out *systems*, not held-out seeds of the generators the rules 
   cascade, a long lag, a decoy reading. Its system order is shuffled by the seed, so ``held-gen1@2`` is not
   ``held-gen1@1``'s system. Truth: its projections (keys, states, ends) and loops (matched by the decisions' family,
   with sign, lag and setpoint; the sensor and valves are not graded: ``series`` false).
+- ``held-nodec1``, ``held-nodec2``, ``held-nodec3`` (``@SEED``): ``heldout/nodec.py``'s systems whose controllers
+  leave **no decision record** (report §3.2): thermal zones (a PI program per zone moving a field of the zone's own
+  status), a depot (an order-up-to per stock-keeping unit, its decisions only the orders it opens) and crews (a
+  dispatcher moving agents in and out of each team). One controller per object, each object's own setpoint. Graded
+  on what the record can show without a decision: the loop's sensor, its valves and where its decisions show
+  (``decides``), its sign, lag and setpoint field (``match: evidence``: ``parts.grade_loops``). Written in round 14 by
+  the agent that changed the shapes graded on it (a weaker hold-out than gen.py's; its docstring says how it was kept
+  apart).
 - ``held-ocel-cl``, ``held-ocel-om``: the two public OCEL 2.0 logs (Container Logistics, Order Management), each
   event's objects its own E2O links, an object's state its last activity. Graded on pj, key, cln (and typ, rel by
   the values); no loops, no stocks in the truth. ``record`` needs the log: ``--from FILE.json`` (OCEL 2.0 JSON, from
@@ -31,7 +39,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GEN = HERE / "heldout" / "gen.py"
-CASES = ("held-gen1", "held-gen2", "held-gen3", "held-ocel-cl", "held-ocel-om", "held-github")
+GEN_NODEC = HERE / "heldout" / "nodec.py"
+NODEC = ("held-nodec1", "held-nodec2", "held-nodec3")
+CASES = ("held-gen1", "held-gen2", "held-gen3", "held-ocel-cl", "held-ocel-om", "held-github") + NODEC
 
 
 def is_heldout(name: str) -> bool:
@@ -128,6 +138,33 @@ def record_gen(slot: int, seed: int, stream: Path) -> dict:
     return _write(stream, lines, gen_truth(t, lines))
 
 
+# ---- systems without decision records
+
+def nodec_truth(t: dict, lines: list[dict]) -> dict:
+    """``nodec.py``'s truth in the common form: the projections as ``gen_truth`` reads them, the loops by evidence
+    (``match: evidence``: where the decisions show, the sensor's family and field, the valves' families), the decoys
+    as (family, field) pairs (a decoy field shares its family with a true loop's sensor: a family alone names none)."""
+    base = gen_truth({**t, "loops": []}, lines)
+    loops = {}
+    for x in t.get("loops") or []:
+        loops[x["name"]] = {"evidence": {"decides": x["decides"], "sensor": x["sensor"], "valves": x["valves"]},
+                            "decides": x["decides"]["family"], "shows": [], "sign": x.get("sign"),
+                            "lag_range": x.get("lag_range"), "every_s": x.get("period_s"),
+                            "setpoint": x.get("setpoint"), "law": x.get("law"), "per_object": x.get("per_object")}
+    return {**base, "case": "held-nodec", "loops": loops, "match": "evidence", "decoys": {},
+            "decoy_fields": [{"family": d["family"], "path": d.get("path")} for d in t.get("decoys") or []]}
+
+
+def record_nodec(slot: int, seed: int, stream: Path) -> dict:
+    with tempfile.TemporaryDirectory(prefix="heldnodec-") as tmp:
+        subprocess.run([sys.executable, "-I", str(GEN_NODEC), tmp, "--seed", str(seed)], check=True,
+                       capture_output=True)
+        d = Path(tmp) / f"s{slot}"
+        lines = [json.loads(x) for x in open(d / "events.jsonl")]
+        t = json.loads((d / "truth.json").read_text())
+    return _write(stream, lines, nodec_truth(t, lines))
+
+
 # ---- OCEL 2.0 logs
 
 def ocel_lines(log: dict) -> tuple[list[dict], dict]:
@@ -194,6 +231,8 @@ def record_github(src: Path, stream: Path) -> dict:
 
 def record(name: str, seed: int, stream: Path, src: Path | None = None) -> dict:
     base = name.split("@")[0]
+    if base.startswith("held-nodec"):
+        return record_nodec(int(base[-1]), seed, stream)
     if base.startswith("held-gen"):
         return record_gen(int(base[-1]), seed, stream)
     if src is None:

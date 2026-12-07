@@ -14,11 +14,14 @@ Three shapes, each a claim with its evidence and a null it had to beat (invarian
   (round 9's ``counted``: a ReplicaSet's readyReplicas is what it saw); of the rest, the setpoint is the one the live
   children sit at between its changes (the least steady-state error, a regulator's mark), then the one no other leads
   (a field that mostly takes values another took shortly before reads the result), then the most changes.
-- **scaler law** (``scaler_laws``): in one type's records, a whole-number field D whose up-moves are exact under
-  ``D = ceil(X_prev * M / T)`` (clamped at a maximum), X a count, M a reading (in this record or the previous one), T
-  a constant: beating every single field copied (current or previous) by ``COPY_MARGIN``; fields written with D
-  (equal on ``ALIAS`` of the records) are D's aliases and never its law or its copy (a HorizontalPodAutoscaler's
-  desiredReplicas against currentReplicas).
+- **per-object law** (``object_laws``): in one family of objects, a number that moves within an object (its own
+  field, or how many objects naming it live or are made: a controller that leaves no decision record shows only
+  there) scored as a controller's decision by ``hazard`` on rows one a record of each object, against every other
+  number of its record: kept when its law (any of the hazard's forms: a line, a line on the error from a field, a
+  velocity PI, the HPA's ratio ...) beats persistence, momentum, every copy and the sensor shifted within each object,
+  holds still more than what it reads (``HOLDS``), and is not refuted by its closure (does the decision move its
+  reading back: ``_granger``; shown, or said untested). It replaces round 12's scaler law, which had one form, the
+  Kubernetes HPA's.
 - **reaction** (``reactions``): "B follows A on the same object within w": a categorical value A (an event reason, a
   status, a flag) that happens to few of the objects it names (no lifecycle step), followed on the same object (or
   one it references) by another value B, far more often than when A's times are shifted at random (the shuffled
@@ -27,7 +30,7 @@ Three shapes, each a claim with its evidence and a null it had to beat (invarian
   container, the node controller evicting a NotReady node's pods).
 
 ``find(events)`` runs all three over ``[{"source", "type", "time", "data"}]`` and returns ``{"objects", "convergence",
-"scalers", "reactions"}``; each finding carries ``says``, one sentence a person can check. Cost: linear in the events
+"laws", "scalers" (empty: kept for older readers), "reactions"}``; each finding carries ``says``, one sentence a person can check. Cost: linear in the events
 for the index; convergence and the laws are bounded by the fields (``FIELDS_MOST``) and the changes; reactions by
 ``ATOMS_MOST`` candidate triggers, each tested against the reactions sharing an object with it."""
 
@@ -37,45 +40,64 @@ import math
 import random
 import statistics
 import re
+
+from . import stats
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 
 ISO = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
-PRESENT = 0.9            # a path in this share of a family's records is the family's
-SPLIT_MIN = 0.2          # a discriminator splits a family when its groups' schemas differ by this much (1 - Jaccard)
-WITHIN = 600.0           # convergence: the children reach the new value within this (s)
-SHARE_MIN = 0.5          # ... after this share of the field's changes at least
-OVER_NULL = 0.3          # ... this much more often than another parent's children
-LEADS = 0.3              # ... and were at the value before it changed at most this often
-CHANGES_MIN = 8
-COUNTED = 0.5            # a field whose steady-state error to the children in one state is at most this share of its
-                         # error to the live children reads that state (scale-free: half the live count's distance)
-STATES_MOST = 10         # a child's state: a text or flag with at most this many values that changes in its life
-STATES_VARY = 0.2        # ... in this share of the children at least
-EXACT_MIN = 0.6          # a scaler law: exact on this share of the decision's up-moves
-COPY_MARGIN = 0.3        # ... and better than the best single field copied by this much
-ALIAS = 0.95             # a field equal to the decision on this share of records is written with it
-UPS_MIN = 10             # up-moves before a law says anything (the law has four choices to fit)
-FIELDS_MOST = 20
-WINDOW = 3600.0          # a reaction lands within this (s)
-RARE = 0.3               # a trigger happens to at most this share of the objects of its kind (else a lifecycle step)
-SHARE_REACT = 0.6        # B follows A on this share of A's occurrences
-OVER_SHUFFLED = 0.4      # ... this much more than with A's times shifted at random
-P_MAX = 0.02             # ... and no more than this share of the shifts do as well
-SHUFFLES = 100
-SPREAD = 4.0             # a reaction's window: this many times its median lag
-SPREAD_MIN = 30.0        # ... and at least this (s)
-LAG_MIN = 1.0            # a reaction landing within a second of its trigger is one act written twice, not a reaction
-TRIGGER_MIN = 3          # occurrences of a trigger before it says anything
-ATOMS_MOST = 400
-REGULAR_CV = 0.25        # a reaction whose lags vary less than this (coefficient of variation) is a program's
-CHAIN = 60.0             # a trigger within this of another loop's reaction, on the same object, is its valve acting on
-STRONG_N = 5             # a reaction drafted as a loop: this many triggers at least,
-STRONG_SHARE = 0.8       # ... followed this often,
-STRONG_SHUFFLED = 0.05   # ... at most this often with its triggers shifted at random,
-STRONG_COVERS = 0.1      # ... on at most this share of the objects of its kind; else a candidate, asked about
-SERIES_MIN = 10          # a named series' records before a flag in it is one
-CATEGORIES_MOST = 40     # a path with more values than this is no category (an id, a name)
+# Each constant's principle (round 14, report §3.3), by kind. **Test**: a test's level, the model's one false
+# discovery rate (``claims.Q``) or what follows from it. **Cost**: a bound on work, never on what is found; past it a
+# thing is not looked at, and that is said. **Definition**: what a word means here, before any record is read.
+# **Share**: a plain majority or near-all, written as such. Values were not changed in round 14; four (marked
+# *aws*) were chosen while looking at aws-sim, and their principle is stated after the fact.
+PRESENT = 0.9            # share: a path in nearly all of a family's records is the family's (one in ten may lack it)
+SPLIT_MIN = 0.2          # share: a discriminator splits a family when its groups' schemas differ by a fifth (1 - Jaccard)
+WITHIN = 600.0           # aws: convergence's children reach the new value within ten minutes (a controller's pass and a
+#                          start-up; principle: longer than the slowest act it is meant to see, shorter than a record's
+#                          setpoint stays put)
+SHARE_MIN = 0.5          # share: a majority of the field's changes reached
+OVER_NULL = 0.3          # aws: reached this much more often than another parent's children (an effect size; the null
+#                          is another parent, not a p-value: see the report's §5)
+LEADS = 0.3              # share: the children were already at the value before it changed in under a third of changes
+#                          (else the field reads the children, it does not lead them)
+CHANGES_MIN = 8          # test: ``LEAST``: the changes a half of the record must hold for the null to say anything
+COUNTED = 0.5            # share: a field whose steady-state error to the children in one state is at most half its
+#                          error to the live children reads that state (scale-free; round 14, counted)
+STATES_MOST = 10         # definition: a child's state is a text or flag of at most this many values that changes in
+#                          its life,
+STATES_VARY = 0.2        # share: ... in a fifth of the children at least
+FIELDS_MOST = 20         # cost: a record of more numbers than this is a reading's (metrics), not a decision's; not read
+LEAST = 8                # test: decisions a loop needs at least (``loops.LEAST``: the hazard's halves)
+Z_Q = 1.645              # test: a closure's t at least the one-sided normal quantile of ``claims.Q`` (0.05); as far the
+#                          other way, and below its own rotations at ``Q``, refuted
+ALIKE = 0.95             # definition: two numbers equal on this share of their records are one written twice
+#                          (``hazard.COPY``)
+HOLDS = 0.5              # share: a decision moves on at most half the rows its reading moves on (a controller holds its
+#                          output between passes and inside its deadband; a number moving with its reading follows the
+#                          world). Chosen before any run, not changed after
+WINDOW = 3600.0          # cost: a reaction is looked for within an hour (its window is then fitted: ``SPREAD``)
+RARE = 0.3               # share: a trigger happens to under a third of the objects of its kind (else a lifecycle step)
+SHARE_REACT = 0.6        # share: B follows A on a clear majority of A's occurrences
+OVER_SHUFFLED = 0.4      # aws: this much more than with A's times shifted at random (an effect size beside ``P_MAX``)
+P_MAX = 0.02             # test: ``claims.Q`` over the few reaction pairs a trigger has (a Bonferroni-like 0.05 / 2.5)
+SHUFFLES = 100           # test: enough circular shifts for a p of ``P_MAX`` to be resolved (1 / 101 < 0.02)
+SPREAD = 4.0             # definition: a reaction's window is a few times its median lag (a lag's spread, not its tail)
+SPREAD_MIN = 30.0        # definition: ... and at least half a minute (a record's clock is coarser below it)
+LAG_MIN = 1.0            # definition: a reaction landing within a second of its trigger is one act written twice
+TRIGGER_MIN = 3          # test: occurrences of a trigger before a shift null can say anything
+ATOMS_MOST = 400         # cost: candidate triggers looked at, the commonest first
+REGULAR_CV = 0.25        # definition: a reaction whose lags vary less than a quarter of their mean is a program's
+CHAIN = 60.0             # definition: a trigger within a minute of another loop's reaction, on the same object, is that
+#                          loop's valve acting (one controller's chain, not a second one)
+STRONG_N = 5             # test: a reaction drafted as a loop: this many triggers at least (below it no p reaches Q),
+STRONG_SHARE = 0.8       # share: ... followed nearly always (an answer, not a tendency),
+STRONG_SHUFFLED = 0.05   # test: ... at most ``claims.Q`` of the time with its triggers shifted at random,
+STRONG_COVERS = 0.1      # aws: ... on at most a tenth of the objects of its kind; else a candidate, asked about
+SERIES_MIN = 10          # test: a named series' records before a flag in it is one (``LEAST`` and a margin)
+CATEGORIES_MOST = 40     # definition: a path with more values than this is no category (an id, a name)
+# (the scaler law's EXACT_MIN, COPY_MARGIN, ALIAS and UPS_MIN went with its one form, the HPA's: ``object_laws`` scores
+# every form the hazard knows, ``ratio`` among them, against persistence, copies and shifts)
 
 
 # ------------------------------------------------------------------------------------------------------- the index
@@ -171,6 +193,10 @@ class Index:
             for p, v in f.items():
                 if isinstance(v, str):
                     allvals[v].add(self.fam[i])
+        nrec: Counter = Counter()                    # how many records hold each text value, at any path
+        for f in self.flats:
+            for v in set(x for x in f.values() if isinstance(x, str)):
+                nrec[v] += 1
         cands: dict[str, list] = {}
         self.alias: dict[str, list[str]] = {}
         self.occurrences: set[str] = set()
@@ -183,8 +209,11 @@ class Index:
                     if isinstance(v, str) and v and not ISO.match(v) and p != self.split.get(fm.split("{")[0]):
                         per[p][v] += 1
             # a family each of whose records carries its own generated id is a record of occurrences (an event about
-            # objects, an API call): what it names are others' objects, and it holds none of its own
-            if any(sum(c.values()) >= PRESENT * len(ix) and len(c) >= 0.95 * sum(c.values()) and _idlike(c) >= 0.8
+            # objects, an API call): what it names are others' objects, and it holds none of its own. Its id is mostly
+            # never seen again in any record (a pick, a request: an object's id recurs in its later records, in this
+            # family or another, joined then left; an occurrence's does not, whatever it looks like)
+            if any(sum(c.values()) >= PRESENT * len(ix) and len(c) >= 0.95 * sum(c.values()) and
+                   sum(1 for v in c if nrec[v] == 1) >= 0.5 * len(c) and not _counter(c)
                    for c in per.values()):
                 self.occurrences.add(fm)
             cs = []
@@ -194,8 +223,11 @@ class Index:
                     continue
                 rec = sum(1 for v, k in c.items() if k >= 2)
                 cross = sum(1 for v in c if len(allvals[v]) > 1) / len(c)
-                # (an id recurs over its object's records; one other families name may be seen once in a short record)
-                if (rec < 0.5 * len(c) or len(c) > 0.9 * n) and not (cross >= 0.5 and _idlike(c) >= 0.8):
+                # (an id recurs over its object's records; one other families name may be seen once in a short record:
+                # generated, or one each record has its own, its object's other records in other families, as an
+                # object recorded one family a step of its life is: joined, ready, left)
+                if (rec < 0.5 * len(c) or len(c) > 0.9 * n) and \
+                        not (cross >= 0.5 and (_idlike(c) >= 0.8 or len(c) >= PRESENT * n)):
                     continue
                 cs.append(((_idlike(c) >= 0.8, len(c), cross), p, c))
             cs.sort(key=lambda x: x[0], reverse=True)
@@ -262,6 +294,14 @@ class Index:
             for (p, P), n in hits.items():
                 if n >= 0.5 * len(objs) and n >= 5:
                     self.links.append((c, P, p))
+        # each object's own records in any family (the records about it: an object recorded one family a step of its
+        # life, joined, ready, left, has them all here)
+        self.own: dict[str, list[int]] = defaultdict(list)
+        for i, f in enumerate(self.flats):
+            p = self.about.get(self.fam[i])
+            v = f.get(p) if p else None
+            if isinstance(v, str) and v in self.of:
+                self.own[self.canon[v]].append(i)
         self.parents: dict[str, set] = defaultdict(set)   # object id -> the ids it references (one hop)
         for c, P, p in self.links:
             for o, ix in self.recs[c].items():
@@ -274,6 +314,12 @@ class Index:
         return {"families": len(self.members), "split": dict(self.split),
                 "objects": {fm: {"id": self.idpath[fm], "n": len(o)} for fm, o in self.recs.items()},
                 "links": [{"child": c, "parent": P, "via": p} for c, P, p in self.links]}
+
+
+def _counter(c) -> bool:
+    """Values that are whole numbers written as text (a resource version, a sequence number): they number a feed's
+    records, each its own, whatever the records are about; never an occurrence's own id."""
+    return sum(1 for v in c if v.isdigit()) >= 0.95 * len(c)
 
 
 def _idlike(c) -> float:
@@ -570,88 +616,369 @@ def convergence(ix: Index, seed: int = 7) -> list[dict]:
     return out
 
 
-# ------------------------------------------------------------------------------------------------- scaler laws
+# ------------------------------------------------------------------------------------------------ per-object laws
 
-def scaler_laws(ix: Index) -> list[dict]:
-    out = []
-    for fm, objs in ix.recs.items():
-        rows = []                                      # (previous record's numbers, this record's, time)
-        for o, r in objs.items():
-            prev = None
-            for i in r:
-                cur = {p: x for p, v in ix.flats[i].items() if (x := _num(v)) is not None}
-                if prev is not None:
-                    rows.append((prev, cur, ix.times[i]))
-                prev = cur
-        if len(rows) < 20:
+def _end_marks(ix: Index, objs: dict[str, list[int]]) -> list[tuple[str, str]]:
+    """``_end_values`` over each object's own records in every family: a value, or a family (``("@family", F)``),
+    that is an object's last record (a departure recorded as its own event, not a status)."""
+    occ, last = Counter(), Counter()
+    multi = 0
+    for o, r in objs.items():
+        if len(r) > 1:
+            multi += 1
+        for k, i in enumerate(r):
+            keys = {("@family", ix.fam[i])} | {(q, v) for q, v in ix.flats[i].items() if isinstance(v, str)
+                                               and len(v) <= 20}
+            for kv in keys:
+                occ[kv] += 1
+                if k == len(r) - 1 and len(r) > 1:
+                    last[kv] += 1
+    per = Counter(q for q, _v in occ)
+    return [(q, v) for (q, v), n in occ.items() if (q == "@family" or per[q] <= 10) and n >= 3
+            and last[(q, v)] >= 0.9 * n and last[(q, v)] >= 0.2 * max(1, multi)]
+
+
+def _marked(ix: Index, i: int, marks) -> bool:
+    return any((ix.fam[i] == v) if q == "@family" else (ix.flats[i].get(q) == v) for q, v in marks)
+
+
+def lives(ix: Index, c: str) -> tuple[dict[str, tuple[float, float, dict]], list]:
+    """Each object of family ``c``: (born, ended, its first record's numbers), born at its first own record, ended at
+    its record of an end mark (``_end_marks``) or never; and the marks."""
+    objs = {o: sorted(set(ix.own.get(o) or ()) | set(r)) for o, r in ix.recs[c].items()}
+    marks = _end_marks(ix, objs)
+    out = {}
+    for o, r in objs.items():
+        end = next((ix.times[i] for i in r if _marked(ix, i, marks)), math.inf)
+        first = ix.recs[c][o][0]
+        out[o] = (ix.times[r[0]], end, {p: x for p, v in ix.flats[first].items() if (x := _num(v)) is not None})
+    return out, marks
+
+
+def object_rows(ix: Index, P: str) -> tuple[dict[str, list[tuple[float, dict]]], dict]:
+    """Each object of family ``P`` as rows, one a record of it: its own numbers (``own:PATH``) and, for each family of
+    objects that name it (a reference: ``ix.links``), its live ones (``live:C``), those made since its previous record
+    (``made:C``) and their numbers summed (``made:C:PATH``). ``{object: [(time, columns)]}`` and what each derived
+    column is (``{column: (C, path, marks)}``)."""
+    kids: dict = {}
+    for c, P2, via in ix.links:
+        if P2 != P or c == P:
             continue
-        cnt = Counter(p for _a, c, _t in rows for p in c)
-        ps = [p for p, n in cnt.items() if n >= 0.8 * len(rows)]
-        if len(ps) < 3 or len(ps) > FIELDS_MOST:
+        lv, marks = lives(ix, c)
+        by = defaultdict(list)
+        for o, (a, b, nums) in lv.items():
+            par = ix.canon.get(Counter(ix.flats[i].get(via) for i in ix.recs[c][o]).most_common(1)[0][0])
+            if par is not None:
+                by[par].append((a, b, nums))
+        kids[c] = (by, marks, via)
+    derived = {}
+    out = {}
+    for o, r in ix.recs[P].items():
+        rows, prev_t = [], None
+        for i in r:
+            t = ix.times[i]
+            cols = {f"own:{p}": x for p, v in ix.flats[i].items() if (x := _num(v)) is not None}
+            for c, (by, marks, via) in kids.items():
+                ks = by.get(o, ())
+                cols[f"live:{c}"] = float(sum(1 for a, b, _n in ks if a <= t < b))
+                derived[f"live:{c}"] = (c, None, marks, via)
+                if prev_t is not None:
+                    new = [n for a, _b, n in ks if prev_t < a <= t]
+                    cols[f"made:{c}"] = float(len(new))
+                    derived[f"made:{c}"] = (c, None, marks, via)
+                    for q in {q for _a, _b, n in ks for q in n}:
+                        cols[f"made:{c}:{q}"] = float(sum(n.get(q, 0.0) for n in new))
+                        derived[f"made:{c}:{q}"] = (c, q, marks, via)
+            rows.append((t, cols))
+            prev_t = t
+        out[o] = rows
+    return out, derived
+
+
+def _granger(rows_of_obj: dict, s: str, d: str, kind: str, want: int, shifts: int, seed: str) -> dict:
+    """Does the decision move what it reads? The sensor's change over the next ``h`` records (h on a doubling grid)
+    regressed on its level and its last change (each object's own mean taken out) and what the decision just did (a
+    level's move over the last ``h`` records; an amount, summed over them): the decision's coefficient, as a t, signed so that
+    a balancing effect (``want``: the opposite of the law's sign) is positive; the largest over ``h``. Its null: the
+    decision rotated within each object (its timing broken, its values kept), the same largest taken. A reading
+    computed from the sensor (a follower) carries nothing the sensor's own past does not, and a decision its sensor
+    never answers moves nothing: neither beats its rotations."""
+    objs = []
+    for o, rows in rows_of_obj.items():
+        xs = [c.get(s) for _t, c in rows]
+        us = [c.get(d) for _t, c in rows]
+        if sum(1 for v in xs if v is not None) < 8:
             continue
-        taken: set = set()
-        for D in ps:
-            if D in taken:
-                continue
-            ups = [(a, c) for a, c, _t in rows if D in c and D in a and c[D] > a[D] and c[D] == int(c[D])]
-            if len(ups) < UPS_MIN:
-                continue
-            # a target is a constant: unchanged from an object's record to its next on nearly all of them
-            const = {F for F in ps if sum(1 for a, c, _t in rows if a.get(F) == c.get(F)) >= ALIAS * len(rows)}
-            alias = {F for F in ps if F != D and
-                     sum(1 for _a, c, _t in rows if c.get(F) == c.get(D)) >= ALIAS * len(rows)}
-            rest = [F for F in ps if F != D and F not in alias]
-            copies = [(sum(1 for _a, c in ups if c.get(F) == c[D]) / len(ups), F) for F in rest] + \
-                     [(sum(1 for a, c in ups if a.get(F) == c[D]) / len(ups), "previous " + F) for F in rest + [D]]
-            copy = max(copies, default=(0.0, None))
-            best = None
-            for X in [D] + sorted(alias) + rest:       # the count before the decision (D's own previous value too)
-                for M in rest:
-                    for when in ("previous", "this"):  # the reading acted on: in the record before, or this one
-                        for T in rest:
-                            if T == M or T == X or T not in const:
-                                continue
-                            ok = 0
-                            for a, c in ups:
-                                m = (a if when == "previous" else c).get(M)
-                                if not c.get(T) or a.get(X) is None or m is None:
-                                    continue
-                                pred = math.ceil(a[X] * m / c[T] - 1e-9)
-                                hi = [c[h] for h in rest if h not in (M, T, X)]
-                                ok += pred == c[D] or (pred > c[D] and c[D] in hi)     # (clamped at a maximum)
-                            sh = ok / len(ups)
-                            if best is None or sh > best[0]:
-                                best = (sh, X, M, when, T)
-            if best and best[0] >= EXACT_MIN and best[0] - copy[0] >= COPY_MARGIN:
-                # the reading must matter: with each move's reading taken from another move, the law holds far less
-                sh, X, M, when, T = best
-                rng = random.Random(len(ups))
-                ms = [(a if when == "previous" else c).get(M) for a, c in ups]
-                shuffled = []
-                for _k in range(20):
-                    perm = ms[:]
-                    rng.shuffle(perm)
-                    ok = 0
-                    for (a, c), m in zip(ups, perm):
-                        if c.get(T) and a.get(X) is not None and m is not None:
-                            pred = math.ceil(a[X] * m / c[T] - 1e-9)
-                            hi = [c[h] for h in rest if h not in (M, T, X)]
-                            ok += pred == c[D] or (pred > c[D] and c[D] in hi)
-                    shuffled.append(ok / len(ups))
-                if sh - sum(shuffled) / len(shuffled) < COPY_MARGIN:
+        objs.append((xs, us))
+    if not objs:
+        return {"t": None, "p": None}
+
+    def stat(series) -> float:
+        best = -math.inf
+        for h in (1, 2, 4, 8):
+            X, Y = [], []
+            for xs, us in series:
+                okx = [v for v in xs if v is not None]
+                oku = [v for v in us if v is not None]
+                if not okx or not oku:
                     continue
-                taken |= alias | {D}
-                per = _median([ix.times[b] - ix.times[a] for r in objs.values() for a, b in zip(r, r[1:])]) or 60.0
-                age = per if when == "previous" else per / 2
-                setp = _median([c[T] for _a, c, _t in rows if c.get(T) is not None])
-                out.append({"shape": "scaler", "family": fm, "decision": D, "aliases": sorted(alias), "count": X,
-                            "reading": M, "reading_from": when, "target": T, "setpoint": setp,
-                            "exact": round(sh, 3), "up_moves": len(ups), "copy": [round(copy[0], 3), copy[1]],
-                            "shuffled_reading": round(sum(shuffled) / len(shuffled), 3),
-                            "sign": +1, "lag_s": round(age, 1), "every_s": round(per, 1),
-                            "says": f"{D} = ceil({X} before x {when} {M} / {T}) (or a clamp) on {sh:.0%} of "
-                                    f"{len(ups)} up-moves (the best copy, {copy[1]}: {copy[0]:.0%})"})
-    return out
+                mx, mu = sum(okx) / len(okx), sum(oku) / len(oku)
+                for i in range(1, len(xs) - h):
+                    x0, x1, xm = xs[i], xs[i + h], xs[i - 1]
+                    if x0 is None or x1 is None or xm is None:
+                        continue
+                    if kind == "amount":
+                        win = [v for v in us[max(0, i - h + 1):i + 1] if v is not None]
+                        if not win:
+                            continue
+                        uu = sum(win)
+                    else:
+                        j = max(0, i - h)
+                        if us[i] is None or us[j] is None:
+                            continue
+                        uu = us[i] - us[j]                 # (what it just did: its move, not its level, which its
+                        #                                    law ties to the reading it acts on)
+                    X.append([1.0, x0 - mx, x0 - xm, uu])
+                    Y.append(x1 - x0)
+            if len(Y) < 16 or len({r[3] for r in X}) < 2:
+                continue
+            w = stats.fit(X, Y, 1e-9)
+            res = [y - stats.predict(w, r) for r, y in zip(X, Y)]
+            s2 = sum(e * e for e in res) / max(1, len(Y) - 4)
+            # (the coefficient's variance from the decision's spread left after the other regressors, approximately)
+            ux = [r[3] for r in X]
+            fu = stats.fit([r[:3] for r in X], ux, 1e-9)
+            ru = [u - stats.predict(fu, r[:3]) for r, u in zip(X, ux)]
+            suu = sum(e * e for e in ru)
+            if suu <= 1e-12 or s2 <= 0:
+                continue
+            best = max(best, want * w[3] / math.sqrt(s2 / suu))
+        return best
+    real = stat(objs)
+    if real == -math.inf:
+        return {"t": None, "p": None}
+    rng = random.Random(seed)
+    null = []
+    for _k in range(shifts):
+        rot = []
+        for xs, us in objs:
+            k = rng.randint(max(1, len(us) // 5), max(1, 4 * len(us) // 5))
+            rot.append((xs, us[-k:] + us[:-k]))
+        null.append(stat(rot))
+    p = (1 + sum(1 for v in null if v >= real)) / (1 + len(null))
+    low = (1 + sum(1 for v in null if v <= real)) / (1 + len(null))
+    fin = sorted(v for v in null if v > -math.inf)
+    return {"t": round(real, 2), "p": round(p, 4), "p_low": round(low, 4),
+            "null_median": round(fin[len(fin) // 2], 2) if fin else None}
+
+
+def object_laws(ix: Index) -> list[dict]:
+    """Per-object laws: in each family of objects, a number that moves within an object (its own, or how many objects
+    naming it live or are made) as a controller's decision, scored by ``hazard`` on rows one a record of each object
+    (``obj`` the object: its previous decision and reading are its own, and the sensor's shift null rotates within each
+    object) against every other number of its record read now or a record before. Kept when its best law beats
+    persistence, its momentum, every copy and the shifted sensor (``hazard.evaluate``: ``p``), and the decision moves
+    what it reads back (``_granger``: ``closure_p``): a law alone is a relation, a loop also closes. The law's forms
+    are the hazard's (a line, a line on the error from a field, a velocity PI, the ratio an HPA uses ...), not one
+    system's."""
+    from . import hazard as hz
+    from .loops import HZ_LAGS, HZ_MOST, HZ_P_SHIFTS
+    from .claims import Q
+    out = []
+    for P, objs in ix.recs.items():
+        if len(objs) < 2 or sum(len(r) for r in objs.values()) < 4 * hz.SHIFTS:
+            continue
+        rows, derived = object_rows(ix, P)
+        # the newest rows at most (the hazard's cost is in its rows), every object's
+        allr = sorted((t, o) for o, rs in rows.items() for t, _c in rs)
+        since = allr[-HZ_MOST][0] if len(allr) > HZ_MOST else -math.inf
+        rows = {o: [(t, c) for t, c in rs if t >= since] for o, rs in rows.items()}
+        cols = Counter(k for rs in rows.values() for _t, c in rs for k in c)
+        n = sum(len(rs) for rs in rows.values())
+        present = [k for k, m in cols.items() if m >= PRESENT * n or k.startswith(("live:", "made:"))]
+        own = [k for k in present if k.startswith("own:")]
+        if len(own) > FIELDS_MOST:                     # (a record of many numbers is a reading, not a decision's)
+            continue
+
+        def moves(k):
+            m, vals = 0, set()
+            for rs in rows.values():
+                prev = None
+                for _t, c in rs:
+                    v = c.get(k)
+                    if v is not None:
+                        vals.add(v)
+                        m += prev is not None and v != prev
+                        prev = v
+            return m, len(vals)
+        share = {}                                     # (how often each number moves, of the rows it is in)
+        decs = []
+        for k in present:
+            m, nv = moves(k) if not k.startswith("made:") else (sum(1 for rs in rows.values() for _t, c in rs
+                                                                    if c.get(k)), 2)
+            share[k] = m / max(1, cols[k])
+            if m >= 2 * LEAST and nv >= 2:           # (the hazard's own minimum: moves to fit on each half)
+                decs.append(k)
+        for D in decs:
+            kind = "amount" if D.startswith("made:") else "level"
+            child = derived.get(D, (None,))[0]
+            sens = [k for k in own if k != D and not (D.startswith(("live:", "made:")) and k.startswith(("live:", "made:")))]
+            sens += [k for k in present if k.startswith("live:") and k != D and not D.startswith(("live:", "made:"))]
+            other = [k for k in own if k != D]
+            # (a controller holds its output between its passes and inside its deadband while what it reads moves
+            # with the world: a number moving at least half as often as a reading follows the world with it (a count
+            # of arrivals, a reading computed from it, the plant's response to the true decision), never decides it)
+            sens = [S for S in sens if share[D] <= HOLDS * share.get(S, 0.0)]
+            cands = []
+            for S in sens:
+                for when in ("previous", "this"):
+                    obj, t, u, x, up, xp = [], [], [], [], [], []
+                    fields = defaultdict(list)
+                    for o, rs in rows.items():
+                        for j, (tt, c) in enumerate(rs):
+                            pc = rs[j - 1][1] if j else {}
+                            obj.append(o)
+                            t.append(tt)
+                            u.append(c.get(D))
+                            x.append((pc if when == "previous" else c).get(S))
+                            for f in other:
+                                fields["this:" + f].append(c.get(f))
+                                fields["previous:" + f].append(pc.get(f) if j else None)
+                    r = hz.rows_of(obj, t, u, x, kind, fields=dict(fields))
+                    if len(r["u"]) < 2 * LEAST:
+                        continue
+                    al = hz.aliases(r)
+                    if f"this:{S}" in al or (when == "previous" and f"previous:{S}" in al):
+                        continue                         # (the decision itself, written twice: never its reading)
+                    cands.append((_screen(r), S, when, r))
+            cands.sort(key=lambda z: -z[0])
+            best = None
+            for _sc, S, when, r in cands[:HZ_LAGS]:
+                ev = hz.evaluate(r, shifts=0)
+                if not ev.get("law") or ev["gain"] <= 0 or not ev["beats"]["copies"] or ev["copy_of"]:
+                    continue
+                if best is None or ev["gain"] > best[0]:
+                    best = (ev["gain"], S, when, r, ev)
+            if best is None:
+                continue
+            g, S, when, r, ev = best
+            full = hz.evaluate(r, shifts=HZ_P_SHIFTS)
+            if not full.get("ok") or (full.get("p") or 1.0) > Q:
+                continue
+            law = full["law"]
+            sign = law.get("sign") or 1
+            cl = _granger(rows, S, D, kind, -sign, HZ_P_SHIFTS, f"{P}:{D}:{S}")
+            closed = cl["p"] is not None and cl["p"] <= Q and cl["t"] >= Z_Q
+            if cl["t"] is not None and cl["t"] <= -Z_Q and cl["p_low"] <= Q:
+                continue                              # (refuted: its moves go with its reading moving further away,
+                #                                       as a reading that follows a trending level does, further than
+                #                                       its own moves at other times do)
+            per = _median([b - a for rs in rows.values() for (a, _x), (b, _y) in zip(rs, rs[1:])]) or 60.0
+            fld = law["law"].get("field") if isinstance(law.get("law"), dict) else None
+            spf = fld.split(":", 1)[1] if fld else None
+            dv = derived.get(D) or (None, None, (), None)
+            out.append({"shape": "law", "family": P, "decision": D, "kind": kind, "child": child,
+                        "via": dv[3], "marks": [list(m) for m in dv[2]] if child else [],
+                        "ends": sorted({m[1] for m in dv[2] if m[0] == "@family"}) if child else [],
+                        "reading": S, "reading_from": when, "form": law["form"], "sign": sign,
+                        "setpoint": None if law.get("sp") is None else round(float(law["sp"]), 4),
+                        "setpoint_field": spf[4:] if spf and spf.startswith("own:") else None,
+                        "bits": round(full["gain"], 1), "p": full.get("p"), "eps": round(law["eps"], 3),
+                        "closure_t": cl["t"], "closure_p": cl["p"], "closed": closed, "n": full.get("n"),
+                        "moves": round(share[D], 3), "reading_moves": round(share[S], 3),
+                        "lag_s": round(per if when == "previous" else per / 2, 1), "every_s": round(per, 1),
+                        "says": f"{_col_words(D)} follows {when} {_col_words(S)} per {kind_of_family(P)} "
+                                f"({law['form']}, {full['gain']:.0f} bits held out over persistence and every copy, "
+                                f"shifted p {full.get('p')}); " + (f"it moves its reading back (closure t {cl['t']}, p {cl['p']})"
+                                                     if closed else "that it moves its reading back is untested "
+                                                     f"(closure t {cl['t']}, p {cl['p']})")})
+    # one loop per thing acted on: a family's own number, or each family of objects naming it (its live ones, those
+    # made, their numbers summed: one decision seen three ways), the most bits held out; and a number of the family's
+    # own that moves in the same records as the objects a kept loop makes (an "on order" beside the orders opened) is
+    # that act recorded again, not a second controller
+    acts = {(x["family"], x["decision"]) for x in out if x["child"]}
+    out = [x for x in out if x["child"] or not any(
+        _together_moves(ix, x["family"], x["decision"], d) >= PRESENT for f, d in acts if f == x["family"])]
+    # two numbers of a family written alike (equal on nearly every record: a desired count and the current one beside
+    # it) are one decision, said once: the one the other copies a record later is kept
+    keep = []
+    for x in out:
+        twin = next((y for y in keep if y["family"] == x["family"] and not x["child"] and not y["child"]
+                     and _alike(ix, x["family"], x["decision"], y["decision"])), None)
+        if twin is None:
+            keep.append(x)
+        elif _lags(ix, x["family"], twin["decision"], x["decision"]):
+            keep[keep.index(twin)] = x
+    out = keep
+    best: dict = {}
+    for x in out:
+        k = (x["family"], x["child"] or x["decision"])
+        if k not in best or (x["closed"], x["bits"]) > (best[k]["closed"], best[k]["bits"]):
+            best[k] = x
+    return sorted(best.values(), key=lambda x: (x["family"], x["decision"]))
+
+
+def _alike(ix: Index, P: str, a: str, b: str) -> bool:
+    rows, _d = object_rows(ix, P)
+    pairs = [(c.get(a), c.get(b)) for rs in rows.values() for _t, c in rs if c.get(a) is not None]
+    return bool(pairs) and sum(1 for u, v in pairs if u == v) >= ALIKE * len(pairs)
+
+
+def _lags(ix: Index, P: str, a: str, b: str) -> bool:
+    """``a`` takes ``b``'s previous value more often than ``b`` takes ``a``'s (``a`` copies ``b`` a record later)."""
+    rows, _d = object_rows(ix, P)
+    ab = ba = 0
+    for rs in rows.values():
+        for (_t0, c0), (_t1, c1) in zip(rs, rs[1:]):
+            if c1.get(a) != c0.get(a) and c1.get(a) == c0.get(b):
+                ab += 1
+            if c1.get(b) != c0.get(b) and c1.get(b) == c0.get(a):
+                ba += 1
+    return ab > ba
+
+
+def _together_moves(ix: Index, P: str, a: str, b: str) -> float:
+    """The share of column ``a``'s rises (or of its falls, the larger) in rows where ``b`` moves too (object by
+    object): a number one act writes rises (or falls) exactly when the act happens, whatever else moves it back."""
+    rows, _d = object_rows(ix, P)
+    n, both = Counter(), Counter()
+    for rs in rows.values():
+        pa = pb = None
+        for _t, c in rs:
+            va, vb = c.get(a), c.get(b)
+            mb = vb is not None and (vb != 0 if b.startswith("made:") else (pb is not None and vb != pb))
+            if va is not None and pa is not None and va != pa:
+                d = va > pa
+                n[d] += 1
+                both[d] += mb
+            pa, pb = va, vb
+    return max((both[d] / n[d] for d in n if n[d] >= LEAST), default=0.0)
+
+
+def _screen(r: dict) -> float:
+    x, u = r["x"], r["u"]
+    out = abs(stats.corr(x, u)) if len(set(u)) > 1 else 0.0
+    if r["kind"] == "level":
+        ii = [i for i in range(len(u)) if r["up"][i] is not None]
+        dv = [u[i] - r["up"][i] for i in ii]
+        if len(set(dv)) > 1:
+            out = max(out, abs(stats.corr([x[i] for i in ii], dv)))
+    return out if out == out else 0.0
+
+
+def _col_words(k: str) -> str:
+    kind, _, rest = k.partition(":")
+    if kind == "own":
+        return rest.removeprefix("data.")
+    if kind == "live":
+        return f"live {kind_of_family(rest)}"
+    c, _, q = rest.partition(":")
+    return f"{kind_of_family(c)} made" + (f" ({q.removeprefix('data.')} summed)" if q else "")
+
+
+def kind_of_family(fam: str) -> str:
+    m = re.match(r"^[^/]*/([^{]*)(?:\{(.*)\})?$", fam)
+    return (m.group(2) or m.group(1).split(".")[-1]) if m else fam
 
 
 # ---------------------------------------------------------------------------------------------------- reactions
@@ -1023,5 +1350,5 @@ def _atom_words(a: tuple) -> str:
 
 def find(events: list[dict]) -> dict:
     ix = Index(events)
-    return {"objects": ix.describe(), "convergence": convergence(ix), "scalers": scaler_laws(ix),
+    return {"objects": ix.describe(), "convergence": convergence(ix), "scalers": [], "laws": object_laws(ix),
             "reactions": reactions(ix), "_index": ix}

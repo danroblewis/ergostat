@@ -104,7 +104,8 @@ def _view(name: str) -> str:
 
 
 def _says(d: dict) -> dict:
-    return {"decides": d.get("decides"), "sign": d.get("sign"), "lag_s": d.get("lag_s"), "every_s": d.get("every_s")}
+    return {"decides": d.get("decides"), "sign": d.get("sign"), "lag_s": d.get("lag_s"), "every_s": d.get("every_s"),
+            **({"evidence": d["evidence"]} if d.get("evidence") else {})}
 
 
 def _loop_parts(ns: str, decides: str, sensor: str, sensor_set: dict, flow: str, flow_set: dict, hold: str,
@@ -368,11 +369,127 @@ def scaler_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dic
     return pjs, out
 
 
+def law_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dict]]:
+    """A per-object law (``shapes.object_laws``) as a loop the model can say: the deciding family's projection (each
+    object's reading, and its setpoint field when its law reads one) with the reading averaged over the objects as the
+    sensed auxiliary; the decision a field of the object (its level summed as a stock, its rises the valve) or the
+    objects that name it (their projection, live until an end mark: the live ones the stock, those made the valve).
+    Each carries its evidence in record terms (``evidence``: where its decisions show, its sensor, its valves, its
+    setpoint field)."""
+    pjs, out = [], []
+    for x in found:
+        P, D, S = x["family"], x["decision"], x["reading"]
+        key = f"shape:law:{P}:{D}"
+        child = x.get("child")
+        fam_dec = child or P
+        base = {"key": key, "what": "loop", "says": x["says"], "raw": None, "unexpressed": None,
+                "decides": decides_of(fam_dec), "sign": x["sign"], "lag_s": x["lag_s"], "every_s": x["every_s"]}
+        dpath = D.split(":", 1)[1] if D.startswith("own:") else None
+        spath = S.split(":", 1)[1] if S.startswith("own:") else None
+        base["evidence"] = {"decides": {"family": fam_dec, "path": dpath}, "sensor": {"family": P, "path": spath},
+                            "valves": [fam_dec] + ([f for f in (x.get("ends") or [])] if child else []),
+                            "setpoint": {"field": x["setpoint_field"]} if x.get("setpoint_field") else None}
+        w = family_when(ix, P)
+        k = expr(ix.idpath[P])
+        tgt = x.get("setpoint_field")
+        paths = {"reading": expr(spath) if spath else None, **({"target": expr(tgt)} if tgt else {})}
+        if dpath:
+            paths["decision"] = expr(dpath)
+        if w is None or k is None or None in paths.values():
+            out.append({**base, "unexpressed": "a path the projection language cannot read, or a reading that is a "
+                                               "count of other objects (not yet said as a projection's field)"})
+            continue
+        pn = name_of(kind_of(P), "law")
+        pjs.append({"name": pn, "yaml": _pj(f"each {kind_of(P)}'s reading" + (", its target" if tgt else "") +
+                                            (" and its decision" if dpath else ""), w, "oid",
+                                            {"oid": None, **{f: None for f in paths}, "state": {"values": ["seen"]}},
+                                            {"seen": {"when": w, "oid": k, **paths, "state": "set('seen')"}})})
+        v = _view(pn)
+        s_read = f"{pn}-reading"
+        hold = f"<= {x['setpoint']:g}" if isinstance(x.get("setpoint"), int | float) else "<= 0"
+        rung = "program" if (x.get("eps") or 0.0) < 0.2 else "person"
+        read_set = {"unit": "reading", "description": f"the reading {kind_of(P)} acts on, averaged over its objects "
+                                                      f"({BY})",
+                    "sensor": {"query": {"source": "sql", "sql": f"SELECT COALESCE(AVG(reading), 0) FROM {v}"},
+                               "every": "1m"}}
+        projs = [pn]
+        if dpath:
+            s_dec, flow = f"{pn}-decided", f"{pn}-raised"
+            read_set["driven-by"] = f"{'-' if x['sign'] > 0 else '+'}stock.{s_dec}"
+            edit = _loop_parts(pn, base["decides"], s_read, read_set, flow,
+                               {"to": s_dec, "unit": "count", "description": f"{kind_of(P)}'s decision raised ({BY})",
+                                "sensor": {"changes": "rises", "over": "1h"}},
+                               hold, max(1.0, abs(x.get("setpoint") or 0) * 0.1), x["lag_s"], x["says"], rung,
+                               x["sign"], True, aux=True)
+            edit.insert(0, {"add": "stocks", "name": s_dec, "set": {
+                "unit": "count", "description": f"{kind_of(P)}'s decisions, summed over its objects ({BY})",
+                "sensor": {"query": {"source": "sql", "sql": f"SELECT COALESCE(SUM(decision), 0) FROM {v}"},
+                           "every": "1m"}}})
+            edit.append({"add": "flows", "name": f"{pn}-lowered", "set": {
+                "from": s_dec, "unit": "count", "description": f"{kind_of(P)}'s decision lowered ({BY})",
+                "sensor": {"changes": "falls", "over": "1h"}}})
+            parts = [f"auxiliary.{s_read}", f"stock.{s_dec}", f"flow.{flow}", f"flow.{pn}-lowered"]
+        else:
+            ck, via = expr(ix.idpath[child]), expr(x.get("via") or "")
+            wc = family_when(ix, child)
+            ends = []
+            for q, val in x.get("marks") or []:
+                if q == "@family":
+                    we, ke = family_when(ix, val), expr(ix.about.get(val) or "")
+                    if we is None or ke is None:
+                        ends = None
+                        break
+                    ends.append((val, we, ke))
+                elif expr(q) is not None and wc is not None:
+                    ends.append((child, f"{wc} and {expr(q)} == {lit(val)}", ck))
+            if None in (ck, via, wc) or not ends:
+                out.append({**base, "unexpressed": "the objects it makes have no record saying they ended, or a path "
+                                                   "the projection language cannot read"})
+                continue
+            cn = name_of(kind_of(child), "made")
+            evs = {"made": {"when": wc, "oid": ck, "parent": via, "state": "set('live')"}}
+            for j, (_f, we, ke) in enumerate(ends):
+                evs[f"ended{j or ''}"] = {"when": we, "oid": ke, "state": "set('ended')"}
+            q = " or ".join(f"({c})" for c in [wc] + [e[1] for e in ends])
+            pjs.append({"name": cn, "yaml": _pj(f"each {kind_of(child)} {kind_of(P)}'s controller makes, while it "
+                                                f"lives", q, "oid", {"oid": None, "parent": None,
+                                                                     "state": {"values": ["live", "ended"]}}, evs)})
+            projs.append(cn)
+            s_live, made, gone = f"{cn}-live", f"{cn}-made", f"{cn}-ended"
+            read_set["driven-by"] = f"{'-' if x['sign'] > 0 else '+'}stock.{s_live}"
+            edit = [{"add": "stocks", "name": s_live, "set": {
+                "unit": "objects", "description": f"live {kind_of(child)} ({BY})",
+                "sensor": {"projection": cn, "state": "live"}}}]
+            edit += _loop_parts(pn, base["decides"], s_read, read_set, made,
+                                {"to": s_live, "unit": "objects", "description": f"{kind_of(child)} made ({BY})",
+                                 "sensor": {"projection": cn, "entering": "live", "from": "outside", "over": "1h"}},
+                                hold, max(1.0, abs(x.get("setpoint") or 0) * 0.1), x["lag_s"], x["says"], rung,
+                                x["sign"], True, aux=True)
+            edit.append({"add": "flows", "name": gone, "set": {
+                "from": s_live, "unit": "objects", "description": f"{kind_of(child)} ended ({BY})",
+                "sensor": {"projection": cn, "entering": "ended", "from": "live", "over": "1h"}}})
+            parts = [f"auxiliary.{s_read}", f"stock.{s_live}", f"flow.{made}", f"flow.{gone}"]
+        raw = {"kind": "control", "parts": parts, "edit": grouped(edit), "confidence": 0.5,
+               "title": f"{base['decides']}: a law per {kind_of(P)} on {pn}",
+               "reasons": [{"says": x["says"], "evidence": f"shapes:{key}"}],
+               "loop": {"by": "modelling3-shapes", "shape": "law", "key": key,
+                        "families": [P] + ([child] + [e[0] for e in ends] if child else []),
+                        "form": x["form"], "bits": x["bits"], "p": x["p"], "closed": x.get("closed"),
+                        "closure_p": x.get("closure_p"),
+                        "law": {"decision": D, "reading": S, "reading_from": x["reading_from"],
+                                "setpoint_field": tgt}}}
+        out.append({**base, "raw": raw, "block": f"observed-{pn}", "projections": projs,
+                    "partly": "each object's own law and setpoint are said on the block; the model holds one goal over "
+                              "the objects' average (docs/proposals/per-object-loops.md, sections 2-3)"})
+    return pjs, out
+
+
 def drafts(found: dict) -> dict:
     """``{"projections": [{"name", "yaml"}], "dynamics": [draft]}`` from ``shapes.find``'s result (its ``_index``)."""
     ix = found["_index"]
     pjs, ds = [], []
-    for fn, key in ((convergence_drafts, "convergence"), (scaler_drafts, "scalers"), (reaction_drafts, "reactions")):
+    for fn, key in ((convergence_drafts, "convergence"), (scaler_drafts, "scalers"), (law_drafts, "laws"),
+                    (reaction_drafts, "reactions")):
         p, d = fn(ix, found.get(key) or [])
         pjs += p
         ds += d

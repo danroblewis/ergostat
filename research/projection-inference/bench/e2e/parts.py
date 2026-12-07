@@ -49,7 +49,7 @@ SETS = re.compile(r"^\s*set\(\s*'([^']*)'\s*\)\s*$")
 ITEM = "@item"              # a family whose objects are the event's own ``item`` (no data field holds the key)
 PARTS = ("proj.found", "proj.key", "proj.states", "proj.ends", "proj.types", "proj.relations", "proj.clean",
          "stocks.P", "stocks.R", "flows.P", "flows.R", "loops.found", "loops.P", "loops.sensor", "loops.valves", "loops.sign",
-         "loops.lag", "loops.setpoint")
+         "loops.lag", "loops.setpoint", "loops.decides")
 
 
 def _mean(xs):
@@ -576,10 +576,150 @@ def behaviour_pairs(loops: dict, truth: dict, ts: float = 1.0, sign: bool = True
     return pairs
 
 
-def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> dict:
+# ---- loops by evidence: a truth whose controllers leave no decision record (heldout/nodec.py)
+
+def _fam(f) -> str:
+    """A family as ``source/type``: a discriminated one (``src/type{kind}``) or one said with its kind
+    (``src/type/kind``) is its record's family."""
+    f = re.sub(r"\{.*\}$", "", str(f or ""))
+    return "/".join(f.split("/")[:2])
+
+
+def evidence_of(doc: dict, loops: dict, says: dict | None = None) -> dict:
+    """Each drafted loop's evidence, in record terms: ``{BLOCK: {"decides": {family, path}, "sensor": {family set,
+    path}, "valves": {families}, "setpoint": {"field": path} | None}}``. A finder that says it (``says[BLOCK]
+    ["evidence"]``, the shapes) is taken at its word; else it is read off the model: the sensor stock's (or
+    auxiliary's) projection and the field its SQL reads, the valves' projections' families, the decisions' family."""
+    hs = handlers(doc)
+    view = {n.replace("-", "_"): n for n in hs}
+    blocks = doc.get("blocks") or {}
+    sec = {**(doc.get("auxiliaries") or {}), **(doc.get("stocks") or {})}
+
+    def fams_of(pn, state=None):
+        return {_fam(f"{a}/{t}") for a, t, _p, st in (hs.get(pn) or {}).get("on", ())
+                if a and (state is None or st in _list(state))}
+
+    def read(name):
+        x = sec.get(name) if isinstance(sec.get(name), dict) else {}
+        s_ = x.get("sensor") if isinstance(x.get("sensor"), dict) else {}
+        if s_.get("projection"):
+            return fams_of(s_["projection"], s_.get("state")), None
+        q = s_.get("query") if isinstance(s_.get("query"), dict) else {}
+        sql = str(q.get("sql") or "")
+        pns = [view[v] for v in re.findall(r"\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)", sql) if v in view]
+        col = re.search(r"\b(?:AVG|SUM|MAX|MIN)\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)", sql)
+        path = None
+        fams = set()
+        for pn in pns:
+            fams |= fams_of(pn)
+            for _a, _t, paths, _st in hs[pn]["on"]:
+                if col and col.group(1) in paths:
+                    path = paths[col.group(1)]
+        return fams, path
+    out = {}
+    for n, x in loops.items():
+        ev = ((says or {}).get(n) or {}).get("evidence")
+        if ev:
+            out[n] = {"decides": {"family": _fam(ev["decides"].get("family")), "path": ev["decides"].get("path")},
+                      "sensor": ({_fam(ev["sensor"].get("family"))}, ev["sensor"].get("path")),
+                      "valves": {_fam(v) for v in ev.get("valves") or ()}, "setpoint": ev.get("setpoint")}
+            continue
+        b = blocks.get(n) or {}
+        ident = b.get("identify") if isinstance(b.get("identify"), dict) else {}
+        inp = str(ident.get("input") or "").split(".", 1)[-1]
+        sensor = read(inp) if inp else (set(), None)
+        valves = set()
+        dpath = None
+        for o in _list(b.get("out")):
+            if not str(o).startswith("flow."):
+                continue
+            f = (doc.get("flows") or {}).get(str(o)[5:]) or {}
+            s_ = f.get("sensor") if isinstance(f.get("sensor"), dict) else {}
+            if s_.get("projection"):
+                valves |= fams_of(s_["projection"], s_.get("entering"))
+            else:
+                for end in (f.get("to"), f.get("from")):
+                    if end:
+                        fs, pth = read(str(end))
+                        valves |= fs
+                        dpath = dpath or pth      # (a stock of a field's level its changes count: the field decided)
+        out[n] = {"decides": {"family": _fam(x.get("decides")), "path": dpath}, "sensor": sensor, "valves": valves,
+                  "setpoint": None}
+    return out
+
+
+def _ev_hit(got: dict, want: dict) -> bool:
+    """One piece of evidence (``{family, path}``) against the truth's: the family, and the field when the truth names
+    one (a count of a family's objects is not a field of its records)."""
+    fams = got["family"] if isinstance(got.get("family"), set) else {got.get("family")}
+    return _fam(want["family"]) in fams and (want.get("path") is None or got.get("path") == want["path"])
+
+
+def grade_by_evidence(loops: dict, truth: dict, doc: dict | None, says: dict | None, ts: float = 1.0) -> dict:
+    """``grade_loops`` for a truth matched by evidence (``match: evidence``): a drafted loop is a true one when it
+    decides where the true one's decisions show, or reads its sensor and acts through one of its valves. Per matched
+    loop: ``decides``, ``sensor``, ``valves`` (Jaccard of the families), ``sign``, ``lag``, ``setpoint`` (a field of
+    each object: the same field said). A loop deciding a decoy field (or reading only one) is a decoy."""
+    tl = truth.get("loops") or {}
+    ev = evidence_of(doc or {}, loops, says)
+    dfs = truth.get("decoy_fields") or []
+    pairs, decoy = [], []
+    for n, e in ev.items():
+        dec = e["decides"]
+        sen = {"family": e["sensor"][0], "path": e["sensor"][1]}
+        if any(_ev_hit(dec, d) and (d.get("path") is not None or dec.get("path") is None) for d in dfs) or \
+                (e["sensor"][0] and any(_ev_hit(sen, d) and d.get("path") is not None for d in dfs)):
+            decoy.append(n)
+            continue
+        for l, y in tl.items():
+            w = y["evidence"]
+            d_ok = _ev_hit(dec, w["decides"]) and (w["decides"].get("path") is None or dec.get("path") is not None)
+            s_ok = any(_ev_hit(sen, s) for s in w["sensor"])
+            tv = {_fam(v) for v in w["valves"]}
+            vj = _jac(e["valves"], tv)
+            if d_ok or (s_ok and vj > 0):
+                pairs.append((2 * d_ok + 2 * s_ok + vj, n, l, d_ok, s_ok, vj))
+    pairs.sort(key=lambda p: (-p[0], p[1], p[2]))
+    match, used, per = {}, set(), {}
+    for sc, n, l, d_ok, s_ok, vj in pairs:
+        if n in match or l in used:
+            continue
+        match[n] = l
+        used.add(l)
+        x, y = loops[n], tl[l]
+        lag_sc = lag_grade(x.get("lag_s"), y, ts)
+        spt, spg = y.get("setpoint"), ev[n].get("setpoint")
+        sp_sc = None
+        if isinstance(spt, dict) and spt.get("field"):
+            sp_sc = 1.0 if isinstance(spg, dict) and spg.get("field") == spt["field"] else 0.0
+        per[l] = {"block": n, "decides": 1.0 if d_ok else 0.0, "sensor": 1.0 if s_ok else 0.0, "valves": round(vj, 3),
+                  "sign": None if y.get("sign") is None else (1.0 if x.get("sign") == y["sign"] else 0.0),
+                  "lag": None if lag_sc is None else round(lag_sc, 3), "setpoint": sp_sc, "lag_s": x.get("lag_s"),
+                  "lag_true_s": y.get("lag_range"), "setpoint_got": spg, "setpoint_true": spt,
+                  "sign_got": x.get("sign"), "sign_true": y.get("sign")}
+    out = {"found": round(len(per) / len(tl), 3)}
+    for c in ("decides", "sensor", "valves", "sign", "lag", "setpoint"):
+        vals = [(per[l][c] if l in per else 0.0) for l in tl
+                if not (l in per and per[l][c] is None)
+                and not (c == "setpoint" and not (isinstance(tl[l].get("setpoint"), dict)
+                                                  and tl[l]["setpoint"].get("field")))]
+        out[c] = _mean(vals)
+    out["per"] = per
+    out["extra"] = sorted(n for n in loops if n not in match)
+    out["decoy"] = sorted(decoy)
+    out["P"] = round(len(match) / len(loops), 3) if loops else None
+    out["evidence"] = {n: {"decides": e["decides"], "sensor": [sorted(e["sensor"][0]), e["sensor"][1]],
+                           "valves": sorted(e["valves"])} for n, e in ev.items()}
+    return out
+
+
+def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0, doc: dict | None = None,
+                says: dict | None = None) -> dict:
     tl = truth.get("loops") or {}
     if not tl:
         return {"found": None}
+    if truth.get("match") == "evidence":
+        return grade_by_evidence(loops, truth, doc, says, ts)
     pairs = []
     dfam = decoy_families(truth)
     # (a loop deciding a decoy family is false by construction: never matched to a true loop, whatever it senses)
@@ -646,7 +786,7 @@ def grade(doc: dict, events: list[dict], truth: dict, loops: dict | None = None,
     if pj is not None:
         pj["kinds_full"] = kinds
     dyn = grade_dynamics(doc, truth, pj) if pj is not None else None
-    lp = grade_loops(loops if loops is not None else loops_of(doc, says), truth, dyn, ts)
+    lp = grade_loops(loops if loops is not None else loops_of(doc, says), truth, dyn, ts, doc=doc, says=says)
     parts = {p: None for p in PARTS}
     if pj is not None:
         for c in ("found", "key", "states", "ends", "types", "relations", "clean"):
@@ -654,7 +794,7 @@ def grade(doc: dict, events: list[dict], truth: dict, loops: dict | None = None,
     if dyn is not None:
         for c in ("stocks.P", "stocks.R", "flows.P", "flows.R"):
             parts[c] = dyn[c]
-    for c in ("found", "P", "sensor", "valves", "sign", "lag", "setpoint"):
+    for c in ("found", "P", "sensor", "valves", "sign", "lag", "setpoint", "decides"):
         parts[f"loops.{c}"] = lp.get(c)
     if pj is not None:
         pj = {k: v for k, v in pj.items() if k != "kinds_full"}
@@ -666,7 +806,7 @@ def grade(doc: dict, events: list[dict], truth: dict, loops: dict | None = None,
 SHORT = {"proj.found": "pj", "proj.key": "key", "proj.states": "sts", "proj.ends": "end", "proj.types": "typ",
          "proj.relations": "rel", "proj.clean": "cln", "stocks.P": "stP", "stocks.R": "stR", "flows.P": "flP",
          "flows.R": "flR", "loops.found": "lp", "loops.P": "lpP", "loops.sensor": "lsen", "loops.valves": "lval", "loops.sign": "lsgn",
-         "loops.lag": "llag", "loops.setpoint": "lsp"}
+         "loops.lag": "llag", "loops.setpoint": "lsp", "loops.decides": "ldec"}
 
 
 def summarise(rows: list[tuple[str, dict]], keys=PARTS) -> list[tuple[str, dict]]:

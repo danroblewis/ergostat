@@ -1,6 +1,7 @@
 """Per-object loop shapes (numbers/dyninfer/shapes.py) and their drafts (numbers/shapedraft.py), on small made-up
-records: a reconciler whose live children reach each parent's field, a scaler law on its own records' moves, a reaction
-on the same object, and a record with none of them, where nothing is found."""
+records: a reconciler whose live children reach each parent's field, a per-object law on its own records' moves (and
+one with no decision record, shown only by the objects it moves), a reaction on the same object, and a record with
+none of them, where nothing is found."""
 
 from __future__ import annotations
 
@@ -150,14 +151,96 @@ def test_convergence_needs_another_parent_to_beat():
     assert not sh.find(reconciler(n=1))["convergence"]
 
 
-def test_scaler_law_beats_copies():
+def test_a_per_object_law_beats_copies_held_out():
+    """The scaler's count moves to ceil(count x reading / 60): found per object by the hazard (``object_laws``), its
+    form one of the hazard's, reading the object's own reading, the count and the copy written beside it one
+    decision."""
     f = sh.find(scaler())
-    ls = [x for x in f["scalers"] if x["family"].endswith("{Scaler}") or x["family"].endswith("watch")]
-    assert ls, f["scalers"]
+    ls = [x for x in f["laws"] if x["family"].endswith("{Scaler}") or x["family"].endswith("watch")]
+    assert len(ls) == 1, f["laws"]
     x = ls[0]
-    assert x["target"] == "data.object.spec.target" and x["reading"] == "data.object.status.util"
-    assert x["exact"] >= 0.8 and x["exact"] - x["copy"][0] >= 0.3 and x["setpoint"] == 60
-    assert "data.object.status.current" in x["aliases"] or x["decision"] == "data.object.status.current"
+    assert x["decision"] in ("own:data.object.status.current", "own:data.object.status.desired"), x
+    assert x["reading"] == "own:data.object.status.util" and x["sign"] == 1 and x["p"] <= 0.05 and x["bits"] > 0
+    assert not f["scalers"]
+
+
+def crews(seed=4, hours=8.0, teams=5, follower=False):
+    """Teams whose waiting work is recorded every 90 s; a dispatcher program brings in an agent (a record of the agent,
+    naming its team) when a team's waiting needs more than it has (ceil(waiting / 4)) and lets one go when it has two
+    more; it writes no decision of its own. ``follower``: the team's record also carries a number computed from its
+    waiting (it acts on nothing)."""
+    rng = random.Random(seed)
+    evs = []
+    ts = {f"team-{rng.randrange(10**6):06d}": {"wait": 0, "agents": [], "rate": rng.uniform(0.008, 0.016),
+                                              "ph": rng.uniform(0, 6)} for _ in range(teams)}
+    for tid, x in ts.items():
+        for _ in range(2):
+            a = f"agent-{rng.randrange(10**9):09d}"
+            x["agents"].append(a)
+            evs.append({"source": "roster", "type": "joined", "time": T0, "data": {"agent": a, "team": tid}})
+    t, dt = T0, 30.0
+    while t < T0 + hours * 3600:
+        t += dt
+        for tid, x in ts.items():
+            lam = x["rate"] * (1 + 0.9 * math.sin(2 * math.pi * (t - T0) / 14400 + x["ph"]))
+            x["wait"] += sum(1 for _ in range(3) if rng.random() < lam * dt / 3)
+            x["wait"] = max(0, x["wait"] - sum(1 for _ in x["agents"] if rng.random() < dt / 200))
+            if int(t - T0) % 90 == 0:
+                d = {"team": tid, "waiting": x["wait"]}
+                if follower:
+                    d["pressure"] = x["wait"] * 3 + 1
+                evs.append({"source": "work", "type": "load", "time": t + rng.uniform(0, 3), "data": d})
+            if int(t - T0) % 240 == 0:
+                want = min(8, max(1, math.ceil(x["wait"] / 4)))
+                if len(x["agents"]) < want:
+                    a = f"agent-{rng.randrange(10**9):09d}"
+                    x["agents"].append(a)
+                    evs.append({"source": "roster", "type": "joined", "time": t + 5, "data": {"agent": a, "team": tid}})
+                elif len(x["agents"]) > want + 1:
+                    a = x["agents"].pop(0)
+                    evs.append({"source": "roster", "type": "left", "time": t + 5, "data": {"agent": a, "team": tid}})
+    evs.sort(key=lambda e: e["time"])
+    return evs
+
+
+def test_a_controller_without_decision_records_is_found_by_the_objects_it_moves():
+    """No decision record: the dispatcher shows only as agents joining and leaving a team. The per-object law reads the
+    live agents naming each team (their own records: joined, then the family that is their last, left) against the
+    team's waiting, sign +1; and is drafted with its evidence in record terms."""
+    f = sh.find(crews())
+    ls = [x for x in f["laws"] if x["child"] == "roster/joined"]
+    assert ls, f["laws"]
+    x = ls[0]
+    assert x["family"] == "work/load" and x["reading"] == "own:data.waiting" and x["sign"] == 1
+    assert x["ends"] == ["roster/left"]
+    d = next(d for d in sd.drafts(f)["dynamics"] if d["key"] == f"shape:law:work/load:{x['decision']}")
+    assert d["raw"] and d["evidence"]["decides"] == {"family": "roster/joined", "path": None}
+    assert d["evidence"]["sensor"] == {"family": "work/load", "path": "data.waiting"}
+
+
+def test_a_number_computed_from_the_reading_is_no_decision():
+    """A number computed from the waiting moves as often as it does: it holds no output between passes, so it never
+    decides (``HOLDS``); the dispatcher's law is still the one found."""
+    f = sh.find(crews(follower=True))
+    assert not [x for x in f["laws"] if "pressure" in x["decision"]], f["laws"]
+    assert [x for x in f["laws"] if x["child"] == "roster/joined"]
+
+
+def test_an_occurrence_id_is_one_never_seen_again_but_never_a_version():
+    """A family whose records each carry a value no other record holds is a record of occurrences (a pick naming the
+    unit picked), however short the value; a whole number written as text (a resource version) is not one."""
+    rng = random.Random(7)
+    evs = []
+    for k in range(400):
+        sku = f"s{k % 6}x"
+        evs.append({"source": "w", "type": "pick", "time": T0 + k, "data": {"pick": f"p{k:05d}q", "sku": sku}})
+        if k % 20 == 0:
+            for j in range(6):
+                evs.append({"source": "w", "type": "level", "time": T0 + k + 0.5 + j / 10,
+                            "data": {"sku": f"s{j}x", "on_hand": rng.randint(0, 50), "rv": str(1000 + k * 10 + j)}})
+    ix = sh.Index(evs)
+    assert "w/pick" in ix.occurrences and "w/level" not in ix.occurrences
+    assert ix.of.get("s1x") == "w/level"
 
 
 def test_reaction_on_the_same_object_against_shifted_triggers():
@@ -175,7 +258,8 @@ def test_nothing_in_a_record_of_none():
     evs = [{"source": "s", "type": "tick", "time": T0 + 60 * k + rng.uniform(0, 5),
             "data": {"host": f"h{k % 3}", "load": rng.uniform(0, 1), "ok": rng.random() < 0.9}} for k in range(600)]
     f = sh.find(evs)
-    assert not f["convergence"] and not f["scalers"] and not [x for x in f["reactions"] if x.get("strong")]
+    assert not f["convergence"] and not f["scalers"] and not f["laws"] and \
+        not [x for x in f["reactions"] if x.get("strong")]
 
 
 def _apply(tmp_path, events):
@@ -236,13 +320,13 @@ def test_engine_drafts_wait_for_their_projections_then_carry_the_shape():
     found = sh.find(evs)
     ds = sd.engine(found, SimpleNamespace(items={}), 3600.0)
     pj = [d for d in ds if d["what"] == "projection"]
-    lp = [d for d in ds if d["what"] == "loop" and d["key"].startswith("shape:scaler:")]
+    lp = [d for d in ds if d["what"] == "loop" and d["key"].startswith("shape:law:")]
     assert pj and lp and lp[0]["raw"] is None and lp[0]["waits"]
     assert all(isinstance(d["proj"]["yaml"], str) and yaml.safe_load(d["proj"]["yaml"])["key"] for d in pj)
     have = SimpleNamespace(items={d["projection"]: object() for d in pj})
     ready = [d for d in sd.engine(found, have, 3600.0) if d["key"] == lp[0]["key"]][0]
     lo = ready["raw"]["loop"]
-    assert lo["shape"] == "scaler" and lo["key"] == ready["key"] and lo["families"] and lo["span_s"] == 3600.0
+    assert lo["shape"] == "law" and lo["key"] == ready["key"] and lo["families"] and lo["span_s"] == 3600.0
     # (evidence the change pipeline can check: the structure object modelling3's pass keeps for the draft)
     assert [r["evidence"] for r in ready["raw"]["reasons"]] == [f"structure:ergostat.structure/{ready['key']}"]
 
