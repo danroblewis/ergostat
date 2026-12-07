@@ -70,6 +70,19 @@ def post(live, body: bytes) -> tuple[int, dict]:
     p = live.get()
     settings = _settings(p)
     t = time.perf_counter()
+    spec = getattr(getattr(p, "model", None), "spec", None)
+    if spec is not None:                         # (an items section of ergostat's own projection: its bookkeeping, not
+        from ..modelquery.answer import own_projection    # the system's work: the instance puts it out of reach)
+        for s in sections:
+            if s.get("projection"):
+                s["internal"] = not own_projection(spec, str(s["projection"]))
+    header = {}
+    try:                                         # (what the header counts: the review checks the page conveys it)
+        from .. import state as st
+        off = st.goals_off(live.snapshot(p, 3600.0, None), names=True)
+        header["stuck"] = sorted(set(off["system"]) | {g for v in off["own"].values() for g in v})
+    except Exception:
+        pass
     answers = _ask(live, p, sections, params)
     asked_s = round(time.perf_counter() - t, 3)
     inst = z3page.instance(sections, answers, band, drawn, fold, width)
@@ -87,7 +100,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
 
     def run():
         try:
-            res = z3page.solve(inst, settings, prev)
+            res = z3page.solve(inst, settings, prev, header=header)
             res["profile"]["asked"] = asked_s
             res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
             log.info("ergostat: layout/solve %s: %s, %d placed, %.1f s (%d candidates)", page, "solved" if res.get("ok")

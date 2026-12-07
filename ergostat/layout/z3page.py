@@ -102,6 +102,7 @@ RELAX_ORDER = ["first screen filled", "no holes", "more novel than shared", "eye
                "off shown first", "takeaways first", "takeaways on the page", "page length", "packed", "dense",
                "conveys something"]
 COLS = 12
+UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
 GAP = {"wide": 16, "medium": 12, "narrow": 12}                                      # description.ts GAPS row
 OPTIONS = {"height", "legend", "split", "spark", "layout", "form", "columns", "per-row"}              # the options the page applies (draw:)
@@ -181,6 +182,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         own = s.get("kind")
         # (relevance: the subject's own whole-slice sections 0; a part of it (a scope, a projection's items) 1)
         distance = 0 if s.get("section") == "candidate" else 1 if (s.get("label") or s.get("section") == "items") else 0
+        if s.get("internal"):
+            distance = UNREACHED                     # (ergostat's own projection: not a part of the subject at all)
         rs = [r for r in G.renderings(ch, own, band) if set(r["options"]) <= OPTIONS]
         # (a stock-and-flow drawing laid out as a snake of N stocks a row: its size measured by the page, `KEY|snake:N`;
         # each a rendering of the diagram with the draw options layout: snake, per-row: N)
@@ -211,7 +214,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                  "section": s.get("section"), "distance": distance, "chars": ch, "empty": bool(ch.get("empty"))}
             c["takeaways"] = tks
             dz = [t["distance"] for t in tks if isinstance(t.get("distance"), int | float)]
-            c["distance"] = min(dz) if dz else distance   # (its takeaways' parts' distance; records: the section's)
+            c["distance"] = distance if distance == UNREACHED else min(dz) if dz else distance
+            c["internal"] = bool(s.get("internal"))
             c["options"] = []
             for r in rr:
                 for w in spans:
@@ -283,6 +287,10 @@ class Model:
             if self.on.get("relevant") and c["distance"] > self.th["distance"]:
                 self.out[c["id"]] = {"group": c["group"], "options": len(c["options"]), "by": {"relevant": len(c["options"])},
                                      "candidate": c}
+                continue
+            if c.get("empty") or all(o["form"] == "empty" for o in c["options"]):
+                self.out[c["id"]] = {"group": c["group"], "options": len(c["options"]),
+                                     "by": {"nothing to draw": len(c["options"])}, "candidate": c}
                 continue
             for o in c["options"]:
                 bad = [f for f in ("legible", "dense", "conveys something") if self.on.get(f) and not _passes(f, o, self.th)]
@@ -615,7 +623,7 @@ def _n(x: float) -> str:
 # ================================================================= solving
 
 def solve(inst: dict, settings: dict | None = None, previous: dict | None = None, why_not: bool = True,
-          log=lambda *a: None) -> dict:
+          log=lambda *a: None, header: dict | None = None) -> dict:
     """Solve one page: the families as hard rules (given up in RELAX_ORDER, said, only when the whole set is
     unsatisfiable), the coverage aspirations raised, the preferences as MaxSMT, the why-not cores for each section left
     out or kept off the first screen. Returns the placement, the conflicts and the profile (where the time went)."""
@@ -754,11 +762,15 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             if g in groups:
                 continue
             cs = []
+            if any("nothing to draw" in x["by"] for x in xs):
+                cs.append({"id": "nothing to draw", "says": "its answer is empty: nothing to draw", "kind": "fact"})
             for f in ("relevant", "legible", "dense", "conveys something"):
                 n = sum(x["by"].get(f, 0) for x in xs)
                 if n:
-                    cs.append({"id": f, "says": M.says[f] + f" (it breaks it in {n} of its {sum(x['options'] for x in xs)}"
-                               f" renderings and spans){_fact(f, xs)}", "kind": "hard"})
+                    says = M.says[f] + f" (it breaks it in {n} of its {sum(x['options'] for x in xs)} renderings and spans)"
+                    if f == "relevant" and any(x["candidate"].get("internal") for x in xs):
+                        says = "it is ergostat's own projection, not a part of the subject (relevant)"
+                    cs.append({"id": f, "says": says + _fact(f, xs), "kind": "hard"})
             conflicts.append({"panel": g, "what": "on the page", "constraints": cs})
         for g, ps in groups.items():
             if left() < 5:
@@ -779,7 +791,10 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     prof["checks"] = checks
     prof["total"] = round(time.perf_counter() - t0, 3)
     unconv = M.unconveyable
-    return {"ok": True, **lay, "aspiration": asp, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
+    from .review import review
+    res = {"ok": True, **lay, "conflicts": conflicts}
+    found = review(inst, res, S, header)
+    return {"ok": True, "review": found, **lay, "aspiration": asp, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
             "conflicts": conflicts, "unconveyable": unconv, "top_takeaway": M.top_t,
             "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES},
             "thresholds": th, "profile": prof, "measured": measured, 

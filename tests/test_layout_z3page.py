@@ -46,7 +46,7 @@ def test_an_empty_answer_is_left_out_by_the_rules_and_said_why(solved):
     assert "nothing" not in solved["placed"]
     why = [c for c in solved["conflicts"] if c["panel"] == "nothing"]
     assert why and why[0]["what"] == "on the page"
-    assert {"conveys something"} <= {x["id"] for x in why[0]["constraints"]}
+    assert {"nothing to draw"} <= {x["id"] for x in why[0]["constraints"]}
 
 
 def test_empty_space_and_data_ink_are_measured(solved):
@@ -67,3 +67,18 @@ def test_settings_are_checked_and_applied():
     s = Z.settings_of({"thresholds": {"data_ink": 40}, "families": {"eyes: looks": True}})
     assert s["thresholds"]["data_ink"] == 40 and s["families"]["eyes: looks"] is True
     assert s["thresholds"]["fill_first"] == Z.THRESHOLDS["fill_first"]
+
+
+def test_the_page_review_runs_on_every_solve_and_flags_an_internal_projection():
+    from ergostat.layout.review import review
+    inst = page()
+    for c in inst["candidates"]:
+        if c["group"] == "items":
+            c["internal"] = True               # (as layout_solve marks ergostat's own projection, put on the page)
+    res = {"placed": {"items": {"candidate": "items", "form": "whole"}}, "conveyed_first": [], "conflicts": []}
+    found = review(inst, res, Z.settings_of(None), {"stuck": ["changes-through"]})
+    assert {f["check"] for f in found} >= {"a", "b", "d"}, found
+
+
+def test_a_solved_page_carries_its_review(solved):
+    assert isinstance(solved["review"], list)

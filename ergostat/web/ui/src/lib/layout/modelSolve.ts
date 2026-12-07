@@ -34,6 +34,8 @@ export interface ModelResult {
   profile: { total: number; instance: number; why_not: number; preferences?: number; asked?: number; size: Record<string, number>;
     grounding: Record<string, number>; checks: { what: string; result: string; seconds: number }[] };
   hash: string;
+  /** the page review's findings (ergostat/layout/review.py) */
+  review?: { check: string; severity: string; panel?: string; takeaway?: string; finding: string; because?: string }[];
 }
 
 type Reply = { status: "solved" | "solving" | "failed" | "unknown"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
@@ -57,11 +59,18 @@ export function useModelSolve(input: ModelInput | null): { result: ModelResult |
       else if (r.status === "solving" && r.job) {
         if (r.previous) setGot((g) => ({ ...g, previous: r.previous! }));
         const job = r.job;
-        timer = window.setTimeout(() => apiGet<Reply>("layout/solve", { job }).then(settle).catch((e) => fail(e)), 2000);
+        timer = window.setTimeout(() => apiGet<Reply>("layout/solve", { job }).then(settle).catch(() => { timer = window.setTimeout(ask, 3000); }), 2000);
       } else setGot((g) => ({ ...g, solving: false, error: r.error || r.layout?.why || `the model's solve ${r.status}` }));
     };
-    const fail = (e: unknown) => { if (live) setGot((g) => ({ ...g, solving: false, error: String((e as Error)?.message || e) })); };
-    apiSend<Reply>("layout/solve", input).then(settle).catch(fail);
+    // (a server restarting a moment: asked again, the layout drawn kept, a few times before it is said)
+    let tries = 0;
+    const ask = () => apiSend<Reply>("layout/solve", input).then(settle).catch(fail);
+    const fail = (e: unknown) => {
+      if (!live) return;
+      if (++tries < 6) { timer = window.setTimeout(ask, 3000); return; }
+      setGot((g) => ({ ...g, solving: false, error: String((e as Error)?.message || e) }));
+    };
+    ask();
     return () => { live = false; window.clearTimeout(timer); };
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   return got;
@@ -87,10 +96,14 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
       placedBy: [`${p.component} (${p.rid}), ${p.w}/12 x ${p.h} px${p.top ? ", on the first screen" : ""}`, `data-ink ${Math.round(p.data_ink * 100)}%`],
       note: p.conveys.slice(0, 4) };
   });
-  const trace: SolveTrace = { version: 1, mode: "weighted", unit: "demerits", total: 0, terms: [], questions: [],
+  // (what the page conveys, as the explain view's questions: each takeaway a placed panel conveys)
+  const questions = r.order.flatMap((k) => r.placed[k].conveys.map((w) => ({ id: `${k}:${w}`, weight: 1, answering: [k], folded: [], words: w })));
+  const conflicts: Conflict[] = [...r.conflicts, ...(r.review || []).map((f) => ({ ...(f.panel ? { panel: f.panel } : {}),
+    what: `page review (${f.check}): ${f.finding}`, constraints: f.because ? [{ id: "because", says: f.because, kind: "fact" as const }] : [] }))];
+  const trace: SolveTrace = { version: 1, mode: "weighted", unit: "demerits", total: 0, terms: [], questions,
     candidates: keys.filter((k) => !placed[k]).map((k) => ({ id: k, title: titles[k] || k, kind: "", origin: "candidate", importance: 0, why: "",
       empty: false, decision: "folded", because: (r.conflicts.find((c) => c.panel === k)?.constraints || []).map((c) => c.id).join(", ") || "left out" })),
-    panels, runnersUp: [], conflicts: r.conflicts, rescored: true,
+    panels, runnersUp: [], conflicts, rescored: true,
     search: { evaluated: 0, work: 0, ms: r.profile.total * 1000, winner: "model", exact: "finished", ended: "model", budget: 0, traceMs: 0 } } as unknown as SolveTrace;
   return { band, width, fold, order: r.order, rows: [], placed, links: [], gap, folded, terms: {}, said: {}, total: 0, satisfied: true,
     search: { evaluated: 0, work: Object.values(r.profile.size || {}).reduce((a, b) => a + (b || 0), 0), ms: r.profile.total * 1000, winner: "exact", exact: "finished", ended: "converged" },
