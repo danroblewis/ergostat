@@ -912,6 +912,10 @@ def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
         if vals:
             return float(statistics.median(vals)), (f"handed by {src.rsplit(':', 1)[0]} object by object (each "
                                                     f"{key}'s {src.rsplit(':', 1)[1]}: their sum's median)")
+    lab = lp.get("labelled") or {}
+    if lab.get("setpoint") is not None:     # (labelled by AI where the program would assume or read a line: ailabel)
+        return float(lab["setpoint"]), (f"labelled: {lab.get('agreed')}, within the levels kept; the program's own: "
+                                        f"{lab.get('setpoint_was') or 'none'}")
     hz_ = ((lp.get("evidence") or {}).get("hazard") or {})
     law = None
     if hz_.get("sp") is not None:
@@ -1045,6 +1049,9 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         says = (f"{decides} acts as a controller: its decisions follow {sensor or lp['sensor']} "
                 f"(sign {lp['sign']:+d}, {fit_says}), lag "
                 f"{lp.get('lag_s', 0):.0f}s, every {period:.0f}s; setpoint {how}; a {rung} by how regularly it decides")
+        if lp.get("labelled"):                      # (AI's labels: who agreed, and the program's re-check)
+            lb = lp["labelled"]
+            says += f"; labelled by AI: {lb.get('agreed')}" + (f"; re-checked: {lb['recheck']}" if lb.get("recheck") else "")
         cl = (m.get("claims") or {}).get(ln)
         if cl is not None:                          # (its tests, said: closure, the timing null, its slips)
             from .dyninfer import claims as claims_
@@ -1165,6 +1172,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                            and m["flows"][v]["from"] != lp["sensor"]}),   # (a decision they capped: not judged)
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
                         **({"law": hz_} if hz_ else {}),        # (when it acts and how much; its slips' band)
+                        **({"labelled": {k: v for k, v in lp["labelled"].items() if k != "setpoint_was"}}
+                           if lp.get("labelled") else {}),
                         **({"owned": {"key": owned["key"], "setpoint": owned["setpoint"], "early": owned["early"], "on": "error",
                                       "gap": owned.get("gap"),
                                       "most": owned["most"],

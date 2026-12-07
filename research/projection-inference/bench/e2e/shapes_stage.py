@@ -20,7 +20,7 @@ for _d in (str(REPO), str(HERE)):
         sys.path.insert(0, _d)
 
 
-def write(events: list[dict], mdir: Path, info: dict) -> dict:
+def write(events: list[dict], mdir: Path, info: dict, found: dict | None = None) -> dict:
     """The shapes' drafts written into ``mdir``'s model: ``info`` gains ``written``, ``refused``, ``unexpressed``,
     ``says`` and ``shapes_s``."""
     import yaml
@@ -32,7 +32,7 @@ def write(events: list[dict], mdir: Path, info: dict) -> dict:
     from ergostat.numbers import yamledit as ye
     from ergostat.numbers.dyninfer import shapes as sh
     t = time.perf_counter()
-    found = sh.find(events)
+    found = sh.find(events) if found is None else found
     props = sd.drafts(found)
     info.setdefault("written", [])
     info.setdefault("refused", [])

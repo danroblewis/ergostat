@@ -362,7 +362,9 @@ def dump_model(m: dict, path: Path) -> None:
 
 
 def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=(), passes: int = 3,
-                   seed: int = 0, log=None, most: int = MOST, dump: Path | None = None) -> dict:
+                   seed: int = 0, log=None, most: int = MOST, dump: Path | None = None, hook=None) -> dict:
+    """``hook(m, events, spec, info)``: called on the finder's model before anything is drafted (a step between the
+    finder and the writer, as ``ailabel_stage`` adds one)."""
     import yaml
 
     from ergostat import model as mdl
@@ -384,6 +386,8 @@ def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=
             "written": [], "refused": [], "waiting": [], "unexpressed": [], "says": {}, "claims": claims_of(m)}
     if dump is not None:
         dump_model(m, Path(dump))
+    if hook is not None:
+        hook(m, events, mdl.load(mdir).spec, info)
     done: set = set()
     for _ in range(max(1, passes)):
         spec = mdl.load(mdir).spec

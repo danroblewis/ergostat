@@ -78,6 +78,8 @@ LIB_EXEC_FLAGS |= {"--generations", "--seconds", "--population"}   # modelling_g
 LIB_EXEC_FLAGS |= {"--batch"}   # modelling_naive_bayes, modelling_lda
 LIB_EXEC_FLAGS |= {"--events"}   # modelling3: the newest events its structure finder reads, at most
 LIB_EXEC_FLAGS |= {"--asks"}     # modelling3: who answers modelling's questions in the owner's place (story 21)
+LIB_EXEC_FLAGS |= {"--ai-label", "--ai-label-n", "--ai-label-daily"}   # modelling3: its labelling step's model, its
+#                                                                        labellers, its money a day (numbers/ailabel.py)
 LIB_DATA_FLAGS |= {"--seed", "--tol", "--lr", "--momentum", "--spread", "--alpha", "--gamma", "--a", "--c", "--A", "--margin"}   # modelling_gradient/_spsa/_kiefer_wolfowitz
 LIB_EXEC_FLAGS |= {"--steps", "--sample", "--draws"}   # modelling_gradient/_spsa/_kiefer_wolfowitz
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor

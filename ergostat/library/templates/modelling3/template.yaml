@@ -102,6 +102,17 @@ params:
     default: structure
     choices: [structure, owner, all]
     description: 'who answers modelling''s questions (story 21: what it could not settle) under accept all: structure (the default: policy answers a question of structure the record leans to by 0.75 or more, with that reading; a near-even one is yours), owner (every one is yours), or all (policy answers each with the reading the record leans to, however little). An assumed setpoint is asked apart, always yours (numbers/assumed.py)'
+  ai-label:
+    type: string
+    default: "off"
+    choices: ["off", opus, sonnet, haiku]
+    description: 'the AI labelling step (numbers/ailabel.py; off by default: no AI, no money): each controller family and reaction the programs drafted labelled by independent AI labellers of this model (its role, what it senses, its sign, lag and setpoint); a loop all agree on that a program re-checks on the record is drafted, marked inferred and labelled, and judged as any loop; a split one is asked in the Inbox. Asked again only when the candidates change'
+  ai-label-daily:
+    type: number
+    default: 2
+    min: 0
+    max: 1000
+    description: the most the AI labelling step spends in a day, in dollars (within the project's budget too)
   churn:
     type: number
     default: 20
@@ -579,7 +590,7 @@ blocks:
     function: infer
     description: infers the record's dynamics on the model's projections (dyninfer over the newest dynamics-events events) and drafts each stock, flow, quantity, observed loop and cascade as an object of ergostat.structure - found with the change the model can express, waiting for what it stands on, or unexpressed with why
     goal: {name: dynamics-current, fresh: true}
-    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow} --search ${search} --asks ${asks}
+    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow} --search ${search} --asks ${asks} --ai-label ${ai-label} --ai-label-daily ${ai-label-daily}
     every: 1m
     timeout: 10m
     in: +stock.dynamics-due

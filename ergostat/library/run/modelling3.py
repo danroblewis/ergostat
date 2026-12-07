@@ -27,7 +27,9 @@ and the record's newest events, and ``numbers/dyndraft`` drafts what the model c
         reading (a tenth of a second or more of start-up and loading, every ten seconds, for each of its sensors)
 
 Each prints its reading (a sensor's) or nothing on standard output, and a line for the log on standard error. Nothing
-here spends money or starts an AI."""
+here spends money or starts an AI, but the structure finder's labelling step when the use turns it on
+(``ai-label``: ``--ai-label MODEL``, ``numbers/ailabel.py``): the programs' candidates labelled by independent AI
+labellers, at most ``--ai-label-daily`` dollars a day, asked again only when the candidates change."""
 
 from __future__ import annotations
 
@@ -148,8 +150,60 @@ def declared(spec) -> list[str]:
     return sorted(n for n in dd.every_projection(spec) if n not in inferred)
 
 
+LABELS = "ailabel"          # the store's meta key: the labellers' answers by their candidates' signature, and the spend
+LABELS_KEPT = 20           # candidate sets whose answers are kept
+
+
+def _label(p, m, ai: dict | None) -> None:
+    """The labelling step on a pass's model (``numbers/ailabel.py``) when the use turns it on: the candidates' answers
+    reused while the candidates are the same (no call), else asked of ``ai["n"]`` labellers within the day's dollars
+    (``ai["daily"]``) and the project's budget (``modeller.asked``); what it cost and what it did said."""
+    if not ai or str(ai.get("model") or "off") == "off":
+        return
+    import json
+    from ...numbers import ailabel as al
+    from ...numbers import modeller as md
+    from ...numbers.modeller_spend import Capped
+    st = _store()
+    with st.opened(p) as c:
+        kept = st.meta(c, LABELS, {}) or {}
+    answers = kept.setdefault("answers", {})
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    spent = float((kept.get("spent") or {}).get(day) or 0.0)
+    daily = float(ai.get("daily") or 0.0)
+    rws = al.rows(m)
+    sig = al.signature(rws) if rws else None
+    if rws and sig not in answers:
+        est = ai["n"] * md.unsaid(al.prompt(m, rws), ai["model"])["usd"] / 4    # (its reserve: four times what it says)
+        if daily and spent + est > daily:
+            note(f"dynamics: labelling skipped: the day's ${spent:.2f} of ${daily:.2f} is spent (about ${est:.2f} "
+                 f"wanted)")
+            return
+
+    def call(text, model, timeout):
+        return md.asked(p, text, model, timeout)
+    try:
+        lab = al.label(m, None, None, n=int(ai["n"]), model=ai["model"], call=call, kept=answers)
+    except Capped as e:
+        note(f"dynamics: labelling stopped: {e}")
+        return
+    except Exception as e:                              # noqa: BLE001  (said; the pass drafts as the programs found)
+        note(f"dynamics: labelling failed ({type(e).__name__}: {e}); drafted as the programs found")
+        return
+    usd = float((lab.get("cost") or {}).get("usd") or 0.0)
+    kept["spent"] = {day: round(spent + usd, 4)}
+    for k in list(answers)[:-LABELS_KEPT]:
+        answers.pop(k, None)
+    with st.opened(p) as c:
+        st.set_meta(c, LABELS, json.loads(json.dumps(kept, default=str)))
+    cn = lab.get("counts") or {}
+    note(f"dynamics: labelled {cn.get('rows', 0)} candidates by {ai['n']} labellers ({ai['model']}, "
+         f"${usd:.3f}{', answers kept' if (lab.get('cost') or {}).get('kept') else ''}): "
+         + ", ".join(f"{k} {v}" for k, v in cn.items() if k != "rows"))
+
+
 def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | None = None,
-          before: float | None = None):
+          before: float | None = None, ai: dict | None = None):
     """The model of the newest ``most`` events over the model's projections: the joint structure search's
     (``dyninfer.search.improve``, at most ``budget`` units of its work, ``SEARCH_CAP_S`` seconds a ceiling, the owner's
     declared projections never changed) and its
@@ -176,11 +230,13 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
             m = search.improve(evs, projs, cut, work=budget, budget_s=SEARCH_CAP_S, declared=declared(spec),
                                sayable=True, apart=apart)
             _answers(p, spec, m)
+            _label(p, m, ai)
             return m, evs, search.proposals(m, spec)
         except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
             note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")
     m = dyninfer.infer(evs, projs, cut)
     _answers(p, spec, m)
+    _label(p, m, ai)
     return m, evs, None
 
 
@@ -278,7 +334,7 @@ def verdicts(p) -> dict:
     return out
 
 
-def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
+def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | None = None) -> dict:
     """The structure finder (see the module's words): what the joint structure search found, each draft said as an
     object."""
     from ...numbers import dyndraft as dd
@@ -286,7 +342,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
     t = time.perf_counter()
     seq = p.events.last_seq()
     now = time.time()                    # (the pass reads the world's events stamped before it began)
-    m, evs, props = infer(p, spec, most, budget, before=now)
+    m, evs, props = infer(p, spec, most, budget, before=now, ai=ai)
     drafts, was_last = _read(p)
     out = {"found": 0, "waiting": 0, "unexpressed": 0, "kept": 0, "read": len(evs)}
     # (the world's events to now, counted on from the last pass's count: a turned-down draft's evidence grows by them)
@@ -595,6 +651,12 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--regrow", type=float, default=1.25)
         ap.add_argument("--asks", default="structure", choices=("structure", "owner", "all"),
                         help="who answers modelling's questions under accept: all (read by the Inbox, story 21)")
+        ap.add_argument("--ai-label", default="off",
+                        help="the labellers' model (off: none; numbers/ailabel.py): the programs' candidates "
+                             "labelled by AI, accepted on unanimity and a program re-check")
+        ap.add_argument("--ai-label-n", type=int, default=3)
+        ap.add_argument("--ai-label-daily", type=float, default=2.0,
+                        help="the most the labelling step spends in a day, in dollars")
         ap.add_argument("--search", type=float, default=SEARCH_WORK,
                         help="the joint structure search's budget a pass, in its units of work (0: stage 1's "
                              "inference alone)")
@@ -606,7 +668,9 @@ def main(argv: list[str]) -> int:
             elif a.command == "follow":
                 print(follow(p))
             elif a.command == "dynamics":
-                got = find(p, max(1000, min(a.events, 500_000)), a.regrow, max(0.0, min(a.search, 1_000_000.0)))
+                ai = {"model": a.ai_label, "n": max(2, min(a.ai_label_n, 7)), "daily": max(0.0, a.ai_label_daily)}
+                got = find(p, max(1000, min(a.events, 500_000)), a.regrow, max(0.0, min(a.search, 1_000_000.0)),
+                           ai=ai)
                 note("dynamics: " + ", ".join(f"{k} {v}" for k, v in got.items()))
             else:
                 got = propose(p)

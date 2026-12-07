@@ -256,6 +256,36 @@ ten times over on one model.
   turned away); with them it is 0.70 to 0.90 until the change is written (at about 14 minutes: found at 4, held out
   10), then 0.002 to 0.003.
 
+## AI labels the programs' candidates (off by default)
+
+`with: {ai-label: opus}` (or `sonnet`, `haiku`; `off` by default: no AI, no money) adds one step between the structure
+finder and the writer (`numbers/ailabel.py`, insight report §5 step 7). The programs draft the candidates: each
+controller family dyninfer found (its records followed by its valves' events, with or without a loop), and on the bench
+each reaction the shapes finder found too weak to draft alone. Three independent labellers (`ai-label-n` on the run
+line) are each given the same program digest (the stocks and flows by id, each candidate's numbers and the program's
+fits of its actions at each stock; no names the record does not carry) and label each candidate: a controller, the
+outer loop of a cascade, or not one; what it senses, its sign, its lag and its setpoint.
+
+- **Accepted** only when every labeller agrees (the role, the sensor, the sign) **and** a program re-check confirms it
+  on the record, no AI: the controller has valves, and what it does after each record moves with the labelled level
+  the labelled way in both halves of the record (|r| 0.3, or 0.6 in the one half a dormant level moves in), never at a
+  level its own valves fill. A loop so accepted is drafted as any loop is, marked inferred and `labelled` (who agreed,
+  the re-check in its words), and judged as any loop is (loopjudge holds it out).
+- **What the programs settled stays theirs**: a loop a claims test refused (closure, the timing null, echoes,
+  feedforward) is never overruled by agreement; a program's sign, or a setpoint its records carry or its law implies,
+  is never replaced. A labelled setpoint is used only where the program would assume the median or read a line's
+  crossing, within the levels the record kept.
+- **Split** (the labellers disagree, or agree against a program's test, sign, setpoint or re-check): never written,
+  never dropped: an Inbox question (`ergostat.assumption`, kind `ask`), each loop the labellers said a button and "not
+  a loop" the last; the lean is even, so policy never answers it under `asks: structure`. The answer is a declared fact
+  the next pass keeps.
+- **Cost**: asked again only when the candidates change (their answers kept by the candidates' signature), at most
+  `ai-label-daily` dollars a day (2 by default) and within the project's budget; each pass's log line says what it cost.
+  About $0.13-0.25 a call with Opus on the bench's systems (three calls a pass).
+
+AI is never asked for loops without a program's candidate: on records with no decision families labellers agree on
+plausible rules the data does not show (insight wave2-5-4).
+
 ## What you will see, and where
 
 - **`/ergostat.structure`**: every piece of structure found, what it says (the fit, the lag, the setpoint and how it

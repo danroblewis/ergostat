@@ -180,6 +180,13 @@ def drafted(m: dict, spec, found: list[dict], declared: dict | None = None) -> l
                              f"assumed (asked in the Inbox: keep it or say the level)"),
                     "reading": f"{d['setpoint']:g}", "sure": "can't tell", "by": "program", "value": 0.0,
                     "stable": f"{d['setpoint']:g}"})
+    # ---- what the AI labellers split on, or agreed on against a program's test, sign or re-check (numbers/ailabel.py):
+    #      the owner's question, never written and never dropped (a near-even lean: policy leaves it to the owner)
+    from . import ailabel as al
+    for q in al.questions(m, nm):
+        if q["decides"] and q["decides"] in (declared.get("labels") or {}):
+            continue
+        out.append(q)
     # ---- ends and keys of the projections, as lines
     ends: dict[tuple, int] = {}
     left: set = set()
@@ -283,12 +290,14 @@ def answered_keys(p, spec) -> set:
 
 def declared(p, spec) -> dict:
     """The answers given, as the facts a pass keeps: ``{sensors: {decides: sensor}}``."""
-    out: dict = {"sensors": {}}
+    out: dict = {"sensors": {}, "labels": {}}
     for it in _items(p, spec, ["answered"]):
         a = (it.fields or {}).get("answer") or {}
         if not isinstance(a, dict):
             continue
-        if a.get("sensor") and a.get("decides"):
+        if isinstance(a.get("label"), dict) and a["label"].get("decides"):
+            out["labels"][a["label"]["decides"]] = a["label"]
+        elif a.get("sensor") and a.get("decides"):
             out["sensors"][a["decides"]] = a["sensor"]
     return out
 
@@ -299,6 +308,9 @@ def apply(m: dict | None, said: dict) -> None:
     if not m:
         return
     m["declared"] = said
+    if said.get("labels"):                       # (a labelling question answered: numbers/ailabel.py)
+        from . import ailabel as al
+        al.answered(m, said["labels"])
     for lp in (m.get("loops") or {}).values():
         s = said.get("sensors", {}).get(lp.get("decides"))
         if not s or s == lp.get("sensor") or s not in (m.get("stocks") or {}):
