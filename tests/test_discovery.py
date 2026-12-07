@@ -480,6 +480,7 @@ def test_each_system_is_searched_on_its_own_leaves_first_within_the_budget(tmp_p
         clock[0] += 60
         return {**ANSWER, "flows": [], "gains": [], "unexplained": {}}
     monkeypatch.setattr(dv, "search", search)
+    monkeypatch.setattr(dv, "missing", lambda: [])   # the search is the fake above: the extra is not needed here
     monkeypatch.setattr(modelling, "now", lambda: clock[0])
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ERGOSTAT_STATE_DIR", str(p.dir))
