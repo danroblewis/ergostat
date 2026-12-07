@@ -142,6 +142,18 @@ Meaning-preserving changes to how it is solved, each giving the answer a check o
   satisfiable coverage levels of `$system` (each a page the SMT core and the plain SAT core found and checked) and,
   incrementally, to the master after a packer's no-good; `pb.lemma_format=pb` likewise. The plain SAT core and the
   SMT core never disagreed (88 checks, every sat page checked against the formula).
+- **The preferences, solution-improving** (`PREFERENCES`). The same weighted sum (own component 3, stability 2 and
+  1, first screen by importance) minimised another way. Every preference is asked at once first (sat: the page as
+  before). Else, from the last satisfying page, a page giving up less weight is asked for (a pseudo-Boolean bound
+  under an assumption) until none is (the optimum, proved), a check runs out (`PREF_SECONDS`, 3 s of work) or the
+  preferences' work is spent (`PREF_BUDGET`, 30 s). The page kept is the best found, so never worse than the first
+  satisfying page. Before, a core-guided loop gave up one preference a round. On `$system` and the goal page it ran
+  out at 40 rounds with every check unsat, and the page was then any satisfying one. Measured on the captured
+  bodies (weight given up, before -> after): `$system` 52 -> 34 of 561, the goal page (80 sections) 47 -> 28 of 382,
+  program 9 -> 7 (proved), projection 6 -> 4 (proved), the small goal page and stocks the same. The page was drawn
+  no later: goal 51 -> 36 s, `$system` 35 s both. Measured, not kept: 10 s a check (the last check ran out all
+  the same, 7 s more), the SAT core for the improving checks (more rounds, the same weight, 18 s more), and a bound
+  on the weight in the packer's checks after a no-good in place of the preferences kept (they ran out: goal 63 s).
 - **Stability's span** as one of the section's choices at that span (pure Booleans), not `w[section] == w`: the same,
   since at most one choice is made.
 - **Why-not** keeps every page any check found (`Model.pages`); a question one of them already answers yes (it

@@ -290,3 +290,34 @@ def test_a_rendering_dominated_by_another_component_of_its_section_is_left_out()
     assert {g for g, _ in conv(before)} == {g for g, _ in conv(after)}
     assert {k for _, ks in conv(before) for k in ks} == {k for _, ks in conv(after) for k in ks}
 
+
+
+def test_the_preferences_page_is_never_worse_than_the_first_satisfying_one_and_no_worse_than_the_cores():
+    """Preferences that cannot all hold (a layout last seen in another component than a section's own: stability
+    against own component): the solution-improving search keeps the best page found, proves it the least weight given
+    up here, never gives up more than the page the aspirations left, and no more than the core-guided rounds before."""
+    sections = [
+        {"key": "goals", "title": "Goals", "kind": "table", "query": GOALS_Q, "section": "candidate"},
+        {"key": "items", "title": "Items", "kind": "table", "section": "items",
+         "query": "all | projection instance | items | first 20 | as table"},
+        {"key": "readings", "title": "Readings", "kind": "time-chart", "section": "readings",
+         "query": "$system | as series"},
+    ]
+    answers = {"goals": goals_answer(), "items": ids_answer(), "readings": series_answer()}
+    inst = Z.instance(sections, answers, "wide", None, 300, 1230, "$system")
+    prev = {"placed": {"readings": {"candidate": "readings~stat", "w": 4}, "goals": {"candidate": "goals", "w": 12},
+                       "items": {"candidate": "items~xy", "w": 3}}}
+    got = {}
+    was = Z.PREFERENCES
+    try:
+        for how in ("cores", "improving"):
+            Z.PREFERENCES = how
+            r = Z.solve(inst, Z.settings_of({"thresholds": {"solve_seconds": 60}}), prev, why_not=False)
+            assert r["ok"], r.get("why")
+            got[how] = r["profile"]["preferences_solved"]
+    finally:
+        Z.PREFERENCES = was
+    p = got["improving"]
+    assert p["rounds"] > 1 and p.get("proved"), p          # (not all at once: the search ran, and ended proved)
+    assert p["cost"] <= p["first"] and p["cost"] <= got["cores"]["cost"], got
+    assert 0 < p["kept"] < p["of"], p

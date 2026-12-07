@@ -129,6 +129,13 @@ COLS = 12
 WORK_PER_SECOND = 10_000_000                     # the SMT core (the master's solver)
 FD_WORK_PER_SECOND = 3_000_000                   # the SAT core (QF_FD: Model.fd_check)
 WALL_FACTOR = 30                                 # (no solve's deadline: a check's clock backstop, times its budget)
+PREFERENCES = "improving"                        # (how the preferences' weighted sum is minimised: "improving", a
+#                                                   page of less weight given up asked for from the last satisfying one
+#                                                   until none is; "cores", the core-guided rounds before, kept to compare)
+PREF_SECONDS = 3.0                               # s of work: one improving check of the preferences (one that runs out
+#                                                   ends the search; at 10 s the last check ran out on $system and the
+#                                                   goal page all the same, 7 s more each)
+PREF_BUDGET = 30.0                               # s of work: all the improving checks of one solve
 CORE_REFINE = True                               # (why-not's deletion shrinks by each trial's own core)
 NEARBY_SECONDS = 0.5                             # (a search for a witness near the page solved: Model.nearby)
 HOLE_SECONDS = 5.0                               # s: a master check while the holes' level is still an aspiration
@@ -1340,35 +1347,78 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     for k, (wgt, why, c) in enumerate(sorted(soft, key=lambda x: -x[0])):
         b = z3.Bool(f"prefer:{why}:{k}")
         M.s.add(z3.Implies(b, c))
-        lits.append((b, why, wgt))
-    on = [b for b, _, _ in lits]
+        lits.append((b, why, wgt, c))
+    on = [b for b, _, _, _ in lits]
     given_up: list[str] = []
     model = None
-    for _ in range(40):
-        if left() < 10:
-            break
-        r = timed("preferences", base + on, min(20.0, left()))
+    pref = {"method": PREFERENCES, "of": len(lits), "weight": sum(w for _, _, w, _ in lits), "rounds": 0}
+
+    def cost(m) -> int:                              # (the weight of the preferences a page does not meet)
+        return sum(w for _, _, w, c in lits if not z3.is_true(m.eval(c, model_completion=True)))
+
+    if PREFERENCES == "improving" and lits:
+        # (solution-improving, anytime: every preference asked at once first (sat: the page as before); else from the
+        # last satisfying page, a page of less weight given up asked for until none is (the optimum, proved), a check
+        # runs out of work or the preferences' work is spent. The objective is the same weighted sum; only how it is
+        # sought changed. The page kept is the best found, never worse than the one the aspirations left)
+        tw = M.spent()
+        pref["first"] = cost(last) if last is not None else None
+        r = timed("preferences", base + on, min(20.0, left()))       # (as before: the same page when sat)
+        pref["rounds"] = 1
         if r == z3.sat:
             model = M.s.model()
-            break
-        if r != z3.unsat:
-            break
-        core = set(str(x) for x in M.s.unsat_core())
-        drop = [b for b in on if str(b) in core]
-        if not drop:
-            break
-        # (the lightest in the core; never named `last`, the last satisfying page this falls back on: given that name it
-        # made the fallback a Boolean, "'BoolRef' object has no attribute 'eval'" on the owner's $system)
-        lightest = min(drop, key=lambda b: next(w for x, _, w in lits if x is b))
-        on = [b for b in on if b is not lightest]
-        given_up.append(next(y for x, y, _ in lits if x is lightest))
-    # (on a page of fifty sections most below the fold, the rounds run out with every check unsat, each round giving up
-    # one panel's first-screen wish: the page is then any satisfying one, every preference lost ($system and the goal
-    # page, 2026-12-07). Tried: the lightest weight given up a class at a time after the rounds (still unsat to weight
-    # 3, its check undecided in 30-65 s: +40-60 s, no preference kept), the heaviest kept first greedily (58 s of
-    # checks, slower), a section's preferences one literal per section (as many rounds, slower). Open: docs/solver)
-    if model is None:                                # (the budget spent: the last satisfying page, never none)
-        model = M.s.model() if M.check(base, min(60.0, max(left(), 10.0))) == z3.sat else last
+        elif last is not None:
+            best_m, best_c = last, cost(last)
+            k = 0
+            while best_c > 0 and left() > 10 and M.spent() - tw < PREF_BUDGET:
+                k += 1
+                g = z3.Bool(f"prefer:cost<{best_c}:{k}")
+                M.s.add(z3.Implies(g, z3.PbLe([(z3.Not(b), w) for b, _, w, _ in lits], best_c - 1)))
+                r = timed(f"preferences: given up under {best_c}", base + [g],
+                          min(PREF_SECONDS, left(), max(1.0, PREF_BUDGET - (M.spent() - tw))))
+                m = M.s.model() if r == z3.sat else None
+                pref["rounds"] += 1
+                if r != z3.sat:
+                    pref["proved"] = r == z3.unsat
+                    break
+                c = cost(m)
+                if c < best_c:
+                    best_m, best_c = m, c
+            model = best_m
+        pref["work"] = round(M.spent() - tw, 3)
+    else:                                            # ("cores": the method before, kept to compare)
+        lits3 = [(b, y, w) for b, y, w, _ in lits]
+        for _ in range(40):
+            if left() < 10:
+                break
+            r = timed("preferences", base + on, min(20.0, left()))
+            pref["rounds"] += 1
+            if r == z3.sat:
+                model = M.s.model()
+                break
+            if r != z3.unsat:
+                break
+            core = set(str(x) for x in M.s.unsat_core())
+            drop = [b for b in on if str(b) in core]
+            if not drop:
+                break
+            # (the lightest in the core; never named `last`, the last satisfying page this falls back on: given that
+            # name it made the fallback a Boolean, "'BoolRef' object has no attribute 'eval'" on the owner's $system)
+            lightest = min(drop, key=lambda b: next(w for x, _, w in lits3 if x is b))
+            on = [b for b in on if b is not lightest]
+            given_up.append(next(y for x, y, _ in lits3 if x is lightest))
+        if model is None:                            # (the budget spent: the last satisfying page, never none)
+            model = M.s.model() if M.check(base, min(60.0, max(left(), 10.0))) == z3.sat else last
+    if model is not None and lits:
+        met = [z3.is_true(model.eval(c, model_completion=True)) for _, _, _, c in lits]
+        pref["cost"], pref["kept"] = cost(model), sum(met)
+        if PREFERENCES == "improving":
+            given_up = [y for (_, y, _, _), ok in zip(lits, met) if not ok]
+            # (what the page drawn keeps, the packer's checks after a no-good assume. Measured, not kept: a bound on
+            # the weight given up instead (any preferences), whose checks after a no-good ran out: goal page 36 -> 63 s;
+            # the improving checks by the SAT core: more rounds, the same cost, 18 s more)
+            on = [b for (b, _, _, _), ok in zip(lits, met) if ok]
+    prof["preferences_solved"] = pref
     prof["preferences"] = round(time.perf_counter() - t, 3)
     # 4. the subproblem: the packer places what the master chose; a first-screen set it cannot place is a no-good,
     # and the master is asked again (with the preferences it kept)
