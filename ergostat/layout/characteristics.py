@@ -249,12 +249,15 @@ def _series(a: dict) -> dict:
     filled = [m for m in measures if m["points"]]
     lo = min((m["min"] for m in filled), default=None)
     hi = max((m["max"] for m in filled), default=None)
+    # (a count of rows by time that is zero in every bucket counted nothing: none of its rows is in the window, an
+    #  empty answer as the same rows' list in the window is, not a line along zero)
+    counted = [m for m in filled if m["kind"] != "count" or m["max"] != 0 or m["min"] != 0]
     return {"series": len(ss), "points": max((m["points"] for m in measures), default=0),
             "time": {"from": times[0] if times else None, "to": times[-1] if times else None, "span": span,
                      "step": step, "points": len(times)},
             "measures": measures, "range": {"min": lo, "max": hi}, "kinds": kinds, "roles": roles, "candles": candles,
             "units": sorted({str(m["unit"]) for m in measures if m["unit"]}),
-            "volatility": vol, "empty": not filled, "count": len(ss),
+            "volatility": vol, "empty": not counted, "count": len(ss),
             "text": {"names": _text_stats([len(str(s.get("name") or "")) for s in ss])},
             "states": {"off": 0, "warning": 0}}
 

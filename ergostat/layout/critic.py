@@ -536,6 +536,8 @@ def information_of(p: dict, results: list) -> tuple[float, str, bool]:
         read = [n for n in nums if n]
         if not read:
             return 0.0, "no reading in the window", False
+        if all((sr.get("kind") or sr.get("role")) == "count" and n and not any(n) for sr, n in zip(r["series"], nums)):
+            return 0.0, "nothing counted in the window", False     # (characteristics: a count zero in every bucket)
         if not any(max(n) - min(n) > 1e-12 for n in read):
             return 0.35, "a flat line all the window" if len(read) == 1 else f"its {len(read)} series flat all the window", False
         return 1.0, "", False

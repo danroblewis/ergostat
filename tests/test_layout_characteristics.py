@@ -117,3 +117,18 @@ def test_a_column_is_as_wide_as_its_letters_are_drawn_not_seven_px_a_letter():
          "rows": [[fault, 1234567]], "total": 1}
     cols = {c["name"]: c["chars"] for c in cat.table_columns(characteristics(a))}
     assert cols["id"] == 41 and cols["n"] == 9
+
+
+def test_a_count_zero_in_every_bucket_is_an_empty_answer():
+    """A count of rows by time that is zero in every bucket counted nothing (none of its rows in the window): an empty
+    answer, as the same rows' list in the window is, not a line along zero (the program page's "counts" chart of an
+    inbox whose one decision was asked before the window). A count above zero somewhere, or a flat reading, is not."""
+    from ergostat.layout.characteristics import characteristics
+    zeros = {"shape": "series", "times": [0, 30, 60], "series": [{"name": "inbox", "kind": "count", "values": [0, 0, 0]}]}
+    assert characteristics(zeros)["empty"] is True
+    some = {**zeros, "series": [*zeros["series"], {"name": "lb", "kind": "count", "values": [0, 3, 0]}]}
+    assert characteristics(some)["empty"] is False
+    flat = {**zeros, "series": [{"name": "spend", "kind": "rate", "unit": "$/h", "values": [0, 0, 0]}]}
+    assert characteristics(flat)["empty"] is False
+    from ergostat.layout import critic
+    assert critic.information_of({"_kind": "time-chart"}, [zeros])[:2] == (0.0, "nothing counted in the window")

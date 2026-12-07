@@ -306,6 +306,9 @@ export function informationOf(def: Def, kind: string, result: Result | undefined
     const nums = ss.map(numbersOf);
     const read = nums.filter((n) => n.length);
     if (!read.length) return { info: 0, said: "no reading in the window", prose: false };
+    // (a count of rows zero in every bucket counted nothing: none of its rows in the window; characteristics.py)
+    if (ss.every((s, i) => String(s.kind ?? s.role ?? "") === "count" && nums[i].length > 0 && nums[i].every((x) => x === 0)))
+      return { info: 0, said: "nothing counted in the window", prose: false };
     const moving = read.filter((n) => Math.max(...n) - Math.min(...n) > 1e-12).length;
     if (moving) return none;
     return { info: 0.35, said: read.length > 1 ? `its ${read.length} series flat all the window` : "a flat line all the window", prose: false };
