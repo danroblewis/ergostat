@@ -221,3 +221,11 @@ def test_an_empty_list_is_no_word_and_a_records_size_is_existence():
     doc = T.takeaways_for({"id": "d", "query": "$system | goals | as document",
                            "answer": {"shape": "document", "value": {"name": "g", "value": 1, "setpoint": 2}}})
     assert all(t["importance"] <= 0.1 for t in doc if t["says"].endswith("fields"))
+
+
+def test_two_queries_drawing_the_same_figure_say_one_thing():
+    a = {"shape": "dynamics", "nodes": [{"id": "stock.s", "kind": "stock"}, {"id": "flow.f", "kind": "flow"}],
+         "edges": [{"source": "flow.f", "target": "stock.s"}]}
+    k1 = {t["key"] for t in T.takeaways_for({"id": "p", "query": "$system | stocks | as dynamics", "answer": a})}
+    k2 = {t["key"] for t in T.takeaways_for({"id": "q", "query": "$system | flows | as dynamics", "answer": a})}
+    assert k1 == k2

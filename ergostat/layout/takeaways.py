@@ -32,6 +32,8 @@ rules, reviewed like the solver's)."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import statistics
@@ -776,8 +778,12 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
     if wired:
         layers, breadth = _layers(ids, pairs)
         kinds = sorted({str(x.get("kind") or "") for x in nodes} - {""})
+        # (keyed by what it draws, its parts and wires, never by the query that asked it: two queries drawing the same
+        # stock and flow are one figure, said once, not two drawings of routed-tickets on one page)
+        drawn = hashlib.sha1(json.dumps([sorted(ids), sorted(p for p in pairs if p[0] in label and p[1] in label)])
+                             .encode()).hexdigest()[:12]
         o.add("structure", f"{len(ids)} parts in {layers} stages" + (f" ({', '.join(kinds)})" if kinds else ""),
-              ["drawing"], [], "projection" if shape == "process" else "", f"structure:{query}:whole")
+              ["drawing"], [], "projection" if shape == "process" else "", f"structure:drawing:{drawn}")
     # (a part wired to nothing in the model: what the model does not explain, invariant 7: a program whose effects no
     # stock, flow or loop captures; said as that part's own state, the same proposition wherever it is drawn)
     for x in nodes:
