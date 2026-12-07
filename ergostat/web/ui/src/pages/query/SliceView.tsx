@@ -113,7 +113,10 @@ function captionOf(p: { component?: string; about?: string[]; takeaways?: [strin
   //  a bare row count or a sentence about a measure nothing names; else its most important at that worth)
   const top = p.takeaways?.[0];
   const said = p.caption !== undefined ? p.caption ?? null : top && top[1] >= worth ? top[0] : null;
-  if (p.component === "diagram" || p.component === "graph") return said ? `${subject}: ${said}` : subject;
+  // (a takeaway that names its subject already is said alone: "unsolved-held, router-budget: the loop holding
+  //  unsolved-held is stuck" read as a list glued to a sentence)
+  if (p.component === "diagram" || p.component === "graph")
+    return said ? (parts.some((x) => said.includes(x)) ? said : `${subject}: ${said}`) : subject;
   return said;
 }
 

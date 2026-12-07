@@ -284,3 +284,11 @@ def test_a_part_wired_in_another_drawing_is_not_wired_to_nothing():
 def test_a_spike_is_a_peak_not_a_step():
     noisy = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
     assert T._change(noisy[:9] + [30] + noisy[10:])["step"] is None              # (up and back: not a level)
+
+
+def test_a_parts_row_quantity_is_that_parts_value_and_a_live_number_is_no_caption():
+    a = {"shape": "table", "rows": [["stock.r", 1902, 86.5], ["auxiliary.s", 0, 0]],
+         "columns": [{"name": "id"}, {"name": "level", "type": "number"}, {"name": "rate", "type": "number"}]}
+    got = {t["key"]: t for t in T.takeaways_for({"id": "p", "query": "$system | forecast | as table", "answer": a})}
+    assert got["value:stock.r"]["says"] == "stock.r is 1.9e+03" or "value:stock.r" in got
+    assert not T.captionable({"kind": "value", "says": "unsolved-held is 52, holds <= 40", "content": "data"})

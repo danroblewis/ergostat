@@ -427,7 +427,11 @@ class Model:
                 # or its headings are template ink; the rules cannot tell them apart, the reader can)
                 same = (a["h"], a["load"], a["numbers"], a["looks"]) == (b["h"], b["load"], b["numbers"], b["looks"])
                 return (a is not b and a["w"] == b["w"] and set(a["conveys"]) == set(b["conveys"])
-                        and a["grow"] >= b["grow"]
+                        # (a reaches what b can grow to, when b can grow at all: a drawing with no height range
+                        # "grows" only to its own height, and that made the shorter of two drawings saying the same
+                        # never dominate the taller: the control drawing with ten lone collectors over it, 561 px,
+                        # kept beside the same drawing without them, 479 px, and chosen to fill the first screen)
+                        and (a["grow"] >= b["grow"] or b["grow"] <= b["h"])
                         and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
                         and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
                         and (not same or ratio(a) > ratio(b)))

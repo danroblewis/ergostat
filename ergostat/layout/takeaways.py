@@ -341,8 +341,8 @@ def _column_kinds(cols: list, rows: list) -> dict:
         distinct = len({str(x) for x in vals})
         if typ == "series":
             out[name] = "series"
-        elif name in STATE_COLUMNS:
-            out[name] = "state"
+        elif name in STATE_COLUMNS and not (vals and all(_num(x) is not None for x in vals)):
+            out[name] = "state"                  # (a word; a column of numbers named level is a stock's quantity)
         elif typ == "time":
             out[name] = "time"
         elif name.lower() in ID_NAMES or role == "link" and name not in ("name",):
@@ -506,6 +506,18 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
             says = f"{r[ki]} is {_fmt(cell(r, 'value'))}" + (f", keeps {cell(r, ref)}" if ref else "")
             o.add("value", says, [f"row:{i}:value"] + ([f"row:{i}:{ref}"] if ref else []), [row_parts[i][0]],
                   "goal", f"value:{row_parts[i][0]}", sur)
+
+    # a part's quantity in its row (a stock's level, a part's value or latest reading): that part's value, the same
+    # proposition its line or its sparkline says ("routed-tickets 1,902" from the forecast's row and from its
+    # sensor's sparkline was said twice)
+    qcol = next((c for c in ("level", "value", "latest", "now") if c in names and kinds[c] == "measure"), None)
+    if qcol and row_role != "goal":
+        for i, r in enumerate(rows):
+            pid, prole = row_parts[i]
+            x = _num(cell(r, qcol))
+            if x is not None and (prole or "") in ("stock", "flow", "auxiliary", "budget", "projection"):
+                o.add("value", f"{r[ki]} is {_fmt(x)}", [f"row:{i}:{qcol}", f"row:{i}:{key}"], [pid], prole,
+                      f"value:{pid}", content="" if x else "absence")
 
     # measures: the largest (an outlier when it stands apart), the spread
     for mc in [n for n in names if kinds[n] == "measure" and not (row_role == "goal" and n == "value")]:
@@ -868,7 +880,9 @@ def _document(o: _Out, a: dict, query: str, parts: dict):
 # them ("count stepped", "value: 0") names nothing a reader can find
 UNNAMED = {"count", "value", "n", "rows", "total", "sum", "series", "rate", "number"}
 _BARE_ROWS = re.compile(r"^\d[\d,]* rows?\b")
-_RESTATED = re.compile(r" is -?[\d.,]+(e[+-]?\d+)?$")       # "router-spend is 0": the figure's own latest number
+_RESTATED = re.compile(r" is -?[\d.,]+(e[+-]?\d+)?($|,)")    # "router-spend is 0", "unsolved-held is 52, holds <= 40":
+# the figure's own number, which the figure states live (a caption written at the solve can disagree with it: 52 under
+# a drawing that says 55)
 
 
 def captionable(t: dict) -> bool:
