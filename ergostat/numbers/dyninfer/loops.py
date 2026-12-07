@@ -363,12 +363,14 @@ def _subsets(act: dict, src_col: list[float] | None) -> list[tuple[str, list[int
     return out
 
 
-def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: dict) -> list[dict]:
+def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: dict, hazard: bool | None = None
+                ) -> list[dict]:
     """Each sensor (a stock, or a gauge of a sum of stocks) at each lag, for one decision series: the out-of-sample fit
     on each subset of the decisions (``_subsets``), beside the setpoint handed to the controller when it is handed one.
     A stock the controller's own valves move that the decisions predict better after them than it predicts them before
     *follows* the decisions (the agents a staffing level calls in): it is what is acted on, never the sensor."""
-    if HAZARD and 2 * LEAST <= len(act["y"]) <= HZ_MOST:
+    hazard = HAZARD if hazard is None else hazard
+    if hazard and 2 * LEAST <= len(act["y"]) <= HZ_MOST:
         got = _fit_hazard(rec, act, sensors, lags, ctx)
         if any(f["ok"] for f in got) or len(act["y"]) >= 3 * LEAST:
             return got
@@ -1308,6 +1310,10 @@ def infer(rec: Record, model: dict) -> dict:
             fits = {}       # (a family with no valve, that hands none a value, closes no loop: never scored)
         else:
             fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
+            if HAZARD and not any(f["ok"] for fs in fits.values() for f in fs):
+                # (a controller the hazard finds no law of in any of its series (a ReplicaSet's counts its records
+                #  carry, each a near copy of another): fitted as before, for the claims' own tests to judge)
+                fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx, hazard=False) for a in acts}
         prep[fam_name(fam)] = {"acts": acts, "sensors": mine_s, "lags": lags, "cx": cx, "fits": fits}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
@@ -1478,9 +1484,14 @@ def _best(acts: list[dict], fits: dict, avoid: set | None = None, read: set | No
     explains ``INTEGRAL`` of what the level does at a shorter lag (the level then follows the error late only because
     it sums it)."""
     per = {}
+    # (where the hazard found a law in any of its series, the controller is read by it: a line fitted to a series it
+    #  found none in is on another scale, never compared with its bits)
+    lawful = HAZARD and any(f.get("hazard") and f["ok"] for a in acts for f in fits.get(a["what"], []))
     for a in acts:
         for f in fits.get(a["what"], []):
             if avoid and f["sensor"] in avoid:
+                continue
+            if lawful and not f.get("hazard"):
                 continue
             if f["ok"] and _r2(f) >= R2_MIN and (a["what"] not in per or _r2(f) > _r2(per[a["what"]][1])):
                 per[a["what"]] = (a, f)
