@@ -151,7 +151,9 @@ def column_drops(c: dict) -> list[list[str]]:
         [n for n, x in have.items() if x.get("role") == "measure" and n not in ident + ["state", "status", "value"]]
     rest = [str(x["name"]) for x in cols if str(x["name"]) not in keys]
     if keys and rest and len(cols) > 2 and (not out or set(out[-1]) != set(rest)):
-        out.append(list(dict.fromkeys(names + rest)))
+        # (the key columns alone: never one of them left out, though another set may leave it out (an id that repeats
+        # an agent's name qualified): the program's blocks table drew its numbers with no row named)
+        out.append([n for n in dict.fromkeys(names + rest) if n not in keys])
     return out
 
 

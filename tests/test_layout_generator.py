@@ -224,3 +224,18 @@ def test_a_box_plot_is_offered_only_for_a_distribution_of_samples_or_quartiles()
     assert "box" not in forms({"shape": "table"})
     assert "box" in forms({"shape": "distribution", "form": "samples"})
     assert "box" not in forms({"shape": "distribution", "form": "bins"})
+
+
+def test_the_narrowest_column_set_keeps_the_row_named():
+    """The narrowest set is the key columns alone: the column that names the row is never left out of it, though
+    another set may leave it out (an id that repeats the agent column qualified, "block.deploy-feed" beside
+    "deploy-feed"): the program page's blocks table drew its numbers and no row's name."""
+    from ergostat.layout.characteristics import characteristics
+    from ergostat.layout.generator import column_drops
+    rows = [[f"block.f{i}", "program", i, f"long text of the {i}th, longer than twenty-four letters", f"f{i}", "idle"]
+            for i in range(10)]
+    a = {"shape": "table", "columns": [{"name": "id", "type": "text", "role": "link"}, {"name": "type", "type": "text"},
+         {"name": "recorded", "type": "number", "role": "measure"}, {"name": "about", "type": "text"},
+         {"name": "agent", "type": "text"}, {"name": "state", "type": "text"}], "rows": rows}
+    sets = column_drops(characteristics(a))
+    assert "id" not in sets[-1] and "recorded" not in sets[-1], sets
