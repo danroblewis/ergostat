@@ -199,9 +199,12 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
         st = {"series": s, "panes": (len(read) or s) if opts.get("split") == "series" else kinds}
     elif kind == "spans":
         lanes = int(chars.get("lanes") or 1)
-        cfg["lane"] = lanes > 1
+        # (drawn in lanes when it has several, or when the engine names its lane column, which the page is given
+        # (z3page span_cols): one block's 201 items made drew one 70 px lane where a labelled row each said 3,512 px)
+        laned = lanes > 1 or bool(chars.get("lane_role"))
+        cfg["lane"] = laned
         st = {"lanes": lanes, "lane_chars": int(chars.get("lane_chars") or 8),
-              "labels": 0 if lanes > 1 else int((chars.get("spans") or {}).get("total") or 0)}
+              "labels": 0 if laned else int((chars.get("spans") or {}).get("total") or 0)}
     elif kind == "document":
         if chars.get("shape") == "table":
             cols = chars.get("column") or []

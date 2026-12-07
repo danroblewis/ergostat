@@ -234,6 +234,9 @@ def _table_cols(cfg: dict, stats: dict) -> list:
 STATE_KEYS = ("state", "status", "health", "outcome")    # a column of a row's state word (general.tsx STATE_KEYS)
 
 
+NAMING = ("name", "title")             # the columns that name a table's row (general.tsx keyColumns)
+
+
 def _key_cols(cols: list) -> list:
     """panels/kinds/general.tsx keyColumns: the named keys, else the first, a link, its state and a measure, at most
     four."""
@@ -243,11 +246,13 @@ def _key_cols(cols: list) -> list:
     shown = [c for c in cols if not c["aside"] or c["format"] == "link"]
     if not shown:
         return []
-    first = shown[0]
-    links = [c for c in shown[1:] if c["format"] == "link"][:1]
-    measure = next((c for c in shown[1:] if c not in links and (c["num"] or c["format"] in
+    # (the column that names the row, when it has one, else its first: the program page's parts table, narrow, drew
+    # "kind" alone, "block" ten times, its names "when wider")
+    first = next((c for c in shown if c["name"] in NAMING), shown[0])
+    links = [c for c in shown if c is not first and c["format"] == "link"][:1]
+    measure = next((c for c in shown if c is not first and c not in links and (c["num"] or c["format"] in
                     ("number", "bar", "sparkline", "duration", "ago"))), None)
-    state = next((c for c in shown[1:] if c["name"] in STATE_KEYS), None)     # (its rows' state word)
+    state = next((c for c in shown if c is not first and c["name"] in STATE_KEYS), None)     # (its rows' state word)
     keep = [first, *links, *([state] if state else []), *([measure] if measure else [])]
     return [c for c in cols if any(c is k for k in keep)]
 

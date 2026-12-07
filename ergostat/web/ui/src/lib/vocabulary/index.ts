@@ -138,15 +138,17 @@ function tableCols(cfg: PanelCfg, stats: Stats): Col[] {
 }
 /** panels/kinds/general.tsx keyColumns: the named keys, else the first, a link, its rows' state and a measure, at most
  *  four. */
+const NAMING = ["name", "title"];     // the columns that name a table's row (general.tsx keyColumns)
 function keyCols(cols: Col[]): Col[] {
   const named = cols.filter((c) => c.key);
   if (named.length) return named;
   const shown = cols.filter((c) => !c.aside || c.format === "link");
   if (!shown.length) return [];
-  const first = shown[0];
-  const links = shown.slice(1).filter((c) => c.format === "link").slice(0, 1);
-  const measure = shown.slice(1).find((c) => !links.includes(c) && (c.num || ["number", "bar", "sparkline", "duration", "ago"].includes(c.format)));
-  const state = shown.slice(1).find((c) => ["state", "status", "health", "outcome"].includes(c.name));
+  // (the column that names the row, when it has one, else its first; vocabulary.py _key_cols)
+  const first = shown.find((c) => NAMING.includes(c.name)) ?? shown[0];
+  const links = shown.filter((c) => c !== first && c.format === "link").slice(0, 1);
+  const measure = shown.find((c) => c !== first && !links.includes(c) && (c.num || ["number", "bar", "sparkline", "duration", "ago"].includes(c.format)));
+  const state = shown.find((c) => c !== first && ["state", "status", "health", "outcome"].includes(c.name));
   const keep = [first, ...links, ...(state ? [state] : []), ...(measure ? [measure] : [])];
   return cols.filter((c) => keep.includes(c));
 }

@@ -151,3 +151,18 @@ def test_one_items_events_drawn_with_changes_are_sized_as_its_history():
     plain = G.renderings(ch, "log", "wide@1408")[0]["H"][12]
     drawn = G.renderings({**ch, "draw": {"compact": True, "changes": True}}, "log", "wide@1408")[0]["H"][12]
     assert abs(drawn - 336) <= 12 and plain < 200, (plain, drawn)
+
+
+def test_spans_with_a_lane_the_engine_names_are_sized_in_lanes():
+    """A table whose lane column the engine names (role lane: a block's items made, lane `block`) is drawn in its
+    lanes, the page given that column (z3page span_cols): one block's many items one lane, not a labelled row each
+    (one block's 201 items drew 70 px where 3,512 were laid out)."""
+    from ergostat.layout import generator as G
+    from ergostat.layout.characteristics import characteristics
+    rows = [[f"ticket/{i}", "route-ticket", 1000.0 + i, 1010.0 + i] for i in range(201)]
+    a = {"shape": "table", "columns": [{"name": "item", "type": "text"}, {"name": "block", "type": "text", "role": "lane"},
+         {"name": "first", "type": "time", "role": "start"}, {"name": "last", "type": "time", "role": "end"}], "rows": rows}
+    ch = characteristics(a)
+    assert ch["lanes"] == 1 and ch["lane_role"] is True
+    hs = [r["H"][6] for r in G.renderings(ch, "table", "wide@1408") if r["component"] == "spans"]
+    assert hs and max(hs) < 120, hs

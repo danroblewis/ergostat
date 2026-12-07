@@ -348,6 +348,8 @@ def _table(a: dict) -> dict:
                     next((n for n in ("lane", "label", "id") if n in names),
                          next((str(c.get("name")) for c in cols if c.get("type") == "text"), None)))
         out["lane"] = lane
+        # (a lane column the engine names (role lane): the page is given it (z3page span_cols) and draws its lanes)
+        out["lane_role"] = any(c.get("role") == "lane" for c in cols)
         li = names.index(lane) if lane in names else None
         per: dict = {}
         for r in rows:

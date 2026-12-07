@@ -282,7 +282,9 @@ export function keyColumns(cols: ColumnDef[], typed: Map<string, string | undefi
   const named = Array.isArray(keys) ? keys.map(String) : typeof keys === "string" ? keys.split(",").map((x) => x.trim()) : null;
   if (named) return cols.filter((x) => named.includes(x.name));
   const shown = cols.filter((x) => x.title !== "" || x.format === "link");    // (a column with no title is an aside)
-  const first = shown[0];
+  // (the column that names the row, when it has one, else its first: a narrow parts table drew "kind" alone, "block"
+  // ten times, its names "when wider"; lib/vocabulary keyCols)
+  const first = shown.find((x) => x.name === "name" || x.name === "title") ?? shown[0];
   const links = shown.filter((x) => x !== first && x.format === "link");
   const measure = shown.find((x) => x !== first && !links.includes(x) && (typed.get(x.name) === "number"
     || ["number", "bar", "sparkline", "duration", "ago"].includes(String(x.format || ""))));
