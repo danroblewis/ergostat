@@ -47,6 +47,13 @@ export const said = (parts: [string, string[] | string | undefined][]) => parts
   .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join("; ");
 
 const firstOf = (cols: Col[], ...types: ColType[]) => cols.find((c) => types.includes(c.type))?.name;
+/** The first text column that groups the rows (fewer distinct values than rows, at most GROUPS): a column of ids, one
+ *  value a row, groups nothing (a scatter of moves by item drew a legend of 500 ids and no canvas). */
+const GROUPS = 12;
+const groupOf = (cols: Col[], recs: Rec[]) => cols.find((c) => c.type === "text" && (() => {
+  const n = new Set(recs.map((x) => String(x[c.name] ?? ""))).size;
+  return n <= GROUPS && n < recs.length;
+})())?.name;
 const numbersOf = (cols: Col[], but: (string | undefined)[] = []) => cols.filter((c) => c.type === "number" && !but.includes(c.name)).map((c) => c.name);
 
 // ---- each general component's defaults
@@ -140,7 +147,7 @@ export function pointsOf(r: Result, draw: Rec, ordered = false): { result: Resul
   if (x === y) x = "row";
   const xs = recs.map((rec, i) => (x === "row" ? i + 1 : finite(rec[x])));
   const ys = recs.map((rec) => finite(rec[y]));
-  const by = firstOf(cols, "text");
+  const by = groupOf(cols, recs);
   const series = by && draw.color_by == null && !ordered ? [...new Set(recs.map((rec) => String(rec[by] ?? "")))].map((g) => ({ name: g,
     xs: xs.filter((_, i) => String(recs[i][by] ?? "") === g), values: ys.filter((_, i) => String(recs[i][by] ?? "") === g), ids: null }))
     : [{ name: y, xs, values: ys, ids: null }];
