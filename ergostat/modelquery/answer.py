@@ -763,14 +763,18 @@ def _covered_projections(st: State) -> list[str]:
     f = st.sel.focus
     if f is not None and f.startswith("projection.") and f in st.sel.parts:   # (projection P: its focus, 7.2)
         return [f.split(".", 1)[1]]
-    parts = A.covered(st)
+    return projections_of_parts(g, spec, A.covered(st))
+
+
+def projections_of_parts(g, spec, parts: set[str]) -> list[str]:
+    """The projections a set of parts covers: algebra.projections_covered's, and the one counting each goal's stock."""
     more = set()
     for x in parts:
         n = g.nodes.get(x)
         gl = (getattr(spec, "goals", None) or {}).get(n.name) if n is not None and n.kind == "goal" else None
         if gl is not None and f"{gl.of.kind}.{gl.of.name}" in g.nodes:
             more.add(f"{gl.of.kind}.{gl.of.name}")
-    return A.projections_covered(g, parts | more)
+    return A.projections_covered(g, set(parts) | more)
 
 
 def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.Rows, int]:
@@ -3095,9 +3099,12 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         _to_focus(st)                                # (as document, as series after a singular: its focus's)
         if last.args.get("shape") == "document":
             st.sel.focus_of = None                   # (one row: one part, as goal X | as document always said)
+    general = bare == PLAN_GENERAL                  # (the plan, its candidates generated: layout/candidates_gen.py)
+    if general:
+        bare = "plan"
     if bare in (True, "plan") and st.rows is None and (last is None or last.name != "as"):
         if bare == "plan":
-            return slice_plan(text_, st, t0, values)
+            return slice_plan(text_, st, t0, values, general=general)
         return slice_view(live, p, text_, st, values, since, until, points, deadline, past, t0)
     if bare == "plan" and st.rows is not None and (last is None or last.name != "as"):
         offered = offered_questions(a, text_, values)  # (a perspective's rows: its own questions, no slice's sections)
@@ -3195,7 +3202,8 @@ SECTIONS = ("dynamics", "control", "process", "parts", "items", "readings", "eve
 # each section's own step: what its heading appends to keep it alone, at its own (deeper) bounds (12.3)
 HEADING = {"dynamics": "| as dynamics", "control": "| as control", "process": "| as process", "parts": "| as table",
            "readings": "| as series", "events": "| events | as log", "runs": "| runs | as table"}
-ASKED = (True, "plan", "member", *SECTIONS)      # the bare words a request may say (query/parse.py)
+PLAN_GENERAL = "plan-general"   # the plan with the candidates generated from the model and the grammar (the page model's)
+ASKED = (True, "plan", PLAN_GENERAL, "member", *SECTIONS)   # the bare words a request may say (query/parse.py)
 
 
 def _then(q: str, step: str) -> str:
@@ -3445,16 +3453,37 @@ def offered_questions(a, text_: str, values: dict, st: State | None = None) -> d
     return got
 
 
+def general_questions(a, text_: str, values: dict) -> dict:
+    """The candidates of a base query generated from the model's structure and the query language's grammar
+    (layout/candidates_gen.py), each asked once here for its characteristics: those that error or are empty left out,
+    what was left out said (``dropped``), the counts (``generated``)."""
+    from ..layout.candidates_gen import generate
+    said = slice_said(a.spec, "$slice", values) if "$slice" in text_ else None
+    base = text_.replace("$slice", said, 1) if said and text_.strip().startswith("$slice") else \
+        text_.replace("$slice", f"({said})") if said and "$slice" in text_ else text_
+
+    def probe(q: str) -> dict:
+        return answer(a.live, a.p, q, values, a.since, a.until, a.points, time.monotonic() + 10, a.past)
+    base, own = base.strip(), text_.strip()
+    got = generate(a.model, base, values, probe=probe)
+    # (each asked as the page will ask it: the base as it is written, $slice and all)
+    mine = lambda q: own + q[len(base):] if q.startswith(base) else q  # noqa: E731
+    cands = [{**{k: v for k, v in c.items() if k != "chars"}, "query": mine(c["query"])} for c in got["candidates"]]
+    return {"kind": got["kind"], "candidates": cands, "generated": got["counts"],
+            "candidates_dropped": got["dropped"][:200]}
+
+
 def _plain_name(t: str) -> bool:
     """A slice that is a system's name alone (``tickets``), no steps after it."""
     import re
     return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", t.strip())) and t.strip() != "all"
 
 
-def slice_plan(text_: str, st: State, t0: float, values: dict | None = None) -> dict:
+def slice_plan(text_: str, st: State, t0: float, values: dict | None = None, general: bool = False) -> dict:
     got = _plan(st, text_)
     if values is not None:
-        got = {**got, **offered_questions(st.a, text_, values, st)}
+        got = {**got, **(general_questions(st.a, text_, values) if general else
+                         offered_questions(st.a, text_, values, st))}
     return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
             "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),
             "took_ms": round((time.monotonic() - t0) * 1000, 1)}

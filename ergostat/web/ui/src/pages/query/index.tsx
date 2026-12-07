@@ -27,6 +27,7 @@ import { CanvasDragContext, choiceOf, choiceText, guessName, sectionPanel, type 
 import { Assistant, type PageSection } from "./Assistant";
 import { KeepLine, type Kept } from "./KeepLine";
 import { isPlan, ONE_RENDERING, SliceView, type ArrangedSection } from "./SliceView";
+import { modelBackend } from "../../lib/layout/modelSolve";
 
 /* The Query page (/query, /SYSTEM/query; docs/stories/02-query-page.md, the owner's 2026-11-30): one panel built
    without its dashboard, like an explorer. A source (the model query first, SQL, PromQL, the record's events), its
@@ -188,7 +189,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
   // (a model query asked for its plan: a bare slice's or a fork's sections, drawn by the slice view, story 11; any
   //  other query is answered as it always is)
   const answers = useComponentAnswers({ ...filled({ panel: kind, query: text.trim() && !log
-    ? [{ ...entryOf(source, text, false), id: "q", ...(source === "model" ? { bare: "plan" } : {}) }] : [] } as PanelDef,
+    ? [{ ...entryOf(source, text, false), id: "q", ...(source === "model" ? { bare: modelBackend() ? "plan-general" : "plan" } : {}) }] : [] } as PanelDef,
     bind), id: "query-answer" });
   const result = answers.by.get("q");
   // a panel opened here that reads $slice (Open in Query): its page's address said as the query it is (the answer's

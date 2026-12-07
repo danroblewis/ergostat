@@ -179,6 +179,15 @@ second on the server for typical pages is plausible; to be measured on the 14 ca
    and whether a rendering at a size conveys it (`ergostat/layout/takeaways.py`, docs/solver/TAKEAWAYS.md).
 3. **The question and template grammar**: general rules from the model's kinds of part to questions and to the query
    steps that answer them; replaces `candidates.py`'s per-kind lists.
+   *Built 2026-12-06 (first cut):* `ergostat/layout/candidates_gen.py`, asked as the plan's `bare: "plan-general"`
+   (the Query page sends it when the constraint model is the backend). No questions and no list by kind: the
+   selections of the base (itself, each plural noun its parts hold, each part by its singular step or `keep`, each
+   scope) × the steps `complete.follows` says may follow (EXPANDS, with the part kinds each reads, `complete.READS`,
+   written beside EXPANDS as the language's own data) × the shapes `as` may name there; every reading of a kind
+   (`rows.READINGS`) and every column of items, asked once and the empty left out; counts by time and by each
+   column the engine marks a dimension. Each asked once, the error, the empty and the same answer left out and said;
+   titles are the parts' names; bounded by graph distance to the subject, steps added, parts covered. Its remaining
+   human choices are listed in its `HUMAN_CHOICES`.
 4. **The encoding** of §2–§5 in the chosen solver, with named constraints for cores.
 5. **Delete** what this replaces: the hand-written search and summed scores, the per-kind candidate lists, most of
    the critic.

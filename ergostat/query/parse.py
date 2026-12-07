@@ -103,7 +103,7 @@ class SourceQuery:
 
 
 MOST_VARS, MOST_VAR_VALUES, MOST_VAR_VALUE = 8, 200, 200
-BARE = (True, "plan", "member", "dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
+BARE = (True, "plan", "plan-general", "member", "dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
 #      (modelquery/answer.py ASKED, written out: this module reads no model query's code)
 DRAFT_ID = re.compile(r"^[0-9a-zA-Z_-]{1,64}$")    # a try's id (spec/trying.py): a bound value, never text of the query
 # the words a page binds into a query (the Design Bible 5.2): SQL takes each as ``:name``, a bound parameter, never

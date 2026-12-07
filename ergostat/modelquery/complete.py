@@ -92,10 +92,34 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "changes": (frozenset({None, "items"}), "changes"),     # (one item explored: docs/stories/20)
     "through": (frozenset({None, "items"}), "through"),
 }
+# Each expand step that takes parts: the kinds of part it reads among them, as answer._expand reads them (its "no goal
+# among these parts", "follows blocks" ...); a step not named reads any part. ``projection`` is a projection or a part
+# one counts (answer._covered_projections); ``item`` is one item (``item ID``). Read by the candidate generator
+# (layout/candidates_gen.py), so a step added here is offered wherever its parts are, with no change there.
+READS: dict[str, tuple[str, ...]] = {
+    **{s: ("projection",) for s in ("states", "fields", "moves", "kinds", "counted", "moved", "writers",
+                                    "readers", "associations")},
+    "items": ("projection", "item"),                     # (item I | items: the item's own row, in its projection)
+    **{s: ("goal",) for s in ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals")},
+    **{s: ("block",) for s in ("runs", "made", "compared", "turns", "queue")},
+    "sessions": ("block", "item"), "episodes": ("block", "daemon"), "definition": ("projection", "block", "goal"),
+    "assumptions": ("projection", "block"), "changes": ("item",), "through": ("item",), "assist": ("item",),
+    "questions": ("item",),
+}
+# the expand steps that follow ONE item's row (item I | items | STEP), as their errors say; and those that need words
+# after them (follow FIELD, field PATH, with REL), which no part's structure gives
+ONE_ITEM = ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next", "lineage", "causes",
+            "caused", "neighbours")
+NEEDS_WORDS = ("follow", "field", "with")
+WORDS_ALL = {"with": "relations"}       # (with relations: every relation of it, either way: the words that need none)
+ONE_PROJECTION = ("fields", "moves", "kinds", "writers")   # (of parts: "follows one projection; these parts hold N")
+GROUP_ONLY = ("overlap",)                                  # (follows a group of two or more slices: (A ⏎ B) | overlap)
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
 SHAPE_FOLLOWS: dict[str, frozenset] = {
-    "dynamics": _PARTS, "control": _PARTS, "process": _PARTS, "response": _PARTS,
+    # (`loops` before a drawing widens the parts to every loop through them: docs/QUERYING.md, *Narrowing and widening*)
+    "dynamics": frozenset({None, "loops"}), "control": frozenset({None, "loops"}), "process": frozenset({None, "loops"}),
+    "response": _PARTS,
     "graph": frozenset({None, "moves", "neighbours", "associations", "through"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
     "series": frozenset({None, "states", "events", "numbers", "buckets", "costs", "aggregate"}), "distribution": frozenset({ANY}),
     "table": frozenset({None, ANY}), "pivot": frozenset({None, ANY}), "points": frozenset({None, ANY}),

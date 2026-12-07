@@ -430,7 +430,7 @@ def _model_asked(live, p, q: SourceQuery, values, since, until, points, past, wo
         return {"id": q.id, "error": f"model: could not be answered ({type(e).__name__}: {e})", "read_log": False}
     got = {**got, "read_log": False}
     kept.put(key, got)
-    if q.bare == "plan" and not got.get("plan"):     # (not a bare slice: its answer is the plain query's too)
+    if q.bare in ("plan", "plan-general") and not got.get("plan"):     # (not a bare slice: its answer is the plain query's too)
         kept.put(key[:-1] + (False,), got)
     return {"id": q.id, **got}
 
