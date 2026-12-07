@@ -196,10 +196,13 @@ def post(live, body: bytes) -> tuple[int, dict]:
     return 202, {"status": "solving", "job": job, "key": key, "previous": prev, "asked_s": asked_s}
 
 
-def get(job: str | None, facts: str | None = None) -> dict:
+def get(job: str | None, facts: str | None = None, page: str | None = None, band: str | None = None) -> dict:
     with _lock:
         if facts:                                # (?facts=HASH: the instance a solved page's facts came from)
             return {"hash": facts, "instance": _facts.get(facts)}
+        if page and not job:                     # (?page=&band=: the last layout solved for it, drawn at once while
+            prev = _previous.get((page, band or "wide"))   #  the page's own solve runs: stale while revalidating)
+            return {"status": "previous" if prev else "none", "layout": prev}
         x = _jobs.get(job or "")
         if x is None:
             return {"status": "unknown", "error": "no such job (it ended an hour ago, or the server restarted)"}

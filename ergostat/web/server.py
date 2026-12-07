@@ -1499,7 +1499,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return saved_one(p, f"ergostat.query/{name}") if name else listing(p)
     if head == "layout" and name == "solve":       # a constraint-model solve's progress (web/layout_solve.py)
         from .layout_solve import get as layout_solved
-        return layout_solved(one("job"), one("facts"))
+        return layout_solved(one("job"), one("facts"), one("page"), one("band"))
     if head == "layouts":                         # the last layout a page was seen in, per band (layoutmemory.py)
         from ..layoutmemory import get as layout
         return layout(p, one("page"))

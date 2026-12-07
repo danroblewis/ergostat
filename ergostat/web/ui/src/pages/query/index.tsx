@@ -164,7 +164,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
   // (a model query asked for its plan: a bare slice's or a fork's sections, drawn by the slice view, story 11; any
   //  other query is answered as it always is)
   const answers = useComponentAnswers({ ...filled({ panel: kind, query: text.trim() && !log
-    ? [{ ...entryOf(source, text, false), id: "q", ...(source === "model" ? { bare: modelBackend() ? "plan-general" : "plan" } : {}) }] : [] } as PanelDef,
+    ? [{ ...entryOf(source, text, false), id: "q", ...(source === "model" ? { bare: modelBackend() && !/\|\s*as\s*\(/.test(text) ? "plan-general" : "plan" } : {}) }] : [] } as PanelDef,
     bind), id: "query-answer" });
   const result = answers.by.get("q");
   // a panel opened here that reads $slice (Open in Query): its page's address said as the query it is (the answer's

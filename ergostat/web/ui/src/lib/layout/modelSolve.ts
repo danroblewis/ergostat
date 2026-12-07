@@ -16,9 +16,26 @@ import { apiGet, apiSend } from "../api";
 import { GAPS, type Band, type Gap } from "./description";
 import type { Conflict, SolveTrace } from "./trace";
 
+/** The constraint model lays the page out by default (the owner, 2026-12-07: "It still only shows me 2 panels", seeing
+ *  the old solver's page); `ergostat.solver.backend` = "search" (or a prototype's "clingo", "z3") is the way back. */
 export const modelBackend = (): boolean => {
-  try { return localStorage.getItem("ergostat.solver.backend") === "model"; } catch { return false; }
+  try { const v = localStorage.getItem("ergostat.solver.backend"); return !(v === "search" || v === "clingo" || v === "z3"); }
+  catch { return true; }
 };
+
+/** The last layout the model solved for a page and band, fetched at once (stale while revalidating): drawn with the
+ *  current answers until the page's own solve lands. */
+export function useLastLayout(page: string | null, band: string | null): ModelResult | null {
+  const [got, setGot] = useState<ModelResult | null>(null);
+  useEffect(() => {
+    if (!page || !band) return;
+    let live = true;
+    apiGet<{ status: string; layout?: ModelResult | null }>("layout/solve", { page, band })
+      .then((r) => { if (live && r.layout) setGot(r.layout); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [page, band]);
+  return got;
+}
 
 export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string }
 export interface ModelInput { page: string; chrome?: number; answers?: Record<string, unknown>; drew_nothing?: string[]; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;

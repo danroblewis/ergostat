@@ -22,7 +22,7 @@ import { solverBackend } from "../../lib/env";
 import { proposedRules, searchInWorker } from "../../components/panels/DashboardView";
 import { logTrace } from "../../lib/layout/trace";
 import { PARAMS } from "../../lib/presets";
-import { layoutOf, modelBackend, useMasonry, useModelSolve, type ModelInput } from "../../lib/layout/modelSolve";
+import { layoutOf, modelBackend, useLastLayout, useMasonry, useModelSolve, type ModelInput } from "../../lib/layout/modelSolve";
 // (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
@@ -312,7 +312,9 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     return () => { on = false; };
   }, [quick]); // eslint-disable-line react-hooks/exhaustive-deps
   const searched = bySolver && bySolver.of === quick ? bySolver.layout : quick;
-  const fromModel = model.result || model.previous;
+  // (stale while revalidating: the last layout solved for this page at once, then its own solve's)
+  const last = useLastLayout(backend ? `/query?q=${text}` : null, band?.band ?? null);
+  const fromModel = model.result || model.previous || last;
   const solved: (Layout & { ms: number }) | null = useMemo(() => {
     if (!backend || !fromModel || !band) return searched;
     const titles = Object.fromEntries(keys.map((k, i) => [k, nameOf(plan.sections[i], fork)]));
@@ -422,7 +424,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
           for tests and the explain view, never drawn: they are not the answer) */}
       <span hidden data-testid="slice-times" data-first-ms={times.length ? Math.min(...times) : undefined}
         data-all-ms={times.length === plan.sections.length && times.length ? Math.max(...times) : undefined} />
-      {backend && model.solving && <p className="muted small" data-model-solving>laying out… ({model.previous ? "the layout last solved here" : "today's quick layout"} meanwhile)</p>}
+      {backend && model.solving && !fromModel && <p className="muted small" data-model-solving>laying out… ({model.previous ? "the layout last solved here" : "today's quick layout"} meanwhile)</p>}
       {backend && model.error && <p className="muted small" data-model-error>The constraint model could not lay it out: {model.error}</p>}
       {backend && model.result && <span hidden data-testid="slice-model" data-model-s={model.result.profile.total} data-model-hash={model.result.hash}
         data-drawn={model.result.order.length} data-left={model.result.left.length} />}
