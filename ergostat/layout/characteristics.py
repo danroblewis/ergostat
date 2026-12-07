@@ -421,6 +421,7 @@ def _drawing(a: dict, shape: str) -> dict:
                  or str(x.get("kind") or "") in ("output", "stock") or _num(x.get("value")) is not None)
     out = {"nodes": len(nodes), "edges": len(edges), "layers": layers, "breadth": breadth, "node_kinds": kinds,
            "counted": counted, "valued": valued,
+           "node_kind": {str(x.get("id")): str(x.get("kind") or "") for x in nodes},
            "loops": len(loops) if isinstance(loops, (dict, list)) else 0,
            "text": {"labels": _text_stats([len(str(x.get("label") or "")) for x in nodes])},
            "empty": not nodes, "count": len(nodes), "states": _states_of_loops(a)}

@@ -942,6 +942,10 @@ def _boxes(rendering: dict, chars: dict, px: float, h: float | None) -> tuple[st
     return kind, cfg, st, parts
 
 
+# what a Dynamics drawing keeps when it is drawn reduced (web/ui components/diagram/reduce.ts FLOWS)
+REDUCED_DYNAMICS = ("stock", "valve", "disturbance", "cloud", "system", "terminal")
+
+
 def _ref(r: str) -> list:
     if r.startswith("node:"):
         return ["node", r[5:]]
@@ -967,6 +971,9 @@ def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: d
     if r[0] in ("drawing", "plot"):
         return (r[0], True)
     if comp in ("diagram", "graph"):
+        if r[0] == "node" and comp == "diagram" and chars.get("shape") == "dynamics" and px < v.ROOMY \
+                and (chars.get("node_kind") or {}).get(str(r[1]), "stock") not in REDUCED_DYNAMICS:
+            return None                            # (drawn reduced below ROOMY: its stocks and flows alone, reduce.ts)
         return (f"node:{r[1]}", True) if r[0] == "node" else ("drawing", True) if r[0] == "drawing" else None
     if not kind:                                   # (a chart family, the transcript: drawn whole, fitted to its box)
         return ("plot", True) if r[0] in ("series", "bin", "row", "event", "count") else None

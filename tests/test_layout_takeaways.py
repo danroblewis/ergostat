@@ -253,3 +253,17 @@ def test_a_column_of_lists_is_no_category():
          "columns": [{"name": "id"}, {"name": "blocks", "role": "dim"}]}
     got = T.takeaways_for({"id": "p", "query": "$system | goals | scopes | as table", "answer": a})
     assert not any("blocks is" in t["says"] for t in got)
+
+
+def test_a_reduced_dynamics_drawing_does_not_show_its_auxiliaries():
+    """Below ROOMY a Dynamics drawing is drawn reduced (reduce.ts): its stocks and flows alone, so a takeaway resting on
+    an auxiliary is not conveyed there."""
+    from ergostat.layout import generator as G, vocabulary as v
+    from ergostat.layout.characteristics import characteristics
+    a = {"shape": "dynamics", "nodes": [{"id": "stock.s", "kind": "stock"}, {"id": "auxiliary.x", "kind": "auxiliary"}],
+         "edges": [{"source": "auxiliary.x", "target": "stock.s"}]}
+    c = characteristics(a)
+    t = {"id": "t", "kind": "structure", "rests_on": ["node:auxiliary.x"], "says": "x"}
+    r = next(r for r in G.renderings(c) if r["component"] == "diagram")
+    w_small = next(w for w in sorted(r["H"]) if G.cat.grid_px(w) < v.ROOMY)
+    assert T.elements_for(t, r, w_small, r["H"][w_small], c) is None
