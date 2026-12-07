@@ -1424,3 +1424,39 @@ What's next:
    modelling3 cannot say as a loop's sensor yet (round 10C), and its decision sets the ReplicaSets' setpoint.
 3. The duplicate pod projections (`k8s`, `pod-ip` keyed by address, `pod-2` of the running pods alone) and the
    ReplicaSets and nodes the kubelet's Events name, which enter `k8s`'s first state as pods do (`k8s-pod` counts them).
+
+## AI labels the programs' candidates (2026-12-06, insight step 7, main at 28ffddcf9, the host, fast replay)
+
+`numbers/ailabel.py` between the structure finder and the writer (docs/MODELLING3.md, *AI labels the programs'
+candidates*), measured with `fast.py --dynamics ailabel_stage:dyn` against `ailabel_stage:base` (the same pipeline,
+modelling3 and the shapes finder, no labels), seeds 1-3, three labellers (Opus unless said). The answers are kept by
+the candidates (`AILABEL_KEEP`), so a rerun costs nothing and gives the same table.
+
+```sh
+AILABEL_KEEP=/tmp/keep uv run python fast.py table --seeds 1,2,3 --dynamics ailabel_stage:dyn --out OUT ...
+uv run python ailabel_stage.py cost OUT       # each run's dollars, calls and counts
+uv run python ailabel_stage.py accuracy OUT   # the labellers' own sign, lag, setpoint on the true loops drafted
+```
+
+| bench | base -> labelled | AI cost |
+|---|---|---|
+| tuning (8 cases x 3 seeds) | every column the same but fulfil `lsp` 0.00 -> 0.50 (its setpoint 0 labelled in place of the line's crossing at 1.4) | Opus $7.6, 69 calls ($0.13-0.39 a run, 11-36 s); Sonnet $3.2, the same table |
+| decoys (sched, ar, ff x 8 cases x 3 seeds) | the same (`dcy`, `lpP`, claims) but fulfil's `lsp`; no loop accepted on any decoy stream | $26.5, 216 calls |
+| held-gen1..3 x 3 | the same (`lp` 0: their loops are found and kept at claim level, then wait for a flow the writer never drafts) | $3.4 |
+| aws x 3 | `lp` 0.44 -> 0.56, `lsgn` 0.44 -> 0.56, `llag` 0.37 -> 0.44, `lpP` 1.00 -> 1.00 (Sonnet: 0.44, no reaction agreed) | Opus $0.47-0.53 a run (38-54 s); Sonnet $0.21-0.24 |
+
+- **What the labels add is on the candidates the programs could not settle.** On aws the labellers agreed on one
+  reaction a seed the shapes finder found too weak to draft alone: seed 1 an incident mitigated after it is identified
+  (matched to incident-response, its lag 193 s short of the truth's 600-3000), seeds 2-3 a pod Scheduled after
+  FailedScheduling (matched to cluster-autoscaler by behaviour, lag in range; strictly the autoscaler's downstream
+  effect, not its act). On the tuning cases the programs had already read the loops; the one gain is a setpoint.
+- **The labels alone are no better than the programs' numbers on the loops found** (`accuracy`, 18-21 true loops
+  drafted on tuning): Opus sign 0.94, lag 0.82, setpoint 0.86 against the drafted 1.00, 0.92, 0.86; Sonnet 1.00, 0.90,
+  0.91 against 1.00, 0.90, 0.93. So a program's sign, law or carried setpoint is never replaced, as designed.
+- **Precision held, and the labellers see the decoys.** On the 72 decoy streams the decoy family was labelled "not a
+  controller" by all three 62 times (5 of them against a loop the program found: asked in the Inbox), split 7 times,
+  and agreed on once but refused by the re-check. Answered as the labellers say, those 5 program decoy claims go;
+  nothing true on these benches was labelled "not" (on aws two program loops the behavioural matcher credits were).
+- **Splits and disagreements are questions**, never writes: 7 over the 24 tuning runs (5 splits, mostly on a sign;
+  one sign the program's fit contradicts, autoscale's reconcile, where the program is right; one planner the timing
+  null refused), 7 over the 3 aws runs (6 program loops the labellers call no controller, 1 split).
