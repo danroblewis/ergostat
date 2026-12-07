@@ -1788,7 +1788,7 @@ def handler(project):
                 return None
             if u.path == "/api/layout/z3":                # a page laid out by Z3: a computation, nothing written
                 return self._layout_z3()
-            if who == self.READER:
+            if who == self.READER and u.path != "/api/layout/solve":   # a page's layout solve computes, writes nothing
                 return self._send(403, b'{"error": "this name is public and read only (web: open: read)"}', "application/json")
             origin = self.headers.get("Origin")
             fetch_site = self.headers.get("Sec-Fetch-Site")

@@ -415,6 +415,15 @@ def test_a_name_declared_open_refuses_every_write(open_page):
     assert ask(url, "/api/message", data=body, **{"X-Ergostat-Token": t})[0] == 200      # on this machine, as before
 
 
+def test_a_name_declared_open_may_ask_a_layout_solve(open_page):
+    # a page's constraint-model layout is a computation that writes nothing: a public reader gets it too
+    p, url = open_page
+    body = json.dumps({}).encode()
+    code, got = ask(url, "/api/layout/solve", NAME, None, body,
+                    **{"Origin": f"https://{NAME}", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"})
+    assert b"read only" not in got, (code, got)
+
+
 def test_open_still_refuses_other_names_and_a_rewritten_host(open_page):
     _, url = open_page
     local = url.removeprefix("http://")
