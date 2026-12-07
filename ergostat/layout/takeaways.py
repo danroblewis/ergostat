@@ -669,10 +669,26 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
                   f"state:{pid_of[i][0]}:{lv}", {lv: SURPRISE[lv]}, level=lv)
     # its chain: the longest path through it, left to right (what follows what)
     from .characteristics import _layers
-    layers, breadth = _layers(ids, [(str(e.get("source")), str(e.get("target"))) for e in edges])
-    kinds = sorted({str(x.get("kind") or "") for x in nodes} - {""})
-    o.add("structure", f"{len(ids)} parts in {layers} stages" + (f" ({', '.join(kinds)})" if kinds else ""),
-          ["drawing"], [], "projection" if shape == "process" else "", f"structure:{query}:whole")
+    pairs = [(str(e.get("source", e.get("from"))), str(e.get("target", e.get("to")))) for e in edges]
+    wired = {x for p in pairs for x in p if x in label}
+    # (structure is in the edges among what is drawn, a self-loop too: a drawing of parts wired to nothing conveys no
+    # structure, only that those parts are there and unwired. The owner, 2026-12-07, of a control diagram of one block:
+    # "a lonely block... the diagram means nothing to me")
+    if wired:
+        layers, breadth = _layers(ids, pairs)
+        kinds = sorted({str(x.get("kind") or "") for x in nodes} - {""})
+        o.add("structure", f"{len(ids)} parts in {layers} stages" + (f" ({', '.join(kinds)})" if kinds else ""),
+              ["drawing"], [], "projection" if shape == "process" else "", f"structure:{query}:whole")
+    # (a part wired to nothing in the model: what the model does not explain, invariant 7: a program whose effects no
+    # stock, flow or loop captures; said as that part's own state, the same proposition wherever it is drawn)
+    for x in nodes:
+        i = str(x.get("id"))
+        if i in wired or str(x.get("kind") or "") in ("cloud", "input", "output", "term", "sum", "port") \
+                or str(x.get("role") or "") in ("collector", "sampler"):
+            continue                                  # (blank wired to nothing: a collector says nothing, split.ts blank)
+        pid, prole = pid_of[i]
+        o.add("state", f"{label[i]} is wired to nothing in the model", [f"node:{i}"], [pid], prole or "block",
+              f"state:{pid}:unwired", {"warning": SURPRISE["warning"] / 2}, level="warning", unexplained=True)
     # where the work is now (a process map's states) and where it goes back (rework)
     now = [(_num(x.get("now")), str(x.get("id"))) for x in nodes if _num(x.get("now"))]
     if len(now) >= 2:

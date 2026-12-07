@@ -3109,15 +3109,9 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     if bare == "plan" and st.rows is not None and (last is None or last.name != "as"):
         offered = offered_questions(a, text_, values)  # (a perspective's rows: its own questions, no slice's sections)
         if offered["kind"] in ("since", "progress", "forecast", "focus"):
-            if general:                              # (the page model's: its candidates generated from the model and
-                key = (text_, tuple(sorted((str(k), str(v)) for k, v in values.items())), id(a.spec), "rows")
-                hit = _GENERAL_KEPT.get(key)         #  the grammar, as a slice's are, never the hand-written list)
-                if hit is not None and time.monotonic() - hit[0] < GENERAL_KEEP:
-                    gen = hit[1]
-                else:
-                    gen = general_questions(a, text_, values, GENERAL_MOST)
-                    _GENERAL_KEPT[key] = (time.monotonic(), gen)
-                offered = {**gen, "kind": offered["kind"], "perspective": offered["kind"]}
+            # (the generated candidates are not offered here yet: for `$system | progress` the generator gave one
+            # candidate, which the page model left out, and the page drew nothing (2026-12-07); the perspective's own
+            # questions stay until the generator follows a perspective's rows)
             return {"shape": "rows", "plan": True, "sections": [], "absent": [], **offered,
                     "took_ms": round((time.monotonic() - t0) * 1000, 1)}
     bounded = bare in SECTIONS or bare == "member"

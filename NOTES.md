@@ -61,6 +61,13 @@ result and into providing the right kind of data to a constraint solver to get a
   uses algorithms to find suitable answers." The accepted rules are listed in `docs/SOLVER-RULES.md`; a new or changed
   one is a proposal (`docs/solver/proposals/`), reviewed by someone else, decided by the owner, and ships off by
   default until then. Facts are added freely; rules are not.
+- **A lonely block is not structure** (2026-12-07, the owner, of /query?q=$system | blocks program, half its panels a
+  control diagram of one block each: "a lonely block... the diagram means nothing to me"). As facts, not a rule: a
+  drawing conveys structure only through the edges among what it draws (a self-loop counts); a part wired to nothing
+  conveys only that it is there unwired, a takeaway of its own ("X is wired to nothing in the model", moderate
+  importance), which is also evidence about the model (invariant 7: what the model does not explain). Still to build:
+  a compact rendering of the unwired parts together (a list, one row each) and one generated candidate for them, so a
+  drawing of one block is dominated: the language needs a way to select parts wired to nothing.
 - **The first screen is filled with importance, not area** (2026-12-07, the owner, on the page model's "first screen
   filled" rule, which had pulled flat low-value panels in to cover space): "i would have settled for data density, but
   importance is better." The rule counts the importance of the takeaways the first screen conveys (z3page.py,
