@@ -3453,7 +3453,7 @@ def offered_questions(a, text_: str, values: dict, st: State | None = None) -> d
     return got
 
 
-GENERAL_MOST = 60      # the sections and candidates the page model takes at most (web/layout_solve.py MOST_SECTIONS)
+GENERAL_MOST = 80      # the sections and candidates the page model takes at most (web/layout_solve.py MOST_SECTIONS)
 
 
 def general_questions(a, text_: str, values: dict, most: int = 60) -> dict:

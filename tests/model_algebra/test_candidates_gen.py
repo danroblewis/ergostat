@@ -79,9 +79,10 @@ def test_without_a_probe_nothing_is_asked_and_each_is_a_query_the_analyser_takes
 def test_the_plan_offers_them_when_asked_for_the_general_candidates(story1):
     got = answer(story1.live, story1.p, "chirp", story1.values, story1.since, story1.until, 60,
                  time.monotonic() + 120, bare="plan-general")
+    from ergostat.modelquery.answer import GENERAL_MOST
     assert got["plan"] and got["kind"] == "general" and got["candidates"] and got["sections"]
     assert got["generated"]["kept"] == len(got["candidates"])
-    assert len(got["sections"]) + len(got.get("scoped") or []) + len(got["candidates"]) <= 60
+    assert len(got["sections"]) + len(got.get("scoped") or []) + len(got["candidates"]) <= GENERAL_MOST
     assert all("chars" not in c for c in got["candidates"])
 
 
