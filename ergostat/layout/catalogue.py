@@ -190,9 +190,13 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
             cfg["legend"] = "end"
         # (a pane each kind and unit of series: levels and rates are never one chart, nor two units one axis,
         # lib/timechart.ts panes; split: series, a pane each series)
-        kinds = len({(m.get("kind"), str(m.get("unit") or "")) for m in chars.get("measures") or []}) \
+        # (a pane with no reading in the window is not drawn, TimeChartView: an empty axis says nothing; the $system
+        # page's split chart of eight series, five never read, was laid out 1,179 px tall and drew 536)
+        ms = chars.get("measures") or []
+        read = [m for m in ms if m.get("points")] or ms
+        kinds = len({(m.get("kind"), str(m.get("unit") or "")) for m in read}) \
             or len([k for k, n in (chars.get("kinds") or {}).items() if n]) or 1
-        st = {"series": s, "panes": s if opts.get("split") == "series" else kinds}
+        st = {"series": s, "panes": (len(read) or s) if opts.get("split") == "series" else kinds}
     elif kind == "spans":
         lanes = int(chars.get("lanes") or 1)
         cfg["lane"] = lanes > 1

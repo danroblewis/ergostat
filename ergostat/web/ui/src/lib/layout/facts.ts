@@ -388,8 +388,12 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
     return { cfg, stats: { tiles: Math.max(1, d.count ? 1 : tiles) } };
   }
   if (kind === "time-chart") {
-    const ss = ok.flatMap((r) => (Array.isArray(r.series) ? r.series : [])) as { kind?: string; unit?: string }[];
-    const key = (s: { kind?: string; unit?: string }, i: number) => (d.split === "series" ? String(i) : `${s.kind}|${s.unit ?? ""}`);   // (one unit a pane: lib/timechart panes)
+    type S = { kind?: string; unit?: string; values?: unknown[] };
+    const all = ok.flatMap((r) => (Array.isArray(r.series) ? r.series : [])) as S[];
+    // (a pane with no reading in the window is not drawn: TimeChartView; its series counted only when some are read)
+    const read = all.filter((s) => (s.values || []).some((v) => v != null && v !== "" && Number.isFinite(Number(v))));
+    const ss = read.length ? read : all;
+    const key = (s: S, i: number) => (d.split === "series" ? String(i) : `${s.kind}|${s.unit ?? ""}`);   // (one unit a pane: lib/timechart panes)
     return { cfg, stats: { series: Math.max(1, series), panes: Math.max(1, new Set(ss.map(key)).size) } };
   }
   if (kind === "document") return { cfg: { ...cfg, ...documentCfg(d) }, stats: documentStats(d, cols, rows) };
