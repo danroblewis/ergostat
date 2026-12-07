@@ -759,6 +759,9 @@ def document_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | No
 
 # ---- C9–C11 the drawings
 
+LOOP_ROW_W, LOOP_ROW_H = 620.0, 300.0
+
+
 def drawing_size_of(stats: dict, w: float | None = None) -> tuple[float, float]:
     """The drawing's own width and height at full size, as a panel ``w`` wide draws it (reduced below ROOMY): measured
     when the page laid it out before solving (drawn_w ... reduced_h), else an ESTIMATE from its layers (its longest
@@ -773,6 +776,11 @@ def drawing_size_of(stats: dict, w: float | None = None) -> tuple[float, float]:
         return _r(mw), _r(mh)
     if not n:
         return 0.0, 0.0
+    rows = int(stats.get("loop_rows", 0) or 0)
+    if rows:                    # (a goal's loops drawn one row each, Blocks.tsx LoopRows: its head line, its Values and
+        # its loop, about LOOP_ROW_H a row (measured on the goal page, 2026-12-07: one row 340 px where the layered
+        # estimate said 230, the panel pushed below the fold the model had put it above)
+        return LOOP_ROW_W, LOOP_ROW_H * rows
     layers, breadth = int(stats.get("layers", 0) or 0), int(stats.get("breadth", 0) or 0)
     if layers > 0 and breadth > 0:
         return min(DRAW_MAX_W, 100.0 + 130.0 * layers), min(DRAW_MAX_H, 40.0 + 80.0 * breadth)

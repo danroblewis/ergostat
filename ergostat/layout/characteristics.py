@@ -446,6 +446,8 @@ def _drawing(a: dict, shape: str) -> dict:
         out["causal_loops"] = len(a.get("causalLoops") or [])
     if shape == "control":
         out["rows"] = len(a.get("rows") or []) if isinstance(a.get("rows"), list) else 0
+        if a.get("layout") == "row":                      # (drawn as a goal's loops one row each: Blocks.tsx LoopRows)
+            out["loop_rows"] = out["rows"]
     if shape == "process":
         out["projections"] = len(a.get("projections") or [])
     if isinstance(a.get("drawn"), dict):                  # (its drawing as the page laid it out: drawnSize.ts w h rw rh)
