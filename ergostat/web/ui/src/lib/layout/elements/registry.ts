@@ -5,8 +5,10 @@
 import { choose, type Kind } from "../../vocabulary";
 import type { PanelFacts } from "../description";
 import { compareElements, type Match } from "./compare";
-import { measurePage } from "./measure";
+import { measureChrome, measurePage } from "./measure";
+import { pageDataInk, type PageDataInk } from "./features";
 import { predictElements } from "./predict";
+import type { PanelElements } from "./types";
 
 const FACTS = new Map<string, PanelFacts>();
 
@@ -14,9 +16,10 @@ const FACTS = new Map<string, PanelFacts>();
 export function registerFacts(facts: PanelFacts[]): void { for (const f of facts) FACTS.set(f.id, f); }
 export const registeredFacts = (id: string) => FACTS.get(id);
 
-/** Every drawn panel whose facts are registered: measured, predicted, compared. */
-export function compareRegistered(): (Match & { width: number })[] {
-  const out: (Match & { width: number })[] = [];
+/** Every drawn panel whose facts are registered: measured, and predicted at its drawn width in the form the page draws
+ *  there. */
+export function predictedBesideMeasured(): [PanelElements, PanelElements][] {
+  const out: [PanelElements, PanelElements][] = [];
   for (const meas of measurePage()) {
     const f = FACTS.get(meas.panel) ?? (meas.section ? FACTS.get(meas.section) : undefined);
     if (!f || !f.cfg || !f.stats) continue;
@@ -26,8 +29,22 @@ export function compareRegistered(): (Match & { width: number })[] {
     const w = meas.box[2];
     let form: string;
     try { form = choose(kind, cfg, f.stats, w, null, true).id; } catch { continue; }
-    const pred = { panel: f.id, kind, form, box: meas.box, source: "predicted" as const, elements: predictElements(kind, form, cfg, f.stats, f.echars || {}, w) };
-    out.push({ ...compareElements(pred, meas), width: w });
+    out.push([{ panel: f.id, kind, form, box: meas.box, source: "predicted", elements: predictElements(kind, form, cfg, f.stats, f.echars || {}, w) }, meas]);
   }
   return out;
+}
+
+/** Every drawn panel whose facts are registered: measured, predicted, compared. */
+export function compareRegistered(): (Match & { width: number })[] {
+  return predictedBesideMeasured().map(([pred, meas]) => ({ ...compareElements(pred, meas), width: meas.box[2] }));
+}
+
+/** The page's data-ink (features.ts): `page` the whole page measured (its panels and what lies outside them:
+ *  measure.ts `measureChrome`), `measured` its panels alone, `chrome` outside them alone; `predicted` the panels whose
+ *  facts are registered, and `measuredRegistered` those same panels measured, so the two are of one set. */
+export function dataInkRegistered(): { page: PageDataInk; measured: PageDataInk; predicted: PageDataInk; measuredRegistered: PageDataInk; chrome: PageDataInk | null } {
+  const pairs = predictedBesideMeasured();
+  const ps = measurePage(), chrome = measureChrome();
+  return { page: pageDataInk(chrome ? [...ps, chrome] : ps), measured: pageDataInk(ps), chrome: chrome ? pageDataInk([chrome]) : null,
+    predicted: pageDataInk(pairs.map((x) => x[0])), measuredRegistered: pageDataInk(pairs.map((x) => x[1])) };
 }

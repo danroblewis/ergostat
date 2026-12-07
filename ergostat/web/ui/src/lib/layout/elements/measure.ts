@@ -6,7 +6,7 @@
    off, --warn a warning, --accent interaction). Boxes are panel-relative. DOM only: never imported by the solver. */
 
 import { canvasMarks } from "./canvas";
-import { markAnswers, rankElements } from "./features";
+import { isDataRole, markAnswers, rankElements } from "./features";
 import { TEXT_ROLES, union, type Box, type El, type ElRole, type Hue, type PanelElements } from "./types";
 
 type Rgb = [number, number, number];
@@ -71,12 +71,20 @@ export function measurePanel(a: HTMLElement): PanelElements {
     let k = id, n = 1;
     while (ids.has(k)) k = `${id}~${n++}`;
     ids.add(k);
-    const e: El = { id: k, role, box, ...extra };
-    if (el) styleInto(e, el, tk);
+    const e: El = { id: k, role, box, data: isDataRole(role), ...extra };
+    if (el) { styleInto(e, el, tk); inkInto(e, el); }
     els.push(e);
     return e;
   };
   const words = (el: Element) => (el.textContent || "").trim().length;
+  /** whether its ink is the data's or the template's, where the component says (`data-ink` on it or a box that holds
+   *  it, inside this panel), and how many of its characters a template filled from the answer (`data-ink-data`) */
+  const inkInto = (e: El, el: Element) => {
+    const m = el.closest("[data-ink]");
+    if (m && a.contains(m)) e.data = m.getAttribute("data-ink") !== "template";
+    const n = el.getAttribute("data-ink-data");
+    if (n != null && Number.isFinite(Number(n))) { e.data = true; e.dataChars = Number(n); }
+  };
 
   // ---- the frame
   const title = a.querySelector(".panel-title");
@@ -302,7 +310,8 @@ export function measurePanel(a: HTMLElement): PanelElements {
     marks.forEach((m, k) => {
       const b: Box = [round(cb.left - o.left + m.box[0]), round(cb.top - o.top + m.box[1]), round(m.box[2]), round(m.box[3])];
       const e = add(`canvas${ci}/${m.kind}${k}`, m.kind === "text" ? "label" : m.kind === "stroke" ? "line" : "bar", b, null,
-        m.kind === "text" ? { chars: m.chars, font: m.font } : { weight: Math.round((m.width ?? 1) * 100) });
+        // (a canvas's words are its axes' and keys' as far as its marks say: the template's; its marks the data's)
+        m.kind === "text" ? { chars: m.chars, font: m.font, data: false } : { weight: Math.round((m.width ?? 1) * 100) });
       if (e) {
         const rgb = parseColour(m.colour);
         if (rgb) { e.contrast = round(contrastOf(rgb, tk.bg)); const h = hueOf(rgb, tk); if (h) e.hue = h; }
@@ -403,4 +412,50 @@ export function pointsOf(el: Element): [number, number][] {
 /** Every panel on the page, measured (a dashboard's `article.panel`s, in the page's order). */
 export function measurePage(root: ParentNode = document): PanelElements[] {
   return [...root.querySelectorAll<HTMLElement>("article.panel")].filter((a) => a.getBoundingClientRect().width > 0).map(measurePanel);
+}
+
+/** What the eye models and the data-ink count of a page OUTSIDE its panels: its heads, its sections' heads and notes,
+ *  its buttons and lines of words (the Query page's section heads and count lines), and each panel's head's tools
+ *  ("Open in Query": a panel's elements are its title, note and body, measurePanel), as one
+ *  pseudo-panel `page` of kind `chrome`, boxes relative to the page's main box. A run of words is a heading (`title`),
+ *  a `button`, or a line (`note`); all of it the template's ink unless a box holding it says `data-ink="data"`. The
+ *  header's navigation (outside #main), the query editor and inputs (the owner's own words), and the explain layers
+ *  are not counted. Never in `measurePage` (whose panels are each an `article.panel`). */
+export function measureChrome(root: Document = document): PanelElements | null {
+  const main = root.getElementById("main");
+  if (!main) return null;
+  const o = main.getBoundingClientRect();
+  const els: El[] = [];
+  const seen = new Map<Element, number>();
+  const skip = ".cm-editor, textarea, input, select, option, [aria-hidden=true], .elements-layer, .xo-layer, .explain-layer, script, style, svg";
+  const walker = root.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const text = (t.textContent || "").trim();
+    const host = t.parentElement;
+    if (!text || !host || host.closest(skip)) continue;
+    // (inside a panel, only its head's tools ("Open in Query", "Open"): its title, note and body are the panel's own)
+    const inPanel = host.closest("article.panel");
+    if (inPanel && (!host.closest(".panel-head") || host.closest(".panel-title, .panel-note"))) continue;
+    const rg = root.createRange();
+    rg.selectNodeContents(t);
+    const r = rg.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const box: Box = [round(r.left - o.left), round(r.top - o.top), round(r.width), round(r.height)];
+    const role: ElRole = inPanel || host.closest("button, [role=button]") ? "button" : host.closest("h1, h2, h3, h4, legend, .page-head-name") ? "title" : "note";
+    const m = host.closest("[data-ink]");
+    const k = seen.get(host) ?? 0;
+    seen.set(host, k + 1);
+    const tag = host.tagName.toLowerCase() + (host.id ? `#${host.id}` : "");
+    const e: El = { id: `chrome${els.length}:${tag}${k ? `~${k}` : ""}`, role, box, chars: text.length, data: !!m && main.contains(m) && m.getAttribute("data-ink") !== "template" };
+    const n = host.getAttribute("data-ink-data");
+    if (n != null && Number.isFinite(Number(n))) { e.data = true; e.dataChars = Number(n); }
+    const cs = getComputedStyle(host);
+    e.font = round(parseFloat(cs.fontSize) || 0);
+    e.weight = Number(cs.fontWeight) || 400;
+    els.push(e);
+  }
+  // (its box the page's whole height, below the first screen too: the page scrolls inside it)
+  const bottom = Math.max(o.height, ...els.map((e) => e.box[1] + e.box[3]));
+  return { panel: "page", kind: "chrome", box: [round(o.left + window.scrollX), round(o.top + window.scrollY), round(o.width), round(bottom)], source: "measured",
+    elements: els.map((e, i) => ({ ...e, rank: i })) };
 }

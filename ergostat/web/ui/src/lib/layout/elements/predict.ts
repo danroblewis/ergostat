@@ -10,7 +10,7 @@
 
 import { GEOMETRY as G, skeleton, type Kind, type PanelCfg, type Part, type Skeleton, type Stats } from "../../vocabulary";
 import type { ElementChars } from "./chars";
-import { markAnswers, rankElements } from "./features";
+import { isDataRole, markAnswers, rankElements } from "./features";
 import type { Box, El, ElRole, PanelElements } from "./types";
 
 /** A character's width as a share of its font size (the page's system sans; digits tabular), and a line's ink height. */
@@ -22,7 +22,7 @@ const bx = (x: number, y: number, w: number, h: number): Box => [r1(x), r1(y), r
 interface Out { els: El[]; add: (id: string, role: ElRole, box: Box, extra?: Partial<El>) => El }
 function out(): Out {
   const els: El[] = [];
-  return { els, add: (id, role, box, extra = {}) => { const e: El = { id, role, box, ...extra }; els.push(e); return e; } };
+  return { els, add: (id, role, box, extra = {}) => { const e: El = { id, role, box, data: isDataRole(role), ...extra }; els.push(e); return e; } };
 }
 /** A run of words' ink inside a line box: `chars` characters of `font`, left (or right) aligned, centred vertically. */
 function inkOf(line: Box, chars: number, font: number, align: "left" | "right" = "left", digits = false): Box {
@@ -41,10 +41,16 @@ export function predictElements(kind: Kind | string, form: string, cfg: PanelCfg
   const title = part("title");
   if (title) o.add("title", "title", inkOf(title.box, (cfg.title || "").length, G.TEXT), { font: G.TEXT, weight: 600, chars: (cfg.title || "").length, est: "w" });
   const note = part("note");
-  if (note) o.add("note", "note", inkOf(note.box, Math.round(note.box[2] / (G.TEXT_SM * CHAR_W)), G.TEXT_SM), { font: G.TEXT_SM, est: "wh" });
+  if (note) {
+    // (its words as configured: a note's own characters, or a `says:` template's, its filled values estimated; the
+    // note is the template's ink, a `says:` the data's for the characters its values fill)
+    const n = cfg.note_chars || Math.round(note.box[2] / (G.TEXT_SM * CHAR_W));
+    o.add("note", "note", inkOf(note.box, n, G.TEXT_SM), { font: G.TEXT_SM, chars: n, est: cfg.note_chars ? "h" : "wh",
+      ...(cfg.says ? { data: true, dataChars: Math.min(n, cfg.note_data ?? 0) } : {}) });
+  }
   const fill = PREDICT[k];
   if (fill) fill(o, sk, form, cfg, stats, chars, w);
-  for (const p of sk.parts) if (p.id === "empty") o.add("empty", "empty", inkOf(p.box, 16, G.TEXT), { font: G.TEXT, est: "w" });
+  for (const p of sk.parts) if (p.id === "empty") o.add("empty", "empty", inkOf(p.box, cfg.empty_chars || 16, G.TEXT), { font: G.TEXT, chars: cfg.empty_chars || 16, est: "w" });
   markAnswers(k, o.els);
   return rankElements(k, o.els);
 }

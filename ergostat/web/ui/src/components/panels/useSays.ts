@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { expand, usePresets } from "../../lib/presets";
 import type { Panel, Result } from "../../lib/query";
-import { said, saysOf } from "../../lib/says";
+import { saidParts, saysOf, type Said } from "../../lib/says";
 import { bucketed, seriesOf, type Drawn } from "../../lib/timechart";
 import { useScope, varsFor } from "../../state/variables";
 import { usePanelResults } from "../charts/QueryPanel";
@@ -15,8 +15,9 @@ import type { PanelDef } from "./types";
 
 const NONE: Panel[] = [];
 
-/** The words the panel says of its answer, or undefined (its note is said instead). */
-export function useSays(def: PanelDef, results?: Result[], rowsId?: string, opts: { every?: number | null; refreshKey?: unknown } = {}): string | undefined {
+/** The words the panel says of its answer (and the characters its answer filled), or undefined (its note is said
+ *  instead). */
+export function useSays(def: PanelDef, results?: Result[], rowsId?: string, opts: { every?: number | null; refreshKey?: unknown } = {}): Said | undefined {
   const s = useMemo(() => saysOf(def.says), [JSON.stringify(def.says)]); // eslint-disable-line react-hooks/exhaustive-deps
   const presets = usePresets();
   const { bound } = useScope();
@@ -38,7 +39,7 @@ export function useSays(def: PanelDef, results?: Result[], rowsId?: string, opts
   if (!r || r.error) return undefined;
   // (a Time chart's own series read as it draws them: per its `bucket`, so its words and its drawing say one number)
   const bucket = !own && def.panel === "time-chart" ? Number((def.draw as any)?.bucket) || 0 : 0;
-  return said(s, bucket > 0 && Array.isArray(r.series) ? bucketedRows(r, def, bucket) : rowsOfAnswer(r)) ?? undefined;
+  return saidParts(s, bucket > 0 && Array.isArray(r.series) ? bucketedRows(r, def, bucket) : rowsOfAnswer(r)) ?? undefined;
 }
 
 /** A series answer's rows (as rowsOfAnswer), its series first merged into buckets of `seconds` as the Time chart

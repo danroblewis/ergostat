@@ -88,5 +88,8 @@
 .elements-box.is-container { border: 1px dashed var(--line-strong); opacity: 0.6; }
 .elements-box.is-answer { border: 2px solid var(--ink); opacity: 1; }
 .elements-box.is-hued { outline: 1px solid var(--ink); outline-offset: 1px; }
+/* template ink (not the answer's data): hatched, greyscale; the page's own words outside its panels alike */
+.elements-chrome { position: absolute; box-sizing: border-box; border: 1px dotted var(--muted); opacity: 0.8; }
+.elements-box.is-template, .elements-chrome.is-template { border-style: dotted; background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4px); }
 /* an element's share of the first glance (inspect/Overlay.tsx, M1 over elements): an ink wash, no outline */
 .xo-el { position: absolute; pointer-events: none; background: color-mix(in srgb, var(--ink) var(--xo-heat, 0%), transparent); }

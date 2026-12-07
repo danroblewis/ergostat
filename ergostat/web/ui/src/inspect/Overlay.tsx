@@ -210,6 +210,10 @@ function Summary({ t, close, details, boxes, fold, x }: { t: SolveTrace; close: 
           return missed.length ? ` On the first screen, most readers would still miss in a ${e.B}-look glance: ${missed.slice(0, 5).join(", ")}.` : ""; })()}</span> : "eye models not yet in"}</p>
       {x && <p><span className="xo-k">eyes, elements</span> {x.path.length ? <>the first look most likely lands on {elWords(t, x.path[0])}, then {x.path.slice(1, 4).map((id) => elWords(t, id)).join(", then ")} (numbered on the page).</> : "nothing on the first screen to look at."}
         {" "}{x.nodes.length} elements measured on the drawn page; about {pct(x.background)} of the first 3 s lands on none. Checked on held-out element-level eye data (UEyes, MASSVIS; single screens): the order beats salience plus reading order and an area split; the chance of being looked at only ties salience plus reading order; scrolling is not checked.</p>}
+      {e?.dataInk && <p><span className="xo-k">data-ink</span> {pct(e.dataInk.ratio)} of the page's ink is its answers' data, predicted
+        {" "}(by area: a title, a note, a column's heading, an axis' words are template ink){(() => {
+          const low = Object.entries(e.dataInk.panels).filter(([, r]) => r < 0.5).map(([id, r]) => `${t.panels[id]?.title ?? id} (${pct(r)})`);
+          return low.length ? `; mostly template: ${low.slice(0, 5).join(", ")}` : ""; })()}.</p>}
       <p className="xo-k">{EYE_LIMITS}</p>
       <p title={`summed over the page's questions × their weights: ${by("F").toFixed(2)} fixations, ${by("A").toFixed(2)} actions, ${by("E").toFixed(3)} misses, ${by("C").toFixed(2)} comfort excess`}>
         <span className="xo-k">per question</span> as the reader models estimate (none votes unless admitted), averaged over the page's {t.questions.length} questions by how much each matters:

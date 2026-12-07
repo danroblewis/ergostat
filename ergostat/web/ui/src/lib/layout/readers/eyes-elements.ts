@@ -25,7 +25,7 @@
 import type { GeoPanel, PageGeometry } from "../geometry";
 import type { PanelElements, Box } from "../elements/types";
 import { CONTAINERS } from "../elements/types";
-import { kindOfRole } from "../elements/features";
+import { kindOfRole, pageDataInk, type PageDataInk } from "../elements/features";
 import { contentUtility, priorMass } from "./m1-attention";
 import { GLANCE_B, reach, ttffWithin, viewportOf, type Chain, type PanelView, type Viewport } from "./m2-paths";
 import { elementsOfPage } from "../elements/page";
@@ -181,6 +181,12 @@ export function withBackground(c: Chain, bg: number): Chain {
  *  drawn can be priced: per panel, its answer elements' looks and P(seen in the glance), on a laid-out page. */
 export function elementConstants(g: PageGeometry, byId: Map<string, PanelFacts>): ElementEyes["answers"] {
   return elementEyes(elementsOfPage(g, byId), g.width, g.fold).answers;
+}
+
+/** The page's data-ink from its PREDICTED elements (data ink / all ink, by area: elements/features.ts), the page's and
+ *  each panel's, so the solver can weigh a rendering's template words before it draws it. */
+export function elementDataInk(g: PageGeometry, byId: Map<string, PanelFacts>): PageDataInk {
+  return pageDataInk(elementsOfPage(g, byId));
 }
 
 /** One element's viewport facts (on the first screen, the scroll it needs, P(in view), P(looked at)). */

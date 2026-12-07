@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Panel } from "../../lib/query";
+import type { Said } from "../../lib/says";
 import { PanelWidth, useMeasuredWidth } from "./panelSize";
 
 /* A panel's frame, on any page: its head (title, note, and the tools a page puts there) and its body. What draws the
@@ -25,15 +26,17 @@ export function withLinks(text: string): ReactNode {
 
 /** A panel's frame, whatever it draws: its size, its head (title, note, the tools a page puts there) and its body. */
 export function PanelFrame({ panel, tools, className, children, says }: { panel: Panel; tools?: ReactNode; className?: string; children: ReactNode;
-  /** its words filled from its answer (`says:`): said in its note's place */
-  says?: string | null }) {
+  /** its words filled from its answer (`says:`): said in its note's place; with the characters its answer filled, the
+   *  data-ink's (lib/layout/elements: the rest of them the template's) */
+  says?: string | Said | null }) {
+  const sd = typeof says === "string" ? { text: says, data: 0 } : says;      // (words given as written: the template's)
   const [ref, w] = useMeasuredWidth<HTMLElement>();      // (its width: the rendering its component chooses, panelSize.ts)
   return (
     <article ref={ref} data-width={w ?? undefined} className={`panel panel-${panel.size || "m"}${className ? ` ${className}` : ""}${panel.tall ? " panel-tall" : ""}${(panel as any).fit ? " panel-fit" : ""}`} data-panel={panel.id} aria-label={panel.title}>
       <header className="panel-head">
         <div className="panel-names">
           {panel.title && <h3 className="panel-title" title={panel.title}>{panel.title}</h3>}
-          {says ? <p className="panel-note panel-says" data-says title={panel.note || undefined}>{withLinks(says)}</p>
+          {sd?.text ? <p className="panel-note panel-says" data-says data-ink="data" data-ink-data={sd.data} title={panel.note || undefined}>{withLinks(sd.text)}</p>
             : panel.note && <p className="panel-note">{panel.note}</p>}
         </div>
         {tools}

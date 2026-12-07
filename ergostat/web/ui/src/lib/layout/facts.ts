@@ -6,6 +6,7 @@ import type { Result } from "../query";
 import { splitPipes } from "./solve";
 import { layeredOf } from "./split";
 import { elementCharsOf } from "./elements/chars";
+import { saysOf, templateChars } from "../says";
 import type { Accept, Emit, PanelFacts, Scope } from "./description";
 import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
@@ -348,6 +349,11 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
     says: !!def.says, legend: d.legend, mode: d.mode, limits: d.limits, shared: def.axis === "share",
     lane: d.lane != null, spark: !!d.spark, of: !!d.of,
     label: d.label != null || (kind === "stat" && series > 0) };
+  // (its words, for the data-ink: a note's characters, a `says:` template's own and its fields at about 4 each)
+  const says = saysOf(def.says);
+  if (says) { const t = templateChars(says.text[0]); cfg.note_data = 4 * t.fields; cfg.note_chars = t.fixed + cfg.note_data; }
+  else if (typeof def.note === "string" && def.note) cfg.note_chars = def.note.length;
+  if (typeof d.empty === "string" && d.empty) cfg.empty_chars = d.empty.length;
   const { cols, rows } = rowsOfResult(result);
   if (kind === "table") {
     let named: { name: string; format?: string; title?: string }[] = (Array.isArray(d.columns) ? d.columns : [])

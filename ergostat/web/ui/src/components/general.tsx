@@ -5,7 +5,7 @@ import { ago, clock, clockSec, dur, fmt, linkPair, shareText, stamp, textOf, tim
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { scaleCount, sparkScaleOf, sharedScales, type SparkScale } from "../lib/sparkScale";
-import { fill, sayFirst } from "../lib/says";
+import { fill, sayFirst, sayFirstParts } from "../lib/says";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { timeTicks } from "./charts/forms/plotMath";
@@ -673,7 +673,7 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
       <>
         <div className="panel-stat-num">{said(r[value], format, u)}</div>
         {label && <div className="panel-stat-name"><span>{textOf(r[label])}</span></div>}
-        {of && (() => { const t = sayFirst(Array.isArray(of) ? of : [of], r, shown); return t ? <div className="panel-stat-of" data-of>{t}</div> : null; })()}
+        {of && (() => { const t = sayFirstParts(Array.isArray(of) ? of : [of], r, shown); return t ? <div className="panel-stat-of" data-of data-ink="data" data-ink-data={t.data}>{t.text}</div> : null; })()}
         {cap != null && <CapBar v={r[value]} cap={typeof cap === "number" ? cap : r[cap] ?? (Number.isFinite(Number(cap)) ? Number(cap) : null)} format={format} unit={u} />}
         {segments && <SegmentsBar v={r[segments]} />}
         {spark && (() => {

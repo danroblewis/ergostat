@@ -21,7 +21,7 @@ import { questionsOf } from "./questions";
 import { geometryOf } from "./geometry";
 import { attention } from "./readers/m1-attention";
 import { chainOf, ttffWithin, viewportOf, GLANCE_B, type PanelView } from "./readers/m2-paths";
-import { elementConstants } from "./readers/eyes-elements";
+import { elementConstants, elementDataInk } from "./readers/eyes-elements";
 
 /** Below this (in score units) a panel is there for little reason: the overlay says so, so it is not commented on. */
 export const LOW_VALUE = 0.25;
@@ -138,6 +138,9 @@ export interface Eyes {
   /** per panel, from its PREDICTED elements (readers/eyes-elements.ts `elementConstants`): its answer elements, the
    *  looks before one is first looked at (within B) and P(one is seen in the glance): MODEL.md's constants */
   elements?: Record<string, { ids: string[]; by: "answer" | "content"; looks: number; seen: number }>;
+  /** the page's data-ink from its PREDICTED elements (readers/eyes-elements.ts `elementDataInk`): data ink / all ink by
+   *  area, the page's and each panel's (Tufte; the owner, 2026-12-06) */
+  dataInk?: { ratio: number; data: number; all: number; panels: Record<string, number> };
 }
 
 /** The eye models' reading of a layout (M1 attention, M2 gaze chain), or null when they are not in or fail. */
@@ -168,7 +171,8 @@ export function eyesOf(d: LayoutDescription, byId: Map<string, PanelFacts>): Eye
     for (const id of ["m1.glance", "m1.prior", "m2.ttff", "m2.reach", "m2.order"]) { const t = termById(id); if (t) status[id] = statusOf(t); }
     return { attention: Object.fromEntries(a.panels), background: a.background, first, ttff, reach, path: path.map((i) => c.ids[i]), B: GLANCE_B, status,
       chain: { ids: whole.ids, p0: Array.from(whole.p0), P: Array.from(whole.P) }, fold: d.fold, view, glance: v.glance,
-      elements: (() => { try { return elementConstants(g, byId); } catch { return undefined; } })() };
+      elements: (() => { try { return elementConstants(g, byId); } catch { return undefined; } })(),
+      dataInk: (() => { try { const x = elementDataInk(g, byId); return { ratio: x.ratio, data: x.data, all: x.all, panels: Object.fromEntries(x.panels.map((p) => [p.panel, p.ratio])) }; } catch { return undefined; } })() };
   } catch { return null; }
 }
 

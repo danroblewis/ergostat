@@ -31,6 +31,9 @@ export interface PanelCfg {
   format?: string; head?: boolean; lines?: number;            // C8
   compact?: boolean; changes?: boolean; page?: number;        // C7
   beside?: number;                                            // C4
+  /** its words, for the data-ink (geometry ignores them): its note's characters, of them the ones a `says:` fills
+   *  from the answer, and its words when it has nothing to show */
+  note_chars?: number; note_data?: number; empty_chars?: number;
 }
 
 /** What its answer looks like (bucketed sizes, never its values). */

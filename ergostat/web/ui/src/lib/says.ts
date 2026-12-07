@@ -59,27 +59,40 @@ export function sayValue(v: unknown, format?: string): string | null {
   }
 }
 
-/** A template filled from one row (and its answer's rows for `{#rows}`); null when a value it names is not there. */
-export function fill(t: string, row: Row, rows: Row[] = [row]): string | null {
-  let missing = false;
-  const out = t.replace(FIELD, (_m, k: string, f?: string) => {
-    if (k === "#rows") return fmt(rows.length);
-    const agg = AGG.exec(k);
-    const s = agg ? sayValue(aggregate(agg[1], agg[2], rows), f) : k in row ? sayValue(row[k], f) : null;
+/** Words filled from an answer, and how many of their characters the answer filled (the rest the template's own: the
+ *  data-ink, lib/layout/elements). */
+export interface Said { text: string; data: number }
+
+/** A template filled from one row, with the characters its values fill; null when a value it names is not there. */
+export function fillParts(t: string, row: Row, rows: Row[] = [row]): Said | null {
+  let missing = false, data = 0;
+  const text = t.replace(FIELD, (_m, k: string, f?: string) => {
+    let s: string | null;
+    if (k === "#rows") s = fmt(rows.length);
+    else {
+      const agg = AGG.exec(k);
+      s = agg ? sayValue(aggregate(agg[1], agg[2], rows), f) : k in row ? sayValue(row[k], f) : null;
+    }
     if (s == null) missing = true;
+    data += (s ?? "").length;
     return s ?? "";
   });
-  return missing ? null : out;
+  return missing ? null : { text, data };
 }
 
-/** The first of the templates that can be said of the row; null when none can. */
-export function sayFirst(templates: string[], row: Row, rows: Row[] = [row]): string | null {
+/** A template filled from one row (and its answer's rows for `{#rows}`); null when a value it names is not there. */
+export const fill = (t: string, row: Row, rows: Row[] = [row]): string | null => fillParts(t, row, rows)?.text ?? null;
+
+/** The first of the templates that can be said of the row, with the characters its values fill; null when none can. */
+export function sayFirstParts(templates: string[], row: Row, rows: Row[] = [row]): Said | null {
   for (const t of templates) {
-    const s = fill(t, row, rows);
+    const s = fillParts(t, row, rows);
     if (s != null) return s;
   }
   return null;
 }
+/** The first of the templates that can be said of the row; null when none can. */
+export const sayFirst = (templates: string[], row: Row, rows: Row[] = [row]): string | null => sayFirstParts(templates, row, rows)?.text ?? null;
 
 /** A panel's `says:` as written, read: a template, a list, or {text, query, from, row}. */
 export function saysOf(v: unknown): SaysDef | null {
@@ -95,7 +108,17 @@ export function saysOf(v: unknown): SaysDef | null {
 
 /** What a panel says of its answer's rows: the row its `says:` reads, filled into the first template that can be said
  *  (no rows: only a template with no values is said). */
-export function said(s: SaysDef, rows: Row[]): string | null {
+export function said(s: SaysDef, rows: Row[]): string | null { return saidParts(s, rows)?.text ?? null; }
+/** As `said`, with the characters the answer filled. */
+export function saidParts(s: SaysDef, rows: Row[]): Said | null {
   const row = rows.length ? (s.row === "last" ? rows[rows.length - 1] : rows[0]) : {};
-  return sayFirst(s.text, row, rows);
+  return sayFirstParts(s.text, row, rows);
+}
+
+/** A template's own characters (what it says whatever the answer) and the fields it fills from the answer: the
+ *  data-ink's estimate of words before they are filled (lib/layout/elements). */
+export function templateChars(t: string): { fixed: number; fields: number } {
+  let fields = 0;
+  const fixed = t.replace(FIELD, () => { fields++; return ""; }).length;
+  return { fixed, fields };
 }

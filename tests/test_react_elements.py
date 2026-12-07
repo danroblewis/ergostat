@@ -150,3 +150,39 @@ def test_the_prediction_is_the_drawn_page(browser, sheet):
             assert c["matched"] == c["predicted"] == c["measured"] and c["heldOk"] == c["held"], c
     assert pg.errs == []
     pg.close()
+
+
+@pytest.mark.slow
+def test_each_element_says_whether_its_ink_is_data_and_the_page_its_data_ink(browser, sheet):
+    """Tufte's data-ink (the owner, 2026-12-06: "track which things on a panel are derived from data, and not include
+    the 'template strings'"): every element carries ``data``: a title, a column's heading and an axis' words are the
+    template's, a cell, a stat's number and a chart's line the data's; a ``says:`` line counts the characters its
+    answer filled. The page's data-ink is data ink / all ink by area, measured and predicted, each panel's too; what
+    lies outside the panels (the page's heads, a panel's tools) is counted apart as the page's chrome. The overlay
+    hatches template ink."""
+    pg = opened(browser, sheet + "/sheet?explain=elements")
+    ready(pg)
+    pg.wait_for_timeout(1500)
+    ps = pg.evaluate("() => window.ergostatElements.measure()")
+    every = [e for p in ps for e in p["elements"]]
+    assert every and all(isinstance(e["data"], bool) for e in every)
+    by_role: dict = {}
+    for e in every:
+        by_role.setdefault(e["role"], set()).add(e["data"])
+    for r in ("title", "header-cell", "tick", "axis"):
+        assert by_role.get(r, {False}) == {False}, r
+    for r in ("cell", "number", "line", "span"):
+        assert by_role.get(r, {True}) == {True}, r
+    di = pg.evaluate("() => window.ergostatElements.dataInk()")
+    for k in ("page", "measured", "predicted"):
+        x = di[k]
+        assert 0 < x["data"] <= x["all"] and abs(x["ratio"] - x["data"] / x["all"]) < 0.002, (k, x)
+        assert x["panels"] and all(0 <= p["ratio"] <= 1 for p in x["panels"])
+    # (the page as a whole is its panels and its chrome; the chrome is all template here)
+    assert di["page"]["all"] >= di["measured"]["all"] and di["chrome"]["data"] == 0
+    # (the prediction is of the same panels as measured: within a fifth of the measured ratio)
+    assert abs(di["predicted"]["ratio"] - di["measuredRegistered"]["ratio"]) < 0.2, (di["predicted"]["ratio"], di["measuredRegistered"]["ratio"])
+    pg.locator("[data-testid=elements-overlay]").wait_for(state="attached", timeout=WAIT)
+    assert pg.locator(".elements-box.is-template").count() > 0 and pg.locator(".elements-box[data-ink=data]").count() > 0
+    assert pg.errs == []
+    pg.close()

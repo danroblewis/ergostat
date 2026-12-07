@@ -71,6 +71,14 @@ export interface El {
   rank?: number;
   /** coordinates that are estimates (predicted only): any of x, y, w, h (as the vocabulary's `est`) */
   est?: string;
+  /** its ink comes from the answer's data (a cell, a number, a line, a node, a series' name, the answer that there is
+   *  none), against the page's template (a title, a note written in the configuration, a column's heading, an axis'
+   *  words, a button): Tufte's data-ink (invariant 13; the owner, 2026-12-06: "track which things on a panel are
+   *  derived from data"). features.ts `isDataRole`, overridden by a component's `data-ink` attribute. */
+  data: boolean;
+  /** words filled from a template (a panel's `says:`): how many of its characters came from the data, the rest the
+   *  template's own ("12 waiting": 2 of 10). Absent: all of them (data) or none (template). */
+  dataChars?: number;
 }
 
 /** A panel's elements, measured or predicted. */
