@@ -3553,7 +3553,10 @@ def slice_plan(text_: str, st: State, t0: float, values: dict | None = None, gen
                 extra = hit[1]
             else:
                 extra = general_questions(st.a, text_, values, max(0, room), given)
-                _GENERAL_KEPT[key] = (time.monotonic(), extra)
+                # (kept only when the probing finished: one cut short by its bound on a busy engine (the stocks page,
+                # 8 of 67 asked in 69 s, none kept) says how busy it was, not the model's structure: asked again)
+                if not (extra.get("generated") or {}).get("cut"):
+                    _GENERAL_KEPT[key] = (time.monotonic(), extra)
                 while len(_GENERAL_KEPT) > 32:
                     _GENERAL_KEPT.pop(next(iter(_GENERAL_KEPT)))
         else:

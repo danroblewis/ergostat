@@ -148,3 +148,11 @@ def test_the_generator_offers_one_list_of_the_unwired_parts_from_the_language_s_
 def test_no_list_where_nothing_is_unwired(lone):
     got = CG.generate(lone[0].model, "all | goal keep-full", {}, probe=probe_of(lone), most=60)
     assert not any("where unwired" in c["query"] for c in got["candidates"])
+
+
+def test_a_generation_cut_short_by_its_bound_says_so_and_is_not_kept(lone):
+    """A generation whose probing ran past its bound (a busy engine: the stocks page asked 8 of 67 in 69 s and kept
+    none) says it was cut (``counts.cut``), so the plan does not keep it for ten minutes as the model's structure."""
+    whole = CG.generate(lone[0].model, "all", {}, probe=probe_of(lone), most=60)
+    cut = CG.generate(lone[0].model, "all", {}, probe=probe_of(lone), most=60, seconds=0.0)
+    assert whole["counts"]["cut"] is False and cut["counts"]["cut"] is True

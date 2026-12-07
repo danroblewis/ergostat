@@ -421,7 +421,8 @@ def generate(model, base: str, values: dict | None = None, probe=None, most: int
             heapq.heappush(heap, (rank(m), tick, m))
     counts = {"selections": len(sels), "generated": generated,
               "asked": asked, "kept": len(kept), "dropped": len(dropped),
-              "seconds": round(time.monotonic() - t0, 2), "subject": sorted(subject)}
+              "seconds": round(time.monotonic() - t0, 2), "subject": sorted(subject),
+              "cut": any(d["why"] == "not asked: past the probing bound" for d in dropped)}
     return {"kind": "general", "candidates": kept, "dropped": dropped, "counts": counts}
 
 
