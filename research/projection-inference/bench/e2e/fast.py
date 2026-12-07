@@ -362,9 +362,11 @@ def dump_model(m: dict, path: Path) -> None:
 
 
 def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=(), passes: int = 3,
-                   seed: int = 0, log=None, most: int = MOST, dump: Path | None = None, hook=None) -> dict:
+                   seed: int = 0, log=None, most: int = MOST, dump: Path | None = None, hook=None,
+                   shapes: bool = True) -> dict:
     """``hook(m, events, spec, info)``: called on the finder's model before anything is drafted (a step between the
-    finder and the writer, as ``ailabel_stage`` adds one)."""
+    finder and the writer, as ``ailabel_stage`` adds one). ``shapes``: the per-object loop shapes drafted after, as
+    modelling3's pass drafts them beside the search's (``shapes_stage.write``)."""
     import yaml
 
     from ergostat import model as mdl
@@ -440,6 +442,9 @@ def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=
         if not wrote:
             break
         info["waiting"], info["unexpressed"] = [], []
+    if shapes:
+        import shapes_stage
+        info = shapes_stage.write(events, mdir, info)
     say(f"dynamics: search {info['search_s']} s, {len(info['written'])} written, {len(info['refused'])} refused")
     return info
 

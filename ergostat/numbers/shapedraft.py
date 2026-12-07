@@ -207,8 +207,9 @@ def reaction_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[d
         raw = {"kind": "control", "parts": [f"stock.{sensor}", f"flow.{flow}"], "edit": grouped(edit), "confidence": 0.5,
                "title": f"{base['decides']}: a reaction on {pname}",
                "reasons": [{"says": says, "evidence": f"shapes:{key}"}],
-               "loop": {"by": "modelling3-shapes", "shape": "reaction", "lag_s": lp["lag_s"], "share": lp["share"],
-                        "shuffled": lp["shuffled"], "p": lp["p"], "n": lp["n"]}}
+               "loop": {"by": "modelling3-shapes", "shape": "reaction", "key": key, "families": [a[0], b[0]],
+                        "lag_s": lp["lag_s"], "share": lp["share"], "shuffled": lp["shuffled"], "p": lp["p"],
+                        "n": lp["n"], **({"labelled": lp["labelled"]} if lp.get("labelled") else {})}}
         out.append({**base, "raw": raw, "block": f"observed-{ns}", "projections": [pname]})
     return pjs, out
 
@@ -293,7 +294,8 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
                "edit": grouped(edit + edit2), "confidence": 0.5,
                "title": f"{base['decides']}: live {kind_of(c)} per {kind_of(P)} held at its {field.split('.')[-1]}",
                "reasons": [{"says": says, "evidence": f"shapes:{key}"}],
-               "loop": {"by": "modelling3-shapes", "shape": "convergence", "lag_s": x["lag_s"], "share": x["share"],
+               "loop": {"by": "modelling3-shapes", "shape": "convergence", "key": key, "families": [c, P],
+                        "lag_s": x["lag_s"], "share": x["share"],
                         "null": x["null"], "class": x.get("class")}}
         out.append({**base, "raw": raw, "block": f"observed-{ns}-make", "blocks": [f"observed-{ns}-make",
                                                                                     f"observed-{ns}-remove"],
@@ -343,7 +345,8 @@ def scaler_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dic
         raw = {"kind": "control", "parts": [f"stock.{s_read}", f"flow.{flow}"], "edit": grouped(edit), "confidence": 0.5,
                "title": f"{base['decides']}: a scaler law on {pn}",
                "reasons": [{"says": x["says"], "evidence": f"shapes:{key}"}],
-               "loop": {"by": "modelling3-shapes", "shape": "scaler", "exact": x["exact"], "copy": x["copy"],
+               "loop": {"by": "modelling3-shapes", "shape": "scaler", "key": key, "families": [fam],
+                        "exact": x["exact"], "copy": x["copy"],
                         "law": {"decision": x["decision"], "count": x["count"], "reading": x["reading"],
                                 "reading_from": x["reading_from"], "target": x["target"]}}}
         out.append({**base, "raw": raw, "block": f"observed-{pn}", "projections": [pn],
@@ -371,3 +374,38 @@ def drafts(found: dict) -> dict:
 def says_of(d: dict) -> dict:
     return _says(d)
 
+
+
+def engine(found: dict, spec, span_s: float) -> list[dict]:
+    """The shapes' drafts as the structure finder's (``modelling3.find``) carry them: a loop whose projections the
+    model has is a draft ready (its ``raw.loop`` the shape's key, families and the record's span it was found on, for
+    the judge to find it again on the record held out: ``loopjudge``); one whose projections the model lacks waits for
+    them, each drafted as a projection (``what: projection``, proposed through modelling2's path) once; one the model
+    cannot say is unexpressed, said why."""
+    import yaml as _yaml
+    props = drafts(found)
+    pmap = {x["name"]: x for x in props["projections"]}
+    have = set(getattr(spec, "items", None) or {})
+    out, asked = [], set()
+    for d in props["dynamics"]:
+        if d.get("raw") is None:
+            out.append({k: v for k, v in d.items() if k != "raw"} | {"raw": None})
+            continue
+        missing = [n for n in d.get("projections") or [] if n not in have]
+        if missing:
+            for n in missing:
+                if n in asked or n not in pmap:
+                    continue
+                asked.add(n)
+                text = _yaml.safe_dump(pmap[n]["yaml"], sort_keys=False, width=200, allow_unicode=True)
+                says = (f"a projection {n} for the {d['decides']} loop the shapes found ({BY}): "
+                        f"{str(pmap[n]['yaml'].get('description') or '')}").strip()
+                out.append({"key": f"shape:projection:{n}", "what": "projection", "says": says[:600], "projection": n,
+                            "supersedes": None, "proj": {"name": n, "yaml": text, "supersedes": None, "saved": None},
+                            "raw": {"several": True}, "unexpressed": None})
+            out.append({**d, "raw": None, "waits": [f"projection {n}" for n in missing]})
+            continue
+        raw = dict(d["raw"])
+        raw["loop"] = {**raw["loop"], "span_s": round(float(span_s), 1)}
+        out.append({**d, "raw": raw})
+    return out

@@ -16,7 +16,9 @@ its action the setpoint it hands on) is judged the same way on that setpoint (``
 ``change`` records: an integral controller moving its setting by the error) against the level it senses, held out
 (the owner, 2026-12-06: a cascade's outer loop drafted and written); one on a reading its records carry
 (``loop.reading``: an HPA's CPU) is held out on that reading object by object (``_held_out_read``); one drafted with no
-fit of its own passes once its records go on and is the owner's to write (``loop.owner``).
+fit of its own passes once its records go on and is the owner's to write (``loop.owner``). A loop the shapes found
+(``loop.shape``: a convergence, a scaler law, a reaction; ``shapedraft``) is found again by the shapes finder on its
+families' record held out, or fails once as much record as it was found on does not show it (``_held_out_shape``).
 
 The change pipeline verifies a written loop the same way on the record since it was written (``verify``), so a loop
 whose decisions stopped following its stock regresses and is reverted by policy (``changepipe.verify``)."""
@@ -347,6 +349,59 @@ def _held_out_read(p, spec, loop: dict, fam: list, since: float, until: float) -
             "fitted_slope": round(b, 4), "capped": 0, "why": None, "on": "its reading, object by object"}
 
 
+SHAPE_EVENTS = 50_000   # a shape's families' events read at most, each, to find it again on the record held out
+SHAPE_AGAIN = 0.1       # ... found again only once the record held out grew by this share of the span it was found on
+_SHAPES_SEEN: dict = {}  # (its key, since) -> (until, what it found): the last search, kept while the record grows little
+
+
+def _held_out_shape(p, spec, loop: dict, since: float, until: float) -> dict:
+    """A loop the shapes found (``dyninfer.shapes``: a convergence, a scaler law, a reaction; ``loop.shape``) found
+    again on the record held out: the shapes finder over its families' events since, the same shape strong enough to
+    draft (its key) or not. ``{n, span_s, again, seen}``."""
+    import re as _re
+    from . import shapedraft as sd
+    from .dyninfer import shapes as sh
+    key = str(loop.get("key") or "")
+    span = max(0.0, float(until) - float(since))
+    kept = _SHAPES_SEEN.get((key, since))
+    if kept and span - kept[0] < SHAPE_AGAIN * float(loop.get("span_s") or span or 1.0):
+        return kept[1]
+    pairs = []
+    for f in loop.get("families") or []:
+        mt = _re.match(r"^([^/]*)/([^{]*)", str(f))
+        if mt and mt.groups() not in pairs:
+            pairs.append(mt.groups())
+    evs: list[dict] = []
+    for src, typ in pairs:
+        evs += p.events.query(n=SHAPE_EVENTS, source=src, type=typ, since=since, until=until) or []
+    got = {"n": len(evs), "span_s": round(span, 1), "again": False, "seen": False}
+    if evs:
+        try:
+            ds = sd.drafts(sh.find(evs))["dynamics"]
+        except Exception as e:                       # noqa: BLE001  (said: not found again this time)
+            got["why"] = f"the shapes finder failed ({type(e).__name__}: {e})"
+            ds = []
+        mine = [d for d in ds if d["key"] == key]
+        got["seen"] = bool(mine)
+        got["again"] = any(d.get("raw") for d in mine)
+    _SHAPES_SEEN[(key, since)] = (span, got)
+    return got
+
+
+def shape_verdict(got: dict, loop: dict) -> tuple[str | None, str]:
+    """Passed when the shape is found again, strong, on the record held out; failed when a record held out as long as
+    the one it was found on does not show it; else it waits."""
+    shape, need = loop.get("shape") or "shape", float(loop.get("span_s") or 0.0)
+    if got.get("again"):
+        return "passed", (f"the {shape} was found again on the record held out ({got['n']} of its families' events "
+                          f"over {got['span_s']:.0f}s), as strong as it was drafted on")
+    if need and got.get("span_s", 0.0) >= need:
+        return "failed", (f"the {shape} was not found again on {got['span_s']:.0f}s of record held out, as long as "
+                          f"it was found on" + (" (seen, too weak to draft)" if got.get("seen") else ""))
+    return None, (f"the {shape} not found again yet on {got.get('span_s', 0):.0f}s held out; it needs "
+                  f"{need:.0f}s of record to fail")
+
+
 def verdict(got: dict, fit_slope: float | None) -> tuple[str | None, str]:
     n, sk = got.get("n") or 0, got.get("skill")
     if sk is None:
@@ -375,6 +430,10 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
     except tr.TrialError as e:
         return "failed", f"its edit no longer applies ({e})", {}
     since = float(x.get("made") or x.get("created") or time.time())
+    if loop.get("shape"):                      # (a shape's loop: found again on the record held out, or not)
+        got = _held_out_shape(p, spec, loop, since, time.time())
+        v, why = shape_verdict(got, loop)
+        return v, why, got
     if loop.get("outer") and (loop.get("reading") or {}).get("fit") and isinstance(loop.get("decides"), list):
         # (an outer loop on a reading its records carry: its decisions held out on it, as any loop's)
         got = _held_out_read(p, spec, loop, loop["decides"], since, time.time())
@@ -421,7 +480,9 @@ def measured_since(p, spec, stock: str) -> float | None:
 def verify(p, spec, x: dict, since: float, until: float) -> tuple[str | None, str]:
     """A written loop on the record since it was written (the change pipeline's verify): verified, regressed or None."""
     loop = x.get("loop") or {}
-    if loop.get("outer") and (loop.get("reading") or {}).get("fit") and isinstance(loop.get("decides"), list):
+    if loop.get("shape"):
+        v, why = shape_verdict(_held_out_shape(p, spec, loop, since, until), loop)
+    elif loop.get("outer") and (loop.get("reading") or {}).get("fit") and isinstance(loop.get("decides"), list):
         got = _held_out_read(p, spec, loop, loop["decides"], since, until)
         v, why = verdict(got, float(loop["reading"]["fit"][1]))
     else:

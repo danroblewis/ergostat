@@ -91,7 +91,7 @@ def write(events: list[dict], mdir: Path, info: dict, found: dict | None = None)
 def dyn(events: list[dict], mdir, work: float = 6000.0, declared=()) -> dict:
     import fast
     mdir = Path(mdir)
-    info = fast.infer_dynamics(events, mdir, work=work, declared=declared)
+    info = fast.infer_dynamics(events, mdir, work=work, declared=declared, shapes=False)
     return write(events, mdir, info)
 
 

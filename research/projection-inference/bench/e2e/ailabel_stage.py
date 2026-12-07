@@ -66,7 +66,8 @@ def dyn(events: list[dict], mdir, work: float = 6000.0, declared=(), label: bool
         if kf is not None:
             kf.parent.mkdir(parents=True, exist_ok=True)
             kf.write_text(json.dumps(kept))
-    info = fast.infer_dynamics(events, mdir, work=work, declared=declared, hook=hook if label else None)
+    info = fast.infer_dynamics(events, mdir, work=work, declared=declared, hook=hook if label else None,
+                                shapes=False)
     info = shapes_stage.write(events, mdir, info, found)
     info["shapes_s"] = round(info.get("shapes_s", 0.0) + shapes_s, 2)
     return info

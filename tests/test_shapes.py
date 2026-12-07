@@ -208,3 +208,56 @@ def test_entries_for_the_last_section_and_a_new_one_together(tmp_path):
     for order in (es, es[::-1]):
         doc = yaml.safe_load(ye.apply_together(order)[str(f)])
         assert set(doc["stocks"]) == {"a", "b"} and set(doc["goals"]) == {"g"}
+
+
+def test_engine_drafts_wait_for_their_projections_then_carry_the_shape():
+    """modelling3's pass drafts the shapes beside the search's: a loop whose projections the model lacks waits for
+    them (each drafted once as a projection), then is ready with its key, families and the span it was found on."""
+    from types import SimpleNamespace
+    evs = scaler()
+    found = sh.find(evs)
+    ds = sd.engine(found, SimpleNamespace(items={}), 3600.0)
+    pj = [d for d in ds if d["what"] == "projection"]
+    lp = [d for d in ds if d["what"] == "loop" and d["key"].startswith("shape:scaler:")]
+    assert pj and lp and lp[0]["raw"] is None and lp[0]["waits"]
+    assert all(isinstance(d["proj"]["yaml"], str) and yaml.safe_load(d["proj"]["yaml"])["key"] for d in pj)
+    have = SimpleNamespace(items={d["projection"]: object() for d in pj})
+    ready = [d for d in sd.engine(found, have, 3600.0) if d["key"] == lp[0]["key"]][0]
+    lo = ready["raw"]["loop"]
+    assert lo["shape"] == "scaler" and lo["key"] == ready["key"] and lo["families"] and lo["span_s"] == 3600.0
+
+
+class _Events:
+    def __init__(self, evs):
+        self.evs = evs
+
+    def query(self, n=100, source=None, type=None, since=None, until=None, **_):
+        got = [e for e in self.evs if (source is None or e["source"] == source) and (type is None or e["type"] == type)
+               and (since is None or e["time"] >= since) and (until is None or e["time"] <= until)]
+        return got[-n:] if n else got
+
+
+def test_a_shape_loop_is_judged_by_finding_it_again_held_out():
+    """loopjudge: a shape's loop passes when the shapes finder finds it again, strong, on its families' record since
+    it was made; fails once as much record as it was found on does not show it; waits before."""
+    from types import SimpleNamespace
+    from ergostat.numbers import loopjudge as lj
+    evs = reaction(minutes=480)
+    half = T0 + 240 * 60
+    found = sh.find([e for e in evs if e["time"] < half])
+    d = next(x for x in sd.engine(found, SimpleNamespace(items={"x": 1}), 240 * 60)
+             if x["what"] == "loop" and x.get("raw") is None and x.get("waits"))
+    names = [w.split(" ", 1)[1] for w in d["waits"]]
+    d = next(x for x in sd.engine(found, SimpleNamespace(items=dict.fromkeys(names, 1)), 240 * 60)
+             if x["key"] == d["key"])
+    loop = d["raw"]["loop"]
+    p = SimpleNamespace(events=_Events(evs))
+    v, why = lj.shape_verdict(lj._held_out_shape(p, None, loop, half, T0 + 480 * 60), loop)
+    assert v == "passed", why
+    quiet = SimpleNamespace(events=_Events([e for e in evs if e["time"] < half or
+                                            e["data"]["object"].get("reason") not in ("Crashed", "Restarted")]))
+    lj._SHAPES_SEEN.clear()
+    v, why = lj.shape_verdict(lj._held_out_shape(quiet, None, loop, half, half + 60 * 60), loop)
+    assert v is None, why
+    v, why = lj.shape_verdict(lj._held_out_shape(quiet, None, loop, half, T0 + 480 * 60), loop)
+    assert v == "failed", why

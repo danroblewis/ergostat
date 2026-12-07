@@ -154,7 +154,7 @@ LABELS = "ailabel"          # the store's meta key: the labellers' answers by th
 LABELS_KEPT = 20           # candidate sets whose answers are kept
 
 
-def _label(p, m, ai: dict | None) -> None:
+def _label(p, m, ai: dict | None, shapes: dict | None = None) -> None:
     """The labelling step on a pass's model (``numbers/ailabel.py``) when the use turns it on: the candidates' answers
     reused while the candidates are the same (no call), else asked of ``ai["n"]`` labellers within the day's dollars
     (``ai["daily"]``) and the project's budget (``modeller.asked``); what it cost and what it did said."""
@@ -171,7 +171,7 @@ def _label(p, m, ai: dict | None) -> None:
     day = time.strftime("%Y-%m-%d", time.gmtime())
     spent = float((kept.get("spent") or {}).get(day) or 0.0)
     daily = float(ai.get("daily") or 0.0)
-    rws = al.rows(m)
+    rws = al.rows(m, None, shapes)
     if not rws:
         return                                   # (no candidates: nothing to ask)
     sig = al.asked_key(rws, ai["model"], int(ai["n"]))
@@ -185,7 +185,9 @@ def _label(p, m, ai: dict | None) -> None:
     def call(text, model, timeout):
         return md.asked(p, text, model, timeout)
     try:
-        lab = al.label(m, None, None, n=int(ai["n"]), model=ai["model"], call=call, kept=answers)
+        lab = al.label(m, None, shapes, n=int(ai["n"]), model=ai["model"], call=call, kept=answers)
+        if shapes is not None:
+            al.promote(shapes, lab.get("accepted") or [])    # (reactions agreed and re-checked: drafted as strong)
     except Capped as e:
         note(f"dynamics: labelling stopped: {e}")
         return
@@ -222,6 +224,7 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
     _folds(p, kept)
     t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
     cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
+    shapes = _shapes(evs)
     if budget and budget > 0:
         try:
             from ...numbers.dyninfer import search
@@ -232,14 +235,30 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
             m = search.improve(evs, projs, cut, work=budget, budget_s=SEARCH_CAP_S, declared=declared(spec),
                                sayable=True, apart=apart)
             _answers(p, spec, m)
-            _label(p, m, ai)
+            _label(p, m, ai, shapes)
+            m[SHAPES] = shapes
             return m, evs, search.proposals(m, spec)
         except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
             note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")
     m = dyninfer.infer(evs, projs, cut)
     _answers(p, spec, m)
-    _label(p, m, ai)
+    _label(p, m, ai, shapes)
+    m[SHAPES] = shapes
     return m, evs, None
+
+
+SHAPES = "_shapes"     # (the pass's model carries the shapes found, index and all, from infer to find; never kept)
+
+
+def _shapes(evs: list[dict]) -> dict | None:
+    """The per-object loop shapes over the pass's events (``dyninfer.shapes``: convergence, scaler laws, reactions),
+    drafted beside the structure search's (``shapedraft.engine``); None when it fails, said."""
+    from ...numbers.dyninfer import shapes as sh
+    try:
+        return sh.find(evs)
+    except Exception as e:                              # noqa: BLE001  (said; the pass drafts the search's alone)
+        note(f"dynamics: the shapes finder failed ({type(e).__name__}: {e})")
+        return None
 
 
 def _answers(p, spec, m) -> None:
@@ -356,6 +375,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
         _keep(p, last=last)
         note(f"dynamics: {len(evs)} events: too few to infer from")
         return out
+    shapes = m.pop(SHAPES, None)
     summ = dd.summary(m)
     if props is not None:
         sr = m.get("search") or {}
@@ -371,6 +391,14 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
     held = {d.get("projection") for d in drafts.values() if d.get("state") == "proposed" and d.get("what") == "stocks"}
     busy = {tuple(f) for d in drafts.values() if d.get("state") == "proposed" for f in d.get("families") or ()}
     found += dd.record_drafts(spec, evs, verdicts(p), free_series(p), busy)
+    if shapes is not None:
+        from ...numbers import shapedraft as sd
+        try:
+            have = {d["key"] for d in found}
+            found += [d for d in sd.engine(shapes, spec, float(evs[-1]["time"]) - float(evs[0]["time"]))
+                      if d["key"] not in have]
+        except Exception as e:                          # noqa: BLE001  (said; the search's drafts stand)
+            note(f"dynamics: the shapes could not be drafted ({type(e).__name__}: {e})")
     for d in found:
         k = d["key"]
         was = drafts.get(k) or {}

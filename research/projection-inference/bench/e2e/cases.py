@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -35,7 +36,11 @@ REPO = HERE.parents[3]
 FARM_DIR = REPO / "examples" / "modelling3-farm"
 AWS_DIR = REPO / "examples" / "aws-sim"
 DYN_CASES = ("workqueue", "autoscale", "inventory", "accounts", "fulfil", "farm", "lagged")
-MODELLING = "  modelling: {use: modelling3, with: {accept: all}}   # (e2e: modelling3, accept: all, programs only)"
+AI_LABEL = os.environ.get("E2E_AI_LABEL") or ""   # e.g. opus: modelling3's AI labelling on, the AI really asked
+MODELLING = ("  modelling: {use: modelling3, with: {accept: all}}   # (e2e: modelling3, accept: all, programs only)"
+             if not AI_LABEL else
+             f"  modelling: {{use: modelling3, with: {{accept: all, ai-label: {AI_LABEL}, ai-label-daily: 5}}}}"
+             f"   # (e2e: modelling3, accept: all, AI labelling on: E2E_AI_LABEL)")
 
 
 @dataclass
@@ -91,6 +96,8 @@ class Case:
         if speed != 1:
             raise SystemExit("aws runs at --speed 1 only (its streams' own clocks)")
         (model / "ergostat.yaml").write_text(y)
+        if AI_LABEL:
+            return {}                                # (AI on: the router and the labellers ask the AI itself)
         return {"ERGOSTAT_AI": f"python3 {model / 'route_ticket.py'}"}     # the router's free stand-in: AI off
 
     def recording(self, out: Path, minutes: float, seed: int, start: float) -> Path:
