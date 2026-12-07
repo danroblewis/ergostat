@@ -408,8 +408,10 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
     return { cfg, stats: { nodes, ...(lay || {}), ...(z ? { drawn_w: z.w, drawn_h: z.h, reduced_w: z.rw, reduced_h: z.rh } : {}) } };
   }
   if (kind === "log") {
-    const evs = ok.reduce((a, r) => a + (Array.isArray((r as { events?: unknown[] }).events) ? (r as unknown as { events: unknown[] }).events.length : 0), 0);
-    return { cfg: { ...cfg, compact: !!d.compact, changes: !!d.changes, page: typeof d.page === "number" ? d.page : undefined }, stats: { rows: evs || rows.length } };
+    const all = ok.flatMap((r) => (Array.isArray((r as { events?: unknown[] }).events) ? (r as unknown as { events: Record<string, unknown>[] }).events : []));
+    const h = historyOf(!!d.changes, all);
+    return { cfg: { ...cfg, compact: !!d.compact, changes: h.history, page: typeof d.page === "number" ? d.page : undefined },
+      stats: { rows: all.length || rows.length, ...(h.history ? { change_lines: h.lines } : {}) } };
   }
   if (kind === "bars") {
     const cat = String(d.category || cols[0] || "");
@@ -423,6 +425,16 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   const laneCol = typeof d.lane === "string" ? d.lane : d.lane && typeof d.lane === "object" ? String(d.lane.column ?? "") : "";
   const distinctLanes = new Set(rows.map((r) => r[laneCol]).filter((x) => laneCol && x != null));
   return { cfg, stats: { lanes: Math.max(1, distinctLanes.size), lane_chars: distinctLanes.size ? Math.max(...[...distinctLanes].map((x) => String(x).length)) : 8, labels: 0 } };
+}
+
+/** Whether a log with `changes` draws as an item's history (general.tsx LogBody: a work log, or one item's events
+ *  some of which moved it or changed its fields; several items' events stay the table), and its change lines
+ *  (characteristics.py `history`, critic.py stats_of). */
+export function historyOf(changes: boolean, evs: Record<string, unknown>[]): { history: boolean; lines: number } {
+  const work = evs.some((e) => !!e.row);
+  const one = new Set(evs.map((e) => e.item)).size <= 1;
+  const history = changes && (work || (one && evs.some((e) => "changes" in e || "move" in e)));
+  return { history, lines: history ? evs.reduce((a, e) => a + (Array.isArray(e.changes) ? e.changes.length : 0), 0) : 0 };
 }
 
 /** A document's options with its format: the one its draw names, else its answer's own (a definition is YAML, a log

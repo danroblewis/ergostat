@@ -281,7 +281,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
         const q = (d.query || {}) as Record<string, unknown>;
         const words = Object.fromEntries(PARAMS.filter((w) => typeof q[w] === "string").map((w) => [w, String(q[w])]));
         return { key: k, title: nameOf(s0, fork), kind: d.panel, params: words,
-        query: typeof q.model === "string" ? q.model : s0.query, ...(s0.ask ? { ask: s0.ask } : {}), section: s0.section, ...(s0.label ? { label: s0.label } : {}), ...(s0.projection ? { projection: s0.projection } : {}) }; }) };
+        query: typeof q.model === "string" ? q.model : s0.query, ...(s0.ask ? { ask: s0.ask } : {}), section: s0.section, ...(s0.label ? { label: s0.label } : {}), ...(s0.projection ? { projection: s0.projection } : {}),
+        ...(d.draw && typeof d.draw === "object" && Object.keys(d.draw).length ? { draw: d.draw as Record<string, unknown> } : {}) }; }) };
   }, [backend, band?.band, all, key, drawn, drewNothing]); // eslint-disable-line react-hooks/exhaustive-deps
   const model = useModelSolve(modelInput);
   const quick: (Layout & { ms: number; page?: import("../../lib/layout/description").Page }) | null = useMemo(() => {

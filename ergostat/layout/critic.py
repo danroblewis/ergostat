@@ -245,10 +245,12 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
         return cfg, {"nodes": sum(len(r.get("nodes") or []) for r in ok[:1]),
                      **(layered_of(ok[0]) if ok and ok[0].get("edges") else {})}, bool(ok)
     if kind == "log":
-        cfg.update({"compact": bool(d.get("compact")), "changes": bool(d.get("changes")),
+        from .characteristics import history_of
+        evs = [x for r in ok for x in r.get("events") or [] if isinstance(x, dict)]
+        h = history_of(evs) if d.get("changes") else {"drawn": False, "change_lines": 0}
+        cfg.update({"compact": bool(d.get("compact")), "changes": h["drawn"],
                     **({"page": d["page"]} if isinstance(d.get("page"), int) else {})})
-        evs = sum(len(r.get("events") or []) for r in ok)
-        return cfg, {"rows": evs or rows}, bool(ok)
+        return cfg, {"rows": len(evs) or rows, **({"change_lines": h["change_lines"]} if h["drawn"] else {})}, bool(ok)
     if kind == "bars":
         cfg["beside"] = max(0, len(d.get("columns") or []) - 1)
         cat = d.get("category") or (cols[0] if cols else "")

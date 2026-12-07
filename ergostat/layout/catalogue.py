@@ -221,6 +221,16 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
                                                  ("reduced_h", "rh")) if isinstance(dz.get(x), int | float) and dz[x] > 0})
     elif kind == "log":
         st = {"rows": int(chars.get("events") or 0)}
+        # (the section's own draw options the vocabulary reads (its configuration: a slice's events `compact` and
+        # `changes`, slice-view.json), drawn as the page draws them: with `changes`, one item's events as its history)
+        own = chars.get("draw") or {}
+        hist = chars.get("history") or {}
+        cfg["compact"] = bool(own.get("compact"))
+        if own.get("changes") and hist.get("drawn"):
+            cfg["changes"] = True
+            st["change_lines"] = int(hist.get("change_lines") or 0)
+        if isinstance(own.get("page"), int) and not isinstance(own.get("page"), bool):
+            cfg["page"] = own["page"]
     elif kind == "bars":
         shape = chars.get("shape")
         if shape == "series":

@@ -274,9 +274,12 @@ def _checked(d) -> tuple:
     for s in secs:
         if not isinstance(s, dict) or not isinstance(s.get("key"), str) or not isinstance(s.get("query"), str):
             raise Refused("layout/solve: each section {key, query, title, kind, section, ask}")
-        out.append({k: s.get(k) for k in ("key", "query", "title", "kind", "section", "label", "projection", "ask", "params")})
+        out.append({k: s.get(k) for k in ("key", "query", "title", "kind", "section", "label", "projection", "ask", "params",
+                                           "draw")})
         if out[-1]["params"] is not None and not isinstance(out[-1]["params"], dict):
             raise Refused("layout/solve: a section's params, its query's words")
+        if out[-1]["draw"] is not None and not isinstance(out[-1]["draw"], dict):
+            raise Refused("layout/solve: a section's draw, its configuration's draw options")
     params = d.get("params") or {}
     if not isinstance(params, dict):
         raise Refused("layout/solve: params, the page's words")

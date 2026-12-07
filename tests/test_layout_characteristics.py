@@ -132,3 +132,22 @@ def test_a_count_zero_in_every_bucket_is_an_empty_answer():
     assert characteristics(flat)["empty"] is False
     from ergostat.layout import critic
     assert critic.information_of({"_kind": "time-chart"}, [zeros])[:2] == (0.0, "nothing counted in the window")
+
+
+def test_one_items_events_drawn_with_changes_are_sized_as_its_history():
+    """A slice's events section draws `changes` (slice-view.json): one item's events as its history, a line an event,
+    its raw event's small line and a small line each field it changed (itemParts.tsx ItemHistory); several items'
+    stay the table. The solver is told the section's draw and sizes it so: the open fault's three events, which
+    changed 2, 1 and 9 fields, drew 336 px where a line an event said 129."""
+    from ergostat.layout import generator as G
+    from ergostat.layout.characteristics import characteristics, history_of
+    ev = [{"seq": i, "id": str(i), "time": 1000.0 + i, "type": "fault.started", "item": "ergostat.fault/x",
+           "move": {"from": None, "to": "open"}, "changes": [{"field": f"f{k}"} for k in range(n)]}
+          for i, n in enumerate((2, 1, 9))]
+    a = {"shape": "log", "events": ev, "total": 3}
+    assert history_of(ev) == {"drawn": True, "change_lines": 12}
+    assert history_of([{**e, "item": f"x/{i}"} for i, e in enumerate(ev)])["drawn"] is False   # (several items: a table)
+    ch = characteristics(a)
+    plain = G.renderings(ch, "log", "wide@1408")[0]["H"][12]
+    drawn = G.renderings({**ch, "draw": {"compact": True, "changes": True}}, "log", "wide@1408")[0]["H"][12]
+    assert abs(drawn - 336) <= 12 and plain < 200, (plain, drawn)

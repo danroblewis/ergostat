@@ -40,6 +40,8 @@ export interface PanelCfg {
 export interface Stats { rows?: number; columns?: number; tiles?: number; series?: number; panes?: number; lanes?: number;
   lane_chars?: number; labels?: number; said?: number; fields?: number; chars?: number; label_chars?: number; lines?: number;
   nodes?: number; entries?: number;
+  /** a log drawn as an item's history: the field changes its events made, a small line each */
+  change_lines?: number;
   /** a drawing's layers (its longest path, the feedback edges cut) and the most parts in one layer (layeredOf) */
   layers?: number; breadth?: number;
   /** a drawing's own box at full size, laid out and measured before the page is (components/diagram/drawnSize.ts):
@@ -556,13 +558,17 @@ function diagramSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Ske
 }
 
 // ---- C7 Log
-const logRow = (cfg: PanelCfg) => (cfg.changes ? LOG_CHANGES_ROW : cfg.compact ? LOG_ROW : LOG_ROW_FULL);
+// (an item's history entry (changes): its line, its raw event's small line and a small line each field it changed,
+//  `change_lines` the changes its events made, said once a row on average; vocabulary.py _log_row)
+const logRow = (cfg: PanelCfg, stats?: Stats) => (cfg.changes
+  ? LOG_CHANGES_ROW + LINE_SM * Math.max(0, Number(stats?.change_lines ?? 0) || 0) / Math.max(1, int(stats?.rows, 0))
+  : cfg.compact ? LOG_ROW : LOG_ROW_FULL);
 // (a page of its events when given one, else every event its answer holds: general.tsx LogBody draws them all)
 const logShown = (cfg: PanelCfg, stats: Stats) => (cfg.page ? Math.min(Math.max(0, int(stats.rows, 0)), Math.trunc(cfg.page)) : Math.max(0, int(stats.rows, 0)));
 function logSize(f: string, cfg: PanelCfg, stats: Stats): Size {
   const top = bodyTop(cfg), rows = Math.max(0, int(stats.rows, 0)), shown = logShown(cfg, stats);
   const pager = rows > shown ? LINE_SM + SP[1] : 0, head = cfg.changes ? 0 : HEAD_ROW_H;
-  return { minW: 280, natW: r2(LOG_NAT_CHARS * DOC_CHAR), minH: r2(top + head + logRow(cfg) + BODY_PAD), natH: r2(top + head + shown * logRow(cfg) + pager + BODY_PAD) };
+  return { minW: 280, natW: r2(LOG_NAT_CHARS * DOC_CHAR), minH: r2(top + head + logRow(cfg, stats) + BODY_PAD), natH: r2(top + head + shown * logRow(cfg, stats) + pager + BODY_PAD) };
 }
 function logLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Form[] {
   const sz = logSize("whole", cfg, stats), tall = h == null || h >= sz.minH, over = sz.natW > w;
@@ -570,7 +576,7 @@ function logLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Fo
     : `below ${n0(sz.minH)} px tall: no room for a row`, [], 0)];
 }
 function logSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
-  const top = bodyTop(cfg), parts = frame(cfg, w), rows = Math.max(0, int(stats.rows, 0)), shown = logShown(cfg, stats), rh = logRow(cfg);
+  const top = bodyTop(cfg), parts = frame(cfg, w), rows = Math.max(0, int(stats.rows, 0)), shown = logShown(cfg, stats), rh = logRow(cfg, stats);
   const fixed = !cfg.fit, panelH = fixed ? (cfg.tall ? PANEL_TALL : PANEL_H) : null;
   let y = top;
   if (!cfg.changes) { parts.push(part("header", "axis", box(0, y, w, HEAD_ROW_H), TEXT_SM, "muted")); y += HEAD_ROW_H; }

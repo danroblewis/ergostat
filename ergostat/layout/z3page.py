@@ -260,6 +260,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
             continue
         dz = (drawn or {}).get(s["key"])
         ch = characteristics({**a, **({"drawn": dz} if dz else {})})
+        if isinstance(s.get("draw"), dict):          # (its configuration's draw options: those the vocabulary reads)
+            ch = {**ch, "draw": s["draw"]}
         if isinstance(dz, dict) and dz.get("empty"):
             ch = {**ch, "empty": True}           # (the canvas has nothing to draw: measured by the page)
         own = s.get("kind")

@@ -484,8 +484,19 @@ def _log(a: dict) -> dict:
            "text": {"type": _text_stats([len(str(x.get("type") or "")) for x in ev]),
                     "data": _text_stats([_chars(x.get("data")) for x in ev])},
            "profile": a.get("profile"), "empty": not ev, "count": len(ev),
-           "states": {"off": sum(1 for x in ev if x.get("refused")), "warning": 0}}
+           "states": {"off": sum(1 for x in ev if x.get("refused")), "warning": 0},
+           "history": history_of(ev)}
     return out
+
+
+def history_of(ev: list) -> dict:
+    """Whether a log drawn with ``changes`` draws as an item's history (general.tsx LogBody: a work log, or one item's
+    events some of which moved it or changed its fields; several items' events stay the table), and the field changes
+    its events made, a small line each (itemParts.tsx ItemHistory; the page's lib/layout/facts.ts historyOf)."""
+    work = any(x.get("row") for x in ev)
+    one = len({x.get("item") for x in ev}) <= 1
+    drawn = work or one and any("changes" in x or "move" in x for x in ev)
+    return {"drawn": bool(drawn), "change_lines": sum(len(x.get("changes") or []) for x in ev) if drawn else 0}
 
 
 def _document(a: dict) -> dict:

@@ -838,8 +838,14 @@ def diagram_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | Non
 
 # ---- C7 Log
 
-def _log_row(cfg: dict) -> float:
-    return LOG_CHANGES_ROW if cfg.get("changes") else LOG_ROW if cfg.get("compact") else LOG_ROW_FULL
+def _log_row(cfg: dict, stats: dict | None = None) -> float:
+    """An event's row; an item's history entry (changes) is its line, its raw event's small line and a small line each
+    field it changed (itemParts.tsx ItemHistory: ``change_lines``, the changes its events made, said once a row on
+    average: the open fault's three events changed 2, 1 and 9 fields, drawn 336 px where one line each said 129)."""
+    if not cfg.get("changes"):
+        return LOG_ROW if cfg.get("compact") else LOG_ROW_FULL
+    rows = max(1, int((stats or {}).get("rows", 0) or 0))
+    return LOG_CHANGES_ROW + LINE_SM * max(0.0, float((stats or {}).get("change_lines", 0) or 0)) / rows
 
 
 def _log_shown(cfg: dict, stats: dict) -> int:
@@ -854,8 +860,8 @@ def log_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
     shown = _log_shown(cfg, stats)
     pager = LINE_SM + SP[1] if rows > shown else 0.0
     head = 0.0 if cfg.get("changes") else HEAD_ROW_H
-    return {"minW": 280.0, "natW": _r(LOG_NAT_CHARS * DOC_CHAR), "minH": _r(top + head + _log_row(cfg) + BODY_PAD),
-            "natH": _r(top + head + shown * _log_row(cfg) + pager + BODY_PAD)}
+    return {"minW": 280.0, "natW": _r(LOG_NAT_CHARS * DOC_CHAR), "minH": _r(top + head + _log_row(cfg, stats) + BODY_PAD),
+            "natH": _r(top + head + shown * _log_row(cfg, stats) + pager + BODY_PAD)}
 
 
 def log_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
@@ -869,7 +875,7 @@ def log_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
 
 def log_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
     top, parts = body_top(cfg), _frame(cfg, w)
-    rows, shown, rh = max(0, int(stats.get("rows", 0) or 0)), _log_shown(cfg, stats), _log_row(cfg)
+    rows, shown, rh = max(0, int(stats.get("rows", 0) or 0)), _log_shown(cfg, stats), _log_row(cfg, stats)
     fixed = not cfg.get("fit")
     panel_h = _panel_h(cfg) if fixed else None
     y = top
