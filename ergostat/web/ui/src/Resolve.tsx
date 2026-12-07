@@ -43,7 +43,7 @@ const DEFAULT_PAGES: Record<string, (system: string) => ReactNode> = {
   diagrams: (system) => <Diagram key={system} system={system} />,
   goals: (system) => <Goals key={system} system={system} />,
   agents: (system) => <Agents key={system} system={system} />,
-  query: (system) => <Query key={system} system={system} goalAction={(asked) => <Suspense fallback={null}><MakeGoal asked={asked} /></Suspense>} />,
+  query: (system) => <Query key={system} system={system} goalAction={(asked, done) => <Suspense fallback={null}><MakeGoal asked={asked} onDone={done} /></Suspense>} />,
   inbox: (system) => <Inbox key={system} system={system} />,
   ...Object.fromEntries((["since", "progress", "forecast", "focus"] as const).map((p) =>
     [p, (system: string) => <Perspective key={`${p}:${system}`} page={p} system={system} />])),

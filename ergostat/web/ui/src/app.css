@@ -14,11 +14,12 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .menu-btn.runstate { border: 0; background: transparent; padding: 0; cursor: pointer; }
 .model-errors-note { max-width: 36em; white-space: normal; font-size: var(--text-sm); }
 .model-errors-note ul { margin: 6px 0; padding-left: 1.2em; }
-/* the Query page (pages/query): the query box, the answer's line beside the kind, the panel, its folds and actions */
-.query-page .query-box { border: var(--hair) solid var(--line-strong); border-radius: var(--radius); padding: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); }
-.query-page .query-box legend { padding: 0 var(--sp-1); font-size: var(--text-sm); display: flex; align-items: center; }
-.query-page .query-source { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.query-page .query-source { margin-left: var(--sp-3); }
+/* the Query page (pages/query): the query box (no frame of its own: the editor's hairline is the box; its source a
+   line of small radios over it), the answer's line, the panel */
+.query-page .query-box { border: 0; padding: 0; margin: 0 0 var(--sp-3); min-width: 0; }
+.query-page .query-box legend { padding: 0; margin: 0 0 var(--sp-0); font-size: var(--text-sm); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); }
+.query-page .query-source { display: inline-flex; align-items: center; gap: var(--sp-0); color: var(--ink-2); }
+.query-page .query-source input { margin: 0; }
 /* the editor, and beside it its source's words and what the answer is (its counts, its sections' index): a column at
    desktop widths, under it only where there is no room, so the answer starts right under the editor */
 .query-page .query-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem); gap: var(--sp-4);
@@ -33,17 +34,10 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
   .query-page .query-head { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
   .query-page .query-beside { padding-top: 0; }
 }
-.query-page .query-answer-row { display: flex; gap: var(--sp-4); align-items: flex-start; justify-content: space-between; margin: 0 0 var(--sp-2); }
-.query-page .query-answer { flex: 1; min-width: 0; }
-.query-page .query-answer-row .pe-kind { flex: none; width: 26rem; max-width: 100%; }
-.query-page .query-answer-row .pe-kind select { width: 100%; }
-.query-page .query-answer-row .pe-kind-about { font-size: var(--text-sm); color: var(--muted); }
+.query-page .query-answer { min-width: 0; margin: 0 0 var(--sp-2); }
 .query-page .query-options { margin: 0 0 var(--sp-3); }
 .query-page .query-drawn { margin: 0 0 var(--sp-3); }
-.query-page .query-folds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-3); }
-.query-page .query-folds details[open] { grid-column: 1 / -1; }
-.query-page .query-yaml { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; margin: var(--sp-1) 0 0; }
-.query-page .query-recent { list-style: none; padding: 0; margin: var(--sp-1) 0 0; }
+.query-yaml { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; margin: var(--sp-1) 0 0; }
 .query-actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
 /* the Query page's assistant (query/assistant.py): under the actions, a hairline above it, its conversation the
    Transcript's (C18) and its box C18's own; no box of its own (invariant 13) */
@@ -52,25 +46,15 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-assistant > p { margin: 0 0 var(--sp-2); }
 .query-page .query-assistant .transcript-send { margin-top: var(--sp-2); }
 .query-page .query-assistant-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-1); }
-/* building a dashboard on the Query page (story 12): the keep line under the answer (its handle in the accent, as the
-   editor's), held at the top while the canvas below scrolls under it; the canvas below at full width, beside the box
-   only above 1600 wide; no boxes, a hairline between the halves (invariant 13) */
-.query-page .query-keep { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); padding: var(--sp-1) 0;
-  border-top: var(--hair) solid var(--line); border-bottom: var(--hair) solid var(--line); }
-.query-page .query-top { display: contents; }     /* (the keep line held over the canvas: one containing block) */
-.query-page .query-keep.is-held { position: sticky; top: calc(-1 * var(--page-top, 0px)); z-index: 4; background: var(--bg); }
-.query-page .query-keep-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; }
-.query-page .query-keep-name input { width: 22rem; max-width: 60vw; }
-.query-page .query-keep-query { flex: 1 1 12rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.query-page .query-keep-more { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
-.query-page .query-keep .dash-grab:disabled { color: var(--muted); cursor: default; }
+/* a dashboard on the Query page (story 12, opened by the address: canvas=): below at full width, beside the box only
+   above 1600 wide; no boxes, a hairline between the halves (invariant 13) */
+.query-page .query-top { display: contents; }
 .query-page .query-changing { margin: 0 0 var(--sp-1); }
 .query-page .query-canvas { margin: var(--sp-4) 0 0; padding-top: var(--sp-3); border-top: var(--hair) solid var(--line-strong); }
 .query-page .query-canvas-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-2);
   padding: 0 0 var(--sp-2); border-bottom: var(--hair) solid var(--line);
-  /* its edit bar held too, just under the keep line (its height in --keep-h, KeepLine.tsx): the two stacked, solid,
-     the canvas scrolling under both; under the keep line's z-index, so neither peeks through the other */
-  position: sticky; top: calc(var(--keep-h, 0px) - var(--page-top, 0px)); z-index: 3; background: var(--bg); }
+  /* its edit bar held at the top, solid, the canvas scrolling under it */
+  position: sticky; top: calc(-1 * var(--page-top, 0px)); z-index: 3; background: var(--bg); }
 .query-page .query-canvas-head .dash-actions { margin-left: auto; }
 .query-page .query-canvas-choose { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .query-page .query-canvas-slice { margin: 0 0 var(--sp-2); }
@@ -78,8 +62,6 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
   .query-page.has-canvas .query-halves { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--sp-6); align-items: start; }
   .query-page.has-canvas .query-top { display: block; position: sticky; top: 0; max-height: calc(100vh - var(--sp-7) * 2); overflow: auto; }
   .query-page.has-canvas .query-canvas { margin: 0; padding: 0 0 0 var(--sp-6); border-top: 0; border-left: var(--hair) solid var(--line-strong); }
-  .query-page.has-canvas .query-keep.is-held { position: static; }
-  .query-page.has-canvas .query-canvas-head { top: calc(-1 * var(--page-top, 0px)); }   /* the keep line beside it, not over it */
 }
 /* the slice view (pages/query/SliceView.tsx, story 11): each section headed as a dashboard's row is (17/600, a hairline
    above, no box, no fill: invariant 13); its step and its narrowing steps are query text, monospace, in the accent */
@@ -104,8 +86,6 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .slice-step-add { padding: 0 var(--sp-1); min-height: 0; }
 .goal-form { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
 @media (max-width: 720px) {
-  .query-page .query-answer-row { flex-direction: column; }
-  .query-page .query-folds { grid-template-columns: 1fr; }
   .query-page .slice-meta { flex-direction: column; }
   .query-page .slice-narrow { flex-direction: column; align-items: flex-start; }
 }

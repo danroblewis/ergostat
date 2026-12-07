@@ -1,6 +1,6 @@
 """The Query page (docs/stories/02-query-page.md, the owner's 2026-11-30): one panel without its dashboard, in each of
-the four sources; changing the kind keeps the query; the address reproduces what is asked; Add to a dashboard writes
-the panel into the model as the dashboard's own Save does.
+the four sources; the kind follows the answer (no kind is chosen on the page: the owner's, 2026-12-06); the address
+reproduces what is asked; what is left of the actions (Copy link, Keep in the nav bar, Make a goal) is in the ⋯ menu.
 
 It needs Playwright and a Chromium, as the smoke suite (tests/test_react_pages.py) does."""
 
@@ -86,53 +86,31 @@ def test_each_source_runs_and_the_nav_names_query(browser, site):
     pg.close()
 
 
-def test_changing_the_kind_keeps_the_query_and_the_address_reproduces_it(browser, site):
+def test_the_address_reproduces_what_is_asked_and_no_kind_is_chosen_on_the_page(browser, site):
     url, _ = site
-    pg = opened(browser, url + "/query?source=sql&q=" + quote(SQL))
-    pg.locator(".query-drawn .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
-    pg.get_by_label("Kind of panel").select_option("bars")
-    pg.wait_for_function("() => new URLSearchParams(location.search).get('kind') === 'bars'", timeout=WAIT)
-    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)
-    assert asked(pg)["q"] == SQL and box(pg) == SQL                      # the query kept
-    pg.locator(".query-folds summary", has_text="YAML of this panel").click()
-    yaml = pg.locator(".query-yaml").inner_text()
-    assert "panel: bars" in yaml and "sql: select source" in yaml
-    link = pg.url
-    pg.close()
-    pg = opened(browser, link)                                           # the same view, from its link alone
-    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)
+    pg = opened(browser, url + "/query?source=sql&kind=bars&q=" + quote(SQL))
+    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)   # the kind the address says
     assert box(pg) == SQL
     assert pg.get_by_label("SQL").is_checked()
-    assert pg.get_by_label("Kind of panel").input_value() == "bars"
+    assert pg.get_by_label("Kind of panel").count() == 0                 # no kind chosen here: the solver's, or `as`
+    assert pg.locator(".query-folds, .query-actions, [data-testid=keep-line]").count() == 0
     assert settled(pg) == []
     pg.close()
 
 
-def test_add_to_a_dashboard_saves_the_panel_into_the_model(browser, site):
-    url, d = site
-    pg = opened(browser, url + "/query?source=sql&kind=bars&q=" + quote(SQL))
-    pg.locator(".query-drawn .panel-kind-bars").wait_for(timeout=WAIT)
-    pg.get_by_role("button", name="Add to a dashboard…").click()
-    dialog = pg.locator("[role=dialog]")
-    dialog.get_by_label("Dashboard").select_option("")                   # a new one
-    dialog.get_by_label("Its name").fill("found")
-    dialog.get_by_label("The panel's title").fill("Events by source")
-    dialog.get_by_role("button", name="Add", exact=True).click()
-    dialog.get_by_role("status").wait_for(timeout=WAIT)
-    assert "Added to found" in dialog.get_by_role("status").inner_text()
-    text = (d / "ergostat.yaml").read_text()
-    assert re.search(r"^  found:", text, re.M), text
-    assert "Events by source" in text and "select source, sum(n)" in text
-    dialog.get_by_role("button", name="Close").click()
-    # a second panel appended to the one just made, its first kept
-    pg.get_by_label("Kind of panel").select_option("table")
-    pg.get_by_role("button", name="Add to a dashboard…").click()
-    dialog.get_by_label("Dashboard").select_option("found")
-    dialog.get_by_label("The panel's title").fill("As a table")
-    dialog.get_by_role("button", name="Add", exact=True).click()
-    dialog.get_by_role("status").wait_for(timeout=WAIT)
-    text = (d / "ergostat.yaml").read_text()
-    assert "Events by source" in text and "As a table" in text, text
+def test_the_more_menu_holds_copy_link_keep_in_the_nav_bar_and_make_a_goal(browser, site):
+    url, _ = site
+    pg = opened(browser, url + "/query?q=" + quote("all | where kind = goal | as table"))
+    pg.locator(".query-drawn .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
+    for gone in ("Add to a dashboard…", "Make a dashboard of this…", "Open a dashboard here", "Copy YAML"):
+        assert pg.get_by_role("button", name=gone).count() == 0, gone
+    pg.get_by_role("button", name="⋯").click()
+    menu = pg.get_by_role("menu")
+    assert menu.get_by_role("menuitem").all_inner_texts() == ["Copy link", "Keep in the nav bar", "Make a goal…"]
+    menu.get_by_role("menuitem", name="Keep in the nav bar").click()
+    said = pg.get_by_test_id("query-said")
+    said.wait_for(timeout=WAIT)
+    assert said.inner_text().startswith("Kept in the nav bar as"), said.inner_text()
     assert settled(pg) == []
     pg.close()
 
@@ -190,7 +168,7 @@ def test_an_answer_the_kind_cannot_draw_moves_to_the_next_kind_that_can(browser,
     url, _ = site
     pg = opened(browser, url + "/query?source=sql&kind=time-chart&q=" + quote(SQL))
     pg.wait_for_function("() => (new URLSearchParams(location.search).get('kind') || '') !== 'time-chart'", timeout=WAIT)
-    kind = pg.get_by_label("Kind of panel").input_value()
+    kind = asked(pg).get("kind") or "table"                              # (the source's first kind: not in the address)
     assert kind != "time-chart"
     pg.locator(f".query-drawn .panel-kind-{kind}").wait_for(timeout=WAIT)
     assert asked(pg)["q"] == SQL and box(pg) == SQL
@@ -199,23 +177,17 @@ def test_an_answer_the_kind_cannot_draw_moves_to_the_next_kind_that_can(browser,
 
 
 def test_a_diagram_answer_moves_to_the_diagram_and_every_kind_says_what_draws_it(browser, site):
-    """The owner, 2026-11-30: `$system` with Spans chosen drew nothing, only Diagram was choosable, and once on Diagram
-    every kind looked choosable. Its answer is a diagram's view: the kind moves to Diagram, the others stay greyed
-    there, and the answer line says what draws it."""
+    """The owner, 2026-11-30: `$system` with Spans chosen drew nothing. Its answer is a diagram's view: the kind moves
+    to Diagram, and the answer line says what draws it; a table's answer asked as a diagram is drawn by the table."""
     url, _ = site
     # (`$system` alone is a whole slice now, drawn section by section: story 11; its dynamics is one diagram)
     pg = opened(browser, url + "/query?kind=spans&q=" + quote("$system | as dynamics"))
     pg.wait_for_function("() => new URLSearchParams(location.search).get('kind') === 'diagram'", timeout=WAIT)
     pg.locator("[data-testid='query-drawn-by']", has_text="Drawn by: Diagram").wait_for(timeout=WAIT)
-    off = pg.locator("select[aria-label='Kind of panel'] option").evaluate_all(
-        "os => os.filter(o => o.disabled).map(o => o.value)")
-    assert "table" in off and "spans" in off and "diagram" not in off
-    # a table's answer: the diagram is greyed, the table drawn
+    # a table's answer: the table drawn
     pg.goto(url + "/query?kind=diagram&q=" + quote("all | where kind = goal | as table"))
     pg.locator(".query-drawn .panel-kind-table").wait_for(timeout=WAIT)
-    assert pg.get_by_label("Kind of panel").input_value() == "table"
-    pg.wait_for_function("() => document.querySelector(\"select[aria-label='Kind of panel'] option[value='diagram']\")"
-                         "?.disabled === true", timeout=WAIT)
+    assert (asked(pg).get("kind") or "table") == "table"
     assert settled(pg) == []
     pg.close()
 
@@ -262,13 +234,17 @@ def test_it_opens_on_the_base_query_answered_and_a_query_in_the_address_wins(bro
     pg.close()
 
 
-def test_as_a_panel_kind_chooses_that_kind_once(browser, site):
-    """`as stat` is a table drawn by Stat tiles: the kind follows the query once, and a kind chosen after is kept."""
+def test_as_a_panel_kind_chooses_that_kind(browser, site):
+    """`as stat` is a table drawn by Stat tiles: the kind follows the query's `as`, and another `as` run moves it."""
     url, _ = site
     pg = opened(browser, url + "/query?q=" + quote("all | where kind = goal | show name | as stat"))
     pg.wait_for_function("() => new URLSearchParams(location.search).get('kind') === 'stat'", timeout=WAIT)
     pg.locator(".query-drawn .panel-kind-stat").wait_for(timeout=WAIT)
-    pg.get_by_label("Kind of panel").select_option("table")
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.press("ControlOrMeta+a")
+    pg.keyboard.type("all | where kind = goal | show name | as table")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Control+Enter")
     pg.locator(".query-drawn .panel-kind-table").wait_for(timeout=WAIT)
     assert asked(pg).get("kind") in (None, "table")
     assert settled(pg) == []
@@ -279,7 +255,8 @@ def test_make_a_goal_shows_its_yaml_and_saves_it_as_the_owner_s(browser, site):
     url, d = site
     # several series: not a goal's yet, said
     pg = opened(browser, url + "/query?kind=time-chart&q=" + quote("all | where kind = stock | as series"))
-    pg.get_by_role("button", name="Make a goal…").click()
+    pg.get_by_role("button", name="⋯").click()
+    pg.get_by_role("menuitem", name="Make a goal…").click()
     dialog = pg.locator("[role=dialog]")
     dialog.get_by_label("Level").fill("5")
     dialog.locator(".note, .error", has_text="choose one").first.wait_for(timeout=WAIT)
@@ -288,7 +265,8 @@ def test_make_a_goal_shows_its_yaml_and_saves_it_as_the_owner_s(browser, site):
     pg.close()
     # one part's series: the goal on that part, its YAML shown, then written
     pg = opened(browser, url + "/query?kind=time-chart&q=" + quote("all | keep stock.inbox | as series"))
-    pg.get_by_role("button", name="Make a goal…").click()
+    pg.get_by_role("button", name="⋯").click()
+    pg.get_by_role("menuitem", name="Make a goal…").click()
     dialog = pg.locator("[role=dialog]")
     dialog.get_by_label("Direction").select_option(">=")
     dialog.get_by_label("Level").fill("1")

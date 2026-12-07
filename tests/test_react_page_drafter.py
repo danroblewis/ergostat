@@ -13,7 +13,6 @@ import os
 import re
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 import pytest
 import yaml
@@ -255,29 +254,6 @@ def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved
     assert kept["level"] == "one" and kept["rung"] == "ai" and len(kept["kept"]) == 3
     panel(pg, "The running tasks, the oldest first").wait_for(timeout=WAIT)
     shots(pg, "dashboard")
-    assert settled(pg) == []
-    pg.close()
-
-
-def test_the_query_page_makes_a_dashboard_of_its_query_a_hint_to_the_drafter(browser, site):
-    p, url, script = site
-    q = "select state, count(*) as n from item_list where projection = 'task' group by state"
-    script.write_text(json.dumps([PLAN, {"dashboard": {"title": "Tasks", "panels": [
-        {"title": "Tasks by state", "source": "sql", "kind": "bars", "query": q},
-        {"title": "Tasks by state, as a table", "source": "sql", "kind": "table", "query": q}]}}]))
-    pg = opened(browser, url + "/query?source=sql&q=" + quote(q))
-    pg.get_by_test_id("query-drawn-by").wait_for(timeout=WAIT)
-    pg.get_by_role("button", name="Make a dashboard of this…").click()
-    box = pg.get_by_test_id("page-draft")
-    pg.wait_for_function("document.activeElement && document.activeElement.id === 'dash-draft-q'", timeout=WAIT)
-    box.get_by_text("From the query (sql)").wait_for(timeout=WAIT)
-    assert box.get_by_label("Start from this page").count() == 0                   # (a new dashboard: no page yet)
-    box.get_by_label("The question this page should answer").fill("which tasks never stop?")
-    box.get_by_role("button", name="Draft", exact=True).click()
-    box.get_by_test_id("draft-plan").wait_for(timeout=WAIT)
-    brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[0])
-    assert "## A query the owner started from" in brief and q in brief
-    assert questions(p, "drafted")[0]["hint"] == {"source": "sql", "query": q}
     assert settled(pg) == []
     pg.close()
 

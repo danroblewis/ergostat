@@ -5,7 +5,7 @@ import { apiSend } from "../../lib/api";
 import { goalHref } from "../../lib/hrefs";
 import type { Asked } from "./index";
 
-/* "Make a goal…" on the Query page (NOTES.md, Goals: a goal is made from a query, the owner's 2026-11-30): an alert or a
+/* "Make a goal…" on the Query page (its ⋯ menu) (NOTES.md, Goals: a goal is made from a query, the owner's 2026-11-30): an alert or a
    monitor in ergostat's words is a goal, a setpoint on what a sensor reads. The owner gives the direction, the level
    and the unit; the YAML it adds is drafted by the server (POST /api/goals/draft, numbers/goalfrom.py) and shown, with
    what its sensor reads, or why this query cannot be read (several series: choose one); Save writes it as the owner's
@@ -17,16 +17,8 @@ const WAIT_MS = 300;                 // typing settles before the YAML is drafte
 type Drafted = { name: string; yaml: string; file: string; reads: string; now: number | null; unit: string; hold: string;
   hash: string; note?: string };
 
-export default function MakeGoal({ asked }: { asked: Asked }) {
-  const [open, setOpen] = useState(false);
-  const empty = !asked.text.trim();
-  return (
-    <>
-      <Button disabled={empty} onClick={() => setOpen(true)}
-        title="A goal on what this query reads: a setpoint its sensor is held to (an alert, a monitor)">Make a goal…</Button>
-      {open && <GoalForm asked={asked} onDone={() => setOpen(false)} />}
-    </>
-  );
+export default function MakeGoal({ asked, onDone }: { asked: Asked; onDone: () => void }) {
+  return <GoalForm asked={asked} onDone={onDone} />;
 }
 
 function GoalForm({ asked, onDone }: { asked: Asked; onDone: () => void }) {

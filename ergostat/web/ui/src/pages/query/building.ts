@@ -4,9 +4,10 @@ import { kindOfQuery } from "../../components/panels/normalize";
 import type { PanelDef } from "../../components/panels/types";
 
 /* Building a dashboard on the Query page (docs/stories/12-building-a-dashboard-on-the-query-page.md): what the page,
-   its keep line and its canvas share. The canvas is a dashboard of this system drawn below the box in edit mode
-   (Canvas.tsx, the dashboard editor's useEditing); the panel being built is named on the keep line (KeepLine.tsx) and
-   dragged onto it, or put at its end; a bare slice's sections (story 11) are dragged on one by one, or all at once. */
+   and its canvas share. The canvas is a dashboard of this system drawn below the box in edit mode (Canvas.tsx, the
+   dashboard editor's useEditing), opened by the address (canvas=); a bare slice's sections (story 11) are dragged
+   onto it one by one by their handles, or put at its end. (The keep line and "Keep as a dashboard" are gone: the
+   owner's, 2026-12-06, no hand-made dashboards from this page.) */
 
 /** What the canvas offers the page, while it is open. */
 export interface CanvasApi {
@@ -86,11 +87,6 @@ export function asDropped(d: PanelDef, slice: string | null, system: string): Pa
   return model === q.model ? d : { ...d, query: { ...q, model } };
 }
 
-const STEP_WORDS = ["runs", "events", "items", "crossings", "steps", "parts", "readings", "goals", "blocks", "stocks", "flows",
-  "projections", "states", "sessions", "agents", "loops"];
-const SHAPE_WORDS: Record<string, string> = { control: "its loop", dynamics: "its stocks and flows", process: "its process",
-  series: "its readings", log: "its events", table: "its parts", stat: "in a number", document: "what it is", graph: "its graph",
-  bars: "its parts compared", spans: "its spans", distribution: "how it is spread", pivot: "its parts, pivoted" };
 const SECTION_WORDS: Record<string, string> = { parts: "its parts", dynamics: "its stocks and flows", control: "its loop",
   process: "its process", readings: "its readings", events: "its events", runs: "its runs", items: "its items" };
 
@@ -103,20 +99,6 @@ function focusOf(text: string, system: string): string {
   if (!start || start === "all") return system || "Everything";
   if (start === "$system" || start === "$slice") return system || "This page";
   return start.replace(/^\$/, "");
-}
-
-/** A name for the panel being built, guessed from its query (its focus and what it shows: "structure-searched: its
- *  loop"), for the keep line's field (selected, so typing replaces it). */
-export function guessName(source: string, text: string, kind: string, system: string): string {
-  if (source !== "model") return `${system ? `${system}: ` : ""}${source === "sql" ? "SQL" : source === "promql" ? "PromQL" : "events"}, as ${kind}`;
-  const plain = text.replace(/'[^']*'|"[^"]*"/g, "''").replace(/#[^\n]*/g, "");
-  const steps = plain.split("|").slice(1).map((x) => x.trim().split(/\s+/)[0]);
-  const step = [...steps].reverse().find((w) => STEP_WORDS.includes(w));
-  const as = /\|\s*as\s+([a-z-]+)\s*$/.exec(plain)?.[1];
-  const only = /\bwhere\s+kind\s*=\s*([a-z]+)\b/.exec(plain)?.[1];  // (the parts of one kind: its goals)
-  const what = step ? `its ${step}` : only && as !== "control" && as !== "dynamics" && as !== "process" ? `its ${only}s`
-    : (as && SHAPE_WORDS[as]) || `as ${kind}`;
-  return `${focusOf(text, system)}: ${what}`.slice(0, 80);
 }
 
 /** A bare slice's section (story 11: `{section, query, projection?}`) as a panel: its query as the section asked it,

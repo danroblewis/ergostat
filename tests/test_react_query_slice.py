@@ -76,11 +76,8 @@ def test_a_bare_slice_draws_its_sections_and_says_their_counts(browser, site):
     assert re.fullmatch(r"[\d,]+ parts?( of [\d,]+)?", pg.get_by_test_id("slice-line").inner_text().strip())
     box, side = pg.locator(".query-box").bounding_box(), pg.locator(".query-beside").bounding_box()
     assert side["x"] >= box["x"] + box["width"] and side["y"] < box["y"] + box["height"], (box, side)
-    # a panel draws one rendering: Add and Copy YAML are disabled, saying why; Make a dashboard stays
-    add = pg.get_by_role("button", name="Add to a dashboard…")
-    assert add.is_disabled() and "one rendering" in (add.get_attribute("title") or "")
-    assert pg.get_by_role("button", name="Copy YAML").is_disabled()
-    assert pg.get_by_role("button", name="Make a dashboard of this…").is_enabled()
+    # no dashboard is made from here (the owner's, 2026-12-06): no keep line, no Keep as a dashboard
+    assert pg.get_by_test_id("keep-slice").count() == 0 and pg.get_by_test_id("keep-line").count() == 0
     assert settled(pg) == []
     pg.close()
 
@@ -119,7 +116,6 @@ def test_a_headings_as_keeps_that_section_alone_and_runs(browser, site):
     pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all | as control'", timeout=WAIT)
     pg.locator(".query-drawn .panel-form-diagram").first.wait_for(timeout=WAIT)   # (a part a panel, when not connected)
     assert pg.locator("[data-testid='slice-view']").count() == 0
-    assert pg.get_by_role("button", name="Add to a dashboard…").is_enabled()
     assert settled(pg) == []
     pg.close()
 
@@ -132,7 +128,6 @@ def test_a_fork_draws_its_members_in_the_order_written(browser, site):
     assert sorted(names) == ["control", "runs | table"], names                  # (where each is drawn: the solver's)
     named = pg.locator("[data-testid='slice-index'] [data-index]").evaluate_all("xs => xs.map(x => x.dataset.index)")
     assert named == ["runs | table", "control"], named                          # named in the order written
-    assert pg.get_by_role("button", name="Add to a dashboard…").is_disabled()
     assert settled(pg) == []
     pg.close()
 

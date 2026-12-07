@@ -41,8 +41,10 @@ export type PageSection = { section?: string; heading?: string; query: string; s
 type State = { on: boolean; why?: string; ai?: boolean; forms?: string; rungs?: { block: string; rung: string }[];
   asks?: { id: string; state: string; words: string; change?: string | null; title?: string | null }[] };
 
-export function Assistant({ system, source, query, sections, trace }: { system: string; source: string; query: string;
+export function Assistant({ system, source, query, sections, trace, onOn }: { system: string; source: string; query: string;
   sections: PageSection[];
+  /** told whether the assistant is on in this project (the page's "Ask about this page" link is shown only then) */
+  onOn?: (on: boolean) => void;
   /** why each section is where it is, in words (the arrangement's own account), when the page has one */
   trace?: string }) {
   const { since } = useTime();
@@ -63,10 +65,9 @@ export function Assistant({ system, source, query, sections, trace }: { system: 
       who: { user: "you", assistant: "the assistant" },
       empty: "Nothing asked yet. Ask what the page shows, or for a change: it is previewed before anything is proposed." },
   } as unknown as PanelDef), [conv]);
-  if (!s) return null;
-  if (!s.on) {
-    return <p id="ask" className="muted small query-assistant-off" data-testid="assistant-off">{s.why}</p>;
-  }
+  useEffect(() => { if (s) onOn?.(!!s.on); }, [s?.on]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (off in this project: nothing on the page, not even why; the owner's, 2026-12-06, template-ink.md)
+  if (!s || !s.on) return null;
   const post = async (text: string) => {
     setError(null);
     setBusy(true);

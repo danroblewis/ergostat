@@ -44,6 +44,7 @@ def test_asking_about_the_page_is_answered_in_its_conversation(browser, site):
     pg = opened(browser, url + "/query")
     box = pg.locator("[data-testid=query-assistant]")
     box.wait_for(timeout=WAIT)
+    pg.get_by_test_id("query-ask-link").wait_for(timeout=WAIT)             # (on: its link in the page's head)
     assert "Ask about this page" in box.inner_text() and "page-answers, program (rung 4)" in box.inner_text()
     area = box.locator("textarea")
     area.fill("what is on this page")
@@ -55,14 +56,21 @@ def test_asking_about_the_page_is_answered_in_its_conversation(browser, site):
     assert settled(pg) == []
 
 
-def test_off_the_page_says_how_to_turn_it_on(browser, tmp_path):
+def test_off_the_page_shows_nothing_of_it(browser, tmp_path):
+    """The owner's, 2026-12-06: "The assistant is off in this project: …" is template ink: off, the page shows nothing
+    of the assistant, not even its link in the head."""
     dest = tmp_path / "chirp"
     p = story1.build(dest, time.time())
     server, url = web.serve(p, 0)
     try:
-        pg = opened(browser, url + "/query")
-        pg.locator("[data-testid=assistant-off]").wait_for(timeout=WAIT)
-        assert "assistant: ask" in pg.locator("[data-testid=assistant-off]").inner_text()
+        pg = browser.new_page(viewport={"width": 1400, "height": 900})
+        pg.errs = []
+        pg.on("pageerror", lambda e: pg.errs.append(f"page error: {e}"))
+        with pg.expect_response(lambda r: "/api/assistant" in r.url and r.request.method == "GET", timeout=WAIT):
+            pg.goto(url + "/query", wait_until="load")                  # (its state asked, and answered: off)
+        pg.get_by_test_id("slice-view").wait_for(timeout=WAIT)
+        assert pg.locator("[data-testid=assistant-off], [data-testid=query-assistant], #ask").count() == 0
+        assert pg.get_by_test_id("query-ask-link").count() == 0
         assert settled(pg) == []
     finally:
         server.shutdown()

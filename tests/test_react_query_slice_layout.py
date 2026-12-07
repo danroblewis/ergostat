@@ -11,7 +11,6 @@ from __future__ import annotations
 from urllib.parse import quote
 
 import pytest
-import yaml
 
 from ergostat import model as mdl
 from ergostat import web
@@ -82,27 +81,6 @@ def test_the_slice_is_laid_out_by_the_solver_and_nothing_is_arranged_by_hand(bro
     assert int(got["dynamics"]["size"][1:]) >= 6, got
     assert pg.get_by_role("button", name="Reset layout").count() == 0
     assert pg.locator(".slice-grid .dash-edge").count() == 0                  # no edges to resize by
-    assert settled(pg) == []
-    pg.close()
-
-
-def test_keep_as_a_dashboard_writes_the_sections_as_laid_out(browser, site):
-    p, url = site
-    pg = slice_page(browser, url)
-    arranged = list(laid(pg).values())
-    keep = pg.get_by_test_id("keep-slice")
-    keep.get_by_role("button", name="Keep as a dashboard").click()
-    canvas = pg.get_by_test_id("canvas")
-    canvas.locator("article.panel[aria-label='Everything: its parts']").wait_for(timeout=WAIT)
-    canvas.get_by_label("Its name").fill("whole-slice")
-    canvas.locator("button[data-save=one]").click()
-    # saved, the canvas then on it, by its name
-    canvas.get_by_label("Dashboard").locator("option[value='dashboard:whole-slice']").wait_for(state="attached", timeout=WAIT)
-    saved = yaml.safe_load(p.model.path.read_text())["dashboards"]["whole-slice"]["panels"]
-    assert len(saved) == len(arranged)
-    assert [s.get("size", "").split("-")[0] for s in saved] == [word(a["size"]) for a in arranged]    # in its order, at its sizes
-    assert all("name" in s and "panel" not in s and s["query"]["model"].rstrip().split("|")[-1].strip().startswith("as ")
-               for s in saved), saved                                                   # the new form: name:, an as
     assert settled(pg) == []
     pg.close()
 

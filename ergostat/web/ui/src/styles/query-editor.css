@@ -88,6 +88,12 @@
 
 /* the page's query (panels/kinds/pageQuery.tsx): one line across the top of the page, growing with its lines and
    shrinking back; no heading, no frame of its own, the box's hairline alone */
+/* the Query page's box (pages/query): as the page's query box, one line high and growing with its lines (owner,
+   2026-12-06: "the text query can be smaller and auto-resizing based on content") */
+.query-page .query-box .qe .qe-box .cm-scroller { min-height: 0; }
+.query-page .query-box .qe .qe-box .cm-content { padding: var(--sp-0) 0; }
+.query-page .query-box .qe .qe-box .cm-line { padding: 0 var(--sp-1); }
+.query-page .query-box .qe-fallback { resize: none; field-sizing: content; min-height: 0; padding: var(--sp-0) var(--sp-1); }
 .page-query { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: var(--sp-1); min-width: 0; }
 .page-query > .qe { flex: 1; }
 .page-query .qe .qe-box .cm-scroller { min-height: 0; line-height: var(--leading); }
