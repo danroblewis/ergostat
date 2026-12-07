@@ -279,3 +279,8 @@ def test_a_part_wired_in_another_drawing_is_not_wired_to_nothing():
     got = T.takeaways_for({"id": "p", "query": "$system | stocks | as dynamics", "answer": alone},
                           {"graph": {"nodes": {"stock.s": "stock"}, "edges": []}})
     assert any("wired to nothing" in t["says"] for t in got)
+
+
+def test_a_spike_is_a_peak_not_a_step():
+    noisy = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+    assert T._change(noisy[:9] + [30] + noisy[10:])["step"] is None              # (up and back: not a level)

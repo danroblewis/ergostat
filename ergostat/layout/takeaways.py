@@ -304,6 +304,10 @@ def _change(xs: list) -> dict:
         else "steady"
     big = max(range(len(diffs)), key=lambda i: abs(diffs[i]))
     step = big + 1 if abs(diffs[big]) >= 0.5 * rng and abs(diffs[big]) >= 5 * (noise or 1e-12) else None
+    # (a step holds: the level after it stays apart from the level before; a spike that falls back (0, 4, 0: "ecs-feed
+    # stepped" of a feed quiet but for two blips) is a peak, not a step)
+    if step is not None and abs(statistics.median(xs[step:]) - statistics.median(xs[:step])) < 0.5 * abs(diffs[big]):
+        step = None
     top = max(range(n), key=lambda i: xs[i])
     rest = [x for i, x in enumerate(xs) if i != top]
     peak = top if 0 < top < n - k and xs[top] - statistics.median(rest) >= 3 * (_mad(rest) or noise or 1e-12) \
