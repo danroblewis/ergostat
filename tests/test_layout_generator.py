@@ -185,3 +185,18 @@ def test_a_qualified_id_beside_its_name_and_one_kind_for_all_may_go():
     c = characteristics({"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"},
                                                                        {"name": "system"}]})
     assert g.column_drops(c) == [["system"], ["system", "id"], ["system", "id", "kind"]]
+
+
+def test_a_rows_quantity_column_may_go_and_is_not_said_twice():
+    """A forecast's level column is each row's part's value, which its line or sparkline says too: a column the table
+    may leave out (last, after the long text), so "said once" can keep the rest of the row (rate, band, ahead) beside
+    the part's sparkline; and the row says its level once, as the part's value, not again as "level: N"."""
+    from ergostat.layout import takeaways as T
+    from ergostat.layout.characteristics import characteristics
+    a = {"shape": "table", "rows": [[1990, "tickets", 74.4, 5.2, 2064, "stock", "routed-tickets"]], "columns": [
+        {"name": "level", "type": "number"}, {"name": "unit"}, {"name": "rate", "type": "number"},
+        {"name": "band", "type": "number"}, {"name": "ahead", "type": "number"}, {"name": "kind"}, {"name": "name"}]}
+    assert any("level" in d for d in g.column_drops(characteristics(a)))
+    keys = [t["key"] for t in T.takeaways_for({"id": "p", "query": "$system | stocks | forecast | as table",
+                                               "answer": a}, {"graph": {"nodes": {"stock.routed-tickets": "stock"}}})]
+    assert "value:stock.routed-tickets" in keys and "value:stock.routed-tickets:level" not in keys

@@ -525,11 +525,13 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     # proposition its line or its sparkline says ("routed-tickets 1,902" from the forecast's row and from its
     # sensor's sparkline was said twice)
     qcol = next((c for c in ("level", "value", "latest", "now") if c in names and kinds[c] == "measure"), None)
+    as_value = set()                                 # (the rows whose quantity is said as their part's value)
     if qcol and row_role != "goal":
         for i, r in enumerate(rows):
             pid, prole = row_parts[i]
             x = _num(cell(r, qcol))
             if x is not None and (prole or "") in ("stock", "flow", "auxiliary", "budget", "projection"):
+                as_value.add(i)
                 o.add("value", f"{r[ki]} is {_fmt(x)}", [f"row:{i}:{qcol}", f"row:{i}:{key}"], [pid], prole,
                       f"value:{pid}", content="" if x else "absence")
 
@@ -553,6 +555,8 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                       f"distribution:{over}:{mc}")
         elif len(have) == 1 or (have and len(set(have)) == 1):
             i = next(i for i, x in enumerate(vals) if x is not None)
+            if mc == qcol and i in as_value and len(have) == 1:
+                continue                             # (its part's value, said above: "level: 1,993" is the same)
             # (zero in every row: nothing of it happened, an absence: a met goal's "gap: 0", "closed: 0", "then: 0"
             # were each 5.5, a goal's role, on $system)
             o.add("value", f"{mc}: {_fmt(have[0])}" + (" for all" if len(have) > 1 else ""), [f"row:{i}:{mc}"],

@@ -26,6 +26,7 @@ from . import catalogue as cat
 from . import perception, vocabulary as v
 
 KEEP_COLUMNS = ("id", "name", "state", "value", "title", "kind", "status")   # a table's key columns: never dropped
+QUANTITY_COLUMNS = ("level", "latest", "now")   # a row's part's quantity: the part's value, which its line says too
 LONG_TEXT = 24                                   # a text column longer than this (characters, its longest) may be dropped
 ROW_STEPS = (3, 5, 8, 13, 21, 34)             # a table's or a log's height steps, in rows shown (about x1.6 each)
 KINDS = ("value", "trend", "distribution", "state", "structure", "sequence", "comparison")
@@ -102,7 +103,9 @@ def column_drops(c: dict) -> list[list[str]]:
     column while keeping one that holds less). Least first: a column with no value in any row (a column of dashes:
     droppable even when a key column, since it may still be the answer, "nothing is stuck", it is a choice, never
     forced); a column of page addresses (template ink); a column that repeats an earlier one in every row (first ==
-    last); a column of one value for every row of three or more; then text longer than LONG_TEXT, longest first.
+    last); a column of one value for every row of three or more; then text longer than LONG_TEXT, longest first;
+    then a column of the rows' quantity (QUANTITY_COLUMNS: a stock's level, a reading's latest), which is each row's
+    part's value, said as well by any line or sparkline of that part on the page.
     The key columns (KEEP_COLUMNS) are never left out unless blank. What each set costs is what the model weighs: the
     takeaways that rest on a left-out column are not conveyed, and its ink goes."""
     rows = int(c.get("rows") or 0)
@@ -126,6 +129,8 @@ def column_drops(c: dict) -> list[list[str]]:
         longest = (x.get("chars") or {}).get("max") or 0
         if str(x.get("type") or "") in cat.TEXTUAL and longest > LONG_TEXT:
             return (4, -longest)
+        if n in QUANTITY_COLUMNS and str(x.get("type") or "") not in cat.TEXTUAL:
+            return (5, 0)                     # (a part's quantity: its own line or sparkline says it too)
         return None
     ranked = sorted(((rank(x), i, str(x["name"])) for i, x in enumerate(cols) if rank(x) is not None))
     # (the blank ones count for nothing against the bound: a forecast's four blank columns used up its four drops and
