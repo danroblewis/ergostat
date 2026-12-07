@@ -188,3 +188,35 @@ def test_a_narrowing_step_never_grows_the_answer(models, which, view):
                 if not any(n.get("role") == "subsystem" for n in before["nodes"]):   # (a box holds what it folds)
                     assert drawn(after) <= drawn(before), said
     assert checked >= 20
+
+
+# desk: a loop at the top level and one closed system beside it (no other system to be a row with)
+DESK = """\
+name: desk
+systems:
+  tickets: {description: the tickets}
+stocks:
+  spend: {unit: USD}
+  open: {system: tickets, unit: tickets}
+flows:
+  charge: {to: spend}
+  arrive: {system: tickets, to: open}
+goals:
+  budget: {stock: spend, hold: "<= 1"}
+  held: {system: tickets, stock: open, hold: "<= 40"}
+blocks:
+  gate: {type: program, goal: budget, run: echo 1, out: flow.charge}
+"""
+
+
+def test_one_closed_system_beside_other_parts_is_drawn_with_its_r_and_y(tmp_path):
+    """A closed system that no wire joins, drawn beside the top's own loop, says its goals' r in and y out (it was a box
+    with no wire, "0×3", when `drop internal` left it alone); its p×m is as drawn."""
+    d = tmp_path / "desk"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text(DESK)
+    p = Project(mdl.load(d))
+    got = asked((p, Live(p)), "$system | as control")
+    ids = {n["id"]: n for n in got["nodes"]}
+    assert "sys:tickets" in ids and "ref:top:tickets" in ids and "out:top:tickets" in ids
+    assert (ids["sys:tickets"].get("fn") or {}).get("expr") == "1×1"

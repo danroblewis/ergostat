@@ -1729,8 +1729,10 @@ def fold(d: _Diagram, open_: set[str] | None, focus: str | None, keep: set[str] 
         fn = b["fn"]
         # p×m as drawn: its outputs by its inputs, each vector its signals (the engineer read "0×3" on a block drawn
         # with three goals' references in and their three outputs out: its outputs no other system reads still leave it)
-        fn["p"] = sum(x.get("n") or 1 for x in b["outs"]) or fn["p"]
-        fn["m"] = sum(x.get("n") or 1 for x in b["ins"]) or fn["m"]
+        # (both as drawn, or both its class's when nothing is wired to it: never one of each, "0×3")
+        po, mi = sum(x.get("n") or 1 for x in b["outs"]), sum(x.get("n") or 1 for x in b["ins"])
+        if po or mi:
+            fn["p"], fn["m"] = po, mi
         fn["expr"] = f"{fn['p']}×{fn['m']}"
         fn["bold"] = fn["m"] > 1 or fn["p"] > 1
         q, L = (sym(fn["letter"], name, fn["arg"], fn["bold"]), fn["letter"]) if fn["letter"] else (mt(name), name)
@@ -1824,7 +1826,10 @@ def _uncoupled(spec: Spec, boxes: dict, out: dict, edges: list[dict]) -> list[st
     joined = {unit(x) for e in edges if unit(e["source"]) != unit(e["target"]) for x in (e["source"], e["target"])}
     alone = sorted((s for s in spec.systems if not spec.within.get(s) and s in drawn and s not in joined),
                    key=lambda s: upkeep(spec, s))
-    return alone if len(alone) > 1 else []
+    # (one closed system alone beside other drawn parts is a row too: its goals' r in and y out are what it holds;
+    # `drop internal` left the tickets system alone without the modelling one, and drew its box with no wire, "0×3")
+    one = len(alone) == 1 and f"sys:{alone[0]}" in boxes and len(drawn) > 1
+    return alone if len(alone) > 1 or one else []
 
 
 def _top_loops(d: _Diagram, cls: dict, boxes: dict, edges: list[dict], out: dict, groups: list[tuple[str, str]],
