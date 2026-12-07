@@ -103,6 +103,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
             res = z3page.solve(inst, settings, prev, header=header)
             res["profile"]["asked"] = asked_s
             res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
+            res["drawn"] = drawn                     # (the diagrams' sizes as the page measured them: facts, kept to check)
             log.info("ergostat: layout/solve %s: %s, %d placed, %.1f s (%d candidates)", page, "solved" if res.get("ok")
                      else "failed", len(res.get("placed") or {}), (res.get("profile") or {}).get("total") or 0,
                      (res.get("profile") or {}).get("size", {}).get("candidates", 0))

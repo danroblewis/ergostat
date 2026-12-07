@@ -163,6 +163,18 @@ def predict(component: str, opts: dict, form: str, chars: dict, w_px: float, tit
             span = math.hypot(b[2] / cols_, b[3] / rows_)
             for j in range(edges):
                 add(f"edge{j}", "edge", [b[0], b[1], 1, 1], True, span * 1.5)
+    else:                                               # (spans and the rest: their parts by role, an ESTIMATE: a
+        for p in parts:                                 #  lane's bars a quarter of their box, its words their ink box)
+            pid, b, role = str(p.get("id", "")), p["box"], p.get("role")
+            if pid == "title" or b[2] <= 0 or b[3] <= 0:
+                continue
+            if role in ("marks", "row", "value"):
+                add(pid, "bar", b, True, 0.25 * b[2] * b[3], answer=True)
+            elif role in ("label", "text", "legend"):
+                ww, hh = _words(min(b[2] / (v.TEXT_SM * CHAR_W), 16), v.TEXT_SM)
+                add(pid, "label", [b[0], b[1], ww, hh], True, ww * hh, v.TEXT_SM)
+            elif role in ("axis", "tick"):
+                add(pid, "tick", b, False, b[2] * 1.0)
     hidden = sk.get("hidden") or {}
     if hidden.get("rows") or hidden.get("cols"):        # ("12 more", "N more columns when wider": template words)
         ww, hh = _words(14, v.TEXT_SM)
