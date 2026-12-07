@@ -133,7 +133,8 @@ def ledger(inst: dict, result: dict) -> list[dict]:
                              "imp": t["imp"], "base": t.get("base"), "surprise": t.get("surprise"),
                              "why": t.get("why"), "distance": t.get("distance"),
                              "content": t.get("content") or "data", "about": t.get("about") or [],
-                             "rests_on": t.get("rests_on") or [], "where": "none", "panel": None}
+                             "rests_on": t.get("rests_on") or [], "where": "none", "panel": None,
+                             "from": c.get("title") or c["id"]}
     for g, q in placed.items():
         held = q.get("keys") or {}
         for k, tid in held.items():
@@ -144,7 +145,8 @@ def ledger(inst: dict, result: dict) -> list[dict]:
             if x["where"] == "none" or (where == "first" and x["where"] == "below"):
                 c = next((c for c in inst["candidates"] if c["id"] == q.get("candidate")), None)
                 t = next((t for t in (c or {}).get("takeaways") or [] if t["id"] == tid), None)
-                x.update(where=where, panel=g, rests_on=(t or {}).get("rests_on") or x["rests_on"])
+                x.update(where=where, panel=g, rests_on=(t or {}).get("rests_on") or x["rests_on"],
+                         **({"from": c.get("title") or c["id"]} if c else {}))
     return sorted(by_key.values(), key=lambda x: (-x["imp"], x["key"]))
 
 
@@ -193,20 +195,21 @@ def markdown(page: str, cmp: dict, top: int = 60) -> str:
              f"{round(100 * cmp['low_value_share'])} %", "",
              "## First fails: the most important not drawn on the first screen", ""]
     for r in cmp["fails"]:
-        lines.append(f"- **{r['imp']:g}** {r['says']} ({r['kind']}; model: {r['where']}; drawn: {r['drawn']}"
+        lines.append(f"- **{r['imp']:g}** {r['says']} [{r.get('from') or '–'}] ({r['kind']}; model: {r['where']}; drawn: {r['drawn']}"
                      + (f", {r['drawn_why']}" if r.get("drawn_why") else "") + ")")
     if cmp["low_value"]:
         lines += ["", "## First-screen space spent on little", ""]
         for x in cmp["low_value"]:
             lines.append(f"- {x['panel']}: {x['area'] // 1000}k px², its best drawn takeaway {x['best']:g}")
     lines += ["", f"## The ledger (top {min(top, len(rows))} of {len(rows)})", "",
-              "| # | importance (base + surprise) | kind | says | distance | model | drawn | panel |",
+              "| # | importance (base + surprise) | kind | says | from | distance | model | drawn |",
               "|---|---|---|---|---|---|---|---|"]
     for i, r in enumerate(rows[:top], 1):
         says = str(r["says"]).replace("|", "\\|").replace("\n", " ")
         imp = f"{r['imp']:g} ({r.get('base') or 0:g} + {r.get('surprise') or 0:g})"
         drawn = r["drawn"] + (f": {r['drawn_why']}" if r.get("drawn_why") and r["drawn"] != "first" else "")
-        lines.append(f"| {i} | {imp} | {r['kind']} | {says} | {r['distance'] if r['distance'] is not None else '–'} | "
-                     f"{r['where']} | {drawn} | {r.get('drawn_panel') or r.get('panel') or '–'} |")
+        src = str(r.get("from") or r.get("panel") or "–").replace("|", "\\|").replace("\n", " ")[:60]
+        lines.append(f"| {i} | {imp} | {r['kind']} | {says} | {src} | {r['distance'] if r['distance'] is not None else '–'} | "
+                     f"{r['where']} | {drawn} |")
     lines += ["", "## Missing (add yours)", "", "- missing: ", ""]
     return "\n".join(lines)

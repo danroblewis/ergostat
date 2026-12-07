@@ -22,7 +22,7 @@ from urllib.parse import quote
 DRAWN = r"""(rows) => {
   const fold = innerHeight;
   const out = {}, panels = {};
-  const name = (id) => String(id).replace(/^[a-z]+:/, "").replace(/^(stock|flow|goal|block|auxiliary|projection|sensor|controller|valve|budget|parameter|system|loop)\./, "");
+  const name = (id) => String(id).split(":").pop().replace(/^(stock|flow|goal|block|auxiliary|projection|sensor|controller|valve|budget|parameter|system|loop)\./, "");
   for (const s of document.querySelectorAll("[data-testid=slice-grid] > section[data-key]")) {
     const b = s.getBoundingClientRect();
     if (!s.hidden && b.height > 4) panels[s.dataset.key] = {area: Math.round(b.width * b.height), first: b.top < fold, top: Math.round(b.top), h: Math.round(b.height)};
@@ -57,7 +57,10 @@ DRAWN = r"""(rows) => {
     }
     // (its subject's name in what the panel drew, whole: a name cut to "tickets-rout…" is not read)
     const about = (r.about || []).map(name).filter((n) => n && n.length > 2);
-    if (about.length && !about.some((n) => text.includes(n))) why.push(`${about[0]} not in its drawn text`);
+    const lead = /^([\w.-]{3,})/.exec(r.says || "");      // (or the word it is said of: "closed rising")
+    const said = lead && !["the", "most", "latest", "all", "none", "loop"].includes(lead[1]) ? lead[1] : null;
+    if (about.length && !about.some((n) => text.includes(n)) && !(said && text.includes(said)))
+      why.push(`${about[0]} not in its drawn text`);
     if (why.length) { out[r.key] = {where: "none", why: why.join("; "), panel: r.panel}; continue; }
     const bs = boxes.length ? boxes : [sb];
     const bottom = Math.max(...bs.map((x) => x.bottom)), top = Math.min(...bs.map((x) => x.top));
@@ -97,7 +100,7 @@ def main(argv: list[str]) -> int:
         measured = None
         if opt.get("--ledger") or opt.get("--json"):
             rows = got.get("ledger") or []
-            measured = pg.evaluate(DRAWN, [{k: r.get(k) for k in ("key", "panel", "rests_on", "about")} for r in rows])
+            measured = pg.evaluate(DRAWN, [{k: r.get(k) for k in ("key", "panel", "rests_on", "about", "says")} for r in rows])
         br.close()
     print(f"{path}: {len(got.get('order') or [])} drawn, first screen {got.get('fill_first')} covered, "
           f"data-ink {got.get('data_ink_page')}, solved in {got.get('profile', {}).get('total')} s")
