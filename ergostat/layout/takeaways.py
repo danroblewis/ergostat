@@ -417,6 +417,9 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         return r[j] if j < len(r) else None
 
     row_parts = [part(r) for r in rows]
+    # (what the table's propositions are about: these rows, by what they are, never the query that asked them: the
+    # same scopes asked by two queries are one table's facts, said once, not "most elements: router-budget" thrice)
+    over = "rows:" + hashlib.sha1(json.dumps(sorted(str(r[ki]) for r in rows)).encode()).hexdigest()[:12]
     roles = {rp[1] for rp in row_parts}
     row_role = roles.pop() if len(roles) == 1 else role
     total = a.get("total") if isinstance(a.get("total"), int) else len(rows)
@@ -428,7 +431,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     content = "" if informative else "identifier"
     noun = row_role or "row"
     o.add("value", f"{total} {noun}s" + (f" ({len(rows)} shown)" if total > len(rows) else ""), ["count"],
-          [], "record", f"value:{query}:count", content="existence", total=total, shown=len(rows))
+          [], "record", f"value:{over}:count", content="existence", total=total, shown=len(rows))
     # (a count is about the list, not any one part in it: it takes the list's role, a raw record's)
 
     # (rows the query selected as wired to nothing (the language's word unwired, select.wired): each row's part says
@@ -464,14 +467,14 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                 sur = SURPRISE[level] / 2 if part_rows else SURPRISE[level] * (0.5 + 0.5 * min(1.0, 2 * share))
                 o.add("state", f"{len(idx)} of {len(rows)} {noun}s {level}",
                       [f"row:{i}:{sc}" for i in idx], [row_parts[i][0] for i in idx if part_rows], row_role,
-                      f"state:{query}:{sc}:{level}", {level: sur}, level=level, count=len(idx))
+                      f"state:{over}:{sc}:{level}", {level: sur}, level=level, count=len(idx))
         if not offs and not warns:
             words = sorted({str(cell(r, sc)) for r in rows})
             says = (f"all {len(rows)} {noun}s {words[0]}" if len(words) == 1 else
                     f"none of {len(rows)} {noun}s off")
             o.add("state", says, [f"row:{i}:{sc}" for i in range(len(rows))],
                   [p for p, _ in row_parts] if part_rows else [], row_role,
-                  f"state:{query}:{sc}:fine", level="fine", content="absence")
+                  f"state:{over}:{sc}:fine", level="fine", content="absence")
 
     # a count whose column says an off word (failed, failing, stuck: characteristics.LEVEL), above 0: that many off
     for mc in [n for n in names if kinds[n] == "measure"]:
@@ -506,15 +509,15 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
             out = _outlier(vals)
             o.add("comparison", f"most {mc}: {rows[top][ki]} ({_fmt(vals[top])})",
                   [f"row:{top}:{mc}", f"row:{top}:{key}"], [row_parts[top][0]], row_parts[top][1] or row_role,
-                  f"comparison:{query}:{mc}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
+                  f"comparison:{over}:{mc}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
             if out is not None and out != top:
                 o.add("comparison", f"{rows[out][ki]} stands apart in {mc} ({_fmt(vals[out])})",
                       [f"row:{out}:{mc}", f"row:{out}:{key}"], [row_parts[out][0]], row_parts[out][1] or row_role,
-                      f"comparison:{query}:{mc}:outlier", {"outlier": SURPRISE["outlier"]})
+                      f"comparison:{over}:{mc}:outlier", {"outlier": SURPRISE["outlier"]})
             if len(have) >= 5:
                 o.add("distribution", f"{mc} from {_fmt(min(have))} to {_fmt(max(have))}",
                       [f"row:{i}:{mc}" for i, x in enumerate(vals) if x is not None], [], row_role,
-                      f"distribution:{query}:{mc}")
+                      f"distribution:{over}:{mc}")
         elif len(have) == 1 or (have and len(set(have)) == 1):
             i = next(i for i, x in enumerate(vals) if x is not None)
             # (zero in every row: nothing of it happened, an absence: a met goal's "gap: 0", "closed: 0", "then: 0"
@@ -537,7 +540,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
             continue                         # (one word for all, said above when a state; or none more common)
         o.add("distribution", f"most {noun}s' {dc} is {top} ({k} of {len(vals)})",
               [f"row:{i}:{dc}" for i, r in enumerate(rows) if str(cell(r, dc)) == top], [], row_role,
-              f"distribution:{query}:{dc}")
+              f"distribution:{over}:{dc}")
 
     # sparkline cells: each row's change
     for scn in [n for n in names if kinds[n] == "series"]:
@@ -561,14 +564,14 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
             continue
         x, i = max(have)
         o.add("sequence", f"latest {tc}: {rows[i][ki]}", [f"row:{i}:{tc}", f"row:{i}:{key}"], [row_parts[i][0]],
-              row_parts[i][1] or row_role, f"sequence:{query}:{tc}", content=content)
+              row_parts[i][1] or row_role, f"sequence:{over}:{tc}", content=content)
         lo, hi = span
         if tc in ("first", "entered", "started", "created", "since") and hi and lo and hi > lo:
             new = [j for t, j in have if t >= hi - NEW_SHARE * (hi - lo)]
             if new and len(new) < len(rows):
                 o.add("sequence", f"{len(new)} {noun}s new in the window's last tenth",
                       [f"row:{j}:{tc}" for j in new], [row_parts[j][0] for j in new], row_role,
-                      f"sequence:{query}:{tc}:new", {"new": SURPRISE["new"]}, content=content)
+                      f"sequence:{over}:{tc}:new", {"new": SURPRISE["new"]}, content=content)
 
 
 # ---- series
@@ -639,8 +642,9 @@ def _series(o: _Out, a: dict, query: str, parts: dict):
         out = _outlier(lasts)
         name = ss[top].get("name") or f"series {top}"
         pid, prole = _part_of(ss[top].get("part") or name, role, parts)
+        over = hashlib.sha1(json.dumps(sorted(str(x.get("name") or x.get("id")) for x in ss)).encode()).hexdigest()[:12]
         o.add("comparison", f"{name} is the largest now", [f"series:{top}:latest"], [pid], prole,
-              f"comparison:{query}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
+              f"comparison:series:{over}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
 
 
 # ---- events

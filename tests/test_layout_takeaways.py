@@ -237,3 +237,12 @@ def test_a_zero_in_every_row_is_an_absence():
                      {"name": "closed", "type": "number"}, {"name": "speed", "type": "number"}]}
     got = {t["says"]: t for t in T.takeaways_for({"id": "p", "query": "$system | progress | as table", "answer": a})}
     assert got["gap: 0"]["content"] == "absence" and got["gap: 0"]["importance"] < got["speed: 3"]["importance"]
+
+
+def test_one_tables_facts_asked_by_two_queries_are_one():
+    a = {"shape": "table", "rows": [["model:b", 13], ["dynamics:s", 3], ["control:b", 10]],
+         "columns": [{"name": "scope"}, {"name": "elements", "type": "number"}]}
+    k1 = {t["key"] for t in T.takeaways_for({"id": "p", "query": "$system | goal b | scopes | as table", "answer": a})}
+    k2 = {t["key"] for t in T.takeaways_for({"id": "q", "query": "$system | goal b | scope model:b | scopes | as table",
+                                             "answer": a})}
+    assert k1 == k2
