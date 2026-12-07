@@ -56,6 +56,28 @@ grid, reached 99.4 on the first screen with 8.8 % holes in 237 s. What the numbe
 reach their levels sooner when they count fewer, data-only takeaways (118 s against 237-239 s), and the first screen
 is filled with what the data says. To be measured again on a quiet machine.
 
+## Across the five pages (2026-12-07, clean budgets)
+
+On the five pages, against today (off), each solved from the page's own captured facts (1440 wide) with the speed
+agent's work budgets (f40e9711e), both arms the same budget (this replaces the busy-machine numbers above as the
+baseline). Better: the projection page 15 → 6 panels, 1,457 → 358 px, its first screen on little 62 → 35 %; program
+88 → 74 %, first-screen importance 38.3 → 49.9; stocks 3,031 → 680 px; $system and goal solve 3x faster (162 → 58 s,
+163 → 54 s). Worse: program's solve 3.5 → 246 s; first-screen importance falls where the absences were most of it
+($system 95.8 → 89.3, stocks 80.8 → 76.1, projection 57.6 → 48.8).
+
+| page | arm | solve s | given up | panels | first-screen importance | first screen on little | page px | first-screen holes |
+|---|---|---|---|---|---|---|---|---|
+| system | off | 162.4 | no holes | 32 | 95.8 | 1 % | 4425 | 0.6 % |
+| system | review-2 | 57.6 | – | 25 | 89.3 | 0 % | 4116 | 3.1 % |
+| projection | off | 0.4 | – | 15 | 57.6 | 62 % | 1457 | 4.7 % |
+| projection | review-2 | 0.7 | – | 6 | 48.8 | 35 % | 358 | 1.8 % |
+| program | off | 3.5 | – | 19 | 38.3 | 88 % | 2742 | 3.5 % |
+| program | review-2 | 246.2 | – | 7 | 49.9 | 74 % | 2335 | 3.8 % |
+| goal | off | 163.4 | fits | 26 | 57.2 | 9 % | 3678 | 1.1 % |
+| goal | review-2 | 54.0 | fits | 16 | 55.3 | 16 % | 2612 | 1.2 % |
+| stocks | off | 0.6 | – | 15 | 80.8 | 42 % | 3031 | 2.3 % |
+| stocks | review-2 | 0.6 | – | 11 | 76.1 | 35 % | 680 | 1.5 % |
+
 ## Review
 
 (For a reviewer other than the author.)
