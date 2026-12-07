@@ -24,6 +24,7 @@ Standard library only."""
 
 from __future__ import annotations
 
+import bisect
 import math
 import random
 
@@ -32,6 +33,7 @@ from . import stats
 LN2 = math.log(2.0)
 SHIFTS = 19
 COPY = 0.95
+DAY, DAY_JITTER = 86400.0, 3600.0        # the shift null's whole days, and how far each moves either way
 NEAR = 0.6                               # a field this correlated with the decision is no setpoint of it (``lins``)
 SP_GRID = 9
 DEADBANDS = (0.0, 0.1, 0.25, 0.5)        # as shares of the sensor's sd
@@ -478,6 +480,36 @@ def persistence(r: dict, train: list[int], test: list[int]) -> dict:
     return {"bits": hb + sb, "hazard": hb, "size": sb}
 
 
+def momentum(r: dict, train: list[int], test: list[int]) -> dict | None:
+    """The decisions' own momentum, no sensor: each move a line in the object's previous move (a smooth level, a
+    schedule's sine, moves much as it last moved), its hazard by intercepts as persistence's. A law of a sensor must
+    beat this too, or the sensor only rides the decisions' own pattern (wave2-3-4's clean schedule)."""
+    prev, last = [None] * len(r["u"]), {}
+    for i, o in enumerate(r["obj"]):
+        prev[i] = last.get(o)
+        last[o] = _y(r, i)
+    tr = [i for i in train if prev[i] is not None and _cls(_y(r, i))]
+    if len(tr) < 8:
+        return None
+    w = stats.fit([[prev[i]] for i in tr], [_y(r, i) for i in tr], 1e-6)
+    code = _code(r, train)
+    lo, hi = code.lo, code.hi
+    sigma, eps = fit_mixture(code, [_y(r, i) for i in tr], [w[0] + w[1] * prev[i] for i in tr],
+                             _clamp_flags(r, tr, lo, hi))
+    wn = _null_hazard(r, train)
+    hb = mlogit_bits(wn, [[1.0] for _ in test], [_cls(_y(r, i)) for i in test], 1.0 / (len(train) + 3))
+    te = [i for i in test if _cls(_y(r, i))]
+    sb = 0.0
+    for i in te:
+        if prev[i] is None:
+            sb -= math.log(max(code.bgp(_y(r, i)), 1e-300)) / LN2
+        else:
+            c = _clamp_flags(r, [i], lo, hi)[0]
+            v = (1 - eps) * code.lawp(_y(r, i), w[0] + w[1] * prev[i], sigma, c) + eps * code.bgp(_y(r, i))
+            sb -= math.log(max(v, 1e-300)) / LN2
+    return {"bits": hb + sb, "hazard": hb, "size": sb}
+
+
 def score_law(r: dict, form: str, train: list[int], test: list[int], h: dict | None = None,
               law: dict | None = None) -> dict | None:
     """A law (form) on this candidate: fitted on ``train``, its held-out bits on ``test`` (hazard + size); ``h``: the
@@ -638,6 +670,9 @@ def evaluate(r: dict, forms=FORMS, shifts: int = SHIFTS, seed: int = 0, frac: fl
     if moves_tr < 4:
         return {"ok": False, "why": "too few moves", "n": len(r["u"])}
     base = persistence(r, train, test)
+    mo = momentum(r, train, test)
+    if mo is not None and mo["bits"] < base["bits"]:
+        base = mo                                       # (the decisions' own momentum, the stronger null)
     laws = _laws(r, forms, train, test)
     if not laws:
         return {"ok": False, "why": "no law fits", "persistence": base["bits"]}
@@ -653,8 +688,20 @@ def evaluate(r: dict, forms=FORMS, shifts: int = SHIFTS, seed: int = 0, frac: fl
     objs = sorted(set(r["obj"]))
     cnt = {o: r["obj"].count(o) for o in objs}
     sg = []
-    for _ in range(shifts):
-        k_of = {o: rng.randint(max(1, cnt[o] // 5), max(1, 4 * cnt[o] // 5)) for o in objs}
+    times: dict = {}
+    for o, t in zip(r["obj"], r["t"]):
+        times.setdefault(o, []).append(t)
+    span = (r["t"][-1] - r["t"][0]) if r["t"] else 0.0
+    days = int(span // DAY)
+    for j in range(shifts):
+        if days >= 2 and j % 2:
+            # (every other shift by whole days, give or take an hour: a controller and a sensor that only share the
+            #  time of day (a schedule that follows the daily cycle demand follows) are no stronger than shifted)
+            d = rng.randint(1, days - 1) * DAY + rng.uniform(-DAY_JITTER, DAY_JITTER)
+            k_of = {o: max(1, bisect.bisect_left(ts, ts[0] + d % max(1e-9, ts[-1] - ts[0])))
+                    for o, ts in times.items()}
+        else:
+            k_of = {o: rng.randint(max(1, cnt[o] // 5), max(1, 4 * cnt[o] // 5)) for o in objs}
         rs = shifted(r, k_of)
         ss = _laws(rs, forms, train, test)
         sg.append(base["bits"] - min(s["bits"] for s in ss) if ss else -1e9)

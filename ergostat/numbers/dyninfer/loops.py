@@ -88,6 +88,7 @@ HZ_P_SHIFTS = 39       # ... as many: enough for its p to stand beside the model
 HZ_TOP = 2             # ... put to them: each decision series' best sensors
 HZ_RELATION = 0.6      # ... a law slipped from more than this share of the time is a relation (``claims.RELATION``)
 HZ_NET = 1.25          # ... the net of its valves ranked as if its bits were this many times fewer
+HZ_MOST = 5000         # ... a series of more decisions than this is fitted as before (a log, not a controller)
 HZ_LAGS = 3            # ... each sensor scored at the lags a cheap screen likes best (and those not after its record)
 
 
@@ -367,12 +368,13 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
     on each subset of the decisions (``_subsets``), beside the setpoint handed to the controller when it is handed one.
     A stock the controller's own valves move that the decisions predict better after them than it predicts them before
     *follows* the decisions (the agents a staffing level calls in): it is what is acted on, never the sensor."""
-    if HAZARD and len(act["y"]) >= 2 * LEAST:
+    if HAZARD and 2 * LEAST <= len(act["y"]) <= HZ_MOST:
         got = _fit_hazard(rec, act, sensors, lags, ctx)
         if any(f["ok"] for f in got) or len(act["y"]) >= 3 * LEAST:
             return got
-    # (too few decisions to hold half out for the hazard (an outer controller's dozen targets), or a short series it
-    #  finds no law in: fitted as before)
+    # (too few decisions to hold half out for the hazard (an outer controller's dozen targets), a short series it
+    #  finds no law in, or a stream too busy to be one controller's decisions (a load balancer's access log): fitted
+    #  as before)
     out = []
     src, sp, own = ctx.get("src"), ctx.get("sp"), ctx.get("own", {})
     ends, P = ctx.get("ends", set()), ctx.get("period", 60.0)
