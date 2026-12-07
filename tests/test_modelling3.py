@@ -1119,6 +1119,26 @@ def test_a_loop_is_judged_on_the_level_its_records_carry_never_on_one_it_read_no
     assert dd.decided_field(m, {**lp, "evidence": {"action": "flow:x"}}) is None
 
 
+def test_a_loop_the_hazard_found_is_a_reading_by_its_own_lines_slope_never_by_its_stand_in_r2(tmp_path):
+    """A loop found by the hazard (``loops.HAZARD``) carries ``r2`` and ``slope`` as stand-ins for its bits and its
+    sign: a strong law of a rising sign has both in the band a reading has. Its decision field is a reading only when
+    its own line moves one for one with the level and it rarely slips from it."""
+    p = project(tmp_path, JOBS)
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    lp = dict(next(iter(m["loops"].values())))
+    rec = m["record"]
+    for eid in rec.by_fam[("farm", "dispatch.decision")]:
+        rec.nums[eid]["wanted"] = rec.nums[eid]["admitted"] + 1.0
+
+    def on(**hz):
+        law = {"bits": 120.0, "form": "pia", "sp": 4.0, "eps": 0.005, "k": None, **hz}
+        return {**lp, "evidence": {"action": "field:wanted", "r2": 0.97, "slope": 1.0, "hazard": law}}
+    assert dd.decided_field(m, on()) == "wanted"                         # (a velocity law: no one-for-one line)
+    assert dd.decided_field(m, on(form="lin", k=3.0)) == "wanted"        # (a line, but steeper than a reading)
+    assert dd.decided_field(m, on(form="lin", k=1.0, eps=0.4)) == "wanted"   # (one for one, but slipped from often)
+    assert dd.decided_field(m, on(form="lin", k=1.0)) is None            # (one for one, always: what it read)
+
+
 def test_a_written_loops_lag_refitted_on_more_record_is_said_again_as_a_change_of_words(tmp_path):
     """The workqueue's staffing loop, written with the sensor lag fitted at the 759th minute (2400 s: 3669 s in all):
     dyninfer fits it again each pass on more decisions, about alike at every lag, so each pass says another. Its lag

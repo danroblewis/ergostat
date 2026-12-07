@@ -769,7 +769,15 @@ def decided_field(m: dict, lp: dict) -> str | None:
         return None
     path = a.split(":", 1)[1]
     lo, hi = TRACK_SLOPE
-    if (ev.get("r2") or 0) >= TRACK_R2 and lo <= float(ev.get("slope") or 0) <= hi:
+    hz_ = ev.get("hazard")
+    if hz_:
+        # (found by the hazard, its ``r2`` and ``slope`` are stand-ins for its bits and sign (every strong law of a
+        #  rising sign would read as a reading): one for one is its own line's slope on the level, slipped from as
+        #  rarely as a reading is)
+        k = hz_.get("k")
+        if k is not None and lo <= float(k) <= hi and float(hz_.get("eps") or 0.0) <= 1.0 - TRACK_R2:
+            return None
+    elif (ev.get("r2") or 0) >= TRACK_R2 and lo <= float(ev.get("slope") or 0) <= hi:
         return None
     rec = m["record"]
     fam = _fam(lp["decides"], rec)

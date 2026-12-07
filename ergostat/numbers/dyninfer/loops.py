@@ -578,6 +578,9 @@ def _fit_hazard(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
                     "hazard": {"bits": round(g, 1), "form": law["form"],
                                "sp": None if law.get("sp") is None else round(float(law["sp"]), 4),
                                "eps": round(law["eps"], 3),
+                               # (a line's slope on the level, ``lin``/``lina``: ``r2`` and ``slope`` above are stand-ins
+                               #  for its bits and its sign, never a fit's own)
+                               "k": round(float(law["law"]["w"][1]), 4) if law["form"] in ("lin", "lina") else None,
                                "deadband": round(law.get("deadband") or 0.0, 4), "exact": law.get("exact_test"),
                                "moves": law.get("moves_test"),
                                "shift_max": None if shift is None else round(shift, 1),
