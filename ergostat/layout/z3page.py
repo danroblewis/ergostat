@@ -55,7 +55,8 @@ THRESHOLDS: dict[str, float] = {
     "imp_page": 5,           # ... this important, somewhere on the page
     "load_first": 60,        # chunks the first screen asks: its takeaways and the elements they rest on
     "page_screens": 4,
-    "fill_first": 70,        # % of the first screen (12 columns x its height) its panels cover, at least
+    "fill_first": 70,        # % of the importance of the fill_count most important takeaways the first screen conveys
+    "fill_count": 4,         # ... those takeaways: about four, what a reader takes in at a glance (Cowan 2001)
     "fill_page": 75,         # % of the page down to its last panel its panels cover, at least (holes bounded)       # the page at most this many screens long
     "distance": 1,           # relevance R1: a candidate's part at most this far from the subject (scope graph)
     "top_band": 320,         # eyes: the top takeaway's answer starts within this many px of the page's top
@@ -80,7 +81,8 @@ FAMILIES: dict[str, dict] = {
     "shelves": {"on": False, "says": "panels side by side start at the same top (the grid's rows; off: masonry)"},
     "packed": {"on": True, "says": "every panel rests on the page's top or on a panel above it, and its left and right "
                                    "edges touch the page's edges or a panel beside it"},
-    "first screen filled": {"on": True, "says": "the first screen's panels cover at least {fill_first}% of it"},
+    "first screen filled": {"on": True, "says": "the first screen conveys at least {fill_first}% of the importance of the "
+                                                "{fill_count} most important takeaways"},
     "no holes": {"on": True, "says": "the panels cover at least {fill_page}% of the page down to its last panel"},
     "page length": {"on": True, "says": "the page is at most {page_screens} screens long"},
     "relevant": {"on": True, "says": "every panel's part is at most {distance} step from the subject in the scope graph"},
@@ -107,7 +109,8 @@ COLS = 12
 UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
 GAP = {"wide": 16, "medium": 12, "narrow": 12}                                      # description.ts GAPS row
-OPTIONS = {"height", "legend", "split", "spark", "layout", "form", "columns", "per-row", "part", "loose"}              # the options the page applies (draw:)
+OPTIONS = {"height", "legend", "split", "spark", "layout", "form", "columns", "per-row", "part", "loose"}
+DATA_OPTIONS = {"start", "end", "lane"}          # (options read from the answer's columns, not chosen)              # the options the page applies (draw:)
 
 
 def settings_of(given: dict | None) -> dict:
@@ -224,6 +227,12 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                 if r["component"] == "diagram":
                     rs.append({**r, "id": f"diagram[layout=snake,per-row={n}]:{r['form']}",
                                "options": {**r["options"], "layout": "snake", "per-row": n}, "_chars": chv})
+        # (spans draw the columns named start and end unless told which: the answer's own start, end and lane columns,
+        # by the roles the engine gives them, are the options it is drawn with, so it draws what its facts say)
+        roles = {str(c.get("role")): str(c.get("name")) for c in ch.get("column") or [] if c.get("role")}
+        span_cols = {k: roles[k] for k in ("start", "end", "lane") if k in roles and roles[k] != k}
+        if span_cols:
+            rs = [{**r, "options": {**r["options"], **span_cols}} if r["component"] == "spans" else r for r in rs]
         tks = [{**t, "imp": round(float(t["importance"]), 2)}
                for t in TK.takeaways_for({"id": s["key"], "query": s.get("query") or "", "answer": a, "chars": ch},
                                          context)]
@@ -273,7 +282,7 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
     px = cat.grid_px(w, band)
     hr = int(math.ceil(r["H"][w]))                     # (the rendering alone)
     ch = r.get("_chars") or c["chars"]
-    pr = E.predict(r["component"], {k: x for k, x in r["options"].items() if k not in ("layout", "per-row", "part", "loose")}, r["form"],
+    pr = E.predict(r["component"], {k: x for k, x in r["options"].items() if k not in ("layout", "per-row", "part", "loose", "start", "end", "lane")}, r["form"],
                    ch, px, c["title"])
     di, ti = E.data_ink(pr["els"], (px, hr))
     comp = r["component"]
@@ -572,22 +581,18 @@ class Model:
                       v["x"] + v["w"] == q["x"]) for q in others])))
 
     def _rule_first_screen_filled(self):
-        """Empty space on the first screen, measured: the area its panels cover (columns x px, each cut at the fold)
-        against the screen's (12 x F); at least ``fill_first`` per cent covered. In the master: the area of the panels
-        chosen for the first screen (wholly on it), which the packer must then place there."""
-        z3, F = self.z3, self.F
-        if self.master:
-            need = -(-int(self.th["fill_first"]) * COLS * F // 100)
-            self._add("first screen filled", z3.PbGe([(tb, o["w"] * o["h"]) for g in self.G.values() for o, tb in g["tb"]]
-                                                     or [(z3.BoolVal(False), 1)], need))
+        """The first screen is filled with IMPORTANCE, not area (the owner, 2026-12-07: "i would have settled for data
+        density, but importance is better"): the takeaways it conveys weigh at least ``fill_first`` per cent of what the
+        ``fill_count`` most important conveyable takeaways weigh together (a reader takes in about four at a glance:
+        Cowan). White space is "no holes"'s and the packer's."""
+        z3 = self.z3
+        imps = sorted((int(round(100 * x["imp"])) for x in self.TK.values() if x["conveyable"]), reverse=True)
+        if not imps:
             return
-        terms = []
-        for g in self.G.values():
-            for o, b in g["pairs"]:
-                bot = z3.If(g["y"] + o["h"] < F, g["y"] + o["h"], F)
-                terms.append(z3.If(z3.And(b, g["y"] < F), o["w"] * (bot - g["y"]), 0))
-        self.covered_first = z3.Sum(terms) if terms else z3.IntVal(0)
-        self._add("first screen filled", 100 * self.covered_first >= int(self.th["fill_first"]) * COLS * F)
+        need = -(-int(self.th["fill_first"]) * sum(imps[:int(self.th["fill_count"])]) // 100)
+        ts = [t for t, x in self.TK.items() if x["conveyable"]]
+        self._add("first screen filled", z3.PbGe([(self.conveyed_first[t], int(round(100 * self.TK[t]["imp"])))
+                                                  for t in ts], need))
 
     def _rule_no_holes(self):
         if self.master:

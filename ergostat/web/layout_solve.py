@@ -70,6 +70,16 @@ def _ask(live, p, sections: list[dict], params: dict) -> dict:
         return dict(ex.map(one, sections))
 
 
+def _ids(a: dict) -> list[str]:
+    """The ids of an answer's rows (its id column), up to fifty."""
+    cols = [c.get("name") if isinstance(c, dict) else c for c in a.get("columns") or []]
+    if "id" not in cols or not isinstance(a.get("rows"), list):
+        return []
+    i = cols.index("id")
+    return [str(r[i]) if isinstance(r, list) and len(r) > i else str((r or {}).get("id")) for r in a["rows"][:50]
+            if (r[i] if isinstance(r, list) and len(r) > i else (r or {}).get("id") if isinstance(r, dict) else None)]
+
+
 def post(live, body: bytes) -> tuple[int, dict]:
     try:
         d = json.loads(body or b"{}")
@@ -110,6 +120,12 @@ def post(live, body: bytes) -> tuple[int, dict]:
     if missing:
         answers.update(_ask(live, p, missing, params))
     asked_s = round(time.perf_counter() - t, 3)
+    if spec is not None:                         # (a section whose rows are ergostat's own items, by their ids
+        from ..modelquery.answer import own_projection    # ("ergostat.decision/...": a projection not the model's
+        for s in sections:                                #  own), is its bookkeeping too, however it was asked)
+            ids = _ids(answers.get(s["key"]) or {})
+            if ids and all("/" in i and not own_projection(spec, i.split("/", 1)[0]) for i in ids):
+                s["internal"] = True
     nothing = {str(x) for x in d.get("drew_nothing") or [] if isinstance(x, str)}
     inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome, drew_nothing=nothing)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,

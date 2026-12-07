@@ -61,6 +61,10 @@ result and into providing the right kind of data to a constraint solver to get a
   uses algorithms to find suitable answers." The accepted rules are listed in `docs/SOLVER-RULES.md`; a new or changed
   one is a proposal (`docs/solver/proposals/`), reviewed by someone else, decided by the owner, and ships off by
   default until then. Facts are added freely; rules are not.
+- **The first screen is filled with importance, not area** (2026-12-07, the owner, on the page model's "first screen
+  filled" rule, which had pulled flat low-value panels in to cover space): "i would have settled for data density, but
+  importance is better." The rule counts the importance of the takeaways the first screen conveys (z3page.py,
+  docs/solver/THRESHOLDS.md `fill_first`, `fill_count`); white space is "no holes"'s and the packer's.
 - **A real constraint solver, not summed demerits** (2026-12-06, the owner, reading "Why this layout"): the page solver
   as built (a hand-written search scoring layouts by weighted demerits summed) "is a naive approach that avoids
   constraint solving and optimization... it evades the combinatorics that constraint solvers are designed for. We want
