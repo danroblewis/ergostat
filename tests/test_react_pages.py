@@ -9,6 +9,7 @@ It needs Playwright and a Chromium, so the unit run skips it:
 
 from __future__ import annotations
 
+import re
 import shutil
 import time
 from pathlib import Path
@@ -177,7 +178,8 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     pg.wait_for_url("**/diagrams?view=process", timeout=WAIT)
     projections = pg.locator("[data-panel='projections']")
     projections.locator("tbody tr").first.wait_for(timeout=WAIT)
-    assert "the record read since" in projections.inner_text() and "states" in projections.inner_text()
+    # (its says: the count and since when the record was read, the answer's values alone)
+    assert re.search(r"\b\d+, read since \d+\s?\w+ ago", projections.inner_text()) and "states" in projections.inner_text()
     assert projections.get_by_role("link", name="its map alone").first.get_attribute("href").startswith(
         "/diagrams?view=process&projections=")
     pg.get_by_role("tab", name="Blocks").click()

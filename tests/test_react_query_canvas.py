@@ -212,8 +212,9 @@ def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
     pg = opened(browser, f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
     pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
     pg.get_by_test_id("slice-view").wait_for(timeout=WAIT)
-    pg.wait_for_function("() => /all \\d+ ms/.test(document.querySelector(\"[data-testid='slice-times']\")?.innerText || '')",
+    pg.wait_for_function("() => !!document.querySelector(\"[data-testid='slice-times']\")?.dataset.allMs",
                          timeout=WAIT)
+    pg.get_by_test_id("slice-solved").wait_for(state="attached", timeout=WAIT)     # (placed by the solver)
     # (a panel a section that has something to draw, in the slice view's order and at its places)
     # (the solver's order: the grid's sections, then those it folded under "More in this slice")
     drawn = pg.locator(".slice-grid > .slice-section:not([hidden])").evaluate_all(

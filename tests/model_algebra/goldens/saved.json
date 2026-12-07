@@ -6797,7 +6797,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document",
+   "query": "all | has block.fixer | lacks block.drafter | say says = \"Drafting is off (ai: false): events are recorded, not sorted or drafted.\" | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query"
    ],
@@ -6814,7 +6814,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document",
+   "rewrite": "all | has block.fixer | lacks block.drafter | say says = \"Drafting is off (ai: false): events are recorded, not sorted or drafted.\" | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

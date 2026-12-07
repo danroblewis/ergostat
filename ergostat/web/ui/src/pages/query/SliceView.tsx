@@ -253,11 +253,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
   const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
   return (
     <div className={`slice-view${explaining ? " explain-host" : ""}`} data-testid="slice-view" ref={host}>
+      {/* (its counts alone: what a slice is and that a panel draws one rendering are the guide's, not the page's ink) */}
       <p className="slice-line small" data-testid="slice-line">
-        {fork ? <>A fork: {plan.sections.length} renderings, in the order written, each cut short as the whole slice's.</>
-          : <>The whole slice: {parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
-            : `${(parts ?? 0).toLocaleString()} ${parts === 1 ? "part" : "parts"}`}, each rendering it has data for, cut short.</>}
-        <br /><span className="muted">{ONE_RENDERING}</span>
+        {fork ? `${plan.sections.length} renderings`
+          : parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
+            : `${(parts ?? 0).toLocaleString()} ${parts === 1 ? "part" : "parts"}`}
       </p>
       <p className="slice-index small" data-testid="slice-index">
         {shownIndex.map(([s, i], n) => (
@@ -269,13 +269,13 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
         {plan.absent.map((a) => (
           <span key={a.section} className="muted" data-absent={a.section}>{" · "}{WORDS[a.section] || a.section}: none, {a.why}</span>))}
       </p>
-      <p className="muted small slice-times" data-testid="slice-times">
-        {times.length ? `first drawn ${Math.min(...times)} ms` : "asking each section…"}
-        {times.length === plan.sections.length && times.length ? ` · all ${Math.max(...times)} ms` : ""}
-      </p>
+      {/* (when each section's answer came and how the solver laid them out: the page's own measures, kept as data on it
+          for tests and the explain view, never drawn: they are not the answer) */}
+      <span hidden data-testid="slice-times" data-first-ms={times.length ? Math.min(...times) : undefined}
+        data-all-ms={times.length === plan.sections.length && times.length ? Math.max(...times) : undefined} />
       {!solved && <p className="muted small" data-solving>Laying out…</p>}
-      {solved && <p className="muted small slice-times" data-testid="slice-solved">laid out by the solver: {solved.order.length} of {keys.length} sections
-        {solved.links.length ? `, ${solved.links.length} filter${solved.links.length > 1 ? "s" : ""}` : ""} ({solved.ms.toFixed(0)} ms, {solved.search.work.toLocaleString()} rows scored, {solved.search.ended})</p>}
+      {solved && <span hidden data-testid="slice-solved" data-drawn={solved.order.length} data-sections={keys.length} data-filters={solved.links.length}
+        data-ms={solved.ms.toFixed(0)} data-work={solved.search.work} data-ended={solved.search.ended} />}
       <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band}
         style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
       <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>
@@ -304,7 +304,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
           </div>
         </details>)}
       {explaining && solved?.trace && <LayoutExplain trace={solved.trace} root={host} find={(id) => `section[data-key="${CSS.escape(id)}"]`} />}
-      {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out">Left out by the layout (empty, or what they answer is above): {solvedHidden.filter((k) => !solved?.folded.includes(k)).map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
+      {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out">Left out: {solvedHidden.filter((k) => !solved?.folded.includes(k)).map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
     </div>
   );
 }
@@ -351,12 +351,9 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
             : r.error ? <span className="lvl-error">{String(r.error).replace(/^model: /, "")}</span>
             : why ? <span className="muted">None: {why}.</span>
             : r.cut_line ? `${r.cut_line}.` : null}
-          {s.section === "items" && !fork && s.projections != null && s.projections > 1 && (
-            <span className="muted"> {s.projections} projections have items here.</span>)}
         </span>
         {s.narrow.length > 0 && (
           <span className="slice-narrow" data-testid="slice-narrow">
-            <span className="muted">Narrow:</span>
             {s.narrow.map((n) => (
               <Button key={n} variant="ghost" className="slice-step-add" title="Add to the query (and run it)"
                 onClick={() => onRun(withStep(text, n))}><code>{n}</code></Button>))}

@@ -52,7 +52,7 @@ def laid(pg) -> dict[str, dict]:
 
 def unfolded(pg):
     """The sections the solver folded under "More in this slice" opened (one gesture away), once it has laid out."""
-    pg.get_by_test_id("slice-solved").wait_for(timeout=WAIT)
+    pg.get_by_test_id("slice-solved").wait_for(state="attached", timeout=WAIT)
     pg.evaluate("() => document.querySelectorAll(\"[data-testid='slice-more']\").forEach((d) => { d.open = true; })")
 
 
@@ -60,7 +60,7 @@ def slice_page(browser, url: str, q: str = "all", extra: str = ""):
     pg = opened(browser, f"{url}/query?q={quote(q)}{extra}")
     unfolded(pg)
     pg.locator(".slice-section:not([hidden])[data-section='parts'] .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
-    pg.wait_for_function("() => /all \\d+ ms/.test(document.querySelector(\"[data-testid='slice-times']\")?.innerText || '')",
+    pg.wait_for_function("() => !!document.querySelector(\"[data-testid='slice-times']\")?.dataset.allMs",
                          timeout=WAIT)
     return pg
 
@@ -74,7 +74,7 @@ def word(size: str) -> str:
 def test_the_slice_is_laid_out_by_the_solver_and_nothing_is_arranged_by_hand(browser, site):
     _, url = site
     pg = slice_page(browser, url)
-    pg.get_by_test_id("slice-solved").wait_for(timeout=WAIT)        # "laid out by the solver: N of M sections ..."
+    pg.get_by_test_id("slice-solved").wait_for(state="attached", timeout=WAIT)        # (its data: data-drawn of data-sections, data-ms ...)
     got = laid(pg)
     assert got and all(v["size"].startswith("c") and 1 <= int(v["size"][1:]) <= 12 for v in got.values()), got
     # every section with something to draw is on the grid or folded under "More in this slice", the diagrams wide

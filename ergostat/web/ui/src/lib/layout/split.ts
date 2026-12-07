@@ -96,7 +96,7 @@ export function drawingPart<T>(answer: T, part?: number): T {
     edges: (a.edges || []).filter((e) => ok(e.source ?? e.from) && ok(e.target ?? e.to)) } as unknown as T;
 }
 
-/** A line naming the loose nodes left out of a drawing ("10 collectors wired to nothing here: ec2-feed, ..."), none
+/** A line naming the loose nodes left out of a drawing ("Wired to nothing: 10 collectors: ec2-feed, ..."), none
  *  when there are none. */
 export function looseLine(loose: DrawingParts["loose"]): string | null {
   if (!loose.length) return null;
@@ -108,7 +108,7 @@ export function looseLine(loose: DrawingParts["loose"]): string | null {
     const names = ls.filter(Boolean);
     return `${ls.length} ${what}${names.length ? `: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", …" : ""}` : ""}`;
   });
-  return `Left out, wired to nothing here: ${said.join("; ")}.`;
+  return `Wired to nothing: ${said.join("; ")}`;
 }
 
 /** A drawing's layers (its longest path, the feedback edges cut by a depth-first walk in its nodes' order) and the most

@@ -49,7 +49,7 @@ def test_a_bare_slice_draws_its_sections_and_says_their_counts(browser, site):
     pg = opened(browser, site + "/query?q=all")
     pg.locator("[data-testid='slice-view']").wait_for(timeout=WAIT)
     pg.locator(".slice-section[data-section='parts'] [data-testid='slice-count']", has_text="parts").wait_for(timeout=WAIT)
-    pg.wait_for_function("() => /all \\d+ ms/.test(document.querySelector(\"[data-testid='slice-times']\")?.innerText || '')",
+    pg.wait_for_function("() => !!document.querySelector(\"[data-testid='slice-times']\")?.dataset.allMs",
                          timeout=WAIT)
     got = sections(pg)
     order = ["dynamics", "control", "process", "parts", "items", "readings", "events", "runs"]

@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { GoalDetail, Note, useDetail } from "../../components";
+import { GoalDetail, useDetail } from "../../components";
 import { EditableDashboard, useEditing } from "../../components/panels/EditableDashboard";
-import { windowNote } from "../../lib/format";
 import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
-import { useStatus } from "../../state/status";
 
 /* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
    ergostat.goal (each goal of the model an object, folded from its crossings: its summary, the page's heading; its
@@ -19,7 +17,6 @@ import { useStatus } from "../../state/status";
 const EVERY = 3000;
 
 export default function GoalsPage({ system = "" }: { system?: string }) {
-  const { status } = useStatus();
   const detail = useDetail();
   const [q, setQ] = useSearchParams();
   const selected = q.get("select");
@@ -42,13 +39,11 @@ export default function GoalsPage({ system = "" }: { system?: string }) {
   const { def, level } = usePage("goals");
   const base = useMemo(() => dashboardOf(def), [def]);
   const ed = useEditing({ base, target: { name: "goals", system }, bind: { system }, level });
-  const w = windowNote(status);
 
   return (
     <div className="page goals-page">
       {ed.bar && <div className="page-edit">{ed.bar}</div>}
       <EditableDashboard ed={ed} every={EVERY} />
-      {w && <Note>Time off and back in: {w}. Back in: typically, from going off to holding again.</Note>}
     </div>
   );
 }

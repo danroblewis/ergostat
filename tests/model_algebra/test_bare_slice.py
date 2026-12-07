@@ -78,7 +78,7 @@ def test_a_drawing_of_a_big_slice_folds_to_120_parts(story1):
         assert got["drawn_parts"] <= BARE["drawn"]
         assert got["cut_line"] == f"{got['drawn_parts']} of 174 parts drawn: {', '.join(got['folded'])} folded to a box"
     small = ask(story1, "all | goal tasks-running-held\n| as control", bare="control")
-    assert "folded" not in small and small["cut_line"] == "9 parts, all drawn"
+    assert "folded" not in small and small["cut_line"] == "9 parts"
 
 
 def test_a_section_says_what_was_cut(story1):
@@ -91,7 +91,7 @@ def test_a_section_says_what_was_cut(story1):
     log = ask(story1, "all\n| events | first 50 | as log", bare="events")
     assert log["cut_line"] == f"newest 50 of {log['total']:,} events"
     items = ask(story1, "all | projection task | items | first 20 | as table", bare="items")
-    assert items["cut_line"].startswith("first 20 of ") and items["cut_line"].endswith(" task items, newest first")
+    assert items["cut_line"].startswith("first 20 of ") and items["cut_line"].endswith(" task items")
 
 
 def test_the_whole_bare_slice_carries_the_steps_and_the_cuts(story1):

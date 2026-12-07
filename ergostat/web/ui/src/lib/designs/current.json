@@ -18,7 +18,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document"
+      "model": "all | has block.fixer | lacks block.drafter | say says = \"Drafting is off (ai: false): events are recorded, not sorted or drafted.\" | as document"
      },
      "draw": {
       "format": "markdown",
@@ -92,7 +92,7 @@
        }
       ],
       "flex": "why",
-      "empty": "No goal is held here: each system inside says its own below."
+      "empty": "No goal is held here."
      }
     },
     {
@@ -181,7 +181,7 @@
         "model": "$slice | costs | first 8 | as table"
        },
        "draw": {
-        "empty": "Nothing consumed anything in the window.",
+        "empty": "Nothing consumed in the window.",
         "columns": [
          {
           "name": "link",
@@ -257,7 +257,7 @@
       "to": "projection",
       "of": [
        "unfinished of {objects}",
-       "runs in the window, {open} begun and not ended"
+       "{open} not ended"
       ],
       "segments": "by state",
       "hide_zero": true,
@@ -370,7 +370,6 @@
      "name": "Runs started, by how they ended",
      "size": "full",
      "fit": true,
-     "note": "each block's newest runs, as the index keeps them",
      "query": {
       "model": "$system | blocks | runs | count by time, outcome | as time-chart"
      },
@@ -522,7 +521,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'No projection is defined here yet, so none takes the ' || n || ' events ' || srcs || ' recorded in the window: each is on the Query page (its events source), and a projection (the + in the nav bar) folds them into objects.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'projection' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
+      "sql": "select 'No projection takes the ' || n || ' events ' || srcs || ' recorded in the window.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'projection' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
      },
      "draw": {
       "format": "markdown",
@@ -587,7 +586,7 @@
       "dynamics"
      ],
      "says": [
-      "{#rows} feedback loops"
+      "{#rows}"
      ],
      "query": {
       "model": "$slice | feedback | show loop, name, polarity, closes, drawn, link | as table"
@@ -669,8 +668,8 @@
       "model": "$slice | projections drawn | show name, objects, drawn, process map, read since, capped | as table"
      },
      "says": [
-      "{#rows} projections, the record read since {read since|ago}, cut at the most it reads ({capped})",
-      "{#rows} projections, the record read since {read since|ago}"
+      "{#rows}, read since {read since|ago}, cut at {capped}",
+      "{#rows}, read since {read since|ago}"
      ],
      "draw": {
       "columns": [
@@ -705,7 +704,6 @@
      "name": "How they relate",
      "size": "full",
      "fit": true,
-     "note": "its kinds of thing and the links between them: a line's ends say how many of that kind one of the other has; dashed, inferred",
      "query": {
       "model": "$slice | projections | drop internal | associations | as graph"
      },
@@ -734,7 +732,7 @@
        "link": "link"
       },
       "group": "group",
-      "empty": "No projection here: no kind of thing to relate."
+      "empty": "No projection here."
      }
     },
     {
@@ -744,7 +742,7 @@
      "fit": true,
      "quiet": true,
      "says": [
-      "{#rows} associations"
+      "{#rows}"
      ],
      "query": {
       "model": "$slice | projections | drop internal | associations | as table"
@@ -793,7 +791,7 @@
        }
       ],
       "sortable": true,
-      "empty": "No association between these kinds of thing: no projection declares a relation."
+      "empty": "No projection declares a relation."
      }
     }
    ]
@@ -904,7 +902,7 @@
       ],
       "group_head": "{heading}",
       "flex": "says",
-      "empty": "Nothing needs attention: no goal is stuck or correcting, nothing to tidy."
+      "empty": "Nothing needs attention."
      },
      "why": "a union: everything in this system that needs attention (its agents' faults too), beside its goals"
     },
@@ -1032,7 +1030,7 @@
        }
       ],
       "flex": "why",
-      "empty": "No goal is held here: each system inside says its own below."
+      "empty": "No goal is held here."
      }
     },
     {
@@ -1142,7 +1140,6 @@
      },
      "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
      "name": "Time in each state",
-     "note": "the median stay solid, the 90th percentile lighter",
      "draw": {
       "category": "state",
       "range": [
@@ -1175,10 +1172,9 @@
      "name": "Its items in each state over time",
      "size": "m",
      "fit": true,
-     "note": "each state not finished, stacked",
      "draw": {
       "style": "stacked",
-      "empty": "None of its items is in a state not finished, in the window."
+      "empty": "None unfinished in the window."
      },
      "query": {
       "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | states | where not finished | show items | as series"
@@ -1193,7 +1189,6 @@
      },
      "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
      "name": "Arrived and finished",
-     "note": "an hour",
      "draw": {
       "style": "bars",
       "legend": "below"
@@ -1308,14 +1303,12 @@
      "name": "The ladder",
      "size": "full",
      "fit": true,
-     "note": "Agents on each rung, most general → most specific.",
      "says": {
       "query": {
        "model": "all | blocks | drop ($slice) | show name, system, rung | as table"
       },
       "text": [
-       "This system's own agents on each rung, most general → most specific; {#rows} more, of the other systems ({system} first), are counted apart under Not counted here.",
-       "Agents on each rung, most general → most specific."
+       "{#rows} more in other systems ({system} first)"
       ]
      },
      "query": [
@@ -1392,7 +1385,7 @@
      "draw": {
       "count": true,
       "hide_zero": true,
-      "empty": "None stands out: no last run failed, none never ran, none is behind its schedule."
+      "empty": "No last run failed, none never ran, none is late."
      }
     },
     {
@@ -1400,7 +1393,6 @@
      "name": "The roster",
      "size": "full",
      "fit": true,
-     "note": "Each agent and the blocks it fills, like a factory's roster beside its process: what each block is doing now, how busy it kept its agent over the window (the share of the window its runs ran), what waits for it, and what it cost. The busiest agent with work waiting is the bottleneck. A block can move down the ladder on its own; the agent's other blocks stay.",
      "query": {
       "model": "$slice | show name, agent, agent says, rung, roles, now, busy, waiting, cost in window, agent busy | sort -agent busy, agent, name | as table"
      },
@@ -1470,7 +1462,6 @@
      "name": "Agents, by rung",
      "size": "full",
      "fit": true,
-     "note": "What the runs cost over the page's window: dollars their AI sessions cost (as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, the CPU time of each run's processes (user and system), and the most memory one run held. Open an agent for what it is and its history, run by run.",
      "query": {
       "model": "$slice | show name, rung, rung n, rung hint, exception, exception why, not run, not run why, roles, ladder, hints, runs in window, last run, runs when, cost in window, cost known, tokens in window, cpu in window, peak memory | sort rung n, name | as table"
      },
@@ -1569,7 +1560,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "Agents of the model that this system does not contain, each under its own system as the diagrams draw it (modelling, ergostat's upkeep of the model, is its own).",
      "query": {
       "model": "all | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table"
      },
@@ -1616,7 +1606,6 @@
      "query": {
       "model": "($slice; $system | daemons) | daemons | show name, object, state, why, serves, restarts, last line, in flight, concurrency, cpu, memory, alarm | as table"
      },
-     "note": "Long-lived processes the blocks' runs and the sensors' readings are handed to. Their CPU and memory are the process's, sampled; an item's run is charged its wall time only.",
      "draw": {
       "columns": [
        {
@@ -1741,7 +1730,6 @@
      },
      "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
      "name": "Time in each state",
-     "note": "the median stay solid, the 90th percentile lighter",
      "draw": {
       "category": "state",
       "range": [
@@ -1774,10 +1762,9 @@
      "name": "Its items in each state over time",
      "size": "m",
      "fit": true,
-     "note": "each state not finished, stacked",
      "draw": {
       "style": "stacked",
-      "empty": "None of its items is in a state not finished, in the window."
+      "empty": "None unfinished in the window."
      },
      "query": {
       "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | states | where not finished | show items | as series"
@@ -1792,7 +1779,6 @@
      },
      "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
      "name": "Arrived and finished",
-     "note": "an hour",
      "draw": {
       "style": "bars",
       "legend": "below"
@@ -2056,15 +2042,13 @@
         "none": ""
        }
       ]
-     },
-     "note": "what it is, and the agent it runs on: that agent's load over the window, the other blocks it fills, and this block's own share"
+     }
     },
     {
      "id": "now",
      "name": "Now",
      "size": "full",
      "fit": true,
-     "note": "what it is doing now: its run now, else idle since its last (a resident: its turn, its batch, what waits); its runs in the window",
      "query": {
       "model": "all | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document"
      },
@@ -2179,7 +2163,7 @@
        "placeholder": "Say something to {agent}",
        "when": "always"
       },
-      "empty": "No session yet: what you say opens one for your words."
+      "empty": "No session yet."
      }
     },
     {
@@ -2190,9 +2174,8 @@
      "quiet": true,
      "live": true,
      "says": [
-      "{#rows} waiting"
+      "{#rows}"
      ],
-     "note": "your words first, then its work; each leaves as its next turn takes it (a resident of many: the session it waits for, or a session at all)",
      "query": {
       "model": "all | where kind = block and name = $agent and resident | queue | as table"
      },
@@ -2235,7 +2218,6 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "its state item: what it wrote at its last handoff, what stays unhandled and what it waits on",
      "query": {
       "model": "all | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document"
      },
@@ -2275,7 +2257,6 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "what it said it did, each checked against the record: verified, contradicted or unchecked",
      "query": {
       "model": "all | projection ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table"
      },
@@ -2406,8 +2387,7 @@
         "none": "nothing"
        }
       ]
-     },
-     "note": "newest first; a run opens to its trace: what woke it, what it saw, what it did and produced, and its effect on its loop"
+     }
     },
     {
      "id": "episodes",
@@ -2418,7 +2398,6 @@
       "click": "link"
      },
      "quiet": true,
-     "note": "a block that runs on and on: each switch, step, start, restart or stop, newest first; each opens to its trace",
      "query": {
       "model": "all | where kind = block and name = $agent | episodes | as table"
      },
@@ -2465,7 +2444,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the loops it is in, live: where a stuck loop stops",
      "query": {
       "model": "all | where kind = block and name = $agent | loops | as control"
      },
@@ -2477,7 +2455,7 @@
        "stops": "off"
       },
       "notes": "stuck",
-      "empty": "It is in no loop: nothing it moves is held to a setpoint (the goals it holds as items, if any, are under Its place)."
+      "empty": "It is in no loop."
      }
     },
     {
@@ -2486,7 +2464,6 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "the role on the move (moving:), or standing alone since its last move: its phase, its candidate, and how often the candidate decided as it did, over the sampled",
      "query": {
       "model": "all | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document"
      },
@@ -2540,7 +2517,6 @@
      "name": "Its agreement over time",
      "size": "m",
      "quiet": true,
-     "note": "on the move down the ladder: the share of the last 50 compared where its candidate decided as it did, at each step of the window (a move begins it afresh)",
      "query": {
       "model": "all | where kind = block and name = $agent | show agreement share | as series"
      },
@@ -2561,7 +2537,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "on the move down the ladder: each run its candidate decided beside it, newest first: what each did, whether they agreed, and what differed (per item and field); compared: disagreed shows only those",
      "query": {
       "model": "all | where kind = block and name = $agent | compared | where agreed = $compared | as table"
      },
@@ -2639,7 +2614,7 @@
         "name": "projection",
         "format": "link",
         "to": "projection",
-        "none": "none (no projection matches this id)"
+        "none": "none"
        },
        {
         "name": "state",
@@ -2792,7 +2767,6 @@
      "name": "What it did",
      "size": "full",
      "fit": true,
-     "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held.",
      "query": {
       "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document"
      },
@@ -2805,18 +2779,17 @@
      "id": "what-it-made",
      "name": "What it made",
      "says": [
-      "{#rows} items its runs made; the newest {last|ago}",
-      "{#rows} items its runs made"
+      "{#rows}, the newest {last|ago}",
+      "{#rows}"
      ],
      "size": "full",
      "fit": true,
-     "note": "the items its runs' events landed on, newest first (a page drafter's questions, each with its state): what it produced, where its runs below are what it did",
      "query": {
       "model": "all | where kind = block and name = $agent | made | where projection != session | show item, title, name, about, projection, state, events, first, last, run | as table"
      },
      "draw": {
       "page": 10,
-      "empty": "Nothing it made is on the record: no event of its runs landed on an item (events before 2026-12-01 name no run).",
+      "empty": "Nothing it made is on the record.",
       "flex": "about",
       "columns": [
        {
@@ -2869,7 +2842,6 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "how many items of each projection its runs made; a heading opens its items",
      "query": {
       "model": "all | where kind = block and name = $agent | made | where projection != session | show projection, item, title, name | as table"
      },
@@ -2948,8 +2920,7 @@
         "none": ""
        }
       ]
-     },
-     "note": "each AI session it ran, live ones first: for a resident of many, its key, what it holds, how full its context is and its last turn; a row opens the session's page"
+     }
     },
     {
      "id": "fields",
@@ -3026,7 +2997,7 @@
      "says": [
       "Stuck at {stuck at}. Who acts: {who acts}.",
       "Stuck at {stuck at}.",
-      "{state}: it keeps {keeps}."
+      "{state}: keeps {keeps}."
      ]
     },
     {
@@ -3036,7 +3007,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the goal's value against its setpoint over the window, each time it missed marked",
      "query": [
       {
        "id": "y",
@@ -3053,7 +3023,7 @@
        "query": "x",
        "label": "crossing"
       },
-      "empty": "Not measurable yet: the goal has no reading in the window."
+      "empty": "Not measurable yet: no reading in the window."
      },
      "axis": "share",
      "on": {
@@ -3064,10 +3034,10 @@
        "model": "$slice | goals | show state, keeps, value, how far, times off, off since | as table"
       },
       "text": [
-       "{state}: it keeps {keeps}; now {value|number}, {how far} · missed {times off} times in the window, off since {off since|clock}",
-       "{state}: it keeps {keeps}; now {value|number}, {how far}",
-       "{state}: it keeps {keeps}; now {value|number}",
-       "{state}: it keeps {keeps}"
+       "{state}: keeps {keeps}; now {value|number}, {how far} · missed {times off} times, off since {off since|clock}",
+       "{state}: keeps {keeps}; now {value|number}, {how far}",
+       "{state}: keeps {keeps}; now {value|number}",
+       "{state}: keeps {keeps}"
       ]
      }
     },
@@ -3077,7 +3047,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the runs of the blocks on its loop, on the same time axis; a failed run in full ink",
      "query": {
       "model": "$slice | blocks | runs | as spans"
      },
@@ -3100,7 +3069,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "its loop, cut from the Blocks diagram: where it stops is marked with its word",
      "query": {
       "model": "$slice | as control"
      },
@@ -3172,7 +3140,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "what holds most of the items its stock counts, followed to its root (ergostat held-up)",
      "query": {
       "model": "$slice | show root, who acts, how, holds, root evidence | as document"
      },
@@ -3199,7 +3166,7 @@
         "lines": true
        }
       ],
-      "empty": "No root traced: no unfinished item its stock counts is held."
+      "empty": "No unfinished item it counts is held."
      }
     },
     {
@@ -3235,7 +3202,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the unfinished items its stock counts, the one waiting longest first; choose one to see what its loop's blocks did with it",
      "query": {
       "model": "$slice | goals | items | where counted | show id, name, state, entered, waiting | sort entered | first 25 | as table"
      },
@@ -3342,7 +3308,6 @@
      "name": "Its log",
      "size": "full",
      "fit": true,
-     "note": "the chosen run's log, its last lines (while it is kept; else what it said)",
      "query": {
       "model": "all | item $run | items | show log | as document"
      },
@@ -3350,7 +3315,7 @@
       "format": "log-tail",
       "column": "log",
       "lines": 15,
-      "empty": "Choose a run above: its log is drawn here."
+      "empty": "Choose a run above."
      },
      "why": "the run chosen on this page ($run, set by a click), read by its id: not part of the page's slice"
     },
@@ -3382,7 +3347,6 @@
      "name": "Its events",
      "size": "full",
      "fit": true,
-     "note": "the chosen item's own events, its moves and field changes",
      "query": {
       "model": "all | item $look | items | events | where not type ~ claude.* | as log"
      },
@@ -3422,7 +3386,7 @@
           "name": "projection",
           "format": "link",
           "to": "projection",
-          "none": "none (no projection matches this id)"
+          "none": "none"
          },
          {
           "name": "state",
@@ -3621,7 +3585,6 @@
        "size": "full",
        "fit": true,
        "quiet": true,
-       "note": "Accept applies the edit shown (checked, else put back); a step test approved runs while ergostat runs; a dismissed one is not offered again until the loop changes in the model.",
        "query": {
         "model": "$slice | proposals | as table"
        },
@@ -3653,7 +3616,6 @@
        "name": "Its controller's decisions",
        "size": "m",
        "fit": true,
-       "note": "In the window, alike when only their numbers differ, commonest first.",
        "query": {
         "model": "$slice | decisions | sort -count | as table"
        },
@@ -3672,7 +3634,7 @@
          }
         ],
         "flex": "link",
-        "empty": "No decision of its controller recorded in the window: what its agents ran and proposed is told apart, with what acts on it."
+        "empty": "No decision of its controller in the window."
        }
       },
       {
@@ -3791,7 +3753,6 @@
      "size": "l",
      "fit": true,
      "quiet": true,
-     "note": "its representative fields: its projection's show:, else the fields its objects differ in",
      "query": {
       "model": "$slice | items | fields | show its fields | as document"
      },
@@ -3815,7 +3776,6 @@
      "size": "s",
      "fit": true,
      "quiet": true,
-     "note": "its fields furthest from its peers'",
      "query": {
       "model": "$slice | items | placed | first 3 | as table"
      },
@@ -3986,7 +3946,6 @@
        "name": "Where it is",
        "size": "l",
        "fit": true,
-       "note": "its lifecycle: its projection's states and known moves, its own path in ink, where it is now ringed, the moves it has not made faint",
        "query": {
         "model": "$slice | as process"
        },
@@ -3996,7 +3955,7 @@
         },
         "counts": true,
         "hide_unreached": true,
-        "empty": "Its projection declares no states: no process to place it in."
+        "empty": "Its projection declares no states."
        }
       },
       {
@@ -4004,7 +3963,6 @@
        "name": "Likely next",
        "size": "s",
        "fit": true,
-       "note": "the states its items move to from the state it is in, all time, each with its share of those moves",
        "query": {
         "model": "$slice | items | next | as table"
        },
@@ -4030,7 +3988,7 @@
           "none": ""
          }
         ],
-        "empty": "Nothing next: it is in a finished state, or its items have never moved on from this one."
+        "empty": "Nothing next."
        },
        "says": {
         "query": {
@@ -4080,7 +4038,6 @@
        "name": "Each field, and who set it",
        "size": "full",
        "fit": true,
-       "note": "a row per field: the block (and its rung) whose event last set it, from which event and run, when, and why that block does it; the kinds of event its projection declares to write it beside",
        "query": {
         "model": "$slice | items | lineage | as table"
        },
@@ -4139,7 +4096,6 @@
        "size": "full",
        "fit": true,
        "quiet": true,
-       "note": "each block, collector or person whose events fold into it",
        "query": {
         "model": "$slice | items | writers | as table"
        },
@@ -4199,7 +4155,6 @@
        "size": "full",
        "fit": true,
        "quiet": true,
-       "note": "a goal on what counts it now that is stuck, and where its loop stops",
        "query": {
         "model": "$slice | items | readers | where kind = goal and state = stuck | show name, stuck at | as table"
        },
@@ -4226,7 +4181,6 @@
        "name": "What reads it now",
        "size": "full",
        "fit": true,
-       "note": "what in the model reads it now: the stocks that count it, the flows that counted its moves, the blocks that take or took it, the goals on those, the loops, the dashboards that ask of it",
        "query": {
         "model": "$slice | items | readers | as table"
        },
@@ -4267,7 +4221,6 @@
        "size": "full",
        "fit": true,
        "quiet": true,
-       "note": "each goal on what counts it now: its value against its setpoint over the item's life; its moves marked, and the bad events (an alarm raised, the goal missed past its on-delay) in ink",
        "query": [
         {
          "id": "y",
@@ -4307,16 +4260,16 @@
          ],
          "emphasis": "bad"
         },
-        "empty": "Not measurable yet: the goal has no reading in this window."
+        "empty": "Not measurable yet: no reading in the window."
        },
        "says": {
         "query": {
          "model": "($slice; all | goal $row) | goal $row | show state, keeps, value, stuck at | as document"
         },
         "text": [
-         "{state}: it keeps {keeps}; now {value|number} · stuck at {stuck at}",
-         "{state}: it keeps {keeps}; now {value|number}",
-         "{state}: it keeps {keeps}"
+         "{state}: keeps {keeps}; now {value|number} · stuck at {stuck at}",
+         "{state}: keeps {keeps}; now {value|number}",
+         "{state}: keeps {keeps}"
         ]
        },
        "axis": "share",
@@ -4335,7 +4288,6 @@
        "name": "Related",
        "size": "full",
        "fit": true,
-       "note": "the things it is linked to, under each association: its role, the other kind, how many, its cardinality and where the links come from",
        "query": {
         "model": "$slice | items | associations | as table"
        },
@@ -4376,7 +4328,7 @@
          }
         ],
         "flex": "said",
-        "empty": "Nothing is linked to it: no relation of its kind names another, and nothing names it."
+        "empty": "Nothing is linked to it."
        }
       }
      ]
@@ -4387,7 +4339,6 @@
      "size": "full",
      "fit": true,
      "live": true,
-     "note": "its own events, its sessions' and the runs that touched it, newest first",
      "query": {
       "model": "$slice | items | with runs | with sessions | events | where via = $show | as log"
      },
@@ -4411,7 +4362,6 @@
        "size": "full",
        "fit": true,
        "quiet": true,
-       "note": "its time in each state against its peers': the median solid, the 90th percentile lighter, it marked",
        "query": {
         "model": "$slice | items | compare | as bars"
        },
@@ -4543,7 +4493,7 @@
         "name": "projection",
         "format": "link",
         "to": "projection",
-        "none": "none (no projection matches this id)"
+        "none": "none"
        },
        {
         "name": "state",
@@ -4592,7 +4542,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "a resident's session: the items it holds now; a row opens the item",
      "query": {
       "model": "$slice | items | field holds | as table"
      },
@@ -4615,7 +4564,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "what this session asked the owner, the newest first: each waits in the Inbox until answered; a row opens it",
      "query": {
       "model": "all | projection ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table"
      },
@@ -4648,7 +4596,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the sessions it spawned (Claude Code's subagents, a workflow's agents: ergostat/claude_watch.py); a row opens one",
      "query": {
       "model": "$slice | items | follow subagents | show id, observed_as, description, state, outcome, turns, seconds, cost_usd | as table"
      },
@@ -4807,7 +4754,6 @@
      "name": "Its objects",
      "size": "full",
      "fit": true,
-     "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
       "model": "$slice | items | where state = $state | show id, name, state, its fields, $with, entered, last | as table"
      },
@@ -4856,7 +4802,6 @@
        "name": "Now",
        "size": "m",
        "fit": true,
-       "note": "its items by stage over the window, stacked: waiting, working, stopped, done",
        "draw": {
         "style": "stacked"
        },
@@ -4868,9 +4813,9 @@
          "model": "$slice | projections | where name = $projection | show finished, finished states, median took, process map | as table"
         },
         "text": [
-         "{finished} reached {finished states} in the window, the median took {median took|duration} · [process map]({process map})",
-         "None reached {finished states} in the window · [process map]({process map})",
-         "No state of it is finished: none is declared (finished:), and its items have left each one · [process map]({process map})"
+         "{finished} reached {finished states}, median {median took|duration} · [process map]({process map})",
+         "None reached {finished states} · [process map]({process map})",
+         "No finished state declared · [process map]({process map})"
         ]
        }
       },
@@ -4964,7 +4909,6 @@
        "name": "Its associations",
        "size": "full",
        "fit": true,
-       "note": "the kinds of thing its items are linked to, and how many at each end; a role opens the items it links",
        "query": {
         "model": "$slice | associations | as table"
        },
@@ -5012,7 +4956,7 @@
          }
         ],
         "sortable": true,
-        "empty": "No association: nothing it declares names another kind of thing, and nothing names it."
+        "empty": "No association."
        }
       },
       {
@@ -5034,7 +4978,6 @@
        "name": "Its fold rules",
        "size": "full",
        "fit": true,
-       "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
        "query": {
         "model": "$slice | show query, key, id pattern | as document"
        },
@@ -5082,7 +5025,7 @@
         "empty": "It reads no kind of event."
        }
       },
-      {"id": "assumed", "name": "What modelling assumed", "size": "full", "fit": true, "quiet": true, "note": "each choice modelling made about this projection where the record could have read another way (an end, its key), and how sure it is: settled, can't tell, or answered, by whom (story 21)", "query": {"model": "$slice | assumptions | show about, says, sure, by | as table"}, "draw": {"columns": [{"name": "about", "title": ""}, {"name": "says"}, {"name": "sure"}, {"name": "by", "none": ""}], "flex": "says", "empty": "Everything here was declared."}},
+      {"id": "assumed", "name": "What modelling assumed", "size": "full", "fit": true, "quiet": true, "query": {"model": "$slice | assumptions | show about, says, sure, by | as table"}, "draw": {"columns": [{"name": "about", "title": ""}, {"name": "says"}, {"name": "sure"}, {"name": "by", "none": ""}], "flex": "says", "empty": "Everything here was declared."}},
       {
        "kind": "document",
        "id": "rules-yaml",
@@ -5118,7 +5061,6 @@
         "model": "$slice | states | show items now, median stay, p90 stay | as bars"
        },
        "name": "Time in each state",
-       "note": "the median stay solid, the 90th percentile lighter",
        "draw": {
         "category": "state",
         "range": [
@@ -5151,10 +5093,9 @@
        "name": "Its items in each state over time",
        "size": "m",
        "fit": true,
-       "note": "each state not finished, stacked",
        "draw": {
         "style": "stacked",
-        "empty": "None of its items is in a state not finished, in the window."
+        "empty": "None unfinished in the window."
        },
        "query": {
         "model": "$slice | states | where not finished | show items | as series"
@@ -5167,7 +5108,6 @@
         "model": "$slice | show arrivals, finished an hour | as series"
        },
        "name": "Arrived and finished",
-       "note": "an hour",
        "draw": {
         "style": "bars",
         "legend": "below"
@@ -5266,7 +5206,7 @@
       ],
       "group_head": "{about}",
       "flex": "link",
-      "empty": "Nothing happened here since then: no goal moved, no item arrived or finished, nothing was asked, no run failed."
+      "empty": "Nothing happened here since then."
      },
      "why": "the timeline, grouped by the part it happened to, each part's happenings in time"
     },
@@ -5367,7 +5307,7 @@
        }
       ],
       "flex": "toward",
-      "empty": "No goal here yet: progress is measured toward a goal's setpoint."
+      "empty": "No goal here yet."
      },
      "why": "how far each goal is from its setpoint, against the window's start, and the speed it closes at"
     },
@@ -5527,7 +5467,7 @@
       "model": "$slice | focus on ($slice | goals stuck, correcting) | as control"
      },
      "draw": {
-      "empty": "Every goal here is met: nothing to focus on."
+      "empty": "Every goal here is met."
      },
      "why": "focus on the goals that are not met: their loops, what feeds and drains their stocks, their goals"
     },
@@ -6377,7 +6317,7 @@
       "empty": "No readings in the window yet."
      }
     },
-    {"id": "assumed", "name": "Its loop, as modelling found it", "size": "full", "fit": true, "quiet": true, "note": "what modelling assumed of the loop it observed (story 21): its law and how often it slips from it (the rung signal: about 0, a program could do this), the stock it watches and its setpoint; each settled, can't tell, open (asked in the Inbox) or answered, and by whom", "query": {"model": "$slice | where kind = block | assumptions | show about, says, sure, by | as table"}, "draw": {"columns": [{"name": "about", "title": ""}, {"name": "says"}, {"name": "sure"}, {"name": "by", "none": ""}], "flex": "says", "empty": "Modelling assumed nothing of it: it was declared, or modelling3 has not observed it."}},
+    {"id": "assumed", "name": "Its loop, as modelling found it", "size": "full", "fit": true, "quiet": true, "query": {"model": "$slice | where kind = block | assumptions | show about, says, sure, by | as table"}, "draw": {"columns": [{"name": "about", "title": ""}, {"name": "says"}, {"name": "sure"}, {"name": "by", "none": ""}], "flex": "says", "empty": "Modelling assumed nothing of it."}},
     {
      "id": "runs",
      "name": "Its runs",
@@ -6620,8 +6560,8 @@
       ]
      },
      "says": [
-      "{state} by {by}, {answered|time} ({answered|ago}) · note \"{note}\"",
-      "{state} by {by}, {answered|time} ({answered|ago})",
+      "{state} by {by}, {answered|ago} · \"{note}\"",
+      "{state} by {by}, {answered|ago}",
       "{state}"
      ]
     },
@@ -6632,7 +6572,6 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "proposed by the role's candidate (it is learning the role): each opens a page drafted to answer it",
      "query": {
       "model": "$slice | questions | as table"
      },
@@ -6662,7 +6601,6 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "the candidate's own decision, recorded when the entry was opened, shown only after you answer",
      "query": {
       "model": "$slice | assist | as table"
      },
@@ -6705,7 +6643,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the goal's value against its setpoint over the window, each time it missed marked",
      "query": [
       {
        "id": "y",
@@ -6722,7 +6659,7 @@
        "query": "x",
        "label": "crossing"
       },
-      "empty": "Not measurable yet: what it is about has no reading in the window."
+      "empty": "Not measurable yet: no reading in the window."
      },
      "axis": "share",
      "on": {
@@ -6733,10 +6670,10 @@
        "model": "($slice; all | about $item) | goals | show state, keeps, value, how far, times off, off since | as table"
       },
       "text": [
-       "{state}: it keeps {keeps}; now {value|number}, {how far} · missed {times off} times in the window, off since {off since|clock}",
-       "{state}: it keeps {keeps}; now {value|number}, {how far}",
-       "{state}: it keeps {keeps}; now {value|number}",
-       "{state}: it keeps {keeps}"
+       "{state}: keeps {keeps}; now {value|number}, {how far} · missed {times off} times, off since {off since|clock}",
+       "{state}: keeps {keeps}; now {value|number}, {how far}",
+       "{state}: keeps {keeps}; now {value|number}",
+       "{state}: keeps {keeps}"
       ]
      },
      "why": "a union: the parts the entry is about (about $item), beside the entry"
@@ -6747,7 +6684,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the runs of the blocks on its loop, on the same time axis; a failed run in full ink",
      "query": {
       "model": "($slice; all | about $item) | blocks | runs | as spans"
      },
@@ -6771,7 +6707,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "its loop, cut from the Blocks diagram: where it stops is marked with its word",
      "query": {
       "model": "($slice; all | about $item) | as control"
      },
@@ -6845,7 +6780,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "what holds most of the items its stock counts, followed to its root (ergostat held-up)",
      "query": {
       "model": "($slice; all | about $item) | goals | show root, who acts, how, holds, root evidence | as document"
      },
@@ -6872,7 +6806,7 @@
         "lines": true
        }
       ],
-      "empty": "No root traced: no unfinished item its stock counts is held."
+      "empty": "No unfinished item it counts is held."
      },
      "why": "a union: the parts the entry is about (about $item), beside the entry"
     },
@@ -6910,7 +6844,6 @@
      "size": "full",
      "fit": true,
      "quiet": true,
-     "note": "the unfinished items its stock counts, the one waiting longest first; choose one to see what its loop's blocks did with it",
      "query": {
       "model": "($slice; all | about $item) | goals | items | where counted | show id, name, state, entered, waiting | sort entered | first 25 | as table"
      },
@@ -7019,7 +6952,6 @@
      "name": "Its log",
      "size": "full",
      "fit": true,
-     "note": "the chosen run's log, its last lines (while it is kept; else what it said)",
      "query": {
       "model": "all | item $run | items | show log | as document"
      },
@@ -7027,7 +6959,7 @@
       "format": "log-tail",
       "column": "log",
       "lines": 15,
-      "empty": "Choose a run above: its log is drawn here."
+      "empty": "Choose a run above."
      },
      "why": "the run chosen on this page ($run, set by a click), read by its id: not part of the page's slice"
     },
@@ -7059,7 +6991,6 @@
      "name": "Its events",
      "size": "full",
      "fit": true,
-     "note": "the chosen item's own events, its moves and field changes",
      "query": {
       "model": "all | item $look | items | events | where not type ~ claude.* | as log"
      },
@@ -7191,7 +7122,7 @@
         "none": ""
        }
       ],
-      "empty": "Nothing recorded what woke it (a run before its trace was kept)."
+      "empty": "Nothing recorded what woke it."
      }
     },
     {
@@ -7199,7 +7130,6 @@
      "name": "Saw",
      "size": "m",
      "fit": true,
-     "note": "its inputs as it read them",
      "query": {
       "model": "all | item $item | items | field saw | as document"
      },
@@ -7213,7 +7143,6 @@
      "name": "Did",
      "size": "full",
      "fit": true,
-     "note": "by its rung: a program's output, a rule's conditions and branch, narrow AI's prediction, a controller's state before and after, an AI run's session",
      "query": {
       "model": "all | item $item | items | field did | as document"
      },
@@ -7267,7 +7196,6 @@
      "name": "Produced",
      "size": "m",
      "fit": true,
-     "note": "the events it caused, the flows it moved, its decisions and claims (each claim checked)",
      "query": {
       "model": "all | item $item | items | field produced | as table"
      },
@@ -7304,7 +7232,6 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "the goal its block serves, as the run began and as it ended",
      "query": {
       "model": "all | item $item | items | field effect | as document"
      },
@@ -7338,7 +7265,6 @@
      "size": "full",
      "fit": true,
      "live": true,
-     "note": "its own events, its sessions' and the runs that touched it, newest first",
      "query": {
       "model": "all | item $item | items | with runs | with sessions | events | where via = $show | as log"
      },
@@ -7428,7 +7354,7 @@
         "none": ""
        }
       ],
-      "empty": "Nothing recorded what woke it (a run before its trace was kept)."
+      "empty": "Nothing recorded what woke it."
      }
     },
     {
@@ -7436,7 +7362,6 @@
      "name": "Saw",
      "size": "m",
      "fit": true,
-     "note": "its inputs as it read them",
      "query": {
       "model": "all | item $item | items | field saw | as document"
      },
@@ -7450,7 +7375,6 @@
      "name": "Did",
      "size": "full",
      "fit": true,
-     "note": "by its rung: a program's output, a rule's conditions and branch, narrow AI's prediction, a controller's state before and after, an AI run's session",
      "query": {
       "model": "all | item $item | items | field did | as document"
      },
@@ -7489,7 +7413,6 @@
      "name": "Produced",
      "size": "m",
      "fit": true,
-     "note": "the events it caused, the flows it moved, its decisions and claims (each claim checked)",
      "query": {
       "model": "all | item $item | items | field produced | as table"
      },
@@ -7526,7 +7449,6 @@
      "size": "m",
      "fit": true,
      "quiet": true,
-     "note": "the goal its block serves, as the run began and as it ended",
      "query": {
       "model": "all | item $item | items | field effect | as document"
      },
@@ -7560,7 +7482,6 @@
      "size": "full",
      "fit": true,
      "live": true,
-     "note": "its own events, its sessions' and the runs that touched it, newest first",
      "query": {
       "model": "all | item $item | items | with runs | with sessions | events | where via = $show | as log"
      },
@@ -7638,7 +7559,6 @@
      "name": "Every role on the ladder",
      "size": "full",
      "fit": true,
-     "note": "each AI role (where every role starts), and each role moving down the ladder or standing alone since a move: its rung, its candidate and phase, how often they agreed, what a decision costs, and its next step and when",
      "query": {
       "model": "($slice; all | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table"
      },
@@ -7690,7 +7610,7 @@
        }
       ],
       "flex": "ladder when",
-      "empty": "No role here: no AI role, and none moving down the ladder."
+      "empty": "No AI role, and none moving down the ladder."
      },
      "why": "a union: every role on the ladder, the blocks, beside the ladder's own records (ergostat.ladder)"
     },
@@ -7699,7 +7619,6 @@
      "name": "Agreement over time",
      "size": "full",
      "quiet": true,
-     "note": "each role on the move: the share of its last 50 compared where its candidate decided as it did",
      "query": {
       "model": "($slice; all | blocks) | blocks | where ladder | show agreement share | as series"
      },

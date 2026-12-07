@@ -3376,8 +3376,7 @@ def _bounded(name: str, got: dict, st: State | None) -> dict:
             what = (f"{k} item".strip(), f"{k} items".strip())
         what = what or (str(of), str(of))
         lead = "newest" if name == "runs" or of == "runs" else "first"
-        out["cut_line"] = (f"{lead} {shown:,} of {_n(total, *what)}" + (", newest first" if what[0].endswith("item") else "")
-                       if shown < total else _n(total, *what))
+        out["cut_line"] = f"{lead} {shown:,} of {_n(total, *what)}" if shown < total else _n(total, *what)
     elif shape == "series":
         ss = got.get("series") or []
         out["series"], out["total"] = ss[:BARE["series"]], len(ss)
@@ -3397,7 +3396,7 @@ def _bounded(name: str, got: dict, st: State | None) -> dict:
             out["cut_line"] = f"{drawn:,} of {_n(parts, 'part')} drawn: {', '.join(folded)} folded to " \
                           + ("a box" if len(folded) == 1 else "boxes")
         else:
-            out["cut_line"] = f"{_n(parts, 'part')}, all drawn"
+            out["cut_line"] = _n(parts, "part")
     elif shape == "process":
         ks = got.get("projections") or []
         of = got.get("of_projections")

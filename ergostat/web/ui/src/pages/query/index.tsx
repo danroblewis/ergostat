@@ -392,11 +392,8 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
             ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
           onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} draft={drafter} />
         <p className="muted small query-help">
-          {source === "model" ? "A model query: what to read | what to keep | as a shape (table, series, graph...)."
-            : source === "sql" ? "SQL over the item views; :system, :since and :until are the page's."
-            : source === "promql" ? "PromQL over the metrics; $window is the header's window."
-            : "An expression of the event (plain words search for them); none: every event, the latest first."}
-          {" "}{source === "events" ? "Enter or ⌘↵ runs it." : "⌘↵ runs it."}
+          {source === "sql" ? ":system, :since, :until · " : source === "promql" ? "$window · " : ""}
+          {source === "events" ? "Enter or ⌘↵ runs it." : "⌘↵ runs it."}
           {" "}<a href={queryingGuide(source)} target="_blank" rel="noreferrer" data-testid="query-guide">How to write a query</a>
         </p>
       </fieldset>

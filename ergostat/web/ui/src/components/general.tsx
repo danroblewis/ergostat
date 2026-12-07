@@ -1373,7 +1373,7 @@ export function TimeChartView(given: ChartProps) {
     ]
     : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0])
         : p.split === "unit" ? unitWord(pn.unit)
-        : [pn.unit && pn.unit !== "s" ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
+        : pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind],      // (its unit, the axis' label; "counts" or "levels" only with none)
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
   // a pane with no reading in the window is not drawn (an empty axis says nothing): its unit is named under the chart
   const unread = response ? [] : drawnAll.filter((d) => !numbers(d.series.flatMap((s) => s.values)).length);
