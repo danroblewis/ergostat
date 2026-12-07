@@ -3,7 +3,13 @@
 Status: **built** (2026-12-05) as a prototype ahead of approval, at the owner's instruction of 2026-12-05; the owner
 decides. One of the four perspectives (stories 16 to 19).
 
-Tests: tests/test_perspectives.py, tests/test_react_pages.py::test_each_perspective_draws_its_dashboard
+**Pages removed** (the owner, 2026-12-06: "remove all of these pages: Since, Progress, Forecast, Focus. These were a
+mistake, you thought i was asking you to make more dashboards, i was asking to use these as guidance in developing the
+Query system"). The default dashboard this story describes, and its link in the nav bar, are gone; the step stays a step of
+the model query, asked on the Query page (`$system | forecast`), and the old address `/forecast` opens the Query page on it. Read the "page" below
+as that query's answer.
+
+Tests: tests/test_perspectives.py, tests/test_react_pages.py::test_a_removed_perspective_page_opens_the_query_page_on_its_step
 
 **Who:** the owner, deciding whether to act before something goes wrong.
 **When:** a stock is rising or falling, or a goal looks close to its bound.

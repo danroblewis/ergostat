@@ -306,8 +306,8 @@ with a suggestion of the general rule or fact it could become.
 10. **One named projection's questions** (`candidates.py` `OWN["ergostat.inbox"]`). *Suggest:* questions by what a
     projection is (a fact: it holds decisions waiting for the owner), not by its name.
 11. **The page's section rules** (`DashboardView.tsx` `candidatesOf`): `SECTION_PURPOSE` (which sections serve which
-    purpose, by hand), "two of a kind at most" (a third projection's items never offered), and a perspective's page
-    never offered its slice's sections. *Suggest:* the sections offered as facts with their scope; `redundancy`,
+    purpose, by hand), "two of a kind at most" (a third projection's items never offered), and a perspective's
+    answer never offered its slice's sections. *Suggest:* the sections offered as facts with their scope; `redundancy`,
     `coverage` and `length` choose among them.
 
 **Worth a look, not over-specific:** `family-together` is both a hard rule and the `family` term; one of them may be

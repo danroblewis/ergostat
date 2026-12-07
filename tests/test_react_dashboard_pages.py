@@ -62,7 +62,7 @@ def test_a_nav_dashboard_is_in_the_header_at_its_own_address(browser, boards):
     pg = opened(browser, url + "/diagrams")
     pg.wait_for_function("() => ['Crew', 'ticket'].every((t) => [...document.querySelectorAll('#nav a')]"
                          ".some((a) => a.textContent === t))", timeout=WAIT)   # the owner's and the projections' both drawn
-    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Since", "Progress", "Forecast", "Focus", "Inbox", "Goals", "Agents", "Crew",
+    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "Crew",
                                                       "ticket"]     # ergostat's, its projections' pages, the owner's
     pg.locator("#nav a", has_text="Crew").click()
     pg.wait_for_url("**/crew", timeout=WAIT)

@@ -572,6 +572,12 @@ a disturbance is added to the model.
   speed, items finished), **Forecast** (`forecast`: each stock carried ahead on a straight line through the window's
   levels, its band and method said) and **Focus** (`focus on (Q)`: Q and what matters around it, ranked; narrowing,
   never wider than its input). Their numbers are computed, never stored. Stories 16 to 19.
+  **The four pages were removed** (owner, 2026-12-06: "remove all of these pages: Since, Progress, Forecast, Focus.
+  These were a mistake, you thought i was asking you to make more dashboards, i was asking to use these as guidance in
+  developing the Query system"). The steps stay the model query's, asked on the Query page; their nav links, default
+  dashboards and the Since page's *last look* are gone, and the old addresses (/since, /progress, /forecast, /focus, in
+  any system) open that system's Query page on the step's query (`$system | since 1h | happened`, `$system | progress`,
+  `$system | forecast`, `$system | focus on ($system | goals stuck, correcting)`).
 - **The first use case is AI agents** as a general solution to every role.
 - **Ergostat adds nothing of its own accord**: no built-in agents, no built-in units of work.
 

@@ -4,7 +4,15 @@ Status: **built** (2026-12-05) as a prototype ahead of approval, at the owner's 
 or spikes or just start implementing"); the owner decides. One of the four perspectives on a running system (stories
 16 to 19), each a model-query step and a default dashboard.
 
-Tests: tests/test_perspectives.py, tests/test_react_pages.py::test_each_perspective_draws_its_dashboard
+**Pages removed** (the owner, 2026-12-06: "remove all of these pages: Since, Progress, Forecast, Focus. These were a
+mistake, you thought i was asking you to make more dashboards, i was asking to use these as guidance in developing the
+Query system"). The default dashboard this story describes, and its link in the nav bar, are gone; the step stays a step of
+the model query, asked on the Query page (`$system | since 1h | happened`), and the old address `/since` opens the Query page on it. Read the "page" below
+as that query's answer.
+The page's `last look` (the viewer's previous visit, kept in the browser) went with it: on the Query page, `since` takes a
+duration (`since 15m`) or a moment (`since 2026-12-05T09:00`).
+
+Tests: tests/test_perspectives.py, tests/test_react_pages.py::test_a_removed_perspective_page_opens_the_query_page_on_its_step
 
 **Who:** the owner, who checks the running system every fifteen minutes or so.
 **When:** coming back to the page after a while away: a meeting, lunch, another window.

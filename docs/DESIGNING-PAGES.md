@@ -1013,7 +1013,7 @@ $state` filters nothing (section 5).
 ### Every page is laid out by the solver
 
 Every page that shows panels is laid out by the page solver (`ergostat/web/ui/src/lib/layout`): the dashboards, the
-Overview, Goals, Agents, Inbox and perspectives, /diagrams (its one diagram is solved too, trivially), the item, goal,
+Overview, Goals, Agents, Inbox, /diagrams (its one diagram is solved too, trivially), the item, goal,
 agent and projection pages, a saved query's page, a part's detail in the side panel, and the Query page's answer and
 slice view. There is no switch and no page key for it (the owner, 2026-12-06: "i think we should just always use the
 solver, we dont need a config anymore, not just dashboards or whatever"). A page's YAML (or a design's JSON) still

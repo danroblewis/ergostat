@@ -46,10 +46,9 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)
     got = sections(pg)
     assert got[0] == ["Overview", "Diagrams", "Query"]
-    assert got[1] == ["Since", "Progress", "Forecast", "Focus"]          # the perspectives (docs/stories/16 to 19)
-    assert got[2] == ["Inbox", "Goals", "Agents", "ergostat"]
-    assert got[3] == ["ticket"]
-    assert pg.locator("#nav .nav-bar-sep").count() == 3
+    assert got[1] == ["Inbox", "Goals", "Agents", "ergostat"]       # (no perspective pages: removed, owner 2026-12-06)
+    assert got[2] == ["ticket"]
+    assert pg.locator("#nav .nav-bar-sep").count() == 2
     pg.locator("#nav .nav-ergostat .menu-btn").click()                    # ergostat's other built-in projections
     words = [x.strip() for x in pg.locator("#nav .nav-ergostat .menu-item").all_inner_texts()]
     assert any(w.startswith("Runs") for w in words) and any(w.startswith("Model changes") for w in words)

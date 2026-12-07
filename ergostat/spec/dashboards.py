@@ -30,8 +30,7 @@ RESERVED = ("api", "static")
 # project's `page-design:` naming one is said as a finding and drawn with `current`
 DESIGNS = ("current",)
 REMOVED_DESIGNS = ("v1", "v2", "v3", "v4", "v5")
-BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item",
-           "progress", "since", "forecast", "focus")
+BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
 # dashboard named as a projection is that projection's page and binds ``$projection`` too. Every dashboard binds
@@ -54,7 +53,7 @@ ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "it
 PART_KINDS = ("gap", "stock", "flow", "process", "sum", "valve", "controller", "sensor", "sampler")
 PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox": (),
               "agent": ("agent", "item"), "goal": ("goal", "item"), "projection": ("projection",), "item": ("item",),
-              "session": ("item",), "since": (), "progress": (), "forecast": (), "focus": (),   # (the perspectives)
+              "session": ("item",),
               # a part's detail, what a click on a part of a diagram opens (owner, 2026-12-05): a default dashboard per
               # kind of part, its panels reading $slice, the part and what is next to it (blockdiagram.py part_pages)
               **{f"part-{k}": () for k in PART_KINDS}}

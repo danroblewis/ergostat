@@ -741,8 +741,10 @@ all | about $item | as control
 
 ### Perspectives: `since`, `happened`, `progress`, `forecast`, `focus on`
 
-Four ways a person looks at a running system (the owner, 2026-12-05), each a step, each a default dashboard in the nav
-bar (Since, Progress, Forecast, Focus; docs/stories/16 to 19). Every number they give is computed (ergostat's own),
+Four ways a person looks at a running system (the owner, 2026-12-05), each a step, asked on the Query page
+(docs/stories/16 to 19). Their default dashboards in the nav bar (Since, Progress, Forecast, Focus) were removed by the
+owner on 2026-12-06 ("i was asking to use these as guidance in developing the Query system"); their old addresses open
+the Query page on the step's query (`/since`: `$system | since 1h | happened`). Every number they give is computed (ergostat's own),
 from readings the language already reads: the levels `show level over the window` asks, the moment's goals, the item
 index's moves.
 
@@ -751,8 +753,7 @@ duration, or a moment: `since 2026-12-05T09:00`); `happened` makes a row a happe
 went off or came back (`goal`), an alarm (`alarm`), items that `arrived`, `moved` and `finished` (a row each kind and
 projection, counted), a decision asked about a part (`decision`), runs that failed (`fault`, a row a block). Columns:
 `part`, `about` (its words), `page` (its page), `time`, `kind`, `what`, `count`, `link`, `bad`. The rows come grouped
-by part, each part's in time. The Since page's `last look` is the moment of your previous look at that page, kept in
-your browser.
+by part, each part's in time.
 
 ```query
 chirp | since 15m | happened | as table

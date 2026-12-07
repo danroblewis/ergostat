@@ -1,6 +1,8 @@
 """The perspectives a person takes on a running system (the owner, 2026-12-05: "what progress has been made; a
 timeline of what happened since I last looked; predictions of the system's future state; what is important"), each a
-step of the model query, so each is a panel and a default dashboard like any other (docs/stories/16 to 19):
+step of the model query, asked on the Query page or in any panel (docs/stories/16 to 19; their four default
+dashboards were removed by the owner on 2026-12-06: "i was asking to use these as guidance in developing the Query
+system"):
 
 - ``focus on (Q)`` (a select step, narrowing): the parts Q names, and what matters around them: the loops through
   them, the flows feeding and draining their stocks and the stocks at those flows' other ends, and the goals on those

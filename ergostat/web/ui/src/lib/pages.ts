@@ -9,18 +9,13 @@ import type { Variables } from "../state/variables";
    (lib/systemRoutes.ts). */
 
 export type PageName = "overview" | "diagrams" | "goals" | "agents" | "inbox" | "agent" | "goal" | "item"
-  | "session" | "projection" | "since" | "progress" | "forecast" | "focus" | PartPage;
+  | "session" | "projection" | PartPage;
 
 /** A part's detail (owner, 2026-12-05): what a click on a part of a diagram opens, a default dashboard per kind of part,
  *  its panels reading `$slice`, the part and what is next to it (blockdiagram.py `part_pages`; spec/dashboards.py
  *  PART_KINDS). */
 export const PART_KINDS = ["gap", "stock", "flow", "process", "sum", "valve", "controller", "sensor", "sampler"] as const;
 export type PartPage = `part-${(typeof PART_KINDS)[number]}`;
-
-/** The perspectives a person takes on a running system (the owner, 2026-12-05; docs/stories/16 to 19): what progress
- *  has been made, what happened since I last looked, where it is heading, what matters now. Each a default dashboard
- *  of model-query panels (lib/designs/current.json), drawn by pages/perspective. */
-export type Perspective = "progress" | "since" | "forecast" | "focus";
 
 /** A page's default dashboard: its title, its panels, and its variables. */
 export type PageDef = { title: string; panels: PanelDef[]; variables?: Variables; scope?: Record<string, string>; layout?: string; base?: string; purpose?: string;
@@ -36,8 +31,6 @@ export const AGENT = "ergostat.agent";
  *  the owner works in (the Inbox, Goals and Agents: ergostat.inbox's, ergostat.goal's and ergostat.agent's). */
 export const NAV_FIXED: [string, string][] = [["overview", "Overview"], ["diagrams", "Diagrams"], ["query", "Query"]];
 export const NAV_OWN: [string, string][] = [["inbox", "Inbox"], ["goals", "Goals"], ["agents", "Agents"]];
-export const NAV_VIEWS: [Perspective, string][] = [["since", "Since"], ["progress", "Progress"],
-  ["forecast", "Forecast"], ["focus", "Focus"]];
-export const DEFAULTS: [string, string][] = [...NAV_FIXED, ...NAV_OWN, ...NAV_VIEWS];
+export const DEFAULTS: [string, string][] = [...NAV_FIXED, ...NAV_OWN];
 /** The built-in projections that are pages of the nav bar's own section (never again in its ergostat menu). */
 export const PAGED_PROJECTIONS = ["ergostat.inbox", GOAL, AGENT];

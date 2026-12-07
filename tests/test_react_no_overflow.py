@@ -16,7 +16,7 @@ from tests.test_react_pages import WAIT, browser, site  # noqa: F401  (the modul
 pytestmark = pytest.mark.skipif(not web.server.STATIC.joinpath("app", "index.html").is_file(),
                                 reason="the React page is not built")
 
-PAGES = ["/overview", "/diagrams", "/since", "/progress", "/forecast", "/focus", "/inbox", "/goals", "/agents", "/ticket",
+PAGES = ["/overview", "/diagrams", "/inbox", "/goals", "/agents", "/ticket",
          "/query?q=all"]
 
 # each diagram's drawing on the screen against its canvas: how far it runs past each edge (> 1 px: cut)

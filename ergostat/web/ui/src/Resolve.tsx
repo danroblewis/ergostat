@@ -32,7 +32,6 @@ const Query = lazy(() => import("./pages/query"));
 const MakeGoal = lazy(() => import("./pages/query/MakeGoal"));
 const SavedQuery = lazy(() => import("./pages/query/SavedQueryPage"));
 const Inbox = lazy(() => import("./pages/inbox"));
-const Perspective = lazy(() => import("./pages/perspective"));
 // a dashboard the model declares: loaded when one is shown, so the first load does not bring every panel
 const Declared = lazy(() => import("./components/panels/Declared").then((m) => ({ default: m.DeclaredDashboard })));
 const NewDashboard = lazy(() => import("./components/panels/NewDashboard"));
@@ -45,8 +44,6 @@ const DEFAULT_PAGES: Record<string, (system: string) => ReactNode> = {
   agents: (system) => <Agents key={system} system={system} />,
   query: (system) => <Query key={system} system={system} goalAction={(asked, done) => <Suspense fallback={null}><MakeGoal asked={asked} onDone={done} /></Suspense>} />,
   inbox: (system) => <Inbox key={system} system={system} />,
-  ...Object.fromEntries((["since", "progress", "forecast", "focus"] as const).map((p) =>
-    [p, (system: string) => <Perspective key={`${p}:${system}`} page={p} system={system} />])),
 };
 
 /** ergostat's own page for an address, a link to it from a dashboard drawn in its place. */
@@ -180,6 +177,15 @@ export default function Resolve() {
   return <NothingHere pathname={pathname} />;
 }
 
+/** The removed perspective pages' addresses → the Query page's query each drew (the model query's steps:
+ *  ergostat/modelquery/perspectives.py, docs/QUERYING.md). */
+const PERSPECTIVES: Record<string, string> = {
+  since: "$system | since 1h | happened",
+  progress: "$system | progress",
+  forecast: "$system | forecast",
+  focus: "$system | focus on ($system | goals stuck, correcting)",
+};
+
 /** An old address, at its new one where it has one; /item/ID (an id no projection, or several, see) drawn here. */
 function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams, hash: string,
   itemPage: (projection: string, id: string) => ReactNode): ReactNode | null {
@@ -193,6 +199,15 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
     return go(diagramHref({ system: s }), s in t.scopes ? without("system") : search);
   }
   if (head === "loops") return go(scopeHref("", "goals"));
+  // the Since, Progress, Forecast and Focus pages, removed by the owner on 2026-12-06 ("i was asking to use these as
+  // guidance in developing the Query system"): their addresses, in any system, open its Query page on the step's query
+  const last = parts[parts.length - 1] ?? "";
+  const step = Object.hasOwn(PERSPECTIVES, last) ? PERSPECTIVES[last] : null;
+  if (step) {
+    const path = `/${parts.slice(0, -1).map(encodeURIComponent).join("/")}`;
+    const sys = Object.keys(t.scopes).find((s) => t.scopes[s].path.replace(/\/$/, "") === path.replace(/\/$/, ""));
+    if (sys !== undefined) return go(scopeHref(sys, "query", `q=${encodeURIComponent(step)}`), without());
+  }
   // a short address of a goal or an agent (/goals/NAME, /tasks/goals/NAME: written without its system's whole path),
   // at its one page when the model has one of that name
   const [seg, name] = parts.slice(-2);

@@ -13,7 +13,7 @@ import re
 import shutil
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
@@ -174,7 +174,7 @@ def test_the_header_names_the_pages_and_no_project_list(browser, site):
     pg = opened(browser, site + "/goals")
     pg.wait_for_selector("#nav a", timeout=WAIT)
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)     # the model's projections, after a bar
-    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Since", "Progress", "Forecast", "Focus", "Inbox", "Goals", "Agents", "ticket"]
+    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "ticket"]
     pg.locator("#nav a", has_text="Ticket").click()                      # each at /PROJECTION
     pg.wait_for_url("**/ticket", timeout=WAIT)
     assert pg.locator("select#project").count() == 0
@@ -1006,24 +1006,19 @@ def test_saved_queries_are_in_the_nav_bar_as_dashboards_and_a_proposal_is_accept
     assert p.events.query(n=1, type=sq.SAID)[0]["data"]["text"] == "tickets matter more this week"
 
 
-@pytest.mark.parametrize("page,panel", [("since", "What happened, part by part"), ("progress", "Each goal: how far, and how fast"),
-                                        ("forecast", "Where each stock is heading"), ("focus", "What it holds, ranked")])
-def test_each_perspective_draws_its_dashboard(browser, site, page, panel):
-    """The perspectives (docs/stories/16 to 19): each a default dashboard of model-query panels, in the nav bar."""
+@pytest.mark.parametrize("page,query", [("since", "$system | since 1h | happened"), ("progress", "$system | progress"),
+                                        ("forecast", "$system | forecast"),
+                                        ("focus", "$system | focus on ($system | goals stuck, correcting)")])
+def test_a_removed_perspective_page_opens_the_query_page_on_its_step(browser, site, page, query):
+    """The Since, Progress, Forecast and Focus pages were removed (the owner, 2026-12-06: "i was asking to use these as
+    guidance in developing the Query system"): not in the nav bar, and their old addresses open the Query page on the
+    model query's step each drew, answered there."""
     pg = opened(browser, site + "/" + page)
-    pg.locator(".dash-solved").first.wait_for(timeout=WAIT)
-    # (laid out by the solver: its main panel drawn, unless its answer has nothing to draw here, which the solver
-    # never puts on a page (a hard rule of the solver): then it is the YAML's, asked, and empty. A layout remembered
-    # from an earlier visit is drawn before the answers are in: what the solver was given is read once it is)
-    pg.wait_for_function("() => Array.isArray(window.__ergostatLayout?.given)", timeout=WAIT)
-    unfolded(pg)
-    empty = pg.evaluate("""(t) => (window.__ergostatLayout?.given || []).some((g) => g.def.title === t && g.answer
-        && !g.answer.error && Array.isArray(g.answer.rows) && !g.answer.rows.length)""", panel)
-    if not empty:
-        pg.locator(f"article.panel[aria-label='{panel}']").wait_for(timeout=WAIT)
-    assert pg.locator("#nav [data-nav-section='views'] a.on").inner_text() in ("Since", "Progress", "Forecast", "Focus")
-    if page == "since":                                  # since: last look, a list of its own
-        assert pg.locator("select").filter(has_text="last look").count() >= 1
+    pg.wait_for_url("**/query?**", timeout=WAIT)
+    assert parse_qs(urlparse(pg.url).query)["q"] == [query]
+    pg.wait_for_function("(q) => document.querySelector('#main')?.innerText.includes(q)", arg=query,
+                         timeout=WAIT)                                     # the step's query, in the box, asked
+    assert pg.locator("#nav a", has_text=page.capitalize()).count() == 0
     assert settled(pg) == []
     pg.close()
 
@@ -1049,7 +1044,7 @@ def test_a_page_resized_through_widths_draws_with_no_page_error(browser, site, p
     pg.close()
 
 
-@pytest.mark.parametrize("path", ["/overview", "/diagrams", "/since", "/progress", "/forecast", "/focus", "/inbox", "/goals",
+@pytest.mark.parametrize("path", ["/overview", "/diagrams", "/inbox", "/goals",
                                   "/agents", "/ticket", "/ticket/1", "/goals/inbox-short", "/agents/worker",
                                   "/query?source=events", "/query?q=all"])
 def test_every_page_is_laid_out_by_the_solver(browser, site, path):
