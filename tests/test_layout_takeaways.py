@@ -191,3 +191,14 @@ def test_the_models_upkeep_is_not_the_systems_lead():
     got = {t["key"]: t for t in T.takeaways_for({"id": "p", "query": "$system | as control", "answer": a})}
     own, system = got["state:goal.structure-searched:off"], got["state:goal.unsolved-held:off"]
     assert own["content"] == "upkeep" and own["importance"] < 8 <= system["importance"]
+
+
+def test_rows_of_parts_of_several_kinds_are_parts():
+    """A table of a goal, stocks and flows names its stuck goal as that goal (the same proposition the drawing says)
+    and adds no "1 of 7 rows off" beside it."""
+    rows = [["goal.held", "goal", "held", "stuck"]] + [[f"stock.s{i}", "stock", f"s{i}", ""] for i in range(3)] + \
+        [[f"flow.f{i}", "flow", f"f{i}", ""] for i in range(3)]
+    a = {"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"}, {"name": "state"}]}
+    got = T.takeaways_for({"id": "p", "query": "$system | counted | as table", "answer": a})
+    keys = {t["key"] for t in got}
+    assert "state:goal.held:off" in keys and not any(t["says"].startswith("1 of 7") for t in got)

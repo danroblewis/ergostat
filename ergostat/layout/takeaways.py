@@ -430,7 +430,10 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         lv = [_level_of(sc, cell(r, sc)) for r in rows]
         offs = [i for i, x in enumerate(lv) if x == "off"]
         warns = [i for i, x in enumerate(lv) if x == "warning"]
-        part_rows = ROLE_BASE.get(row_role, 1.0) >= ROLE_BASE["block"]
+        # (rows that are the model's parts, of one kind or several (a goal, three stocks, three flows): each off one
+        # named as that part, the count of them saying nothing more when it is one)
+        part_rows = ROLE_BASE.get(row_role, 1.0) >= ROLE_BASE["block"] or (
+            bool(row_parts) and all((rp or "") in PART_KINDS for _, rp in row_parts))
         for level, idx in (("off", offs), ("warning", warns)):
             # (a row that is a part of the model, by its own id, is named as that part whatever the table's rows are:
             # "goal.unsolved-held is stuck" is the same proposition the loop's drawing says)

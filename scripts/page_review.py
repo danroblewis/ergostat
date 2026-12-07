@@ -25,7 +25,9 @@ DRAWN = r"""(rows) => {
   const name = (id) => String(id).split(":").pop().replace(/^(stock|flow|goal|block|auxiliary|projection|sensor|controller|valve|budget|parameter|system|loop)\./, "");
   for (const s of document.querySelectorAll("[data-testid=slice-grid] > section[data-key]")) {
     const b = s.getBoundingClientRect();
-    if (!s.hidden && b.height > 4) panels[s.dataset.key] = {area: Math.round(b.width * b.height), first: b.top < fold, top: Math.round(b.top), h: Math.round(b.height)};
+    // (its area on the first screen only: a panel starting just above the fold spends little of it)
+    const on = Math.max(0, Math.min(b.bottom, fold) - Math.max(b.top, 0));
+    if (!s.hidden && b.height > 4) panels[s.dataset.key] = {area: Math.round(b.width * on), first: on > 0, top: Math.round(b.top), h: Math.round(b.height)};
   }
   for (const r of rows) {
     if (!r.panel) { out[r.key] = {where: "none", why: "not on the page"}; continue; }
@@ -42,8 +44,10 @@ DRAWN = r"""(rows) => {
         const rows = body.querySelectorAll("tbody tr, .log-row, li");
         const tr = rows[+m[2]];
         if (!tr) { why.push(`${m[1]} ${+m[2] + 1} not drawn`); continue; }
-        const heads = [...body.querySelectorAll("thead th")].map((t) => t.textContent.trim());
-        if (m[3] && m[1] === "row" && heads.length && !heads.includes(m[3])) { why.push(`column ${m[3]} left out`); continue; }
+        const heads = [...body.querySelectorAll("thead th")].map((t) => t.textContent.trim().toLowerCase());
+        const col = (m[3] || "").toLowerCase();
+        if (col && m[1] === "row" && heads.length && !heads.some((h) => h === col || h.startsWith(col + " ") || h.startsWith(col)))
+          { why.push(`column ${m[3]} left out`); continue; }
         const tb = tr.getBoundingClientRect();
         if (tb.bottom > sb.bottom + 1) { why.push(`row ${+m[2] + 1} below the panel's edge`); continue; }
         boxes.push(tb);
@@ -124,7 +128,7 @@ def main(argv: list[str]) -> int:
                 f.write(R.markdown(path.replace(quote("$"), "$"), cmp))
         if opt.get("--json"):
             with open(opt["--json"], "w") as f:
-                json.dump({**cmp, "panels": measured["panels"]}, f, default=str)
+                json.dump({**cmp, "panels": measured["panels"], "placed": got.get("placed"), "relaxed": got.get("relaxed"), "profile": got.get("profile")}, f, default=str)
     return 1 if any(f["severity"] == "high" for f in found) else 0
 
 
