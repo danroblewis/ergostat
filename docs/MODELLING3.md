@@ -34,11 +34,16 @@ marked inferred and goes through the judge and the change pipeline like any othe
    policy.
 5. **Per-object loop shapes** (`dyninfer/shapes.py`, drafted by `shapedraft.py`), found beside the search on the same
    events:
-   - a **convergence**: each parent's live children reach the parent's field after it changes (pods per ReplicaSet);
+   - a **convergence**: each parent's live children reach the parent's field after it changes (pods per ReplicaSet).
+     Its setpoint is the field the live children sit nearest, between its changes, on the most parents; never a
+     field that sits at the children *in one state* twice as near as at the live ones (round 9's `counted`: a
+     ReplicaSet's readyReplicas reads its ready pods, what it saw, said on the loop);
    - a **scaler law**: a decision exact on its up-moves under `ceil(count × reading / target)`, beating every field
      copied (the HPA's desired replicas);
    - a **reaction**: "B follows A on the same object within w", against A's times shifted at random (a container
-     restarted after it is OOM-killed).
+     restarted after it is OOM-killed), and against A moved to its object's other records: an act that follows the
+     object's activity as often (a bot's push, then its branch deleted; an eviction, then the pod deleted) is a
+     sequence the object goes through, a candidate, never drafted.
    The projections a shape needs are drafted first; the loop waits for them, then is drafted. The judge passes it
    when the shapes finder finds the same shape again, as strong, on the record since it was made; it fails when as
    much record as it was found on does not show it.

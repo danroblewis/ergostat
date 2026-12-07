@@ -9,9 +9,11 @@ Three shapes, each a claim with its evidence and a null it had to beat (invarian
   that parent's live children reach v? Kept when they do far more often than another parent's children do (the
   null), and the field *leads* (the children were not already at v as it changed): the field is the setpoint, the count
   the sensor, the children made and removed the valve (a ReplicaSet's live pods reaching its spec.replicas). Fields
-  that change together are one class; a field that mostly takes values another field took shortly before is a reading
-  of the result (a ready count coming back to the desired one); of the fields no other leads, the one with the most
-  changes is the setpoint.
+  that change together are one class. A field that sits at the count of the children *in one state* (twice as close,
+  or closer, as it sits at the live count: ``COUNTED``) reads what the children are, never what the parent wants
+  (round 9's ``counted``: a ReplicaSet's readyReplicas is what it saw); of the rest, the setpoint is the one the live
+  children sit at between its changes (the least steady-state error, a regulator's mark), then the one no other leads
+  (a field that mostly takes values another took shortly before reads the result), then the most changes.
 - **scaler law** (``scaler_laws``): in one type's records, a whole-number field D whose up-moves are exact under
   ``D = ceil(X_prev * M / T)`` (clamped at a maximum), X a count, M a reading (in this record or the previous one), T
   a constant: beating every single field copied (current or previous) by ``COPY_MARGIN``; fields written with D
@@ -46,6 +48,10 @@ SHARE_MIN = 0.5          # ... after this share of the field's changes at least
 OVER_NULL = 0.3          # ... this much more often than another parent's children
 LEADS = 0.3              # ... and were at the value before it changed at most this often
 CHANGES_MIN = 8
+COUNTED = 0.5            # a field whose steady-state error to the children in one state is at most this share of its
+                         # error to the live children reads that state (scale-free: half the live count's distance)
+STATES_MOST = 10         # a child's state: a text or flag with at most this many values that changes in its life
+STATES_VARY = 0.2        # ... in this share of the children at least
 EXACT_MIN = 0.6          # a scaler law: exact on this share of the decision's up-moves
 COPY_MARGIN = 0.3        # ... and better than the best single field copied by this much
 ALIAS = 0.95             # a field equal to the decision on this share of records is written with it
@@ -330,10 +336,123 @@ def _reach(kids, tm, v, within=WITHIN, strict=False):
     return None
 
 
+def _steps(ix: Index, c: str, kid_spans: dict) -> tuple[dict, dict]:
+    """Each parent's live children as steps ``{parent: [(time, +1 | -1)]}``, and the same for the children in each
+    state ``{(path, value): {parent: [...]}}``: a state is a text or flag value of a path that changes within the life of
+    ``STATES_VARY`` of the children or more and has at most ``STATES_MOST`` values (a pod's ready flag, its phase)."""
+    recs = ix.recs[c]
+    vals: dict = defaultdict(set)
+    varies = Counter()
+    for o, r in recs.items():
+        seen = defaultdict(set)
+        for i in r:
+            for q, v in ix.flats[i].items():
+                if isinstance(v, bool) or (isinstance(v, str) and len(v) <= 60 and not ISO.match(v)):
+                    seen[q].add(v)
+        for q, vs in seen.items():
+            vals[q] |= vs
+            varies[q] += len(vs) > 1
+    paths = [q for q, n in varies.items() if n >= STATES_VARY * len(recs) and 2 <= len(vals[q]) <= STATES_MOST]
+    live: dict = defaultdict(list)
+    state: dict = defaultdict(lambda: defaultdict(list))
+    for o, (par, a, b, r) in kid_spans.items():
+        live[par].append((a, 1))
+        if b < math.inf:
+            live[par].append((b, -1))
+        for q in paths:
+            was = None
+            for i in r:
+                t = ix.times[i]
+                if t >= b:
+                    break
+                v = ix.flats[i].get(q)
+                if v != was:
+                    if was is not None:
+                        state[(q, was)][par].append((t, -1))
+                    if v is not None:
+                        state[(q, v)][par].append((t, 1))
+                    was = v
+            if was is not None and b < math.inf:
+                state[(q, was)][par].append((b, -1))
+    return live, state
+
+
+def _error(steps: dict, held: dict, T1: float) -> float | None:
+    """The time-weighted mean of |count - value| over each parent's held spans (``held``: ``{parent: [(from, value,
+    until)]}``, in time order): how far the count sits from the field."""
+    tot = err = 0.0
+    for par, xs in held.items():
+        st = sorted(steps.get(par, ()))
+        k = n = 0
+        for tm, v, t1 in xs:
+            while k < len(st) and st[k][0] <= tm:
+                n += st[k][1]
+                k += 1
+            t = tm
+            while k < len(st) and st[k][0] < t1:
+                err += (st[k][0] - t) * abs(n - v)
+                tot += st[k][0] - t
+                t = st[k][0]
+                n += st[k][1]
+                k += 1
+            err += (t1 - t) * abs(n - v)
+            tot += t1 - t
+    return err / tot if tot > 0 else None
+
+
+def _setpoint(ix: Index, c: str, spans: dict, found: list[dict], fields: dict) -> dict | None:
+    """Of the fields the children reach (``found``), the setpoint: never a field that sits at the count of the children
+    in one state (``COUNTED``: it reads them, said as ``counted``); of the rest, the one the live children sit nearest
+    on the most parents (``holds``), then the one no other leads (``led``), the most changes. None when every field
+    reads a state."""
+    # how far the live children sit from each field between its changes (each held to its next), parent by parent,
+    # and over all parents from the children in each state
+    live, state = _steps(ix, c, spans)
+    apart = {}
+    per: dict = {}
+    for y in found:
+        ts = defaultdict(list)
+        for par, tm, v in fields[y["field"]]:
+            ts[par].append((tm, v))
+        held = {par: [(tm, v, (xs[j + 1][0] if j + 1 < len(xs) else ix.T1)) for j, (tm, v) in enumerate(xs)]
+                for par, xs in ts.items()}
+        per[y["field"]] = {par: _error(live, {par: h}, ix.T1) for par, h in held.items()}
+        e = _error(live, held, ix.T1)
+        y["error"] = round(e, 3) if e is not None else None
+        if not e:
+            continue
+        es = [(x, k) for k, by in state.items() if (x := _error(by, held, ix.T1)) is not None]
+        if es:
+            x, k = min(es, key=lambda z: (z[0], repr(z[1])))
+            if x <= COUNTED * e:                 # (it reads the children in that state: what was seen)
+                apart[y["field"]] = {"state": f"{k[0]} = {k[1]}", "error": round(x, 3), "live_error": round(e, 3)}
+    kept = [y for y in found if y["field"] not in apart]
+    if not kept:
+        return None
+
+    def beats(f, g):
+        """Parent by parent, the live children sit nearer f than g on more parents than the other way round (a
+        vote, so that one parent held far off, saturated, decides nothing)."""
+        pf, pg = per[f], per[g]
+        d = [pf[q] - pg[q] for q in pf.keys() & pg.keys() if pf[q] is not None and pg[q] is not None]
+        return sum(x < 0 for x in d) > sum(x > 0 for x in d)
+    for y in kept:
+        y["holds"] = sum(beats(y["field"], z["field"]) for z in kept) - \
+            sum(beats(z["field"], y["field"]) for z in kept)
+    best = min(kept, key=lambda y: (-y["holds"], y["led"], -y["changes"], -(y["share"] - y["null"]), y["lag_s"],
+                                    y["field"]))
+    best["class"] = sorted(y["field"] for y in kept if y["changes"] == best["changes"] and
+                           y["share"] == best["share"] and per[y["field"]] == per[best["field"]])
+    if apart:
+        best["counted"] = apart
+    return best
+
+
 def convergence(ix: Index, seed: int = 7) -> list[dict]:
     out = []
     for c, P, path in ix.links:
         kids_of = defaultdict(list)
+        spans = {}
         endv = _end_values(ix, ix.recs[c])
         for o, r in ix.recs[c].items():
             par = ix.canon.get(Counter(ix.flats[i].get(path) for i in r).most_common(1)[0][0])
@@ -342,6 +461,7 @@ def convergence(ix: Index, seed: int = 7) -> list[dict]:
             else:
                 end = ix.times[r[-1]] if ix.times[r[-1]] < ix.T1 - 60 else math.inf
             kids_of[par].append((ix.times[r[0]], end))
+            spans[o] = (par, ix.times[r[0]], end, r)
         parents = [x for x in ix.recs[P] if x in kids_of]
         if len(parents) < 2:                           # (no other parent's children: no null to beat)
             continue
@@ -410,11 +530,9 @@ def convergence(ix: Index, seed: int = 7) -> list[dict]:
                     led[g] += 1
         for y in found:
             y["led"] = led[y["field"]]
-        least = min(y["led"] for y in found)
-        best = max((y for y in found if y["led"] == least),
-                   key=lambda y: (y["changes"], y["share"] - y["null"], -y["lag_s"]))
-        best["class"] = sorted(y["field"] for y in found if y["changes"] == best["changes"] and
-                               y["share"] == best["share"])
+        best = _setpoint(ix, c, spans, found, fields)
+        if best is None:                             # (every field reads a state of the children: no setpoint)
+            continue
         out.append({"shape": "convergence", "child": c, "parent": P, "via": path, **best})
     # a parent record written after the act (lag 0) is not when it was decided: the lag is read from the same value's
     # earlier change in another parent of the same children's chain (an ancestor: a Deployment's before its RS's)
@@ -446,7 +564,9 @@ def convergence(ix: Index, seed: int = 7) -> list[dict]:
         x.pop("_hits", None)
         x["sign"] = -1                                 # children made while below the field, removed while above
         x["says"] = (f"live {x['child']} per {x['parent']} reach its {x['field']} after {x['share']:.0%} of "
-                     f"{x['changes']} changes (another parent's: {x['null']:.0%}), median {x['lag_s']:g} s")
+                     f"{x['changes']} changes (another parent's: {x['null']:.0%}), median {x['lag_s']:g} s" +
+                     "".join(f"; its {f} reads the {x['child']} with {a['state']}, never what it holds them at"
+                             for f, a in sorted((x.get("counted") or {}).items())))
     return out
 
 
@@ -790,6 +910,8 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
     for lp in out:
         lp["strong"] = (lp["n"] >= STRONG_N and lp["share"] >= STRONG_SHARE and lp["shuffled"] <= STRONG_SHUFFLED
                         and (lp.get("covers") or 0) <= STRONG_COVERS)
+        if lp["strong"]:
+            _busy(ix, atoms, ids, ups, lp, seed)
 
     def sharp(lp):
         return round(lp["share"] - lp["shuffled"], 2)
@@ -806,6 +928,69 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
                 drop.add(k)
                 break
     return [lp for k, lp in enumerate(out) if k not in drop]
+
+
+def _busy(ix: Index, atoms: dict, ids, ups, lp: dict, seed: int) -> None:
+    """A pipeline is no loop: when the act follows the trigger's object's own records as often as it follows the trigger
+    (a bot's push and then its branch deleted, both in the bursts its object is busy in), the act answers the object's
+    activity, never the condition the trigger marks. The null: each trigger moved to one of its object's other records
+    (never one carrying the trigger or the act), ``SHUFFLES`` draws seeded by the loop; it must beat them as it beat its
+    shifted triggers (``OVER_SHUFFLED``, ``P_MAX``), else it is a candidate, said (``busy``)."""
+    a, b = lp["trigger"], lp["acts"]
+    w = next((r["within_s"] for r in lp["reactions"] if r["trigger"] == a and r["reaction"] == b), None)
+    if w is None:
+        return
+    skip = set(atoms[a]) | set(atoms[b])
+    own_b = defaultdict(list)
+    for j in atoms[b]:
+        for o in ups[j]:
+            own_b[o].append(ix.times[j])
+    for v in own_b.values():
+        v.sort()
+    def hit(t, s):
+        """The first act on one of ``s`` within the window after ``t``, or None."""
+        first = None
+        for o in s:
+            ts = own_b.get(o)
+            if ts:
+                j = bisect_right(ts, t + LAG_MIN)
+                if j < len(ts) and ts[j] <= t + w:
+                    first = ts[j] if first is None else min(first, ts[j])
+        return first
+    pts = [(ix.times[i], ids[i]) for i in atoms[a]]
+    share = sum(hit(t, s) is not None for t, s in pts) / len(pts)
+    # (the object's records while a trigger waits for its act are that reaction's own steps, never other activity)
+    episodes = defaultdict(list)
+    for t, s in pts:
+        h = hit(t, s)
+        for o in s:
+            episodes[o].append((t, h if h is not None else t + w))
+    recs = defaultdict(list)                            # each trigger object's other records' times
+    for i, s in enumerate(ids):
+        if i not in skip:
+            t = ix.times[i]
+            for o in s & episodes.keys():
+                if not any(u <= t <= v for u, v in episodes[o]):
+                    recs[o].append(t)
+    usable = [(t, s) for t, s in pts if any(recs.get(o) for o in s)]
+    if not usable:
+        return                                          # (its object has no other records: no activity to answer)
+    rng = random.Random(f"{seed}:busy:{a!r}:{b!r}")
+    null = []
+    for _k in range(SHUFFLES):
+        h = 0
+        for _t, s in usable:
+            o = rng.choice(sorted(o for o in s if recs.get(o)))
+            h += hit(rng.choice(recs[o]), s) is not None
+        null.append(h / len(usable))
+    nm = sum(null) / len(null)
+    p = (1 + sum(1 for x in null if x >= share)) / (1 + len(null))
+    lp["busy"] = round(nm, 3)
+    lp["busy_p"] = round(p, 4)
+    if share - nm < OVER_SHUFFLED or p > P_MAX:
+        lp["strong"] = False
+        lp["says"] += (f"; but it follows its object's other records as often ({nm:.0%}): a sequence its object goes "
+                       f"through, not an answer to {_atom_words(a)}")
 
 
 def _together(ix: Index, ids, ea: list[int], eb: list[int], within: float = 120.0) -> bool:

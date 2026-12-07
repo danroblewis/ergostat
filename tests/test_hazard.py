@@ -55,3 +55,31 @@ def test_an_alias_of_the_decision_is_neither_a_copy_to_beat_nor_a_setpoint():
     r.pop("_capped", None)
     assert "rec:current" in hz.aliases(r)
     assert hz.evaluate(r, shifts=0)["ok"]
+
+
+def test_the_shifts_stop_once_the_p_cannot_come_under_q():
+    """With the false discovery rate its p joins (``q``), the shift null stops at the shifts as strong that put its p
+    over ``q`` whatever the rest give: a loop that passes runs them all (none as strong) and is judged the same; one
+    that fails is failed alike, its p still over ``q``, on fewer shifts."""
+    for kind in ("program", "walk", "schedule"):
+        for s in (1, 2):
+            full = hz.evaluate(_world(kind, s), shifts=39, seed=s)
+            fast = hz.evaluate(_world(kind, s), shifts=39, seed=s, q=0.05)
+            assert full["ok"] == fast["ok"], (kind, s)
+            if fast["ok"]:
+                assert fast["p"] == full["p"] and "shifts_run" not in fast
+            elif "shifts_run" in fast:
+                assert fast["shifts_run"] < 39 and fast["p"] > 0.05 and full["p"] > 0.05
+
+
+def test_a_whole_size_code_over_a_wide_span_holds_only_what_it_saw():
+    """The background code of whole moves: each move between the least seen less 5 and the most plus 5 at its count
+    plus a half over the total, the rest a tenth of the least; held as the counts seen, never one entry per value of
+    the span (an id's moves span billions: GitHub's dynamics stage held 32 GB)."""
+    ys = [1.0, 2.0, 2.0, -3.0]
+    code = hz.SizeCode(ys, True, 0.0, 10.0, "level")
+    tot = len(ys) + 0.5 * (2 + 5 - (-3 - 5) + 1)
+    assert abs(code.bgp(2) - 2.5 / tot) < 1e-12 and abs(code.bgp(5) - 0.5 / tot) < 1e-12
+    assert abs(code.bgp(8) - 0.5 / tot / 10) < 1e-12 and abs(code.bgp(-8) - 0.5 / tot) < 1e-12
+    wide = hz.SizeCode([1.0, 4.0e9], True, 0.0, 4.0e9, "level")
+    assert len(wide.bg) == 2 and wide.bgp(2.0e9) > 0

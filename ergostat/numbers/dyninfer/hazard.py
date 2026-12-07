@@ -192,9 +192,13 @@ class SizeCode:
             sup = {}
             for v in ys:
                 sup[round(v)] = sup.get(round(v), 0) + 1
-            span = range(int(min(ys or [0])) - 5, int(max(ys or [0])) + 6)
-            tot = len(ys) + 0.5 * len(span)
-            self.bg = {v: (sup.get(v, 0) + 0.5) / tot for v in span}
+            # (each whole move from the least seen less 5 to the most seen plus 5, its count plus a half: held as the
+            #  counts seen and the span's ends, never one entry a value of the span (an id's moves, GitHub's, span
+            #  billions: the dict held tens of GB))
+            self.bg_lo, self.bg_hi = int(min(ys or [0])) - 5, int(max(ys or [0])) + 5
+            tot = len(ys) + 0.5 * (self.bg_hi - self.bg_lo + 1)
+            self.bg = {v: (n + 0.5) / tot for v, n in sup.items()}
+            self.bg_half = 0.5 / tot
             self.bg_floor = 0.5 / tot / 10
         else:
             self.m = stats.mean(ys) if ys else 0.0
@@ -202,7 +206,8 @@ class SizeCode:
 
     def bgp(self, y: float) -> float:
         if self.integer:
-            return self.bg.get(round(y), self.bg_floor)
+            v = round(y)
+            return self.bg.get(v, self.bg_half if self.bg_lo <= v <= self.bg_hi else self.bg_floor)
         return max(1e-300, self.q / (self.s * math.sqrt(2 * math.pi)) * math.exp(-0.5 * ((y - self.m) / self.s) ** 2))
 
     def lawp(self, y: float, pred: float, sigma: float, cens: int = 0) -> float:
@@ -657,8 +662,13 @@ def _laws(r: dict, forms, train: list[int], test: list[int]) -> list[dict]:
     return [s for s in (score_law(r, x["form"], train, test, h=h, law=x) for x in fitted) if s is not None]
 
 
-def evaluate(r: dict, forms=FORMS, shifts: int = SHIFTS, seed: int = 0, frac: float = 0.5) -> dict:
-    """Every form on this candidate, held out; the best against persistence, every copy, and the shift null."""
+def evaluate(r: dict, forms=FORMS, shifts: int = SHIFTS, seed: int = 0, frac: float = 0.5,
+             q: float | None = None) -> dict:
+    """Every form on this candidate, held out; the best against persistence, every copy, and the shift null. With ``q``
+    (the false discovery rate its p joins) the shifts stop once its p cannot come under ``q`` whatever the rest give
+    (Besag and Clifford's sequential stop: ``h`` shifts as strong, the least with ``(1 + h) / (shifts + 1) > q``; its
+    p then ``max(h / l, (1 + h) / (shifts + 1))`` after ``l``): it has failed the null already (one shift as strong
+    fails it), so more draws change nothing it is judged by."""
     train, test = split(r, frac)
     if len(train) < 8 or len(test) < 8:
         return {"ok": False, "why": "too few decisions", "n": len(r["u"])}
@@ -693,6 +703,8 @@ def evaluate(r: dict, forms=FORMS, shifts: int = SHIFTS, seed: int = 0, frac: fl
         times.setdefault(o, []).append(t)
     span = (r["t"][-1] - r["t"][0]) if r["t"] else 0.0
     days = int(span // DAY)
+    h_stop = max(1, math.floor(q * (shifts + 1))) if q else None
+    stopped = None
     for j in range(shifts):
         if days >= 2 and j % 2:
             # (every other shift by whole days, give or take an hour: a controller and a sensor that only share the
@@ -705,8 +717,14 @@ def evaluate(r: dict, forms=FORMS, shifts: int = SHIFTS, seed: int = 0, frac: fl
         rs = shifted(r, k_of)
         ss = _laws(rs, forms, train, test)
         sg.append(base["bits"] - min(s["bits"] for s in ss) if ss else -1e9)
+        if h_stop is not None and j + 1 < shifts and sum(1 for g in sg if g >= out["gain"]) >= h_stop:
+            stopped = j + 1
+            break
     out["shift_max"] = max(sg) if sg else None
     out["p"] = (1 + sum(1 for g in sg if g >= out["gain"])) / (len(sg) + 1) if sg else None
+    if stopped is not None:
+        out["p"] = max(h_stop / stopped, (1 + h_stop) / (shifts + 1))
+        out["shifts_run"] = stopped
     out["beats"] = {"persistence": out["gain"] > 0,
                     "copies": bc is None or out["gain"] > base["bits"] - bc["bits"],
                     "shift": not sg or out["gain"] > max(sg),

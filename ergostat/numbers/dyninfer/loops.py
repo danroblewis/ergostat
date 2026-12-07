@@ -557,7 +557,8 @@ def _fit_hazard(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
                     key = ("hzshift", shared, s, fs, fo, L, n)
             got = memo.get(key) if key is not None else None
             if got is None:
-                full = hz.evaluate(r, shifts=n)
+                from .claims import Q             # (its p joins the model's false discovery rate: stopped once over)
+                full = hz.evaluate(r, shifts=n, q=Q)
                 got = (bool(full.get("ok")), full.get("shift_max"), full.get("p"))
                 if key is not None:
                     memo[key] = got

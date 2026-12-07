@@ -317,3 +317,113 @@ def test_the_reactions_found_do_not_change_with_the_order_values_come_in(monkeyp
     def said(rs):
         return [(x["trigger"], x["acts"], x["shuffled"], x["p"], x["strong"], x.get("then")) for x in rs]
     assert said(a) == said(b) and said(a), (said(a), said(b))
+
+
+def ready_set(seed=1, minutes=300, n=5):
+    """Parents (``kind: Set``) whose size steps; children made and removed a few seconds after, each ready 20 to 120 s
+    after it is made and unready now and then; each parent's record (each pass) carries its size and its ready
+    children (``status.ready``: what it saw, never what it holds them at)."""
+    rng = random.Random(seed)
+    evs = []
+    parents = [{"uid": _uid(rng), "name": f"set-{k}x{rng.randrange(10**6):06d}", "size": 3} for k in range(n)]
+    kids = {p["uid"]: [] for p in parents}
+
+    def rec(t, typ, obj):
+        evs.append({"source": "cluster", "type": "watch", "time": t, "data": {"type": typ, "object": obj}})
+
+    def unit(t, typ, p, k):
+        rec(t, typ, {"kind": "Unit", "metadata": {"name": k["name"], "uid": k["uid"],
+                                                  "ownerReferences": [{"uid": p["uid"], "name": p["name"]}]},
+                     "status": {"ready": k["ready"] <= t}})
+    t = T0
+    while t < T0 + minutes * 60:
+        t += 60
+        for p in parents:
+            live = kids[p["uid"]]
+            for k in live:
+                if k["ready"] <= t and rng.random() < 0.05:
+                    k["ready"] = t + rng.uniform(30, 200)
+                    unit(t + rng.uniform(0, 5), "MODIFIED", p, k)
+                    unit(k["ready"], "MODIFIED", p, k)
+            if rng.random() < 0.3:
+                p["size"] = max(1, min(12, p["size"] + rng.choice([-3, -2, -1, 1, 2, 3])))
+            at = t + rng.uniform(0, 5)
+            rec(at, "MODIFIED", {"kind": "Set", "metadata": {"name": p["name"], "uid": p["uid"]},
+                                 "spec": {"size": p["size"]},
+                                 "status": {"ready": sum(1 for k in live if k["ready"] <= at)}})
+            u = t + rng.uniform(8, 20)
+            while len(live) < p["size"]:
+                k = {"uid": _uid(rng), "name": f"{p['name']}-{rng.randrange(10**6):06d}",
+                     "ready": u + rng.uniform(20, 120)}
+                live.append(k)
+                unit(u, "ADDED", p, k)
+                unit(k["ready"], "MODIFIED", p, k)
+                u += rng.uniform(0.2, 1.0)
+            while len(live) > p["size"]:
+                unit(u, "DELETED", p, live.pop(rng.randrange(len(live))))
+                u += rng.uniform(0.2, 1.0)
+    evs.sort(key=lambda e: e["time"])
+    return evs
+
+
+def test_a_field_counting_the_children_in_one_state_reads_them():
+    """Round 9's ``counted``, in the convergence: a parent's field that sits at the count of its children in one state
+    (its ready ones) far nearer than at its live children reads them, and is never the setpoint (on aws-sim's
+    loops-act recordings the ReplicaSet's readyReplicas was drafted as what its pods are held at, 3 of 3 seeds);
+    the field the live children sit at is (spec.size)."""
+    for seed in (1, 2, 3):
+        evs = ready_set(seed)
+        ix = sh.Index(evs)
+        c, P, via = next(x for x in ix.links if x[1].endswith("{Set}") and x[2].endswith("uid"))
+        spans = {}
+        for o, r in ix.recs[c].items():
+            end = next((ix.times[i] for i in r if ix.flats[i].get("data.type") == "DELETED"), math.inf)
+            spans[o] = (ix.canon[ix.flats[r[0]][via]], ix.times[r[0]], end, r)
+        live, state = sh._steps(ix, c, spans)
+        assert ("data.object.status.ready", True) in state
+        held = {"data.object.spec.size": {}, "data.object.status.ready": {}}
+        for f, by in held.items():
+            for par, rs in ix.recs[P].items():
+                xs = [(ix.times[i], ix.flats[i][f]) for i in rs]
+                by[par] = [(t, v, xs[j + 1][0] if j + 1 < len(xs) else ix.T1) for j, (t, v) in enumerate(xs)]
+        ready = state[("data.object.status.ready", True)]
+        e_spec, e_ready = (sh._error(live, held[f], ix.T1) for f in held)
+        assert e_spec < e_ready, (e_spec, e_ready)
+        assert sh._error(ready, held["data.object.status.ready"], ix.T1) <= sh.COUNTED * e_ready
+        assert sh._error(ready, held["data.object.spec.size"], ix.T1) > sh.COUNTED * e_spec
+        cs = [x for x in sh.find(evs)["convergence"] if x["parent"] == P]
+        assert cs and cs[0]["field"] == "data.object.spec.size", cs
+
+
+def pipeline(seed=4, minutes=600):
+    """Repositories a bot works in bursts: each burst several pushes (``size`` 1 to 3), each push's branch deleted 20
+    to 40 s after it; quiet between bursts. "Deleted follows a push of size 2" beats its triggers shifted in time
+    (both sit in the bursts) but no more than it follows any of the repository's pushes: a sequence, never an answer."""
+    rng = random.Random(seed)
+    evs = []
+    repos = [f"org/repo-{k}" for k in range(8)]
+    t = T0
+    while t < T0 + minutes * 60:
+        t += rng.uniform(300, 900)
+        r = rng.choice(repos)
+        u = t
+        for _ in range(rng.randrange(3, 8)):
+            u += rng.uniform(40, 90)
+            evs.append({"source": "gh", "type": "PushEvent", "time": u,
+                        "data": {"id": _uid(rng), "repo": r, "size": rng.choice([1, 2, 3])}})
+            evs.append({"source": "gh", "type": "DeleteEvent", "time": u + rng.uniform(20, 40),
+                        "data": {"id": _uid(rng), "repo": r, "ref_type": "branch"}})
+    evs.sort(key=lambda e: e["time"])
+    return evs
+
+
+def test_a_pipeline_is_no_reaction_loop():
+    """A reaction is drafted only when its act follows the trigger more than it follows the trigger's object's other
+    records (a bot's push then its branch deleted: GitHub's only drafted reaction, a sequence, not feedback); a restart
+    after a crash, never after a heartbeat, stays drafted."""
+    f = sh.find(pipeline())
+    assert not [x for x in f["reactions"] if x.get("strong")], [x["says"] for x in f["reactions"]]
+    busy = [x for x in f["reactions"] if "busy" in x]
+    assert all("not an answer to" in x["says"] for x in busy if not x["strong"])
+    x = next(x for x in sh.find(reaction())["reactions"] if x["trigger"][2] == "Crashed")
+    assert x["strong"] and x["busy"] < 0.2, x
