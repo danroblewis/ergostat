@@ -64,6 +64,11 @@ def _lang():
 
 def _key(answer: dict) -> str:
     """The data an answer holds, whatever shape it is said as: two answers with the same key are one."""
+    if isinstance(answer.get("nodes"), list):       # (a drawing: what it draws, its nodes and the wires between them)
+        data = [sorted(str(n.get("id")) for n in answer["nodes"] if isinstance(n, dict)),
+                sorted((str(e.get("source")), str(e.get("target"))) for e in answer.get("edges") or []
+                       if isinstance(e, dict))]
+        return hashlib.sha1(json.dumps(data).encode()).hexdigest()[:16]
     skip = {"shape", "took_ms", "first_ms", "compiled", "computed", "readings", "panel", "notes", "how", "query"}
     data = {k: v for k, v in answer.items() if k not in skip}
     return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -121,12 +126,27 @@ def _subject(base: str, g, parts: set[str]) -> set[str]:
 
 # ---- the selections
 
+def _internal(model, g, nid: str) -> bool:
+    """The language's quality ``internal`` (select.prop_of): ergostat's own part."""
+    from ..modelquery.select import prop_of
+    try:
+        return bool(prop_of(g, getattr(model, "spec", None), None, nid, "internal", (0, 0)))
+    except Exception:                               # (a part the test cannot read: not said internal)
+        return False
+
+
 def selections(model, base: str, values: dict, probe=None) -> list[dict]:
     """The selections of a base: each ``{text, says, parts, steps}``; one per distinct set of parts."""
     C, P = _lang()
     g = _graph(model)
     parts = C.slice_parts(model, base, values)
     out, seen = [], {}
+    # (ergostat's own parts (the language's quality `internal`: its upkeep, its built-in projections) are no part of
+    #  a page about the owner's model: a base that holds them and others is taken with `drop internal`)
+    inner = {p for p in parts or () if _internal(model, g, p)}
+    if parts and inner and parts - inner:
+        base = _then(base, "drop internal")
+        parts = parts - inner
 
     def add(text: str, says: str, steps: int, focus: str | None = None):
         ps = C.slice_parts(model, text, values)
@@ -157,7 +177,7 @@ def selections(model, base: str, values: dict, probe=None) -> list[dict]:
             add(_then(base, noun), noun, 1)
     for p in sorted(parts):
         n = g.nodes.get(p)
-        if n is None:
+        if n is None or p in inner:
             continue
         step = f"{n.kind} {n.name}" if n.kind in P.SINGULAR and n.kind not in ("item", "loop", "scope") \
             else f"keep {p}"
@@ -168,8 +188,8 @@ def selections(model, base: str, values: dict, probe=None) -> list[dict]:
             cols = [c.get("name") if isinstance(c, dict) else c for c in got.get("columns") or []]
             si, ni, ri = cols.index("scope"), cols.index("name"), cols.index("rest")
             for r in got.get("rows") or []:
-                if not r[ri]:
-                    add(_then(base, f"scope {r[si]}"), str(r[ni]), 1)
+                if not r[ri] and not (inner and str(r[ni]).startswith("ergostat.")):
+                    add(_then(base, f"scope {r[si]}"), str(r[si]), 1)   # (titled by its id: view:name)
         except Exception:                           # (no scope graph here: none)
             pass
     return out
@@ -199,6 +219,21 @@ def _applies(step: str, sel: dict, g, rows: str | None, count: int | None, spec=
     return bool(kinds & set(need))
 
 
+def _shapes(f: dict) -> list[str]:
+    """The shapes these rows are drawn as: those whose rows the language names explicitly (complete.SHAPE_FOLLOWS);
+    for the parts, those that draw parts and nothing else (the drawings: the model's views); the shapes that take any
+    rows (a table ...) only when none names them. Two shapes of the same rows are one answer drawn two ways: the page
+    model chooses the component that draws it."""
+    C, _ = _lang()
+    ok = [sh["name"] for sh in f["shapes"] if not sh.get("panel") and sh["ok"] is not False]
+    rows = f["rows"]
+    if rows is None:
+        own = [x for x in ok if C.SHAPE_FOLLOWS[x] <= (C._PARTS | {"loops"})]
+    else:
+        own = [x for x in ok if rows in C.SHAPE_FOLLOWS[x]]
+    return own or [x for x in ok if C.ANY in C.SHAPE_FOLLOWS[x]][:1]
+
+
 def _texts(model, sel: dict, values: dict, g) -> list[dict]:
     """Every (steps, shape) the grammar allows after a selection, up to DEPTH expand steps: each ``{query, rows,
     steps}``."""
@@ -209,10 +244,8 @@ def _texts(model, sel: dict, values: dict, g) -> list[dict]:
         f = C.follows(model, text, values)
         if f is None:
             return
-        for sh in f["shapes"]:
-            if sh.get("panel") or sh["ok"] is False:
-                continue
-            out.append({"query": _then(text, f"as {sh['name']}"), "rows": f["rows"], "steps": steps, "pre": text})
+        for sh in _shapes(f):
+            out.append({"query": _then(text, f"as {sh}"), "rows": f["rows"], "steps": steps, "pre": text})
         if f["rows"] == "items":                    # (items: every column the language reads of them, named-only
             from ..modelquery import rows as R      #  ones too (rows.ITEM_COLUMNS, ITEM_MORE), asked once)
             cs = list(dict.fromkeys([*R.ITEM_COLUMNS, *R.ITEM_MORE]))
@@ -250,7 +283,7 @@ def _texts(model, sel: dict, values: dict, g) -> list[dict]:
 # ---- the generator
 
 def generate(model, base: str, values: dict | None = None, probe=None, most: int = MOST,
-             none_is_answer=None, seconds: float = SECONDS, characteristics=None) -> dict:
+             none_is_answer=None, seconds: float = SECONDS, characteristics=None, given: list[str] = ()) -> dict:
     """The candidates of a base query: ``{"kind": "general", "candidates": [...], "dropped": [...], "counts": {...}}``.
 
     ``probe(query) -> answer`` asks a query once (raising, or an answer with ``error``, when it cannot be answered);
@@ -273,7 +306,8 @@ def generate(model, base: str, values: dict | None = None, probe=None, most: int
     for s in sels:
         d = min((dist.get(p, far) for p in s["parts"]), default=0)
         for t in _texts(model, s, values, g):
-            pending.append({**t, "says": s["says"], "distance": d, "parts": len(s["parts"]), "sel": s})
+            pending.append({**t, "says": _title(s, t["query"], root=s is sels[0]), "distance": d,
+                            "parts": len(s["parts"]), "sel": s})
     import heapq
     rank = lambda c: (c["distance"], c["steps"], -c["parts"], c["query"])  # noqa: E731
     heap = [(rank(c), i, c) for i, c in enumerate(pending)]
@@ -337,16 +371,46 @@ def generate(model, base: str, values: dict | None = None, probe=None, most: int
         kept.append(_cand(c, panel_kind(c["query"]), a, ch))
         return _from_answer(c, a, ch)
 
+    for gq in given:                                # (the plan's own sections: a candidate with their answer is one)
+        try:
+            ga = probe(gq) if probe is not None else None
+        except Exception:
+            ga = None
+        if isinstance(ga, dict) and not ga.get("error"):
+            seen_data.setdefault(_key(ga), f"the section {gq.splitlines()[-1].strip()}")
+            asked += 1
     while heap:
         _, _, c = heapq.heappop(heap)
         for m in consider(c):                       # (what its answer makes possible: ranked with the rest)
             tick += 1
             generated += 1
+            m = {**m, "says": _title(m["sel"], m["query"], root=m["sel"] is sels[0])}
             heapq.heappush(heap, (rank(m), tick, m))
     counts = {"selections": len(sels), "generated": generated,
               "asked": asked, "kept": len(kept), "dropped": len(dropped),
               "seconds": round(time.monotonic() - t0, 2), "subject": sorted(subject)}
     return {"kind": "general", "candidates": kept, "dropped": dropped, "counts": counts}
+
+
+def _title(sel: dict, query: str, root: bool) -> str:
+    """What a candidate shows, in data: the part (or noun, or scope) it selects, unless it is the base's own, then the
+    steps it takes after it (``runs``, ``states``, ``runs by outcome``); never the base's word, never a sentence."""
+    from ..modelquery.parse import EXPAND, parse
+    words = []
+    try:
+        steps = parse(query).steps[len(parse(sel["text"]).steps):]
+    except Exception:
+        steps = []
+    for s in steps:
+        if s.name in EXPAND:
+            words.append(s.name)
+        elif s.name == "aggregate" and s.args.get("by"):
+            by = [str(x.get("column")) if isinstance(x, dict) else str(x) for x in s.args["by"]]
+            words.append("by " + ", ".join(by))
+        elif s.name == "as" and not words and root:
+            words.append(str(s.args.get("shape")))
+    head = [] if root else [sel["says"]]
+    return " ".join([*head, *words]) or sel["says"]
 
 
 def _cand(c: dict, panel: str | None, a: dict | None, ch: dict | None) -> dict:

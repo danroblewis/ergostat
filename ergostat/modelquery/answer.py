@@ -3456,7 +3456,7 @@ def offered_questions(a, text_: str, values: dict, st: State | None = None) -> d
 GENERAL_MOST = 80      # the sections and candidates the page model takes at most (web/layout_solve.py MOST_SECTIONS)
 
 
-def general_questions(a, text_: str, values: dict, most: int = 60) -> dict:
+def general_questions(a, text_: str, values: dict, most: int = 60, given: list[str] = ()) -> dict:
     """The candidates of a base query generated from the model's structure and the query language's grammar
     (layout/candidates_gen.py), each asked once here for its characteristics: those that error or are empty left out,
     what was left out said (``dropped``), the counts (``generated``)."""
@@ -3468,7 +3468,7 @@ def general_questions(a, text_: str, values: dict, most: int = 60) -> dict:
     def probe(q: str) -> dict:
         return answer(a.live, a.p, q, values, a.since, a.until, a.points, time.monotonic() + 10, a.past)
     base, own = base.strip(), text_.strip()
-    got = generate(a.model, base, values, probe=probe, most=most)
+    got = generate(a.model, base, values, probe=probe, most=most, given=list(given))
     # (each asked as the page will ask it: the base as it is written, $slice and all)
     mine = lambda q: own + q[len(base):] if q.startswith(base) else q  # noqa: E731
     cands = [{**{k: v for k, v in c.items() if k != "chars"}, "query": mine(c["query"])} for c in got["candidates"]]
@@ -3487,7 +3487,8 @@ def slice_plan(text_: str, st: State, t0: float, values: dict | None = None, gen
     if values is not None:
         # (generated: as many as the page model takes beside the plan's sections, web/layout_solve.MOST_SECTIONS)
         room = GENERAL_MOST - len(got["sections"]) - len(got.get("scoped") or [])
-        got = {**got, **(general_questions(st.a, text_, values, max(0, room)) if general else
+        got = {**got, **(general_questions(st.a, text_, values, max(0, room),
+                                                     [x["query"] for x in [*got["sections"], *(got.get("scoped") or [])]]) if general else
                          offered_questions(st.a, text_, values, st))}
     return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
             "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),

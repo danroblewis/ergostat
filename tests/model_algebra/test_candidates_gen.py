@@ -11,7 +11,7 @@ from ergostat.layout import candidates_gen as CG
 from ergostat.modelquery import complete as C
 from ergostat.modelquery.answer import answer
 from ergostat.modelquery.graph import graph_of
-from ergostat.modelquery.parse import NOUN_KIND
+from ergostat.modelquery.parse import EXPAND, NOUN_KIND, SHAPES
 
 
 def probe_of(w):
@@ -26,8 +26,11 @@ def test_a_system_s_candidates_are_its_parts_and_the_grammar_s_steps(story1):
     names = {n.name for n in g.nodes.values()} | set(NOUN_KIND) | {"chirp", "all"}
     for c in cs:
         assert c["query"].startswith("chirp") and "?" not in c["says"], c
-        assert c["says"] in names, c["says"]             # (a title is data: a part's, a noun's or the base's name)
+        head = c["says"].split(" ")[0]                  # (a title is data: a part's, a noun's or a scope's name, or the
+        assert head in names or head in EXPAND or head in SHAPES or ":" in head, c["says"]   # language's step)
+        assert c["says"] not in ("chirp", "all")
         assert not c["empty"] and c["panel"]
+    assert len({c["says"] for c in cs}) >= 0.8 * len(cs)   # (titles tell them apart)
     queries = [c["query"] for c in cs]
     assert len(set(queries)) == len(queries)
     assert any(q.endswith("| as dynamics") for q in queries) and any(q.endswith("| as control") for q in queries)
