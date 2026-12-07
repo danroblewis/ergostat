@@ -43,10 +43,13 @@ type Reply = { status: "solved" | "solving" | "failed" | "unknown" | "superseded
 
 /** The model's layout of `input` (null: not asked yet): the solved one, the previous one meanwhile, and whether it is
  *  being laid out. */
+const sectionsOf = (x: ModelInput) => x.sections.map((s) => s.key).join("|");
+
 export function useModelSolve(input: ModelInput | null): { result: ModelResult | null; previous: ModelResult | null; solving: boolean; error: string | null; since: number } {
   const [got, setGot] = useState<{ result: ModelResult | null; previous: ModelResult | null; solving: boolean; error: string | null; since: number }>(
     { result: null, previous: null, solving: false, error: null, since: 0 });
   const asked = useRef("");
+  const sections = useRef("");
   // (what it is asked for, without the answers: their size is MBs, their keys and the sections say which they are)
   const sig = input ? JSON.stringify({ ...input, answers: Object.keys(input.answers || {}).length }) : "";
   useEffect(() => {
@@ -54,7 +57,11 @@ export function useModelSolve(input: ModelInput | null): { result: ModelResult |
     asked.current = sig;
     let live = true, timer = 0;
     const t0 = performance.now();
-    setGot((g) => ({ ...g, result: null, solving: true, error: null, since: t0 }));
+    // (the same sections asked again with a new fact, a rendering drawn with nothing: the layout drawn stays until
+    // the new one comes; other sections: it goes)
+    const same = sections.current === sectionsOf(input);
+    sections.current = sectionsOf(input);
+    setGot((g) => ({ ...g, result: same ? g.result : null, solving: true, error: null, since: t0 }));
     const settle = (r: Reply) => {
       if (!live) return;
       if (r.status === "solved" && r.layout) setGot((g) => ({ ...g, result: r.layout!, solving: false }));
@@ -173,7 +180,7 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
         g.__ergostatLayout.residuals = residuals;
         // (the page review's drawn checks: a panel drawn far from its height fact, or drawn with almost nothing in it,
         // is a fact that does not match its drawing: ergostat/layout/review.py's h, said here where it is measured)
-        g.__ergostatLayout.drawnFindings = keys.filter((k) => k in residuals).flatMap((k) => {
+        g.__ergostatLayout.drawnFindings = keys.filter((k) => k in residuals && drawnH[k] > 0).flatMap((k) => {
           const p = placed[k], r = residuals[k], d = drawnH[k];
           const out: { check: string; severity: string; panel: string; finding: string }[] = [];
           if (Math.abs(r) > Math.max(80, 0.4 * p.h)) out.push({ check: "h", severity: "medium", panel: k,
@@ -184,7 +191,8 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
         });
         // (a rendering drawn with almost nothing in it is a fact the model must have: told back, `KEY|RID`, and the
         // page solved again without it: the review's check c blocks it, it does not only say it)
-        const none = keys.filter((k) => k in residuals && drawnH[k] < 0.5 * placed[k].h && drawnH[k] < 120);
+        // (a section not drawn at all, 0 px (hidden, or not yet there), is not one drawn with nothing in it)
+        const none = keys.filter((k) => k in residuals && drawnH[k] > 0 && drawnH[k] < 0.5 * placed[k].h && drawnH[k] < 120);
         // (only once the page has settled: a drawing still being laid out is short for a moment)
         if (none.length && drewNothing && performance.now() - t0 > 5000) drewNothing(none.map((k) => `${k}|${placed[k].rid}`));
       }
