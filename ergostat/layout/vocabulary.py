@@ -97,14 +97,15 @@ FIELD_GAP_Y, FIELD_GAP_X, ROW_GAP_X = SP[1], SP[4], SP[5]
 HEAD_NAME = TEXT_XL * LEADING                           # .page-head-name: --text-xl
 CRUMBS = LINE + SP[1]                                   # .page-crumbs: a line, 4 under it
 
-# C9–C11 the drawings (components/diagram: DiagramCanvas grows a panel's canvas to its drawing at the scale its width
-# allows, never below FLOOR, at most GROW tall, then it pans). The drawing's own size is laid out in the browser, so
-# here it is an ESTIMATE from its parts (about square, about 110 px a column, 90 a row), until the server lays it out.
+# C9–C11 the drawings (components/diagram: DiagramCanvas shows the whole drawing in its box, always, the canvas grown to
+# the drawing at the scale its width allows, at most GROW tall, then fitted to that height too). The drawing's own size
+# is laid out in the browser and measured before the page is (drawnSize.ts: drawn_w, drawn_h, reduced_w, reduced_h);
+# without that, an ESTIMATE from its layers and breadth or its parts.
 DRAW_SIDES, DRAW_FOOT, DRAW_TOP = 40.0, 60.0, 12.0      # DiagramCanvas SIDES, FOOT; fitTop 12 (no title in a panel)
-DRAW_FLOOR, DRAW_GROW = 0.8, 900.0                      # DiagramCanvas FLOOR; DiagramPanel GROW
+DRAW_GROW = 900.0                                       # DiagramPanel GROW
 DRAW_LABEL = CANVAS_SM                                  # a drawing's smallest words (11 px at full size)
 LABEL_FLOOR = 10.0                                      # the critic's label floor (critic.py LABEL_FLOOR)
-DRAW_MAX_W, DRAW_MAX_H = 1100.0, 700.0                  # (the estimate's caps: see drawing_size_of)
+DRAW_MAX_W, DRAW_MAX_H = 3000.0, 1200.0                 # (the estimate's caps: see drawing_size_of)
 
 # C7 Log (events.tsx EventsTable: a table, compact rows 4 above and below; style.css table.compact)
 LOG_ROW = SP[1] + LINE + SP[1] + HAIR
@@ -734,72 +735,80 @@ def document_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | No
 
 # ---- C9–C11 the drawings
 
-def drawing_size_of(stats: dict) -> tuple[float, float]:
-    """The drawing's own width and height at full size: an ESTIMATE from its count of parts, about square, fitted to
-    three drawings measured on the page (aws-sim, 2026-12-05: 15 parts 962 x 630, 26 parts 989 x 575, an item's loop
-    1017 x 314): the layout spreads a drawing to about a page's width whatever its parts, so both are capped."""
+def drawing_size_of(stats: dict, w: float | None = None) -> tuple[float, float]:
+    """The drawing's own width and height at full size, as a panel ``w`` wide draws it (reduced below ROOMY): measured
+    when the page laid it out before solving (drawn_w ... reduced_h), else an ESTIMATE from its layers (its longest
+    path) and breadth, or its count of parts, fitted to the drawings measured on the Story 1 pages (2026-12-06: about
+    130 px a layer)."""
     n = max(0, int(stats.get("nodes", 0) or 0))
+    small = w is not None and w < ROOMY
+    mw = (stats.get("reduced_w") or stats.get("drawn_w")) if small else stats.get("drawn_w")
+    mh = (stats.get("reduced_h") or stats.get("drawn_h")) if small else stats.get("drawn_h")
+    if mw and mh and mw > 0 and mh > 0:
+        return _r(mw), _r(mh)
     if not n:
         return 0.0, 0.0
-    # (a drawing laid out in layers, left to right: as wide as its layers and as tall as its broadest one; an ESTIMATE
-    # fitted by eye to the Overview's loop and stocks drawn alone (2026-12-06), until the diagrams describe themselves)
     layers, breadth = int(stats.get("layers", 0) or 0), int(stats.get("breadth", 0) or 0)
     if layers > 0 and breadth > 0:
-        return min(DRAW_MAX_W, 100.0 + 100.0 * layers), min(DRAW_MAX_H, 60.0 + 70.0 * breadth)
+        return min(DRAW_MAX_W, 100.0 + 130.0 * layers), min(DRAW_MAX_H, 100.0 + 80.0 * breadth)
     cols = math.ceil(math.sqrt(n))
     return min(DRAW_MAX_W, 260.0 + 180.0 * cols), min(DRAW_MAX_H, 30.0 + 150.0 * math.ceil(n / cols))
 
 
-def _drawing_scale(stats: dict, w: float) -> tuple[float, float]:
-    """The scale its width allows (fit to width, never above 1) and the scale it is drawn at (never below FLOOR)."""
-    nat_w, _ = drawing_size_of(stats)
-    k = min(1.0, (w - DRAW_SIDES) / nat_w) if nat_w else 1.0
-    return k, max(DRAW_FLOOR, k)
+def _drawing_scale(stats: dict, w: float) -> float:
+    """The scale it is drawn at in a panel ``w`` wide: the whole of it in its box, never above full size."""
+    nat_w, nat_h = drawing_size_of(stats, w)
+    if not nat_w:
+        return 1.0
+    return max(0.0, min(1.0, (w - DRAW_SIDES) / nat_w, (DRAW_GROW - DRAW_TOP - DRAW_FOOT) / max(1.0, nat_h)))
+
+
+def _drawing_canvas(nat_h: float, k: float) -> float:
+    return min(DRAW_GROW, max(DRAW_TOP + DRAW_FOOT + 48, nat_h * k + DRAW_TOP + DRAW_FOOT))
 
 
 def diagram_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
     top = body_top(cfg)
-    nat_w, nat_h = drawing_size_of(stats)
-    k = _drawing_scale(stats, w or nat_w + DRAW_SIDES)[1]
-    canvas = min(DRAW_GROW, max(DRAW_TOP + DRAW_FOOT + 48, nat_h * k + DRAW_TOP + DRAW_FOOT))
-    legible = nat_w * (LABEL_FLOOR / DRAW_LABEL) + DRAW_SIDES
-    return {"minW": _r(min(legible, 300.0) if nat_w else 300.0), "natW": _r(nat_w + DRAW_SIDES),
-            "minH": _r(top + DRAW_TOP + DRAW_FOOT + 48 + BODY_PAD), "natH": _r(top + canvas + BODY_PAD)}
+    nat_w, nat_h = drawing_size_of(stats, w)
+    k = _drawing_scale(stats, w or nat_w + DRAW_SIDES)
+    legible = nat_w * (LABEL_FLOOR / DRAW_LABEL) + DRAW_SIDES      # (the least width that draws it whole and legible)
+    return {"minW": _r(legible if nat_w else 300.0), "natW": _r(nat_w + DRAW_SIDES),
+            "minH": _r(top + DRAW_TOP + DRAW_FOOT + 48 + BODY_PAD), "natH": _r(top + _drawing_canvas(nat_h, k) + BODY_PAD)}
 
 
 def diagram_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
-    k, drawn = _drawing_scale(stats, w)
-    nat_w, _ = drawing_size_of(stats)
+    k = _drawing_scale(stats, w)
+    nat_w, nat_h = drawing_size_of(stats, w)
     n = int(stats.get("nodes", 0) or 0)
     legible = LABEL_FLOOR / DRAW_LABEL
-    small = f"{math.floor(DRAW_LABEL * drawn * 10 + 0.5) / 10:.1f}"
+    small = f"{math.floor(DRAW_LABEL * k * 10 + 0.5) / 10:.1f}"
+    sized = "measured" if stats.get("drawn_w") else "estimated"
     wires = "" if w >= ROOMY else f"; below {_n(ROOMY)} px it is drawn reduced: no names or values on its wires"
+    # (never a form that cuts it: the canvas always shows the whole drawing, so a narrow box costs its words' size, and
+    # under the floor it is legal only where nothing wider can be had: the page's full width)
     return [
-        _form("whole", True, k >= 1.0, f"whole: its {n} parts about {_n(nat_w)} px wide (estimated), at full size" + wires,
+        _form("whole", True, k >= 1.0, f"whole: its {n} parts {_n(nat_w)} x {_n(nat_h)} px ({sized}), at full size" + wires,
               [], 0),
-        _form("fit", True, legible <= k < 1.0, f"fitted to its width at {_n(k * 100)}%: its smallest words {small} px, "
+        _form("fit", True, legible <= k < 1.0, f"fitted whole into its box at {_n(k * 100)}%: its smallest words {small} px, "
               f"over the {_n(LABEL_FLOOR)} px floor" + wires, [], 1),
-        _form("small", True, DRAW_FLOOR <= k < legible, f"fitted at {_n(drawn * 100)}%: its smallest words {small} px, "
-              f"under the {_n(LABEL_FLOOR)} px floor" + wires, [], 2),
-        _form("clipped", True, k < DRAW_FLOOR, f"drawn at {_n(DRAW_FLOOR * 100)}% (the least it is drawn at) and cut: "
-              f"about {_n(100 * (1 - (w - DRAW_SIDES) / (DRAW_FLOOR * nat_w)) if nat_w else 0)}% of its width is "
-              "outside its box, panned to" + wires, [], 3),
+        {**_form("small", True, k < legible, f"fitted whole into its box at {_n(k * 100)}%: its smallest words {small} px, "
+                 f"under the {_n(LABEL_FLOOR)} px floor (it wants {_n(nat_w * legible + DRAW_SIDES)} px)" + wires, [], 2),
+         "legible": False},
     ]
 
 
 def diagram_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
     top, parts = body_top(cfg), _frame(cfg, w)
-    nat_w, nat_h = drawing_size_of(stats)
-    k, drawn = _drawing_scale(stats, w)
-    canvas = min(DRAW_GROW, max(DRAW_TOP + DRAW_FOOT + 48, nat_h * drawn + DRAW_TOP + DRAW_FOOT))
-    dw = min(w - DRAW_SIDES, nat_w * drawn)
-    dh = min(canvas - DRAW_TOP - DRAW_FOOT, nat_h * drawn)
-    parts.append(_part("drawing", "marks", _box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), est="xywh"))
-    parts.append(_part("words", "label", _box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), DRAW_LABEL * drawn, "ink", est="xywh"))
-    cut = (1 - (w - DRAW_SIDES) / (DRAW_FLOOR * nat_w)) if nat_w and k < DRAW_FLOOR else 0.0
-    tall = (nat_h * drawn + DRAW_TOP + DRAW_FOOT) > DRAW_GROW
-    return _sk(form, w, top + canvas + BODY_PAD, parts, [],
-               {"cut": int(math.floor(cut * 100 + 0.5)), "wires": 1 if w < ROOMY else 0, "pans": 1 if tall else 0})
+    nat_w, nat_h = drawing_size_of(stats, w)
+    k = _drawing_scale(stats, w)
+    canvas = _drawing_canvas(nat_h, k)
+    dw, dh = nat_w * k, nat_h * k
+    x = DRAW_SIDES / 2 + max(0.0, (w - DRAW_SIDES - dw) / 2)
+    y = top + DRAW_TOP + max(0.0, (canvas - DRAW_TOP - DRAW_FOOT - dh) / 2)
+    parts.append(_part("drawing", "marks", _box(x, y, dw, dh), est="xywh"))
+    parts.append(_part("words", "label", _box(x, y, dw, dh), DRAW_LABEL * k, "ink", est="xywh"))
+    small = 1 if nat_w and k < LABEL_FLOOR / DRAW_LABEL else 0
+    return _sk(form, w, top + canvas + BODY_PAD, parts, [], {"small": small, "wires": 1 if w < ROOMY else 0})
 
 
 # ---- C7 Log

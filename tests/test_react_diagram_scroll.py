@@ -30,7 +30,9 @@ def _diagram(pg):
     svg = pg.locator("svg.canvas").first
     svg.wait_for(timeout=WAIT)
     pg.locator("svg.canvas .viewport g.node, svg.canvas .viewport .node").first.wait_for(timeout=WAIT)
-    # (the page laid out again once the solver's search in its worker is done: wait until its drawings stand still)
+    # (the page laid out again once the solver's search in its worker is done: wait for it, then until its drawings
+    # stand still)
+    pg.wait_for_function("() => !!window.__ergostatLayout?.searched", timeout=WAIT)
     last, still = None, 0
     for _ in range(40):
         pg.wait_for_timeout(250)
@@ -102,10 +104,12 @@ def test_the_wheel_scrolls_the_page_until_the_diagram_is_clicked_and_again_after
 
 def test_a_click_on_a_part_opens_it_and_takes_the_diagram_up(browser, site):
     pg = opened(browser, site + "/overview")
-    svg = _diagram(pg)
-    node = svg.locator(".viewport g.node[data-id]").first
+    _diagram(pg)
+    node = pg.locator("svg.canvas .viewport g.node[data-id^='stock:'], svg.canvas .viewport g.node[data-id^='blk:']").first
+    nid = node.get_attribute("data-id")
     node.click()
-    assert "pz-on" in pg.locator(".canvas-wrap").first.get_attribute("class")
+    # (the page is laid out again as the part's dialog narrows it: the diagram drawn anew, still taken up)
+    pg.locator(f".canvas-wrap.pz-on svg.canvas [data-id='{nid}']").first.wait_for(timeout=WAIT)
     pg.locator("#detail:not([hidden])").wait_for(timeout=WAIT)
     assert pg.errs == []
     pg.close()

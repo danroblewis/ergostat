@@ -22,6 +22,7 @@ import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { env } from "../../lib/env";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
 import { firstScreenOf } from "../../lib/layout/readers/viewport";
+import type { DrawnSize } from "../diagram/drawnSize";
 
 /* A dashboard's panels on the page's grid, each asking for its own answer: what any page made of panels draws.
    ``tools`` puts a page's own buttons in a panel's head (the editor's).
@@ -446,6 +447,7 @@ function segmentScope(a: Result, nodes: string[]): { id: string; view: string; e
 function bucketsOf(facts: PanelFacts[]): string {
   const b = (n: number) => (n <= 0 ? 0 : Math.ceil(Math.log2(n + 1)));
   return facts.map((f) => [f.id, b(f.rows), f.columns, b(f.series), f.lanes, b(f.tiles), f.empty ? 1 : 0, f.silent ? 1 : 0, f.head ? 1 : 0,
+    b(Math.round((f.stats?.drawn_w ?? 0) / 50)),
     f.emits.map((e) => e.dim).join("+"), f.accepts.map((a) => a.dim).join("+")].join(":")).sort().join("|");
 }
 
@@ -457,7 +459,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v4.4";
+const LAYOUT_VERSION = "solver-v4.5";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -617,10 +619,31 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     };
     return { panels: base.panels.flatMap(part), cands: cands.flatMap(part), answers: out };
   }, [answers]); // eslint-disable-line react-hooks/exhaustive-deps
+  // each diagram's drawing laid out before the page is (components/diagram/drawnSize.ts): its size at full size, whole
+  // and reduced, the solver's size facts for it in place of an estimate, so no diagram is given a box that cuts it or
+  // shrinks its words under the floor (never waited on for more than a moment: then the estimate)
+  const [measured, setMeasured] = useState<{ of: unknown; sizes: Map<string, DrawnSize> } | null>(null);
+  useEffect(() => {
+    if (!parted) return;
+    const defs = [...parted.panels, ...parted.cands].filter((d) => !isRow(d) && d.panel === "diagram" && !(d as { controls?: unknown }).controls);
+    if (!defs.length) { setMeasured({ of: parted, sizes: new Map() }); return; }
+    let live = true;
+    const sizes = new Map<string, DrawnSize>();
+    const done = () => { if (live) setMeasured({ of: parted, sizes: new Map(sizes) }); };
+    const late = window.setTimeout(done, 2500);
+    import("../diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.map((d) => drawnSizeOf(d as never, parted.answers.get(String(d.id)))
+      .then((z) => { if (z) sizes.set(String(d.id), z); }).catch(() => undefined))))
+      .catch(() => undefined)
+      .finally(() => { window.clearTimeout(late); done(); });
+    return () => { live = false; window.clearTimeout(late); };
+  }, [parted]);
   // the facts and the quick layout: once per band (and per load), never on a selection, a hover or new data
   const solved = useMemo(() => {
-    if (!answers || !parted || !band || memory === undefined) return null;
-    const { panels: P, cands: C, answers: A } = parted;
+    if (!answers || !parted || !band || memory === undefined || !measured) return null;     // (new answers: the sizes measured before, until theirs are)
+    const { panels: P, cands: C, answers: A0 } = parted;
+    // (a diagram's answer carries its drawing's measured size to its facts: lib/layout/facts.ts vocabOf)
+    const A = new Map(A0);
+    for (const [id, z] of measured.sizes) { const a = A.get(id); if (a) A.set(id, { ...a, drawn: z } as typeof a); }
     const groups = new Map<string, PanelDef>(P.filter(isRow).map((r) => [String(r.id), r]));
     const groupOf = (d: PanelDef) => { const g = d.inRow ? groups.get(d.inRow) : undefined; return { id: d.inRow ?? null, repeated: !!g && isRepeat(g.repeat), folded: !!g?.collapsed }; };
     const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d), "given", top)),
@@ -681,7 +704,7 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
       if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: LAYOUT_VERSION, ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
     }
     return layout;
-  }, [parted, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parted, measured, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
   // the first paint of a page seen before: its remembered layout at once, while the answers are asked (never moved
   // on this load: the search's result for these answers is remembered for the next)
   // (a band crossed: the page is laid out for its new band, from what is remembered there or by the solver)

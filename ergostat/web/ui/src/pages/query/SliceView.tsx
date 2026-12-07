@@ -1,3 +1,4 @@
+import type { DrawnSize } from "../../components/diagram/drawnSize";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent,
   type ReactNode } from "react";
 import { Button } from "../../components/ui";
@@ -166,13 +167,28 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
   const keys = useMemo(() => keysOf(plan), [plan]);
   const byKey = new Map(keys.map((k, i) => [k, i]));
   const all = keys.every((k) => k in answers);
+  // (each diagram section's drawing laid out before the sections are, its size the solver's fact: drawnSize.ts)
+  const [drawn, setDrawn] = useState<{ key: string; sizes: Record<string, DrawnSize> } | null>(null);
+  useEffect(() => {
+    if (!all) return;
+    let live = true;
+    const sizes: Record<string, DrawnSize> = {};
+    const done = () => { if (live) setDrawn({ key, sizes: { ...sizes } }); };
+    const late = window.setTimeout(done, 2500);
+    const defs = keys.map((k, i) => [k, defOf(plan.sections[i], i, fork, bind)] as const).filter(([, d]) => d.panel === "diagram");
+    (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.map(([k, d]) => drawnSizeOf(d as never, answers[k])
+      .then((z) => { if (z) sizes[k] = z; }).catch(() => undefined)))) : Promise.resolve())
+      .catch(() => undefined).finally(() => { window.clearTimeout(late); done(); });
+    return () => { live = false; window.clearTimeout(late); };
+  }, [all, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const solved: (Layout & { ms: number }) | null = useMemo(() => {
-    if (!band || !all) return null;
+    if (!band || !all || !drawn || drawn.key !== key) return null;
     const facts = keys.map((k, i) => {
       const s0 = plan.sections[i];
       const d = { ...defOf(s0, i, fork, bind), id: k, title: nameOf(s0, fork), solverView: fork ? s0.section : s0.section,
         ...(s0.scope ? { solverScope: s0.scope } : {}) };
-      return factsOf(d as never, i, answers[k], { id: null, repeated: false, folded: false }, "candidate");
+      const z = drawn.sizes[k];
+      return factsOf(d as never, i, z && answers[k] ? { ...answers[k], drawn: z } as Result : answers[k], { id: null, repeated: false, folded: false }, "candidate");
     });
     registerFacts(facts);
     const t = performance.now();
@@ -186,7 +202,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
     }
     (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text, ...(out.trace ? { trace: out.trace } : {}) };
     return out;
-  }, [band?.band, all, key, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [band?.band, all, key, explaining, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;

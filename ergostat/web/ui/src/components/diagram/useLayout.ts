@@ -29,19 +29,36 @@ export function processEmpty(ks: { name: string; states?: string[] }[]): string 
   return `No item of ${names} moved in the window${stateless.length ? `; ${stateless.join(", ")} ${stateless.length > 1 ? "have" : "has"} no states, so its items are mapped by their events` : ""}.`;
 }
 
+/** The key a graph's layout is made again by: its structure (and what else moves its parts) in a view. */
+export function layoutKey(g: any, view: ViewKey, show = "", snake?: { perRow: number }, values = false): string {
+  return g ? structureKey(g) + (view === "process" ? JSON.stringify([show, g.nodes.map((n: any) => n.count)]) : "")
+    + (view === "dynamics" && snake ? ` snake ${snake.perRow}` : "") + (view === "blocks" && values ? " values" : "") : "";
+}
+
+/** The layouts made lately, by view and key: the page's solver lays a diagram out to know its size (drawnSize.ts),
+ *  and the canvas then draws that same layout rather than making it again. */
+const LAID = new Map<string, Promise<Layout>>();
+export function laidOut(g: any, view: ViewKey, show = "", snake?: { perRow: number }, values = false): Promise<Layout> {
+  const k = `${view}|${layoutKey(g, view, show, snake, values)}`;
+  const had = LAID.get(k);
+  if (had) return had;
+  const run = view === "blocks" ? layoutBlocks(g, values) : view === "process" ? layoutProcess(g, (e) => pmLabel(e, show)) : layoutDynamics(g, snake);
+  LAID.set(k, run);
+  run.catch(() => LAID.delete(k));
+  while (LAID.size > 48) LAID.delete(LAID.keys().next().value as string);
+  return run;
+}
+
 /** The graph laid out (ELK, off the main thread's way): made again only when its structure changes, so new values
  *  are drawn where the parts already are. ``key`` changes with each new layout. */
 export function useDiagramLayout(g: any, view: ViewKey, show = "", snake?: { perRow: number }, values = false): { lay: Layout | null; key: string; error: string | null } {
-  const key = useMemo(() => (g ? structureKey(g) + (view === "process" ? JSON.stringify([show, g.nodes.map((n: any) => n.count)]) : "")
-    + (view === "dynamics" && snake ? ` snake ${snake.perRow}` : "") + (view === "blocks" && values ? " values" : "") : ""),
-  [g, view, show, snake?.perRow, values]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = useMemo(() => layoutKey(g, view, show, snake, values), [g, view, show, snake?.perRow, values]); // eslint-disable-line react-hooks/exhaustive-deps
   const [laid, setLaid] = useState<{ key: string; lay: Layout } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!g || !key || laid?.key === key) return;
     let gone = false;
-    const run = view === "blocks" ? layoutBlocks(g, values) : view === "process" ? layoutProcess(g, (e) => pmLabel(e, show)) : layoutDynamics(g, snake);
-    run.then((lay) => { if (!gone) { setLaid({ key, lay }); setError(null); } })
+    laidOut(g, view, show, snake, values).then((lay) => { if (!gone) { setLaid({ key, lay }); setError(null); } })
       .catch((e) => { if (!gone) setError(String(e?.message || e)); });
     return () => { gone = true; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps

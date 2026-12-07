@@ -317,8 +317,7 @@ def forms_at(name: str, opts: dict, chars: dict, px: float, built_only: bool = T
         if kind == "time-chart" and f["id"] == "sparks":
             form["plot"] = [max(48.0, min(220.0, px - 170)), v.SPARK_ROW_H]
         if kind == "diagram":
-            k, drawn = v._drawing_scale(st, px)
-            form["words"] = round(v.DRAW_LABEL * drawn, 2)
+            form["words"] = round(v.DRAW_LABEL * v._drawing_scale(st, px), 2)
         out.append(_floors(name, comp, form, chars, px))
     return out
 

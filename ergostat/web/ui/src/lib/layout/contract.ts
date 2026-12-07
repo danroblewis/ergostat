@@ -74,6 +74,9 @@ export interface Form {
   gestures: Gesture[];
   /** the psychological property function's result */
   contribution: Contribution;
+  /** false: what it draws is under the legibility floor (a drawing's words): the solver offers it only at the page's
+   *  full width, where nothing wider can be had (MODEL.md's legible[p,r,w]) */
+  legible?: boolean;
 }
 
 export interface ComponentModel {
@@ -113,8 +116,9 @@ function hiddenOf(kind: string, form: string, hd: Record<string, number>, st: St
   } else if (kind === "spans" && form === "strip") {
     v += role.writesRange && !role.writesClick ? 0.25 : 1 + Math.min(2, (st.lanes ?? 1) / 6);
   } else if (kind === "diagram") {
-    // (a drawing cut by its box, by its share; its words under the label floor; drawn reduced; panned for its height)
-    v += 4 * ((hd.cut ?? 0) / 100) + (form === "small" ? 0.75 : 0) + (hd.wires ? 0.5 : 0) + (hd.pans ? 1 : 0);
+    // (never cut by its box: always drawn whole; its words under the label floor (legal only at the page's full width);
+    // drawn reduced)
+    v += (hd.small ? 0.75 : 0) + (hd.wires ? 0.5 : 0);
   } else if (kind === "log") {
     v += 0.5 * share(hd.rows, st.rows) + (hd.overflowPx ? 2 : 0);
   } else if (kind === "bars") {
@@ -148,6 +152,7 @@ function vocabForms(kind: Kind, px: number, a: AnswerFacts, role: Role): Form[] 
         hidden: hiddenOf(kind, f.id, sk.hidden, st, role),
         said: f.reason + (hc === "box" ? `; ${PANEL_BOX} px box, ${sk.hidden.rows ?? 0} rows scroll` : hc === "tall" ? `; ${PANEL_TALL} px box, ${sk.hidden.rows ?? 0} rows scroll` : ""),
         gestures: sk.targets.map((t) => ({ kind: t.gesture, what: t.what as Gesture["what"], target: { w: t.box[2], h: t.box[3] } })),
+        ...(f.legible === false ? { legible: false } : {}),
         contribution: kind === "diagram" ? c(0.1, 3, px >= ROOMY ? 200 : 80, chunks) : kind === "document" ? c(0, 1, (a.stats?.chars ?? a.text) || 40, 1)
           : c(kind === "stat" ? 0.4 : 0, ink(marks, px, h), Math.round(sk.parts.length * 8), chunks),
       });
@@ -245,14 +250,16 @@ export const MODELS: Record<string, ComponentModel> = {
   "diagram-estimate": {
     kind: "diagram",
     forms(px, a) {
-      // (an ESTIMATE until the diagrams join the vocabulary: its drawing's width from its parts, diagramWidth; narrower
-      // than that it is clipped at its right edge, what it cuts counted as hidden by its share)
+      // (an ESTIMATE when its answer was not described: its drawing's width from its parts, diagramWidth; always drawn
+      // whole, fitted into its box, so a box narrower than that shrinks its words: under the floor, legal only at the
+      // page's full width)
       const nat = diagramWidth(a.nodes ?? 0);
-      const cut = nat > px ? Math.min(1, (nat - px) / nat) : 0;
+      const k = nat ? Math.min(1, (px - 40) / nat) : 1;
+      const legible = k >= 10 / 11;
       const roomy = px >= ROOMY;
-      return [{ fit: cut > 0.05 ? "clipped" : roomy ? "whole" : "narrow", height: roomy ? 430 : 330, minWidth: 300, natWidth: nat, hidden: 2 * cut + (roomy ? 0 : 0.5),
-        said: cut > 0.05 ? `clipped: about ${Math.round(100 * cut)}% of its drawing's width (${nat} px estimated from its ${a.nodes} parts) outside its box` : roomy ? "" : "drawn reduced: no names or values on its wires",
-        gestures: [], contribution: c(0.1, 3, roomy ? 200 : 80, 3) }];
+      return [{ fit: !legible ? "small" : roomy ? "whole" : "narrow", height: roomy ? 430 : 330, minWidth: 300, natWidth: nat, hidden: (legible ? 0 : 1.5) + (roomy ? 0 : 0.5),
+        said: !legible ? `fitted whole at ${Math.round(100 * k)}%: its words under the floor (${nat} px estimated from its ${a.nodes} parts)` : roomy ? "" : "drawn reduced: no names or values on its wires",
+        gestures: [], contribution: c(0.1, 3, roomy ? 200 : 80, 3), ...(legible ? {} : { legible: false }) }];
     },
   },
   // the page's query (a one-line box that grows with its lines: an ESTIMATE of one line and its margins)

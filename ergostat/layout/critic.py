@@ -593,12 +593,13 @@ def _hidden(placed: list, vw: float) -> list:
     for p in placed:
         if p["_kind"] == "diagram" and not p["_sk"]:
             nat = diagram_width(p["_stats"].get("nodes") or 0)
-            if nat and p["_w"] < 0.95 * nat:
-                cut = (nat - p["_w"]) / nat
+            k = min(1.0, (p["_w"] - v.DRAW_SIDES) / nat) if nat else 1.0
+            if nat and k < v.LABEL_FLOOR / v.DRAW_LABEL:
+                # (never clipped: the canvas always shows the whole drawing; too narrow, its words shrink)
                 out.append(finding("hidden", [title(p)], f"At {vw:g} px {title(p)} is {round(p['_w'])} px wide and its drawing "
-                                   f"about {nat:.0f} px (estimated from its {p['_stats']['nodes']} parts): about {cut:.0%} of it "
-                                   "is clipped at the right edge.", "Give it the page's width, or fold its systems.",
-                                   weight=1, status="estimate"))
+                                   f"about {nat:.0f} px (estimated from its {p['_stats']['nodes']} parts): drawn whole at "
+                                   f"{k:.0%}, its words under the {v.LABEL_FLOOR:g} px floor.",
+                                   "Give it the page's width, or fold its systems.", weight=1, status="estimate"))
         sk, f = p["_sk"], p["_form"]
         if not sk:
             continue
@@ -615,9 +616,9 @@ def _hidden(placed: list, vw: float) -> list:
             bits.append(f"{hd['series']} of its {p['_stats'].get('series')} series")
         if hd.get("axes"):
             bits.append("its axes (a sparkline a series)")
-        if hd.get("cut"):
-            bits.append(f"about {hd['cut']}% of its drawing's width (estimated from its {p['_stats'].get('nodes')} parts: "
-                        "it is cut at its right edge, panned to)")
+        if hd.get("small"):
+            bits.append(f"its drawing's words (drawn whole, fitted into its box, its smallest words under the "
+                        f"{v.LABEL_FLOOR:g} px floor)")
         if hd.get("rows") and p["_kind"] == "log":
             bits.append(f"{hd['rows']} of its events (they scroll, or are a page away)")
         if hd.get("overflowPx"):

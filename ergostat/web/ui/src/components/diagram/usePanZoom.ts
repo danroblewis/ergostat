@@ -10,13 +10,22 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
    its controls) or Esc lets it go. */
 export interface View { x: number; y: number; k: number }
 
-export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>, box?: RefObject<HTMLElement | null>) {
+/** The drawing taken up now, by what it draws (its canvas's scope): kept across the canvas being drawn again (the page
+ *  laid out anew as a dialog opened beside it), so it stays taken up until let go. */
+let takenUp: string | null = null;
+
+export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>, box?: RefObject<HTMLElement | null>, scope = "") {
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
   const moved = useRef(false);
-  const [active, setActive] = useState(false);
+  const [active, setActive0] = useState(() => !!scope && takenUp === scope);
   const on = useRef(false);
   on.current = active;
+  const setActive = useCallback((a: boolean) => {
+    setActive0(a);
+    if (a) takenUp = scope || null;
+    else if (takenUp === scope) takenUp = null;
+  }, [scope]);
 
   // let go: a press anywhere outside it (in the page, a dialog, the nav), or Esc
   useEffect(() => {
@@ -27,7 +36,7 @@ export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>, box?: RefObj
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("keydown", key);
     return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key); };
-  }, [active, box, svgRef]);
+  }, [active, box, svgRef, setActive]);
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -54,7 +63,7 @@ export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>, box?: RefObj
     if ((ev.target as Element).closest(".node, .edge, .sys-btn, .hull text")) return;
     setView((v) => { drag.current = { x: ev.clientX, y: ev.clientY, vx: v.x, vy: v.y, moved: false }; return v; });
     (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
-  }, []);
+  }, [setActive]);
   const onPointerMove = useCallback((ev: React.PointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     if (!d) return;
@@ -65,19 +74,17 @@ export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>, box?: RefObj
   }, []);
   const onPointerUp = useCallback(() => { drag.current = null; }, []);
 
-  /** Show the box ``b`` whole, centred (at most at full size, at least at ``floor``: what is still too big is shown from
-   *  its top left, to pan to the rest). ``h`` is the canvas's height when it is being sized to the drawing and is not
-   *  yet laid out at it. */
-  const fit = useCallback((b: { x: number; y: number; width: number; height: number } | null, top = 80, floor = 0, h?: number) => {
+  /** Show the box ``b`` whole, centred, at most at full size (the owner, 2026-12-06: "components should render without
+   *  anything overflowed": never a part of it outside the canvas to pan to). ``h`` is the canvas's height when it is
+   *  being sized to the drawing and is not yet laid out at it. */
+  const fit = useCallback((b: { x: number; y: number; width: number; height: number } | null, top = 80, h?: number, foot = 60) => {
     const svg = svgRef.current;
     if (!svg || !b) return;
     const r = svg.getBoundingClientRect();
-    const W = r.width - 40, H = (h ?? r.height) - top - 60;
-    const k = Math.max(floor, Math.min(1, W / Math.max(b.width, 1), H / Math.max(b.height, 1)));
+    const W = Math.max(1, r.width - 40), H = Math.max(1, (h ?? r.height) - top - foot);
+    const k = Math.min(1, W / Math.max(b.width, 1), H / Math.max(b.height, 1));
     moved.current = false;
-    const x = b.width * k > W ? 20 - b.x * k : 20 + (W - b.width * k) / 2 - b.x * k;
-    const y = b.height * k > H ? top - b.y * k : top + (H - b.height * k) / 2 - b.y * k;
-    setView({ k, x, y });
+    setView({ k, x: 20 + (W - b.width * k) / 2 - b.x * k, y: top + (H - b.height * k) / 2 - b.y * k });
   }, [svgRef]);
 
   const zoomBy = useCallback((f: number) => {
@@ -102,7 +109,7 @@ export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>, box?: RefObj
     if (arrows[ev.key]) { ev.preventDefault(); moved.current = true; const [dx, dy] = arrows[ev.key]; setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })); }
     else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); zoomBy(1.2); }
     else if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); zoomBy(1 / 1.2); }
-  }, [zoomBy]);
+  }, [zoomBy, setActive]);
 
   return { view, fit, zoomBy, panBy, moved, active, setActive,
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onKeyDown } };

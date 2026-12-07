@@ -1117,6 +1117,14 @@ code.hljs { padding: var(--sp-0) var(--sp-1); }
   .toolbar .sep { display: none; }
   .zoom { order: 3; align-self: flex-end; margin-bottom: var(--sp-2); }
   svg.canvas { height: 420px; flex: none; }
+  /* (a canvas sized to its drawing: as tall as its box leaves it, the zoom box under it; never a fixed height that
+     its box cuts) */
+  .canvas-sized svg.canvas { height: auto; flex: 1 1 auto; min-height: 0; }
+  /* (the Diagrams page's diagram, its toolbar and zoom box laid above and under its canvas: as tall as they are, never
+     a box shorter than what is in it) */
+  .panel.panel-diagram-controls { height: auto; }
+  .diagram-addressed, .diagram-addressed > .canvas-wrap { flex: none; min-width: 0; }
+  .diagram-addressed > .canvas-wrap { width: 100%; }
   .page { padding: var(--page-top); }
   .page h1 { font-size: var(--text-lg); }
   .detail dl { grid-template-columns: 7em minmax(0, 1fr); }

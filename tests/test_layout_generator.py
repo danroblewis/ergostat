@@ -16,9 +16,11 @@ from ergostat.layout import vocabulary as v
 PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.json").read_text())["pages"]
 # the renderings each captured page's candidates have today: a change to the catalogue or the size functions that
 # moves these is a change to what the solver is given, so it is seen and said in its commit
-COUNTS = {"aws-agents": 251, "aws-goal": 116, "aws-goals": 207, "aws-overview": 328, "aws-projection": 85,
-          "aws-q-goal": 33, "aws-q-projection": 24, "aws-q-system": 100, "aws-tickets": 194, "farm-goals": 210,
-          "farm-overview": 269, "farm-projection": 200, "farm-q-projection": 48, "farm-q-system": 92}
+# (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
+# no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
+COUNTS = {"aws-agents": 250, "aws-goal": 115, "aws-goals": 206, "aws-overview": 309, "aws-projection": 86,
+          "aws-q-goal": 32, "aws-q-projection": 25, "aws-q-system": 100, "aws-tickets": 194, "farm-goals": 210,
+          "farm-overview": 265, "farm-projection": 198, "farm-q-projection": 46, "farm-q-system": 86}
 
 
 def page(name: str) -> dict:
@@ -59,9 +61,9 @@ def test_every_rendering_has_its_constants_well_formed():
 def test_a_goal_page_its_loop_and_its_runs():
     p = page("aws-goal")
     loop = by_id(p["loop"]["renderings"])                    # $slice | as control: 10 parts, 6 layers
-    assert set(loop) == {"diagram:clipped", "diagram:small", "diagram:whole"}
+    assert set(loop) == {"diagram:fit", "diagram:small", "diagram:whole"}      # (never clipped: always drawn whole)
     whole = loop["diagram:whole"]
-    assert (whole["wmin"], whole["wmax"]) == (8, 12) and all(whole["legible"].values())
+    assert (whole["wmin"], whole["wmax"]) == (10, 12) and all(whole["legible"].values())
     assert whole["conv"]["structure"] == 1.0 and whole["conv"]["state"] == 0.7
     assert not any(loop["diagram:small"]["legible"].values())          # (its words under the 10 px floor)
     acted = by_id(p["acted"]["renderings"])                  # three failed runs, asked as spans

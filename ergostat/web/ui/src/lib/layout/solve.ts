@@ -272,6 +272,9 @@ class Rows {
     let fs: Form[];
     if (p.silent) fs = [ZERO_FORM];
     else fs = modelOf(p.kind, !!p.cfg).forms(px, p, role).filter((f) => f.vocab || px >= f.minWidth)
+      // (legible[p,r,w], docs/solver/MODEL.md: a form whose words are under the floor is legal only at the page's full
+      // width, where nothing wider can be had; narrower, a wider span is the way to draw it legibly)
+      .filter((f) => f.legible !== false || span === 12)
       // (one figure in parts drawn as sparklines side by side is small multiples: their shared frame is the row, and
       // little is lost without each one's axes (the owner loves the costs drawn so)
       .map((f) => (p.family && f.fit === "sparks" ? { ...f, hidden: f.hidden * 0.25, said: `${f.said}; small multiples with its siblings` } : f))

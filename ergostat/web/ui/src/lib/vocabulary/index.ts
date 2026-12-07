@@ -38,12 +38,18 @@ export interface Stats { rows?: number; columns?: number; tiles?: number; series
   lane_chars?: number; labels?: number; said?: number; fields?: number; chars?: number; label_chars?: number; lines?: number;
   nodes?: number; entries?: number;
   /** a drawing's layers (its longest path, the feedback edges cut) and the most parts in one layer (layeredOf) */
-  layers?: number; breadth?: number }
+  layers?: number; breadth?: number;
+  /** a drawing's own box at full size, laid out and measured before the page is (components/diagram/drawnSize.ts):
+   *  whole, and reduced (as a narrow panel draws it) */
+  drawn_w?: number; drawn_h?: number; reduced_w?: number; reduced_h?: number }
 
 export interface Part { id: string; role: string; box: Box; font?: number; fg?: string; hue?: string; est?: string }
 export interface Target { gesture: "click" | "drag"; what: string; box: Box; count: number; pitch: number }
 export interface Skeleton { form: string; box: Box; parts: Part[]; targets: Target[]; hidden: Record<string, number> }
-export interface Form { id: string; built: boolean; fits: boolean; reason: string; keeps: string[]; rank: number; legal?: boolean }
+export interface Form { id: string; built: boolean; fits: boolean; reason: string; keeps: string[]; rank: number; legal?: boolean;
+  /** false: what it draws is under the legibility floor (a drawing's words): legal only where nothing wider can be had,
+   *  the page's full width (lib/layout/solve.ts formsAt) */
+  legible?: boolean }
 export interface Size { minW: number; natW: number; minH: number; natH: number }
 
 // ---- the stylesheet's numbers (styles/style.css :root, panels.css, plots.css), in CSS px
@@ -69,8 +75,8 @@ const LANE_H = 22, LANE_GAP = SP[1], LETTER = 6.2, SPAN_AXIS = LINE_SM + SP[2];
 const ROOMY = 560;
 // C8 Document, C9–C11 drawings, C7 Log, C4 Bars, C12 Decisions (the Python's comments say where each number is from)
 const DOC_CHAR = TEXT * CHAR, FIELD_GAP_Y = SP[1], FIELD_GAP_X = SP[4], ROW_GAP_X = SP[5], HEAD_NAME = TEXT_XL * LEADING, CRUMBS = LINE + SP[1];
-const DRAW_SIDES = 40, DRAW_FOOT = 60, DRAW_TOP = 12, DRAW_FLOOR = 0.8, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
-const DRAW_MAX_W = 1100, DRAW_MAX_H = 700;
+const DRAW_SIDES = 40, DRAW_FOOT = 60, DRAW_TOP = 12, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
+const DRAW_MAX_W = 3000, DRAW_MAX_H = 1200;
 const LOG_ROW = SP[1] + LINE + SP[1] + HAIR, LOG_ROW_FULL = ROW_H, LOG_CHANGES_ROW = LINE + LINE_SM + SP[2], LOG_NAT_CHARS = 84, LOG_PAGE = 50;
 const BAR_ROW = LINE_SM, BAR_LABEL_MAX = 16 * TEXT_SM, BAR_NUM_W = 4 * TEXT_SM;
 const WAIT_PAD = SP[3], WAIT_BUTTON = 28, WAIT_CHAR = TEXT_SM * CHAR;
@@ -479,48 +485,58 @@ function docSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleto
 }
 
 // ---- C9–C11 the drawings
-export function drawingSizeOf(stats: Stats): [number, number] {
+/** A drawing's own width and height at full size, as a panel of width ``w`` draws it (reduced below ROOMY): measured
+ *  when it was laid out before the page (drawn_w, reduced_w ...), else an ESTIMATE from its layers (its longest path)
+ *  and breadth, or its count of parts, fitted to the drawings measured on the Story 1 pages (2026-12-06: about 130 px
+ *  a layer). */
+export function drawingSizeOf(stats: Stats, w?: number | null): [number, number] {
   const n = Math.max(0, int(stats.nodes, 0));
+  const small = w != null && w < ROOMY;
+  const mw = small ? (stats.reduced_w ?? stats.drawn_w) : stats.drawn_w, mh = small ? (stats.reduced_h ?? stats.drawn_h) : stats.drawn_h;
+  if (mw && mh && mw > 0 && mh > 0) return [r2(mw), r2(mh)];
   if (!n) return [0, 0];
-  // (a drawing laid out in layers, left to right: as wide as its layers and as tall as its broadest one; an ESTIMATE
-  // fitted by eye to the Overview's loop and stocks drawn alone (2026-12-06), until the diagrams describe themselves)
   const layers = int(stats.layers, 0), breadth = int(stats.breadth, 0);
-  if (layers > 0 && breadth > 0) return [Math.min(DRAW_MAX_W, 100 + 100 * layers), Math.min(DRAW_MAX_H, 60 + 70 * breadth)];
+  if (layers > 0 && breadth > 0) return [Math.min(DRAW_MAX_W, 100 + 130 * layers), Math.min(DRAW_MAX_H, 100 + 80 * breadth)];
   const cols = Math.ceil(Math.sqrt(n));
   return [Math.min(DRAW_MAX_W, 260 + 180 * cols), Math.min(DRAW_MAX_H, 30 + 150 * Math.ceil(n / cols))];
 }
-function drawingScale(stats: Stats, w: number): [number, number] {
-  const [natW] = drawingSizeOf(stats);
-  const k = natW ? Math.min(1, (w - DRAW_SIDES) / natW) : 1;
-  return [k, Math.max(DRAW_FLOOR, k)];
+/** The scale a drawing is drawn at in a panel ``w`` wide: the whole of it in its box (the canvas as tall as the drawing
+ *  at the scale its width allows, at most DRAW_GROW, then that height too), never above full size. */
+function drawingScale(stats: Stats, w: number): number {
+  const [natW, natH] = drawingSizeOf(stats, w);
+  if (!natW) return 1;
+  return Math.max(0, Math.min(1, (w - DRAW_SIDES) / natW, (DRAW_GROW - DRAW_TOP - DRAW_FOOT) / Math.max(1, natH)));
 }
+const drawingCanvas = (natH: number, k: number) => Math.min(DRAW_GROW, Math.max(DRAW_TOP + DRAW_FOOT + 48, natH * k + DRAW_TOP + DRAW_FOOT));
 function diagramSize(f: string, cfg: PanelCfg, stats: Stats, w?: number | null): Size {
-  const top = bodyTop(cfg), [natW, natH] = drawingSizeOf(stats);
-  const k = drawingScale(stats, w || natW + DRAW_SIDES)[1];
-  const canvas = Math.min(DRAW_GROW, Math.max(DRAW_TOP + DRAW_FOOT + 48, natH * k + DRAW_TOP + DRAW_FOOT));
+  const top = bodyTop(cfg), [natW, natH] = drawingSizeOf(stats, w);
+  const k = drawingScale(stats, w || natW + DRAW_SIDES);
+  // (the least width that draws it whole with its words over the floor)
   const legible = natW * (LABEL_FLOOR / DRAW_LABEL) + DRAW_SIDES;
-  return { minW: r2(natW ? Math.min(legible, 300) : 300), natW: r2(natW + DRAW_SIDES), minH: r2(top + DRAW_TOP + DRAW_FOOT + 48 + BODY_PAD), natH: r2(top + canvas + BODY_PAD) };
+  return { minW: r2(natW ? legible : 300), natW: r2(natW + DRAW_SIDES), minH: r2(top + DRAW_TOP + DRAW_FOOT + 48 + BODY_PAD), natH: r2(top + drawingCanvas(natH, k) + BODY_PAD) };
 }
 function diagramLadder(cfg: PanelCfg, stats: Stats, w: number): Form[] {
-  const [k, drawn] = drawingScale(stats, w), [natW] = drawingSizeOf(stats), n = int(stats.nodes, 0);
-  const legible = LABEL_FLOOR / DRAW_LABEL, small = (Math.floor(DRAW_LABEL * drawn * 10 + 0.5) / 10).toFixed(1);
+  const k = drawingScale(stats, w), [natW, natH] = drawingSizeOf(stats, w), n = int(stats.nodes, 0);
+  const legible = LABEL_FLOOR / DRAW_LABEL, small = (Math.floor(DRAW_LABEL * k * 10 + 0.5) / 10).toFixed(1);
+  const sized = stats.drawn_w ? "measured" : "estimated";
   const wires = w >= ROOMY ? "" : `; below ${n0(ROOMY)} px it is drawn reduced: no names or values on its wires`;
+  // (never a form that cuts it: the canvas always shows the whole drawing, so what a narrow box costs is its words'
+  // size, and under the floor it is legal only where nothing wider can be had)
   return [
-    form("whole", true, k >= 1, `whole: its ${n} parts about ${n0(natW)} px wide (estimated), at full size` + wires, [], 0),
-    form("fit", true, legible <= k && k < 1, `fitted to its width at ${n0(k * 100)}%: its smallest words ${small} px, over the ${n0(LABEL_FLOOR)} px floor` + wires, [], 1),
-    form("small", true, DRAW_FLOOR <= k && k < legible, `fitted at ${n0(drawn * 100)}%: its smallest words ${small} px, under the ${n0(LABEL_FLOOR)} px floor` + wires, [], 2),
-    form("clipped", true, k < DRAW_FLOOR, `drawn at ${n0(DRAW_FLOOR * 100)}% (the least it is drawn at) and cut: about ${n0(natW ? 100 * (1 - (w - DRAW_SIDES) / (DRAW_FLOOR * natW)) : 0)}% of its width is outside its box, panned to` + wires, [], 3),
+    form("whole", true, k >= 1, `whole: its ${n} parts ${n0(natW)} x ${n0(natH)} px (${sized}), at full size` + wires, [], 0),
+    form("fit", true, legible <= k && k < 1, `fitted whole into its box at ${n0(k * 100)}%: its smallest words ${small} px, over the ${n0(LABEL_FLOOR)} px floor` + wires, [], 1),
+    { ...form("small", true, k < legible, `fitted whole into its box at ${n0(k * 100)}%: its smallest words ${small} px, under the ${n0(LABEL_FLOOR)} px floor (it wants ${n0(natW * legible + DRAW_SIDES)} px)` + wires, [], 2), legible: false },
   ];
 }
 function diagramSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
-  const top = bodyTop(cfg), parts = frame(cfg, w), [natW, natH] = drawingSizeOf(stats), [k, drawn] = drawingScale(stats, w);
-  const canvas = Math.min(DRAW_GROW, Math.max(DRAW_TOP + DRAW_FOOT + 48, natH * drawn + DRAW_TOP + DRAW_FOOT));
-  const dw = Math.min(w - DRAW_SIDES, natW * drawn), dh = Math.min(canvas - DRAW_TOP - DRAW_FOOT, natH * drawn);
-  parts.push(part("drawing", "marks", box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), undefined, "ink", "xywh"));
-  parts.push(part("words", "label", box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), DRAW_LABEL * drawn, "ink", "xywh"));
-  const cut = natW && k < DRAW_FLOOR ? 1 - (w - DRAW_SIDES) / (DRAW_FLOOR * natW) : 0;
-  const tall = natH * drawn + DRAW_TOP + DRAW_FOOT > DRAW_GROW;
-  return sk(f, w, top + canvas + BODY_PAD, parts, [], { cut: Math.floor(cut * 100 + 0.5), wires: w < ROOMY ? 1 : 0, pans: tall ? 1 : 0 });
+  const top = bodyTop(cfg), parts = frame(cfg, w), [natW, natH] = drawingSizeOf(stats, w), k = drawingScale(stats, w);
+  const canvas = drawingCanvas(natH, k);
+  const dw = natW * k, dh = natH * k;
+  const x = DRAW_SIDES / 2 + Math.max(0, (w - DRAW_SIDES - dw) / 2), y = top + DRAW_TOP + Math.max(0, (canvas - DRAW_TOP - DRAW_FOOT - dh) / 2);
+  parts.push(part("drawing", "marks", box(x, y, dw, dh), undefined, "ink", "xywh"));
+  parts.push(part("words", "label", box(x, y, dw, dh), DRAW_LABEL * k, "ink", "xywh"));
+  const small = natW && k < LABEL_FLOOR / DRAW_LABEL ? 1 : 0;
+  return sk(f, w, top + canvas + BODY_PAD, parts, [], { small, wires: w < ROOMY ? 1 : 0 });
 }
 
 // ---- C7 Log

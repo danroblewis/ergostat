@@ -375,7 +375,9 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   if (kind === "diagram") {
     const nodes = ok.slice(0, 1).reduce((a, r) => a + (Array.isArray((r as { nodes?: unknown[] }).nodes) ? (r as unknown as { nodes: unknown[] }).nodes.length : 0), 0);
     const lay = ok.length ? layeredOf(ok[0]) : null;
-    return { cfg, stats: { nodes, ...(lay || {}) } };
+    // (its drawing laid out and measured before the page is, when it was: components/diagram/drawnSize.ts)
+    const z = (ok[0] as { drawn?: { w: number; h: number; rw: number; rh: number } } | undefined)?.drawn;
+    return { cfg, stats: { nodes, ...(lay || {}), ...(z ? { drawn_w: z.w, drawn_h: z.h, reduced_w: z.rw, reduced_h: z.rh } : {}) } };
   }
   if (kind === "log") {
     const evs = ok.reduce((a, r) => a + (Array.isArray((r as { events?: unknown[] }).events) ? (r as unknown as { events: unknown[] }).events.length : 0), 0);

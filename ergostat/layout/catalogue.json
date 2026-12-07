@@ -200,7 +200,7 @@
       "id": "C9-C11", "name": "Dynamics diagram, Blocks diagram, Process map", "kind": "diagram", "ids": ["C9", "C10", "C11"],
       "accepts": [{"shape": "dynamics"}, {"shape": "control"}, {"shape": "process"}],
       "options": {},
-      "size": {"from": "vocabulary", "vocabulary": "diagram", "held": "an estimate from its parts (vocabulary.py drawing_size_of) until the diagrams describe themselves, held to the drawn page within its tolerance", "tolerance": 64},
+      "size": {"from": "vocabulary", "vocabulary": "diagram", "held": "its drawing laid out and measured before the page is (drawnSize.ts), else an estimate from its parts (vocabulary.py drawing_size_of); always drawn whole, fitted into its box, held to the drawn page within its tolerance", "tolerance": 64},
       "forms": {"whole": "at full size", "fit": "fitted to its width, words over the floor", "small": "words under the 10 px floor", "clipped": "cut at its edge"},
       "conveys": {
         "structure": {"q": 1.0, "read": "its sub-model drawn as a textbook would", "sources": ["bible", "ghoniem"]},

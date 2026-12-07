@@ -34,13 +34,11 @@ export interface DiagramCanvasProps {
   children?: ReactNode;
   /** the drawing options (dynamicsDraw.ts: loops, layout, per-row; the Blocks view's values, live unless none) */
   draw?: DynamicsDraw;
-  /** sized to the drawing, not fitted into its box: the canvas as tall as the drawing at the scale it is drawn (full
-   *  size, or as small as the width needs but never below FLOOR), at most this many pixels (then panned) */
+  /** sized to the drawing: the canvas as tall as the drawing at the scale its width allows (full size, or as small as
+   *  the width needs), at most this many pixels (then fitted to that height too: never a part of it outside its box) */
   grow?: number;
 }
 
-/** The least scale a drawing sized to its panel is drawn at: below it, its words are too small to read; it pans. */
-export const FLOOR = 0.8;
 /** The room the fit leaves under a drawing (the zoom box) and at its sides. */
 const FOOT = 60, SIDES = 40;
 
@@ -89,26 +87,34 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const lay = useMemo(() => (sparks && laid.lay ? withSparks(laid.lay, g) : laid.lay), [laid.lay, sparks]); // eslint-disable-line react-hooks/exhaustive-deps
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const pz = usePanZoom(svgRef, wrapRef);
+  const pz = usePanZoom(svgRef, wrapRef, scope);
   const fittedFor = useRef("");
   const [tall, setTall] = useState<number | null>(null);
+  /** The room the fit leaves under the drawing: the zoom box's when it is drawn over the canvas, little when it is laid
+   *  under it (a narrow screen); and the height of what is laid in the box beside the canvas (that zoom box). */
+  const chrome = (): { foot: number; beside: number } => {
+    const wrap = wrapRef.current, svg = svgRef.current, zoom = wrap?.querySelector<HTMLElement>(":scope > .zoom");
+    const over = !zoom || getComputedStyle(zoom).position === "absolute";
+    return { foot: over ? FOOT : 12, beside: wrap && svg && wrap.clientHeight ? Math.max(0, wrap.clientHeight - svg.clientHeight) : 0 };
+  };
   /** the canvas's height for the drawing ``b`` when it is sized (grow): the drawing at the scale its width allows */
-  const heightFor = (b: ReturnType<typeof boundsOf>): number | undefined => {
+  const heightFor = (b: ReturnType<typeof boundsOf>, foot: number, beside: number): number | undefined => {
     if (!grow || !b) return undefined;
     const W = (svgRef.current?.getBoundingClientRect().width || 0) - SIDES;
-    const k = Math.max(FLOOR, Math.min(1, W / Math.max(b.width, 1)));
-    return Math.round(Math.min(grow, Math.max(fitTop + FOOT + 48, b.height * k + fitTop + FOOT)));
+    const k = Math.min(1, W / Math.max(b.width, 1));
+    return Math.round(Math.min(grow - beside, Math.max(fitTop + foot + 48, b.height * k + fitTop + foot)));
   };
   /** the room at the top the fit leaves: fitTop, or more when what is drawn over the canvas (a toolbar that wrapped to
    *  two lines, say) reaches lower, so the drawing's top-left is never under it */
   const topRoom = (): number => {
     const over = wrapRef.current?.querySelector<HTMLElement>(":scope > .toolbar");
-    return over ? Math.max(fitTop, over.offsetTop + over.offsetHeight + 12) : fitTop;
+    return over && getComputedStyle(over).position === "absolute" ? Math.max(fitTop, over.offsetTop + over.offsetHeight + 12) : fitTop;
   };
   const showWhole = (b: ReturnType<typeof boundsOf>) => {
-    const h = heightFor(b);
-    if (h != null) setTall(h);
-    pz.fit(b, topRoom(), grow ? FLOOR : 0, h);
+    const { foot, beside } = chrome();
+    const h = heightFor(b, foot, beside);
+    if (h != null) setTall(h + beside);
+    pz.fit(b, topRoom(), h, foot);
   };
   useEffect(() => {
     if (!lay) return;
@@ -117,6 +123,29 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
       fittedFor.current = scope;
     }
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // its box resized (the page laid out again, the window narrowed, a dialog beside it): shown whole again, unless the
+  // reader moved it by hand
+  const layNow = useRef(lay);
+  layNow.current = lay;
+  const wholeNow = useRef(showWhole);
+  wholeNow.current = showWhole;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === "undefined") return;
+    let had = "", raf = 0;
+    const ro = new ResizeObserver((es) => {
+      const r = es[0]?.contentRect;
+      const now = r ? `${Math.round(r.width)}x${Math.round(r.height)}` : "";
+      if (!r || now === had) return;
+      const first = !had;
+      had = now;
+      if (first || !layNow.current || pzNow.current.moved.current) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => wholeNow.current(boundsOf(layNow.current)));
+    });
+    ro.observe(svg);
+    return () => { ro.disconnect(); cancelAnimationFrame(raf); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // a dialog opened about a part (components/Dialog.tsx): the canvas narrows, its zoom kept (never fitted again), and
   // the part is panned into view when the narrowing hid it
   const pzNow = useRef(pz);

@@ -109,6 +109,11 @@ the same thing, the generator emits two candidates; the solver chooses between t
 ## 4. Constraints (each named, each general; over the variables above)
 
 1. **legal**: `wmin[p,ren[p]] ≤ w[p] ≤ wmax[p,ren[p]]` and `legible[p,ren[p],w[p]] = 1` when `on[p]`.
+   No rendering cuts what it draws: a drawing is always shown whole, fitted into its box, so what a narrow box costs
+   it is its words' size. `legible[p,r,w]` is 1 when its smallest words are over the floor at width w (its size measured
+   from its drawing laid out before the page is, else estimated). The page's solver today also lets such a form stand at
+   w = C, where nothing wider can be had (lib/vocabulary's diagram ladder marks it `legible: false`, lib/layout/solve.ts
+   formsAt keeps it only at the full width); the generator (generator.py) marks it 0 at every width.
 2. **grid**: `x[p] + w[p] ≤ C`; for shown p ≠ q: `x[p]+w[p] ≤ x[q] ∨ x[q]+w[q] ≤ x[p] ∨ y[p]+h[p] ≤ y[q] ∨ y[q]+h[q] ≤ y[p]`
    (no overlap; a solver's 2-D no-overlap / diffn).
 3. **coverage**: `served[g] ≥ need[g]` for every group with `imp[g] ≥ τ`; the purpose group served by a panel with
