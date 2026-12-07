@@ -24,13 +24,15 @@ import uuid
 
 log = logging.getLogger("ergostat")
 
-MOST_SECTIONS = 60
+MOST_SECTIONS = 80
+BODY_MOST = 1024 * 1024
 KEEP = 64
 _lock = threading.Lock()
 _solved: dict[str, dict] = {}                # key -> the result
 _previous: dict[tuple, dict] = {}            # (page, band) -> the last result
 _jobs: dict[str, dict] = {}                  # job id -> {key, status, started, result?, error?}
 _running: dict[str, str] = {}                # key -> job id
+_facts: dict[str, dict] = {}                 # key -> the instance solved (its facts: GET ...?job=ID&facts=1, to check)
 
 
 class Refused(ValueError):
@@ -59,6 +61,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
         return 400, {"error": "layout/solve: a JSON body"}
     try:
         page, sections, band, fold, width, params, drawn = _checked(d)
+        chrome = d.get("chrome") if isinstance(d.get("chrome"), int | float) and 0 <= d.get("chrome") <= 200 else 0
     except Refused as e:
         return 400, {"error": str(e)}
     try:
@@ -85,10 +88,13 @@ def post(live, body: bytes) -> tuple[int, dict]:
         pass
     answers = _ask(live, p, sections, params)
     asked_s = round(time.perf_counter() - t, 3)
-    inst = z3page.instance(sections, answers, band, drawn, fold, width)
+    inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,
                                   default=str).encode()).hexdigest()[:20]
     with _lock:
+        _facts[inst["hash"]] = inst
+        while len(_facts) > 8:
+            _facts.pop(next(iter(_facts)))
         if key in _solved:
             return 200, {"status": "solved", "key": key, "layout": _solved[key], "asked_s": asked_s, "cached": True}
         prev = _previous.get((page, band))
@@ -127,8 +133,10 @@ def post(live, body: bytes) -> tuple[int, dict]:
     return 202, {"status": "solving", "job": job, "key": key, "previous": prev, "asked_s": asked_s}
 
 
-def get(job: str | None) -> dict:
+def get(job: str | None, facts: str | None = None) -> dict:
     with _lock:
+        if facts:                                # (?facts=HASH: the instance a solved page's facts came from)
+            return {"hash": facts, "instance": _facts.get(facts)}
         x = _jobs.get(job or "")
         if x is None:
             return {"status": "unknown", "error": "no such job (it ended an hour ago, or the server restarted)"}

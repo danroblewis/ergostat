@@ -105,7 +105,7 @@ COLS = 12
 UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
 GAP = {"wide": 16, "medium": 12, "narrow": 12}                                      # description.ts GAPS row
-OPTIONS = {"height", "legend", "split", "spark", "layout", "form", "columns", "per-row"}              # the options the page applies (draw:)
+OPTIONS = {"height", "legend", "split", "spark", "layout", "form", "columns", "per-row", "part", "loose"}              # the options the page applies (draw:)
 
 
 def settings_of(given: dict | None) -> dict:
@@ -161,7 +161,7 @@ def _graph_of(sections: list[dict], answers: dict) -> dict:
 
 
 def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,
-             fold: int = 860, width: int | None = None, base: str = "") -> dict:
+             fold: int = 860, width: int | None = None, base: str = "", chrome: int = 0) -> dict:
     """The page's instance from its sections (each ``{key, title, kind, section, label?, projection?}``: ``kind`` the
     component its configuration names) and their answers (by key), with the diagrams' drawn sizes (by key, drawnSize.ts
     ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
@@ -188,6 +188,24 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         # (a stock-and-flow drawing laid out as a snake of N stocks a row: its size measured by the page, `KEY|snake:N`;
         # each a rendering of the diagram with the draw options layout: snake, per-row: N)
         for vk, vz in sorted((drawn or {}).items()):
+            # (one connected part of the drawing, or the whole without what is wired to nothing: the page cut it by
+            # graph analysis (lib/layout/split.ts, the same as DiagramPanel draws with draw: part / loose) and measured
+            # it, `KEY|part:I` and `KEY|loose`, with its nodes: a rendering of the section drawing that part only)
+            if isinstance(vz, dict) and (vk.startswith(s["key"] + "|part:") or vk == s["key"] + "|loose") \
+                    and isinstance(vz.get("nodes"), list):
+                ids = {str(x) for x in vz["nodes"]}
+                sub = {**a, "nodes": [n for n in a.get("nodes") or [] if isinstance(n, dict) and str(n.get("id")) in ids],
+                       "edges": [e for e in a.get("edges") or [] if isinstance(e, dict)
+                                 and str(e.get("source", e.get("from"))) in ids and str(e.get("target", e.get("to"))) in ids],
+                       "drawn": {k: vz[k] for k in ("w", "h", "rw", "rh") if k in vz}}
+                chv = characteristics(sub)
+                opt = {"part": int(vk.rsplit(":", 1)[1])} if "|part:" in vk else {"loose": "drop"}
+                tag = ",".join(f"{k}={x}" for k, x in opt.items())
+                for r in G.renderings(chv, own, band):
+                    if r["component"] == "diagram":
+                        rs.append({**r, "id": f"diagram[{tag}]:{r['form']}", "options": {**r["options"], **opt},
+                                   "_chars": chv, "_nodes": ids})
+                continue
             if not vk.startswith(s["key"] + "|snake:") or not isinstance(vz, dict):
                 continue
             n = int(vk.rsplit(":", 1)[1])
@@ -221,7 +239,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                 for w in spans:
                     if w not in r["H"]:
                         continue
-                    c["options"].append(_option(c, r, w, band, fold))
+                    c["options"].append(_option(c, r, w, band, fold, chrome))
             if c["options"]:
                 cands.append(c)
     tks: dict = {}
@@ -237,14 +255,15 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
     return inst
 
 
-def _option(c: dict, r: dict, w: int, band: str, fold: int) -> dict:
-    """One (rendering, span) of a candidate, with every constant the model reads at it."""
+def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> dict:
+    """One (rendering, span) of a candidate, with every constant the model reads at it. ``chrome``: what the page draws
+    over each panel (the slice view's heading and count line, measured by the page): part of its height."""
     px = cat.grid_px(w, band)
-    h = int(math.ceil(r["H"][w]))
+    h = int(math.ceil(r["H"][w])) + int(chrome)
     ch = r.get("_chars") or c["chars"]
-    pr = E.predict(r["component"], {k: x for k, x in r["options"].items() if k not in ("layout", "per-row")}, r["form"],
+    pr = E.predict(r["component"], {k: x for k, x in r["options"].items() if k not in ("layout", "per-row", "part", "loose")}, r["form"],
                    ch, px, c["title"])
-    di, ti = E.data_ink(pr["els"], (px, h))
+    di, ti = E.data_ink(pr["els"], (px, h - int(chrome)))
     comp = r["component"]
     ld = TK.load(c["takeaways"], r, w, h, ch, band)   # (the takeaways it conveys, the elements they rest on)
     eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
@@ -254,7 +273,16 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int) -> dict:
             "load": int(ld["elements"]), "looks": eye["looks"],
             "answer_top": int(eye["answer_top"]) if eye["answer_top"] is not None else None,
             "numbers": int(eye["numbers"]),
-            "conveys": list(ld["takeaways"])}
+            "conveys": [t for t in ld["takeaways"] if _drawn_in(c, t, r.get("_nodes"))]}
+
+
+def _drawn_in(c: dict, tid: str, nodes: set | None) -> bool:
+    """Whether a takeaway's nodes are in a rendering that draws only some of the drawing's nodes (a part)."""
+    if nodes is None:
+        return True
+    t = next((x for x in c["takeaways"] if x["id"] == tid), None)
+    refs = [r for r in (t or {}).get("rests_on") or [] if str(r).startswith("node:")]
+    return all(str(r)[5:] in nodes for r in refs)
 
 
 def _signature(inst: dict) -> list:
@@ -597,9 +625,9 @@ class Model:
 
 def _fact(f: str, xs: list[dict]) -> str:
     opts = [o for x in xs for o in x["candidate"]["options"]]
-    if f == "legible":
-        why = next((o["why"] for o in opts if o["why"]), "")
-        return f": {why}" if why else ""
+    if f == "legible":                           # (at its widest span: the most it can be)
+        why = max(((o["w"], o["why"]) for o in opts if o["why"]), default=(0, ""))[1]
+        return f": at its widest, {why}" if why else ""
     if f == "dense":
         best = max((round(100 * o["data_ink"] / max(1, o["data_ink"] + o["template_ink"])) for o in opts), default=0)
         return f": its best data-ink {best}%"

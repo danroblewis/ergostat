@@ -23,11 +23,15 @@ def main(argv: list[str]) -> int:
         pg = ctx.new_page()
         pg.goto(base + path)
         pg.wait_for_function("() => window.__ergostatLayout && window.__ergostatLayout.model", timeout=600_000)
+        pg.wait_for_timeout(5000)              # (the panels drawn and placed: the drawn checks measured)
         got = json.loads(pg.evaluate("() => JSON.stringify(window.__ergostatLayout.model)"))
+        drawn = json.loads(pg.evaluate("() => JSON.stringify(window.__ergostatLayout.drawnFindings || [])"))
         br.close()
     print(f"{path}: {len(got.get('order') or [])} drawn, first screen {got.get('fill_first')} covered, "
           f"data-ink {got.get('data_ink_page')}, solved in {got.get('profile', {}).get('total')} s")
-    found = got.get("review") or []
+    found = (got.get("review") or []) + drawn
+    first = [k for k in got.get("order") or [] if (got.get("placed") or {}).get(k, {}).get("top")]
+    print("  first screen: " + "; ".join(f"{k} ({got['placed'][k]['rid']})" for k in first))
     for f in found:
         print(f"  [{f['check']}] {f['severity']}: {f['finding']}" + (f" -- {f['because']}" if f.get("because") else ""))
     if not found:

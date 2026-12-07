@@ -269,6 +269,9 @@ def _table(a: dict) -> dict:
                 "chars": _text_stats([_chars(v, typ) for v in vals])}
         if c.get("unit"):
             info["unit"] = c["unit"]
+        if present and all(isinstance(v, str) and (v.startswith("/") or v.startswith("http://")
+                                                   or v.startswith("https://")) for v in present):
+            info["address"] = True            # (each value a page's address: the page's template, not data to read)
         nums = [x for x in (_num(v) for v in present) if x is not None]
         if typ in ("number", "duration", "share", "time") and nums:
             info.update(_range(nums))

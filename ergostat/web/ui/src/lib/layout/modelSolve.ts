@@ -21,7 +21,7 @@ export const modelBackend = (): boolean => {
 };
 
 export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string }
-export interface ModelInput { page: string; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
+export interface ModelInput { page: string; chrome?: number; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
   drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
 
 export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
@@ -160,7 +160,20 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
       el.style.position = "relative";
       el.style.height = `${Math.ceil(bottom)}px`;
       const g = window as unknown as { __ergostatLayout?: Record<string, unknown> };
-      if (g.__ergostatLayout) g.__ergostatLayout.residuals = residuals;
+      if (g.__ergostatLayout) {
+        g.__ergostatLayout.residuals = residuals;
+        // (the page review's drawn checks: a panel drawn far from its height fact, or drawn with almost nothing in it,
+        // is a fact that does not match its drawing: ergostat/layout/review.py's h, said here where it is measured)
+        g.__ergostatLayout.drawnFindings = keys.filter((k) => k in residuals).flatMap((k) => {
+          const p = placed[k], r = residuals[k], d = drawnH[k];
+          const out: { check: string; severity: string; panel: string; finding: string }[] = [];
+          if (Math.abs(r) > Math.max(80, 0.4 * p.h)) out.push({ check: "h", severity: "medium", panel: k,
+            finding: `${k} is drawn ${Math.round(d)} px tall where its facts said ${p.h} px (${r > 0 ? "+" : ""}${r})` });
+          if (d < 0.5 * p.h && d < 120) out.push({ check: "c", severity: "high", panel: k,
+            finding: `${k} is drawn ${Math.round(d)} px tall: almost nothing of its data is drawn` });
+          return out;
+        });
+      }
     };
     const ro = new ResizeObserver(() => place());
     ro.observe(el);

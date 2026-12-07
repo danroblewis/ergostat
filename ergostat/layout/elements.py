@@ -72,6 +72,7 @@ def predict(component: str, opts: dict, form: str, chars: dict, w_px: float, tit
     if kind in ("table", "decisions", "bars", "document"):
         colspec = {c["name"]: c for c in cat.table_columns(chars)} if kind in ("table", "bars") else {}
         means = {str(c.get("name")): float((c.get("chars") or {}).get("mean") or 4) for c in chars.get("column") or []}
+        addresses = {str(c.get("name")) for c in chars.get("column") or [] if c.get("address")}
         if chars.get("shape") == "series":
             means = {"series": float(((chars.get("text") or {}).get("names") or {}).get("mean") or 10),
                      **{k: 4.0 for k in ("last", "avg", "min", "max")}}
@@ -87,7 +88,8 @@ def predict(component: str, opts: dict, form: str, chars: dict, w_px: float, tit
                 n = means.get(name, colspec.get(name, {}).get("chars", 8) * 0.6)
                 ww, hh = _words(n, v.TEXT)
                 ww = min(ww, max(0.0, c["box"][2] - v.CELL_PAD_R))
-                add(f"{r['id']}/{name}", "cell", [c["box"][0], r["box"][1] + 6, ww, hh], True, ww * hh, v.TEXT)
+                add(f"{r['id']}/{name}", "cell", [c["box"][0], r["box"][1] + 6, ww, hh], name not in addresses,
+                    ww * hh, v.TEXT)           # (a column of page addresses: template ink, not data)
         if kind in ("bars",):
             for r in rows:
                 add(f"{r['id']}/bar", "bar", [w_px * 0.3, r["box"][1] + 3, w_px * 0.4, r["box"][3] - 6], True,

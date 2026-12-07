@@ -1499,7 +1499,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return saved_one(p, f"ergostat.query/{name}") if name else listing(p)
     if head == "layout" and name == "solve":       # a constraint-model solve's progress (web/layout_solve.py)
         from .layout_solve import get as layout_solved
-        return layout_solved(one("job"))
+        return layout_solved(one("job"), one("facts"))
     if head == "layouts":                         # the last layout a page was seen in, per band (layoutmemory.py)
         from ..layoutmemory import get as layout
         return layout(p, one("page"))
@@ -1849,8 +1849,12 @@ def handler(project):
                     from ..savedqueries import post as saved_queries
                     code, data = saved_queries(live, u.path.removeprefix("/api/"), body)
                 elif u.path == "/api/layout/solve":   # a page laid out by the constraint model (layout/z3page.py)
+                    from .layout_solve import BODY_MOST as LAYOUT_MOST
                     from .layout_solve import post as layout_solve
-                    code, data = layout_solve(live, body)
+                    if n > len(body):                 # (its sections and each drawing's parts measured: up to 1 MB)
+                        body += self.rfile.read(min(n, LAYOUT_MOST) - len(body))
+                    code, data = (413, {"error": "layout/solve: a body of at most 1 MB"}) if n > LAYOUT_MOST else \
+                        layout_solve(live, body)
                 elif u.path == "/api/layouts/seen":   # a page seen laid out: kept only when it changed
                     from ..layoutmemory import post as layout_seen
                     code, data = layout_seen(live, body)

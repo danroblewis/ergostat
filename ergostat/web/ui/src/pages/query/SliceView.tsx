@@ -11,6 +11,7 @@ import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
 import { arranged, type Cell, type Measure } from "./sliceLayout";
 import { factsOf, modelText } from "../../lib/layout/facts";
+import { drawingPart, partsOf } from "../../lib/layout/split";
 import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
@@ -202,13 +203,29 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     const done = () => { if (live) setDrawn({ key, sizes: { ...sizes } }); };
     const late = window.setTimeout(done, 2500);
     const defs = keys.map((k, i) => [k, defOf(plan.sections[i], i, fork, bind)] as const).filter(([, d]) => d.panel === "diagram");
-    // (for the constraint model, each stock-and-flow drawing also laid out as a snake of 3, 4 and 6 stocks a row:
-    // renderings it may choose, each size measured here once, `KEY|snake:N`)
-    const variants = (d: PanelDef) => (backend && /\|\s*as\s+dynamics\s*$/.test(String((d.query as { model?: string })?.model || ""))
-      ? [3, 4, 6].map((n) => [`|snake:${n}`, { ...d, draw: { ...(d.draw || {}), layout: "snake", "per-row": n } }] as const) : []);
+    // (for the constraint model, each drawing also measured as the renderings it may choose: a stock-and-flow
+    // drawing as a snake of 3, 4 and 6 stocks a row, `KEY|snake:N`; each connected part alone, `KEY|part:I`, and the
+    // whole without what is wired to nothing, `KEY|loose`, cut by graph analysis as DiagramPanel draws them
+    // (lib/layout/split.ts), each with its nodes)
+    type Variant = readonly [string, PanelDef, Result | undefined, string[] | undefined];
+    const variants = (k: string, d: PanelDef): Variant[] => {
+      if (!backend) return [];
+      const a = answers[k];
+      const out: Variant[] = /\|\s*as\s+dynamics\s*$/.test(String((d.query as { model?: string })?.model || ""))
+        ? [3, 4, 6].map((n) => [`|snake:${n}`, { ...d, draw: { ...(d.draw || {}), layout: "snake", "per-row": n } }, a, undefined] as const) : [];
+      if (!a || a.error) return out;
+      const { parts, loose } = partsOf(a);
+      const ids = (x: unknown) => ((x as { nodes?: { id: unknown }[] }).nodes || []).map((n) => String(n.id));
+      if (parts.length >= 2 && parts.length <= 8) parts.forEach((_, i) => {
+        const sub = drawingPart(a, i);
+        out.push([`|part:${i}`, { ...d, draw: { ...(d.draw || {}), part: i, loose: "quiet" } }, sub, ids(sub)]);
+      });
+      if (loose.length) { const sub = drawingPart(a); out.push(["|loose", { ...d, draw: { ...(d.draw || {}), loose: "drop" } }, sub, ids(sub)]); }
+      return out;
+    };
     (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.flatMap(([k, d]) =>
-      [["", d] as const, ...variants(d)].map(([v, dv]) => drawnSizeOf(dv as never, answers[k])
-      .then((z) => { if (z) sizes[k + v] = z; }).catch(() => undefined))))) : Promise.resolve())
+      [["", d, answers[k], undefined] as Variant, ...variants(k, d)].map(([v, dv, av, nodes]) => drawnSizeOf(dv as never, av)
+      .then((z) => { if (z) sizes[k + v] = (nodes ? { ...z, nodes } : z) as DrawnSize; }).catch(() => undefined))))) : Promise.resolve())
       .catch(() => undefined).finally(() => { window.clearTimeout(late); done(); });
     return () => { live = false; window.clearTimeout(late); };
   }, [all, key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -217,7 +234,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const modelInput = useMemo<ModelInput | null>(() => {
     if (!backend || !band || !all || !drawn || drawn.key !== key) return null;
     const params = Object.fromEntries(Object.entries(bind).filter(([k, v]) => v && ["system", "projection", "item", "agent", "goal", "session"].includes(k)));
-    return { page: `/query?q=${text}`, band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
+    // (what the slice view draws over each panel: a section's heading and count line, measured on a section drawn)
+    const sec = host.current?.querySelector<HTMLElement>("section.slice-section:not([hidden])");
+    const panel = sec?.querySelector<HTMLElement>(".panel");
+    const chrome = sec && panel ? Math.max(0, Math.round(panel.getBoundingClientRect().top - sec.getBoundingClientRect().top)) : 0;
+    return { page: `/query?q=${text}`, chrome, band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
       drawn: drawn.sizes as never,
       sections: keys.map((k, i) => { const s0 = plan.sections[i]; const d = defOf(s0, i, fork, bind);
         // (asked exactly as its panel asks it: its query's words, lib/presets.ts `words`)
