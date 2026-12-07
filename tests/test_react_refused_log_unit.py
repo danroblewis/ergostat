@@ -54,6 +54,7 @@ dashboards:
       - {panel: table, title: Refused, note: "Events recorded that changed nothing.", query: {model: "all | item task/1 | items | refused | as table"}, draw: {columns: [{name: time, format: time}, {name: link, title: event, format: link, to: path, text: "{type}"}, {name: form, title: as}, {name: why}]}, quiet: true, size: full}
       - {panel: table, title: Nothing refused, query: {model: "all | item task/2 | items | refused | as table"}, quiet: true}
       - {panel: document, title: A log, query: {sql: "select 'one' || char(10) || 'two' || char(10) || 'three' || char(10) || 'four' as log"}, draw: {format: log-tail, lines: 2}}
+      - {panel: document, title: A definition, query: {model: "all | projection task | definition | as document"}}
       - {panel: document, title: A text, query: {sql: "select 'one' || char(10) || 'two' || char(10) || 'three' as t"}, draw: {format: code, lines: 2}}
       - {panel: table, title: Goals, query: {model: "all | where kind = goal | show name, keeps, unit | as table"}}
       - {panel: table, title: Where it is, query: {sql: "select 'running-on-time' as goal, 0.25 as now, 'hours' as unit, 0 as lo, 0.35 as hi"}, draw: {columns: [{name: goal}, {name: now, format: number, unit: "{unit}"}, {name: where, format: indicator, value: now, band: [lo, hi], scale: [0, 0.7], unit: "{unit}"}]}}
@@ -97,6 +98,12 @@ def test_refused_a_log_tail_and_a_setpoint_in_its_unit_are_drawn(browser, site):
     text = pg.locator(".panel-kind-document", has_text="A text")
     text.locator("button[data-more]", has_text="Show all 3 lines").wait_for(timeout=WAIT)
     assert "three" not in text.locator("pre, code").first.inner_text()                   # its first 2
+
+    # a document whose draw names no format takes its answer's own: a definition is YAML, drawn as code as its part's
+    # page draws it, never as paragraphs of words (the page solver's quick layout drew the blocks' definitions so)
+    defn = pg.locator(".panel-kind-document", has_text="task-arrived")
+    defn.locator("pre code").wait_for(timeout=WAIT)
+    assert "task-arrived:" in defn.locator("pre code").inner_text() and defn.locator("p").count() == 0
 
     goals = pg.locator(".panel-kind-table", has_text="Goals")
     goals.locator("tbody tr").first.wait_for(timeout=WAIT)

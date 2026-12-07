@@ -8,6 +8,7 @@ import { useStatus } from "../../../state/status";
 import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
 import { bucketed, coarsened, seriesOf, type Drawn, type Span, type TSeries } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
+import { docDraw } from "../../../lib/layout/facts";
 import { useTime } from "../../../state/time";
 import { chosenSaid, expandScope, named, RowScope, useHovered, useOffer, useScope, varsFor, wordsOf } from "../../../state/variables";
 import { PanelFrame } from "../../charts/PanelView";
@@ -694,7 +695,9 @@ function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
         // a page's head (crumbs: address), or a heading of its own (heading: 1 to 3): its name, kind and facts
         const fieldCols = Array.isArray(c.draw.columns)
           ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) as ColumnDef[] : undefined;
-        const head = (c.draw.crumbs || c.draw.heading) && (c.draw.format || "markdown") === "fields"
+        // (its format: the one its draw names, else its answer's own: a definition is YAML, drawn as its part's page draws it)
+        const format = String(docDraw(c.draw, rowsResult(c) as Result | undefined).format || "markdown");
+        const head = (c.draw.crumbs || c.draw.heading) && format === "fields"
           ? { crumbs: c.draw.crumbs ? crumbs(headWord(c.draw.kind, rows[0], "kind"), headWord(c.draw.name, rows[0], "name")) : [],
               kind: c.draw.kind, name: c.draw.name, trail: !!c.draw.trail,
               level: typeof c.draw.heading === "number" ? c.draw.heading : undefined,
@@ -702,7 +705,7 @@ function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
         const types = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
         const units = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; unit?: string }[]).map((x) => [x.name, x.unit]));
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
-          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={c.draw.format || "markdown"} fold={c.draw.fold} layout={c.draw.layout}
+          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={format} fold={c.draw.fold} layout={c.draw.layout}
             head={head} against={otherOf(rs[0])} context={diff?.context} lines={typeof c.draw.lines === "number" ? c.draw.lines : undefined}
             types={types} units={units} columns={head ? undefined : fieldCols}
             meta={(rowsResult(c)?.columns || []) as FieldMeta[]} />);

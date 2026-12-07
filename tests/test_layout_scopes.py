@@ -5,6 +5,7 @@ charges what it says it charges, on layouts written out (the critic), never on w
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -66,7 +67,7 @@ def got(tmp_path_factory):
     if not esbuild.exists() or not shutil.which("node"):
         pytest.skip("no esbuild or node here to run the page's solver")
     tmp = tmp_path_factory.mktemp("scopes")
-    entry = UI / ".scope-terms-test.ts"
+    entry = UI / f".scope-terms-test-{os.getpid()}.ts"     # (one a process: a parallel run's workers each bundle their own)
     entry.write_text(RUNNER)
     try:
         bundle = tmp / "scopes.cjs"

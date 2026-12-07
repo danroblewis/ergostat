@@ -238,6 +238,7 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
     if ok and ok[0].get("rows"):
         first = dict(zip(cols, ok[0]["rows"][0])) if isinstance(ok[0]["rows"][0], list) else dict(ok[0]["rows"][0])
     if kind == "document":
+        d = doc_draw(d, ok[0] if ok else None)
         cfg.update(document_cfg(d))
         return cfg, document_stats(d, cols, first), bool(ok)
     if kind in ("diagram", "graph"):
@@ -323,6 +324,14 @@ def _topo(ids: list, dag: dict) -> list:
                 seen.add(v)
                 stack.append((v, iter(dag[v])))
     return order[::-1]
+
+
+def doc_draw(d: dict, answer: dict | None) -> dict:
+    """A document's options with its format: the one its draw names, else its answer's own (a definition is YAML, a
+    log its tail), as the page draws it (lib/layout/facts.ts docDraw, panels/kinds/general.tsx)."""
+    if d.get("format") or not isinstance(answer, dict) or not isinstance(answer.get("format"), str):
+        return d
+    return {**d, "format": answer["format"]}
 
 
 def document_cfg(d: dict) -> dict:
@@ -510,7 +519,7 @@ def information_of(p: dict, results: list) -> tuple[float, str, bool]:
         return 1.0, "", False
     if p.get("none_is_answer") and not any(r.get("rows") or r.get("series") for r in ok):
         return 1.0, "", False                                     # (its empty words are its answer: never "nothing")
-    r, k, d = ok[0], p.get("_kind"), p.get("draw") or {}
+    r, k, d = ok[0], p.get("_kind"), doc_draw(p.get("draw") or {}, ok[0])
     cols = [c["name"] if isinstance(c, dict) else str(c) for c in r.get("columns") or []]
     rows = [dict(zip(cols, x)) if isinstance(x, list) else dict(x) for x in r.get("rows") or []]
     blank = lambda x: x is None or x == "" or x == []          # noqa: E731

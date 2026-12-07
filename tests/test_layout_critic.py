@@ -101,3 +101,14 @@ def test_a_page_as_the_solver_drew_it_is_read_with_its_spans_sections_and_gaps()
     assert boxes["reader"][2] > 3 * boxes["writer"][2]              # (c12 against c4)
     assert boxes["reader"][1] >= boxes["writer"][1] + boxes["writer"][3] + 48 + critic.ROW_HEAD - 1
     assert "reading-order" not in rules(r)
+
+
+def test_a_document_whose_draw_names_no_format_is_sized_in_its_answers_own():
+    """A definition's answer says its format (YAML): drawn as code, as its part's page draws it, so the vocabulary
+    sizes it as code (critic.doc_draw, the page's facts.ts docDraw); a format the draw names is kept."""
+    from ergostat.layout import critic as C
+    a = {"shape": "document", "format": "yaml", "text": "a: {type: program}\n\nb: {type: program}",
+         "columns": [{"name": "text"}], "rows": [["a: {type: program}\n\nb: {type: program}"]]}
+    assert C.stats_of("document", {"draw": {}}, [a])[0]["format"] == "code"
+    assert C.stats_of("document", {"draw": {"format": "markdown"}}, [a])[0]["format"] == "text"
+    assert C.doc_draw({}, {"shape": "table"}) == {}

@@ -287,7 +287,7 @@ const numbersOf = (s: Record<string, unknown>): number[] => {
 export function informationOf(def: Def, kind: string, result: Result | undefined, rows: Record<string, unknown>[], cols: string[]): { info: number; said: string; prose: boolean } {
   const none = { info: 1, said: "", prose: false };
   if (!result || result.error || Array.isArray(def.query)) return none;     // (asked several, or not answered: not judged)
-  const draw = (def.draw || {}) as Record<string, any>;
+  const draw = kind === "document" ? docDraw((def.draw || {}) as Record<string, any>, result) : (def.draw || {}) as Record<string, any>;
   if (kind === "table" || kind === "bars") {
     if (!rows.length) return none;
     const named = (Array.isArray(draw.columns) ? draw.columns : []).map((c: unknown) => (c && typeof c === "object" ? String((c as { name?: unknown }).name ?? "") : String(c)))
@@ -396,7 +396,7 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
     const key = (s: S, i: number) => (d.split === "series" ? String(i) : `${s.kind}|${s.unit ?? ""}`);   // (one unit a pane: lib/timechart panes)
     return { cfg, stats: { series: Math.max(1, series), panes: Math.max(1, new Set(ss.map(key)).size) } };
   }
-  if (kind === "document") return { cfg: { ...cfg, ...documentCfg(d) }, stats: documentStats(d, cols, rows) };
+  if (kind === "document") { const dd = docDraw(d, result); return { cfg: { ...cfg, ...documentCfg(dd) }, stats: documentStats(dd, cols, rows) }; }
   if (kind === "diagram") {
     const nodes = ok.slice(0, 1).reduce((a, r) => a + (Array.isArray((r as { nodes?: unknown[] }).nodes) ? (r as unknown as { nodes: unknown[] }).nodes.length : 0), 0);
     const lay = ok.length ? layeredOf(ok[0]) : null;
@@ -420,6 +420,13 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   const laneCol = typeof d.lane === "string" ? d.lane : d.lane && typeof d.lane === "object" ? String(d.lane.column ?? "") : "";
   const distinctLanes = new Set(rows.map((r) => r[laneCol]).filter((x) => laneCol && x != null));
   return { cfg, stats: { lanes: Math.max(1, distinctLanes.size), lane_chars: distinctLanes.size ? Math.max(...[...distinctLanes].map((x) => String(x).length)) : 8, labels: 0 } };
+}
+
+/** A document's options with its format: the one its draw names, else its answer's own (a definition is YAML, a log
+ *  its tail), as the page draws it (critic.py doc_draw; panels/kinds/general.tsx). */
+export function docDraw(d: Record<string, any>, result: Result | undefined): Record<string, any> {
+  const own = result && typeof (result as { format?: unknown }).format === "string" ? String((result as { format?: unknown }).format) : "";
+  return d.format || !own ? d : { ...d, format: own };
 }
 
 /** A document's options as the vocabulary reads them (critic.py document_cfg): its format (fields, a row of fields,
