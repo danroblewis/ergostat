@@ -108,18 +108,23 @@ def _says(d: dict) -> dict:
 
 
 def _loop_parts(ns: str, decides: str, sensor: str, sensor_set: dict, flow: str, flow_set: dict, hold: str,
-                tol: float, lag: float, says: str, rung: str, sign: int, affects: bool) -> list[dict]:
+                tol: float, lag: float, says: str, rung: str, sign: int, affects: bool,
+                aux: bool = False) -> list[dict]:
+    """A loop's parts; ``aux``: what it senses is a quantity read, not a level any flow fills or drains (a sum over
+    objects by SQL), so an auxiliary (a stock no flow moves is check's stock-without-flows, and the judge fails a
+    change that adds a finding)."""
     goal, block, agent = f"{sensor}-held", f"observed-{ns}", f"{ns}-agent"
-    flow_set = {**flow_set, "driven-by": f"{'+' if sign > 0 else '-'}stock.{sensor}"}
+    sec, ref = ("auxiliaries", "auxiliary") if aux else ("stocks", "stock")
+    flow_set = {**flow_set, "driven-by": f"{'+' if sign > 0 else '-'}{ref}.{sensor}"}
     b = {"type": "external", "agent": agent,
          "description": f"{decides}, observed: ergostat never runs or sets it; its decisions follow {sensor} at a lag "
                         f"of {lag:.0f}s ({BY}: {says})",
-         "in": f"goal.{goal}", "out": f"flow.{flow}", "identify": {"input": f"stock.{sensor}", "output": f"flow.{flow}"}}
-    if affects:
+         "in": f"goal.{goal}", "out": f"flow.{flow}", "identify": {"input": f"{ref}.{sensor}", "output": f"flow.{flow}"}}
+    if affects and not aux:
         b["affects"] = f"stock.{sensor}"
-    return [{"add": "stocks", "name": sensor, "set": sensor_set},
+    return [{"add": sec, "name": sensor, "set": sensor_set},
             {"add": "flows", "name": flow, "set": flow_set},
-            {"add": "goals", "name": goal, "set": {"stock": sensor, "hold": hold, "tolerance": tol,
+            {"add": "goals", "name": goal, "set": {ref: sensor, "hold": hold, "tolerance": tol,
                                                    "description": f"what {decides} holds {sensor} at ({BY})"}},
             {"add": "agents", "name": agent, "set": {"kind": rung, "external": True,
                                                      "description": f"what decides in {decides}'s records: a {rung} "
@@ -274,23 +279,26 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
                            {"unit": "objects", "description": f"{kind_of(c)} missing: each {kind_of(P)}'s "
                                                              f"{field.split('.')[-1]} less its live {kind_of(c)}, "
                                                              f"summed ({BY})",
-                            "sensor": {"query": {"source": "sql", "sql": short}, "every": "1m"}},
+                            "sensor": {"query": {"source": "sql", "sql": short}, "every": "1m"},
+                            "driven-by": f"-stock.{live_s}"},
                            made, {"to": live_s, "unit": "objects", "description": f"{kind_of(c)} made ({BY})",
                                   "sensor": {"projection": cn, "entering": "live", "from": "outside", "over": "1h"}},
-                           "<= 0", 1.0, x["lag_s"], says, "program", +1, True)
+                           "<= 0", 1.0, x["lag_s"], says, "program", +1, True, aux=True)
         edit2 = _loop_parts(f"{ns}-remove", base["decides"], s2,
                             {"unit": "objects", "description": f"{kind_of(c)} beyond each {kind_of(P)}'s "
                                                               f"{field.split('.')[-1]}, summed ({BY})",
-                             "sensor": {"query": {"source": "sql", "sql": over}, "every": "1m"}},
+                             "sensor": {"query": {"source": "sql", "sql": over}, "every": "1m"},
+                             "driven-by": f"+stock.{live_s}"},
                             ended, {"from": live_s, "unit": "objects", "description": f"{kind_of(c)} ended ({BY})",
                                     "sensor": {"projection": cn, "entering": "ended", "from": "live", "over": "1h"}},
-                            "<= 0", 1.0, x["lag_s"], says, "program", +1, True)
+                            "<= 0", 1.0, x["lag_s"], says, "program", +1, True, aux=True)
         # (one agent fills both roles: the second loop's agent is the first's)
         edit2 = [e for e in edit2 if e.get("add") != "agents"]
         for e in edit2:
             if e.get("add") == "blocks":
                 e["set"]["agent"] = f"{ns}-make-agent"
-        raw = {"kind": "control", "parts": [f"stock.{live_s}", f"stock.{s1}", f"flow.{made}", f"stock.{s2}", f"flow.{ended}"],
+        raw = {"kind": "control", "parts": [f"stock.{live_s}", f"auxiliary.{s1}", f"flow.{made}", f"auxiliary.{s2}",
+                                            f"flow.{ended}"],
                "edit": grouped(edit + edit2), "confidence": 0.5,
                "title": f"{base['decides']}: live {kind_of(c)} per {kind_of(P)} held at its {field.split('.')[-1]}",
                "reasons": [{"says": says, "evidence": f"shapes:{key}"}],
@@ -333,16 +341,21 @@ def scaler_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dic
                            {"unit": "reading", "description": f"the reading {kind_of(fam)} acts on, averaged over its "
                                                               f"objects ({BY})",
                             "sensor": {"query": {"source": "sql",
-                                                 "sql": f"SELECT COALESCE(AVG(reading), 0) FROM {v}"}, "every": "1m"}},
+                                                 "sql": f"SELECT COALESCE(AVG(reading), 0) FROM {v}"}, "every": "1m"},
+                            "driven-by": f"-stock.{s_dec}"},
                            flow, {"to": s_dec, "unit": "count", "description": f"{kind_of(fam)}'s decision raised "
                                                                               f"({BY})",
                                   "sensor": {"changes": "rises", "over": "1h"}},
-                           hold, max(1.0, abs(setp or 0) * 0.1), x["lag_s"], x["says"], "program", +1, True)
+                           hold, max(1.0, abs(setp or 0) * 0.1), x["lag_s"], x["says"], "program", +1, True, aux=True)
         edit.insert(0, {"add": "stocks", "name": s_dec, "set": {
             "unit": "count", "description": f"{kind_of(fam)}'s decisions, summed over its objects ({BY})",
             "sensor": {"query": {"source": "sql", "sql": f"SELECT COALESCE(SUM(decision), 0) FROM {v}"},
                        "every": "1m"}}})
-        raw = {"kind": "control", "parts": [f"stock.{s_read}", f"flow.{flow}"], "edit": grouped(edit), "confidence": 0.5,
+        edit.append({"add": "flows", "name": f"{pn}-lowered", "set": {
+            "from": s_dec, "unit": "count", "description": f"{kind_of(fam)}'s decision lowered ({BY})",
+            "sensor": {"changes": "falls", "over": "1h"}}})
+        raw = {"kind": "control", "parts": [f"auxiliary.{s_read}", f"stock.{s_dec}", f"flow.{flow}", f"flow.{pn}-lowered"],
+               "edit": grouped(edit), "confidence": 0.5,
                "title": f"{base['decides']}: a scaler law on {pn}",
                "reasons": [{"says": x["says"], "evidence": f"shapes:{key}"}],
                "loop": {"by": "modelling3-shapes", "shape": "scaler", "key": key, "families": [fam],

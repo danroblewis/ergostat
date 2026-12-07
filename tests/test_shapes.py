@@ -196,7 +196,10 @@ def test_drafts_compile_and_say_inferred(tmp_path):
 def test_convergence_drafts_compile(tmp_path):
     spec, written = _apply(tmp_path, reconciler())
     assert any(d["key"].startswith("shape:convergence") for d in written)
-    assert any(n.endswith("-missing") for n in spec.stocks) and any(n.endswith("-surplus") for n in spec.stocks)
+    # (what it senses is read, not filled: auxiliaries with their causes, so check finds no stock without flows)
+    assert any(n.endswith("-missing") for n in spec.auxiliaries) and any(n.endswith("-surplus") for n in spec.auxiliaries)
+    found = {getattr(p, "code", None) for p in mdl.load(tmp_path).problems}
+    assert not found & {"stock-without-flows", "stock-without-outflow", "auxiliary-without-causes", "missing-feedback"}
     assert "set-desired" in spec.items and "unit-life" in spec.items
 
 
