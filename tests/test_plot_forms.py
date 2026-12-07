@@ -293,6 +293,16 @@ class Page:
             out.append({**got, "id": x["id"]})
         route.fulfill(json={"now": NOW, "since": NOW - STEP * 119, "until": NOW, "step": STEP, "results": out})
 
+    def unfold(self) -> "Page":
+        """Every fold of the solved page opened. The page solver remembers each page as its whole search laid it out,
+        per band, on the server (lib/layout/memory.ts), and a later visit draws that at once: it may fold panels under
+        "More on this page" that a first visit's quick layout drew (these tests share the module's site, so a page is
+        as an earlier test left it remembered). Opened, every family is drawn."""
+        self.pg.locator(".dash-solved article.panel").first.wait_for(timeout=WAIT)
+        for fold in self.pg.locator(".dash-solved .dash-row-fold[aria-expanded=false]").all():
+            fold.click()
+        return self
+
     def panel(self, title: str):
         return self.pg.locator(f'article.panel[aria-label="{title}"]')
 
@@ -312,7 +322,7 @@ class Page:
 
 @pytest.fixture
 def forms(browser, site):
-    p = Page(browser, site + "/forms")
+    p = Page(browser, site + "/forms").unfold()
     yield p
     assert not p.errors, p.errors
     p.close()
@@ -320,7 +330,7 @@ def forms(browser, site):
 
 @pytest.fixture(scope="module")
 def checks(browser, site):
-    p = Page(browser, site + "/checks")
+    p = Page(browser, site + "/checks").unfold()
     yield p
     assert not p.errors, p.errors
     p.close()
@@ -394,11 +404,7 @@ def test_line_bar_stat_table_and_graph_are_drawn_by_their_components(forms):
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_gallery_has_no_page_scroll(browser, site, scheme, width):
     p = Page(browser, site + "/forms", width=width, scheme=scheme)
-    # (the page solver may fold panels under "More on this page" at a phone's width, as it remembers the page laid out
-    # there after a first visit: opened, so every family is drawn and held to the page's width)
-    p.pg.locator(".dash-solved article.panel").first.wait_for(timeout=WAIT)
-    for fold in p.pg.locator(".dash-solved .dash-row-fold[aria-expanded=false]").all():
-        fold.click()
+    p.unfold()
     p.drawn("bode")
     p.panel("graph").locator(".graph-view").wait_for(timeout=WAIT)
     assert p.pg.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -540,7 +546,7 @@ def test_the_editor_greys_the_components_an_answer_cannot_be_drawn_by_and_says_w
     it needs (lib/pivot.ts `cannot`, the Bible 5.4); a kind that cannot draw the answer moves to the next kind in the
     list that can (the owner, 2026-11-30: e0f4df739), its query kept, and that kind's own draw: options are drawn (the
     family's, as GET /api/panel-kinds declares them)."""
-    p = Page(browser, site + "/checks")
+    p = Page(browser, site + "/checks").unfold()
     p.panel("bode-on-series").locator('[data-testid="panel-mismatch"]').wait_for(timeout=WAIT)
     p.pg.get_by_role("button", name="Edit", exact=True).first.click()
     p.pg.get_by_role("button", name="Edit bode-on-series", exact=True).click()
