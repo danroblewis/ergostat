@@ -467,6 +467,31 @@ def test_a_lag_is_graded_against_each_path():
     assert parts.lag_grade(1350.0, {"lag_s": 1350.0}) == 1.0 and parts.lag_grade(2700.0, {"lag_s": 1350.0}) == 0.0
 
 
+def test_the_held_out_decoy_kinds_are_open_loop_and_the_mirror_follows_a_controller():
+    """The three decoy kinds no judge test was designed on (``decoys.HELD``): each an open-loop controller on its own
+    family, deterministic by its seed; the mirror's decisions follow the case's first controller's numbers."""
+    import decoys as dc
+    t0 = 1.7e9
+    lines = [{"at": t0 + 30 * i, "event": "job.submitted", "source": "farm-feed", "data": {"job": f"j{i}"}}
+             for i in range(2000)]
+    lines += [{"at": t0 + 60 * i + 5, "event": "dispatch.decision", "source": "d",
+               "data": {"want": (i // 20) % 4, "cap": 9}} for i in range(1000)]
+    lines.sort(key=lambda r: r["at"])
+    truth = {"loops": {"x": {"decides": "*/dispatch.decision"}}}
+    assert dc.controller_records(lines, truth)[:2] == [(t0 + 5, 0.0), (t0 + 65, 0.0)]   # (want, not the constant cap)
+    for kind in dc.HELD:
+        a = dc.inject(lines, kind, 1, [r["at"] for r in lines if r["event"] == "job.submitted"], 60.0, 86400.0,
+                      dc.controller_records(lines, truth))
+        assert a == dc.inject(lines, kind, 1, [r["at"] for r in lines if r["event"] == "job.submitted"], 60.0,
+                              86400.0, dc.controller_records(lines, truth))
+        ds = [r for r in a if r["event"] == "plan.decision" and r["source"] == "ops"]
+        assert len(ds) > 100 and len({r["data"]["opened"] for r in ds}) > 1, kind
+    a = dc.inject(lines, "mirror", 1, [], 60.0, 86400.0, dc.controller_records(lines, truth))
+    lv = {round(r["at"] - t0): r["data"]["level"] for r in a if r["event"] == "plan.decision"}
+    assert lv[120 + 60 * 90] == 0 and lv[120 + 60 * 30] > 0    # (its records 88-90 want 0; 28-30 want 1)
+    assert dc.add_to_truth(truth, "mirror")["decoys"]["injected-mirror"]["family"] == dc.FAMILY
+
+
 def test_precision_decoys_and_claims_are_counted():
     import parts
     t = {"loops": {"staffing": {"decides": "queue/staffing.decision", "sign": 1}},

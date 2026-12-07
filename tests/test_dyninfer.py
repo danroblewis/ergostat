@@ -633,6 +633,80 @@ def test_a_slip_rate_above_the_band_is_a_relation():
     assert out["loop:x"]["kept"] and m["loops"]["loop:x"]["relation"] and out["loop:x"]["why"].startswith("a relation")
 
 
+def test_a_slip_share_is_a_relation_only_where_it_is_measured():
+    """The slip mixture's share is evidence only on enough moves of more than one size: moves all one size (a
+    threshold's step) are coded exactly by their own distribution, so a share of 0.95 there says nothing of slips (a
+    held-out support desk's breaks rule, slip 0 by construction, was made a relation that way)."""
+    from ergostat.numbers.dyninfer import claims
+
+    def lp(eps, moves, sizes):
+        return {"name": "loop:x", "decides": "x", "sensor": "s", "valves": ["f"],
+                "evidence": {"slips": eps, "hazard": {"eps": eps, "moves_train": moves, "sizes": sizes}}}
+    assert not claims.relation(lp(0.95, 40, 1)) and "one size" in claims.slips_shown(lp(0.95, 40, 1), 0.95)
+    assert not claims.relation(lp(0.95, 5, 3)) and "5 moves" in claims.slips_shown(lp(0.95, 5, 3), 0.95)
+    assert not claims.relation(lp(0.65, 20, 3))             # (above the cut, not by two standard errors)
+    assert claims.relation(lp(0.9, 60, 4))
+    m = {"loops": {"loop:x": lp(0.95, 40, 1)}, "stocks": {"s": {}}, "flows": {"f": {"from": None, "to": "s"}}}
+    out = claims.judge(m, n=0)
+    assert out["loop:x"]["kept"] and not m["loops"]["loop:x"].get("relation") and out["loop:x"]["band"] is None
+    assert "one size" in out["loop:x"]["slips_unshown"]
+    assert "not measured" in m["loops"]["loop:x"]["held"]   # (neither a relation nor written: held, said why)
+    m = {"loops": {"loop:x": lp(0.3, 40, 1)}, "stocks": {"s": {}}, "flows": {"f": {"from": None, "to": "s"}}}
+    claims.judge(m, n=0)
+    assert not m["loops"]["loop:x"].get("held")              # (a share under the cut, unmeasured: written as found)
+
+
+class _Rec:
+    """The parts of a ``Record`` ``claims.unmodelled`` reads."""
+
+    def __init__(self, rows, projections=()):
+        self.by_fam, self.data, self.other_fams = {}, {}, []
+        self.projections = list(projections)
+        for i, (fam, data, taken) in enumerate(rows):
+            self.by_fam.setdefault(fam, []).append(f"e{i}")
+            self.data[f"e{i}"] = data
+            if not taken and fam not in self.other_fams:
+                self.other_fams.append(fam)
+
+
+def test_closure_is_untested_where_the_record_holds_objects_no_projection_takes(monkeypatch):
+    """A way back the model does not hold cannot be shown missing: tickets no projection takes (each record a new id,
+    named by other records too) leave a loop not shown closed untested, never open; a controller's own records (its
+    settings, few values) are no such objects."""
+    from ergostat.numbers.dyninfer import claims, laws
+    monkeypatch.setattr(laws, "link", lambda *a, **k: None)
+    rows = [(("desk", "ticket.opened"), {"ticket": f"t{i}"}, False) for i in range(20)]
+    rows += [(("desk", "ticket.assigned"), {"ticket": f"t{i}", "agent": f"a{i % 3}"}, False) for i in range(20)]
+    rows += [(("boss", "call"), {"pool": "p1", "n": i}, False) for i in range(20)]
+    m = {"loops": {}, "stocks": {"s": {"of": {"projection": "queue"}}, "v": {"of": {"projection": "agent"}}},
+         "flows": {"f": {"from": None, "to": "v", "projection": "agent"}}}
+    lp = {"name": "loop:boss/call", "decides": "boss/call", "sensor": "s", "valves": ["f"]}
+    agents = [{"name": "agent", "objects": {"a0": [], "a1": [], "a2": []}}]
+    m["record"] = _Rec(rows, agents)
+    assert {f[1] for f in claims.unmodelled(m["record"])} == {"ticket.opened", "ticket.assigned"}
+    assert claims.closure(m, lp, step=60.0).startswith("untested: the record holds the lives of objects")
+    m["record"] = _Rec(rows, [{"name": "agent", "objects": {"b0": []}}])   # (they name none of its objects: open)
+    assert claims.closure(m, lp, step=60.0) == "open"
+    m["record"] = _Rec([r for r in rows if r[0][0] == "boss"], agents)     # (its own records alone: open, as before)
+    assert claims.closure(m, lp, step=60.0) == "open"
+
+
+def test_a_loop_whose_valves_only_drain_what_it_senses_on_their_counts_alone_is_refused():
+    """A ticket's assignment draining the agents called, every 2 s, correlates with the agents called as any outflow
+    with its source: found by the counts alone (the search's screen), it is the stock's own law, not a controller."""
+    from ergostat.numbers.dyninfer import claims
+    m = {"loops": {"loop:x": {"name": "loop:x", "decides": "x", "sensor": "s", "valves": ["f"],
+                              "evidence": {"surrogate_r": 0.5}}},
+         "stocks": {"s": {}, "t": {}}, "flows": {"f": {"from": "s", "to": "t"}}}
+    assert claims.drains_only(m, m["loops"]["loop:x"])
+    out = claims.judge(m, n=0)
+    assert not out["loop:x"]["kept"] and "drain" in out["loop:x"]["why"] and not m["loops"]
+    lp = {"name": "loop:y", "decides": "y", "sensor": "s", "valves": ["f"], "evidence": {"surrogate_r": 0.5, "r2": 0.4}}
+    assert not claims.drains_only(m, lp)        # (a fit of its records says more)
+    lp = {"name": "loop:y", "decides": "y", "sensor": "t", "valves": ["f"], "evidence": {"surrogate_r": 0.5}}
+    assert not claims.drains_only(m, lp)        # (it fills what it senses)
+
+
 def test_a_finders_own_null_joins_the_false_discovery_rate():
     from ergostat.numbers.dyninfer import claims
     def lp(name, p):
@@ -798,3 +872,14 @@ def test_a_kept_loop_its_timing_null_never_tested_says_so():
     assert claims.says(c) == "closure: closed; stronger than its finder's null"
     c = {"closure": "closed", "kept": True, "p": 0.001, "shifts": 99}
     assert claims.says(c) == "closure: closed; stronger than its decisions shifted in time"
+
+
+def test_a_flow_into_a_state_with_no_stock_is_drafted_to_a_cloud():
+    """A held-out cluster's autoscaler acts through workers leaving ready for draining, a state its objects pass
+    through with no stock drafted: the flow goes to a cloud (its state said), so the ready stock conserves and the loop
+    no longer waits for a flow that never comes; a flow that makes objects of a state with no stock is none."""
+    from ergostat.numbers import dyndraft
+    assert dyndraft._sink({"from": "w:ready", "to": None, "into": "draining", "sink": None}, "w") == "draining"
+    assert dyndraft._sink({"from": "w:ready", "to": None, "into": "gone", "sink": "gone"}, "w") == "gone"
+    assert dyndraft._sink({"from": "w:ready", "to": "w:busy", "into": "busy"}, "w") is None
+    assert dyndraft._sink({"from": None, "to": None, "into": "draining", "sink": None}, "w") is None

@@ -549,6 +549,7 @@ def score_law(r: dict, form: str, train: list[int], test: list[int], h: dict | N
     exact = sum(1 for i, p in zip(tei, tep) if abs(p - _y(r, i)) < 0.5 * code.q) if tei else 0
     return {"form": form, "law": law, "sigma": sigma, "eps": eps, "hazard_sp": h["sp"], "deadband": h["d"] * h["scale"],
             "bits": hb + sb, "hazard": hb, "size": sb, "moves_test": len(tei), "exact_test": exact,
+            "moves_train": len(tri), "sizes": len({round(abs(_y(r, i)) / code.q) for i in tri}),
             "sp": law.get("sp"), "sign": law.get("sign")}
 
 

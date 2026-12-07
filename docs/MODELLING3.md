@@ -119,16 +119,25 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
      chosen with (a driver kept only when it helps in both halves of the record, and on the way back to the sensor
      still helps beside the sensor's level). Nothing is added to make a loop close; a driver a forward choice of two
      missed is found only when the flow's law is better with it out of sample. A controller that reads something and
-     acts on what never reaches it is *open*: feedforward, or a link not yet seen;
+     acts on what never reaches it is *open*: feedforward, or a link not yet seen. Where the record holds the lives of
+     objects no projection takes (records naming a new id each time that other records name too: a support desk's
+     tickets with no states found), a loop not shown closed is *untested*, never open: the way back may run through
+     what the model does not hold, and its other tests decide;
    - **a timing null**: the whole sensor search that found it (every sensor, lag and subset of its decisions) redone
      on its decisions shifted in time against the world, by a quarter to three quarters of the record and by whole
      days (so a cron and a demand that only share the time of day are no loop); kept at a false discovery rate of 5%
      over the model's loops;
    - **echoes and feedforward**: its sensor must add to what its own last two decisions explain (a stock that only
      echoes them does not), and to what came in from outside upstream of it (a controller that reads only the
-     arrivals is feedforward).
+     arrivals is feedforward). Both are an effect size (half a percent of the decisions' variance), not a test: the
+     timing null's shifts are no null for an echo (shifting the decisions shifts away the echo they cause);
+   - **its valves only drain what it senses**: a loop found by its valves' counts alone (no fit of its records) whose
+     valves all leave the stock it senses is that stock's own outflow law (as many leave as are there), not a
+     controller.
    A loop whose finder says how often its decisions slip from its law says it as the rung's signal: about 0, a program
-   could do this; above 0.6, *a relation*, perhaps not a controller, said and not written. Each verdict is kept with
+   could do this; above 0.6, *a relation*, perhaps not a controller, said and not written, but only when the share is
+   shown: measured on 8 moves at least, of more than one size (a threshold's moves, all one step, are coded exactly by
+   their own distribution, so a high share there says nothing of slips), and above 0.6 by two standard errors. Each verdict is kept with
    the model (`claims`), marked inferred. On decoy streams (scheduled, autoregressive and feedforward controllers that
    close no loop) this takes the loops the finder holds from 28 false to about none, with the true ones kept.
 3. **Each thing found is an object** of `ergostat.structure`, with a page and a history, in one of these states:

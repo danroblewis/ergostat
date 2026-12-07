@@ -20,7 +20,11 @@ controllers kept):
   A loop's sensors must also add ``FLOOR`` at least to what its decisions' own last two values explain (a stock that
   only echoes the decisions, sampled after them, beats any shift of them), and its sensor ``FLOOR`` at least to what
   came in from outside to the stocks it senses (a controller that reads only the disturbance, feedforward, is
-  explained as well without it: ``feedforward``).
+  explained as well without it: ``feedforward``). ``FLOOR`` is an effect size (half a percent of the decisions'
+  variance), not a test, and stays one: the same shifts are no null for an echo (shifting the decisions shifts away
+  the echo they cause, so an echo of its own batches beats its shifts, p 0.01), and a shift null on that gain
+  dropped true loops (the inventory planner's, whose sensor's information is in its own past) while keeping the
+  ``sched`` decoy's echo (round 14). The held-out loop at 0.0044 it refused was a ticket's resolution, no controller.
 
 A loop that fails is dropped from ``model["loops"]`` and its verdict kept in ``model["claims"]``, with why in words
 (evidence, never silently lost: the drafts say it, ``dyndraft.loop_drafts``). A loop found object by object (``owned``)
@@ -29,9 +33,19 @@ finder that tests a loop against a null of its own (a shape found object by obje
 within each object) says it as ``evidence["p"]``: that p joins the model's false discovery rate with the others.
 
 A loop whose finder says how often its decisions slip from its law (``slips``: the share its slip mixture gives the
-background, ``evidence["slips"]``) and says it above ``RELATION`` is kept as **a relation**: its decisions follow the
-sensor less often than not, perhaps not a controller. Below that the slip rate is the rung's signal (about 0: a program
-could do this; 0.2 to 0.5: a person, or a rule followed mostly).
+background, ``evidence["slips"]``) is kept as **a relation** only when that share is shown above ``RELATION``: measured
+on ``L.LEAST`` moves at least, of more than one size (moves all of one size, a threshold's step, are coded exactly by
+their own distribution, so the mixture's share says the law's size is no better than a constant step, not that it
+slips), and above ``RELATION`` by two of its standard errors (a share from a handful of moves is no evidence). A
+share above ``RELATION`` not measured so is neither: the loop is held (``held``), said and not written. Else the slip
+rate is the rung's signal (about 0: a program could do this; 0.2 to 0.5: a person, or a rule followed
+mostly), or unmeasured.
+
+**Closure untested, never refused, where the model is incomplete.** A way back the model does not hold cannot be
+shown missing: when the record holds the lives of objects no projection takes (a family no projection reads whose
+records name objects, a value new on half its records or more that other families' records name too: the tickets of
+a support desk the front end found no states for) that name objects of the projections the loop acts on or senses
+(``touches``), a loop not shown closed is ``untested``, and its other tests decide.
 
 Standard library only."""
 
@@ -44,12 +58,15 @@ import random
 
 from . import laws
 from . import loops as L
+from .structure import fam_name
 
 Q = 0.05                # the false discovery rate the loops of one model are kept at
 SHIFTS = 99             # surrogates at most for one loop's null
 STOP = 20               # ... stopped once this many are as strong as the loop
-FLOOR = 0.005           # a loop's sensors add this much R² at least to what its decisions' own last AR values explain
+FLOOR = 0.005           # a loop's sensors add this much R² at least to what its decisions' own last AR values explain,
+                        # and beside what came in from outside (``feedforward``): an effect size, not a test
 AR = 2                  # ... its decisions' own last values, the baseline a sensor must beat
+OBJECTS = 0.5           # a text field new on this share of a family's records (and named elsewhere) names objects
 RELATION = 0.6          # a loop whose decisions slip from its law more than this share of the time is a relation
 DAY = 86400.0
 DAY_JITTER = 3600.0     # (s) a whole-day shift moved this much either way at most
@@ -93,6 +110,11 @@ def closure(m: dict, lp: dict, step: float | None = None) -> str:
         return "open"
     found = laws.link(rec, m, step, sens, got)
     if found is None:
+        miss = [f for f in unmodelled(rec) if fam_name(f) != lp.get("decides")   # (never its own records)
+                and touches(rec, m, f, valves, sens)]
+        if miss:
+            return (f"untested: the record holds the lives of objects no projection takes ({len(miss)} kind(s) of "
+                    f"event, as {fam_name(miss[0])}): the way back may run through them")
         return "open"
     f, st, gain = found
     x = m["flows"][f]
@@ -100,6 +122,66 @@ def closure(m: dict, lp: dict, step: float | None = None) -> str:
     x.setdefault("linked", []).append({"driver": st, "for": lp.get("name"), "gain": gain,
                                        "tested": "out of sample, two folds"})
     return f"closed: {st} drives {f} (out of sample, {gain:.0%} off its law's error)"
+
+
+def unmodelled(rec) -> list[tuple]:
+    """The families no projection takes whose records name objects other records name too: a text field carried by
+    nine records of ten, a value new on ``OBJECTS`` of them or more (an object's id, not a setting's), half its values
+    or more seen in another family's records. The lives of objects the model does not hold."""
+    cache = rec.__dict__.setdefault("_unmodelled", {})
+    if "v" in cache:
+        return cache["v"]
+    from .record import texts
+    cands: dict = {}
+    for f in rec.other_fams:
+        ids = rec.by_fam.get(f) or []
+        if len(ids) < L.LEAST:
+            continue
+        got: dict = {}
+        for eid in ids:
+            for p_, v in texts(rec.data.get(eid)).items():
+                got.setdefault(p_, []).append(v)
+        for p_, vs in got.items():
+            if len(vs) >= 0.9 * len(ids) and len(set(vs)) >= OBJECTS * len(vs):
+                cands.setdefault(f, []).append(set(vs))
+    out = []
+    if cands:
+        where: dict = {}
+        want = set().union(*(v for vs in cands.values() for v in vs))
+        for f, ids in rec.by_fam.items():
+            for eid in ids:
+                for v in texts(rec.data.get(eid)).values():
+                    if v in want:
+                        fs = where.setdefault(v, set())
+                        if len(fs) < 2:
+                            fs.add(f[:2])
+        for f, sets in cands.items():
+            if any(sum(1 for v in vs if len(where.get(v, ())) > 1) >= OBJECTS * len(vs) for vs in sets):
+                out.append(f)
+    cache["v"] = sorted(out, key=str)
+    return cache["v"]
+
+
+def touches(rec, m: dict, fam: tuple, valves: list[str], sens: set) -> bool:
+    """Whether a family the model does not hold names objects of the projections the loop acts on or senses (``LEAST``
+    of its records at least): only there can the way back run through it. A backorder no projection takes says
+    nothing of a scheduler's batches; a ticket's assignment naming the agents a supervisor calls does."""
+    from .record import texts
+    projs = {((m["stocks"].get(s) or {}).get("of") or {}).get("projection") for s in sens}
+    projs |= {(m["flows"].get(v) or {}).get("projection") for v in valves}
+    ids: set = set()
+    for p in rec.projections:
+        if p["name"] in projs:
+            ids |= set(p["objects"])
+    if not ids:
+        return False
+    n = 0
+    for eid in rec.by_fam.get(fam) or []:
+        if any(v in ids for v in texts(rec.data.get(eid)).values()):
+            n += 1
+            if n >= L.LEAST:
+                return True
+    return False
 
 
 # ---- the null
@@ -379,6 +461,19 @@ def _feedforward_hazard(rec, act: dict, col: list, D: list, src_col, cx: dict, f
 
 # ---- the verdicts
 
+def drains_only(m: dict, lp: dict) -> bool:
+    """A loop whose only evidence is its valves' counts against a level (the search's screen, ``surrogate_r``: no fit
+    of decisions its records carry, no law, no null of its own) and whose valves all leave the stock it senses. Any
+    outflow follows the level it drains (nothing leaves an empty stock; a first-order delay drains in proportion), so
+    the correlation is the stock's own law: a ticket's assignment draining the agents called, every 2 s."""
+    ev = lp.get("evidence") or {}
+    if set(ev) - {"surrogate_r"} or not ev:
+        return False
+    sens = lp["sensor"] if isinstance(lp["sensor"], list | tuple) else [lp["sensor"]]
+    vs = [(m.get("flows") or {}).get(v) or {} for v in lp.get("valves") or []]
+    return bool(vs) and all(x.get("from") in sens for x in vs)
+
+
 def slips(lp: dict) -> float | None:
     """The share of its decisions that slip from its law, as its finder says it: ``evidence["slips"]`` (or a slip
     mixture's ``eps``, in its evidence or its ``hazard`` fit)."""
@@ -389,12 +484,45 @@ def slips(lp: dict) -> float | None:
     return None
 
 
-def band(sl: float | None) -> str | None:
-    """The slip rate in words: the rung's signal."""
+def slips_shown(lp: dict, sl: float | None) -> str | None:
+    """Why a slip share is no evidence of how often the law is slipped from (None: it is): too few moves to measure
+    it, or moves all of one size (``hazard``'s ``moves_train`` and ``sizes``, where its finder says them)."""
+    if sl is None:
+        return "no slip share"
+    hz_ = (lp.get("evidence") or {}).get("hazard") or lp.get("hazard") or {}
+    n, k = hz_.get("moves_train"), hz_.get("sizes")
+    if isinstance(k, int) and k < 2:
+        return "its moves are all one size: the share says its law's size is no better than a constant step"
+    if isinstance(n, int) and n < L.LEAST:
+        return f"measured on {n} moves"
+    return None
+
+
+def relation(lp: dict) -> bool:
+    """Shown to slip more often than not: its slip share measured (``slips_shown``) and above ``RELATION`` by two of
+    its standard errors (binomial, on the moves it was measured on). A finder that says no number of moves gives the
+    share alone, taken as said."""
+    sl = slips(lp)
+    if sl is None or sl <= RELATION or slips_shown(lp, sl):
+        return False
+    hz_ = (lp.get("evidence") or {}).get("hazard") or lp.get("hazard") or {}
+    n = hz_.get("moves_train")
+    if not isinstance(n, int):
+        return True
+    return sl - 2.0 * math.sqrt(sl * (1.0 - sl) / max(1, n)) > RELATION
+
+
+def band(sl: float | None, shown: bool = True, rel: bool | None = None) -> str | None:
+    """The slip rate in words: the rung's signal. ``shown``: measured (``slips_shown``); ``rel``: shown above
+    ``RELATION`` (``relation``; by the share alone when not said)."""
     if sl is None:
         return None
-    if sl > RELATION:
+    if not shown:
+        return None
+    if rel if rel is not None else sl > RELATION:
         return "a relation: its decisions follow its sensor less often than not, perhaps not a controller"
+    if sl > RELATION:
+        return "it follows its law less often than not, by a share not shown above that"
     if sl < 0.05:
         return "it follows its law almost always: a program could do this"
     return "it follows its law mostly"
@@ -418,7 +546,10 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
              "closure": closure(m, lp, step)}
         sl = slips(lp)
         if sl is not None:
-            c["slips"], c["band"] = round(sl, 3), band(sl)
+            why_not = slips_shown(lp, sl)
+            c["slips"], c["band"] = round(sl, 3), band(sl, why_not is None, relation(lp))
+            if why_not:
+                c["slips_unshown"] = why_not
         pr = prep.get(lp.get("decides"))
         own_p = ev.get("p")
         if c["closure"] == "open":
@@ -457,6 +588,10 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
         elif c.get("persist") is not None and -9.0 < c["persist"] < FLOOR:
             drop[name] = (f"its sensors add {c['persist']} to what its own last {AR} decisions explain: they echo "
                           f"its decisions")
+        elif drains_only(m, loops[name]):
+            drop[name] = ("its valves only drain what it senses, and only their counts say it: as many leave as are "
+                          "there, the stock's own outflow law, not a controller's (no record of its decisions says "
+                          "more)")
         elif (c.get("beside_inputs") or {}).get("gain", 1.0) < FLOOR:
             drop[name] = (f"what came in from outside explains its decisions as well without its sensor (alone: "
                           f"{c['beside_inputs']['base']}; the sensor adds {c['beside_inputs']['gain']}): feedforward")
@@ -477,13 +612,17 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
             lp["setpoint"] = None
             lp.pop("setpoint_from", None)
         sl = slips(lp)
-        if sl is not None and sl > RELATION:
+        if relation(lp):
             lp["relation"] = True
+        elif sl is not None and sl > RELATION and slips_shown(lp, sl):
+            # (its share says it slips more often than not, but is not measured: neither a relation nor a loop to
+            #  write; held, said why)
+            lp["held"] = f"its slip share {sl:g} is not measured ({slips_shown(lp, sl)}): held until it is"
     for name, c in out.items():
         c["kept"] = name not in drop
         if name in drop:
             c["why"] = drop[name]
-        elif c.get("slips") is not None and c["slips"] > RELATION:
+        elif loops.get(name, {}).get("relation"):
             c["why"] = c["band"]
     for name, u in (m.get("unlooped") or {}).items():   # (no loop of it was found: said why, as a claim not kept)
         out.setdefault(name, {"decides": u["decides"], "sensor": u.get("sensor"), "inferred": True,

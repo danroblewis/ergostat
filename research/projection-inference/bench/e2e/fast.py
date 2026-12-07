@@ -153,7 +153,7 @@ def ensure(spec: str, streams: Path = STREAMS, src: Path | None = None) -> dict 
         ensure(plain, streams)
         lines = [json.loads(x) for x in open(streams / f"{plain}.jsonl")]
         with open(f, "w") as fh:
-            for r in dc.make(lines, case, decoy, seed):
+            for r in dc.make(lines, case, decoy, seed, load_truth(streams / f"{plain}.truth.json")):
                 fh.write(json.dumps(r, separators=(",", ":")) + "\n")
         truth = dc.add_to_truth(load_truth(streams / f"{plain}.truth.json"), decoy)
         t.write_text(json.dumps(dump_truth(truth), default=str))
@@ -628,7 +628,7 @@ def main(argv=None) -> int:
     p_tab.add_argument("cases", nargs="*")
     for p in (r, p_tab):
         p.add_argument("--seeds", default="1", help="the seeds each case's stream is made with: 1,2,3")
-        p.add_argument("--decoys", default="", help="decoy streams too: sched,ar,ff (decoys.py)")
+        p.add_argument("--decoys", default="", help="decoy streams too: sched,ar,ff; held-out kinds stale,burst,mirror (decoys.py)")
         p.add_argument("--heldout", action="store_true", help="the held-out cases (never tune on them: heldout.py)")
     for p in (p_run, p_tab):
         p.add_argument("--projections", default="infer")

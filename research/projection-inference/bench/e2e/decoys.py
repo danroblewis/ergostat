@@ -9,6 +9,18 @@ decides on is fed back from what it moves:
 - ``ff``: feedforward on the case's disturbance (its arrivals over the last five periods): strongly predictive, so a
   timing null passes it and only closure can reject it.
 
+The judge's tests were designed against those three (the falsify review), so three more kinds, none of which any
+test was designed or tuned on, are held out from them (``HELD``: read after a judge change, never tuned on):
+
+- ``stale``: a planner that forecasts from the past: the disturbance's arrivals over five periods a day ago (the farm:
+  a quarter of its record ago), as a staffing forecast made from yesterday's same hour is. Neither a timing null of
+  shifts within a day nor a reading of the present tells it from a controller by its timing alone;
+- ``burst``: maintenance windows: off most of the time, then on at a high level for a stretch (a two-state Markov
+  switch, a long dwell off and a short one on), not a random walk's drift;
+- ``mirror``: a report of what a true controller did: its decisions follow the case's first controller's own records
+  (their first number that moves, summed over the last three periods, a period late), so they follow that
+  controller's sensor through it, while its batches feed nothing back.
+
 The case's truth is kept and the decoy's family added to its ``decoys``, so any loop deciding it is false by
 construction (``parts.decoy_families``). Standard library only."""
 
@@ -18,13 +30,16 @@ import math
 import random
 from bisect import bisect_left
 
-KINDS = ("sched", "ar", "ff")
+KINDS = ("sched", "ar", "ff", "stale", "burst", "mirror")
+HELD = ("stale", "burst", "mirror")      # the kinds no judge test was designed on
 FAMILY = "ops/plan.decision"
 DAY = 86400.0
 
 
-def inject(lines: list[dict], kind: str, seed: int, dist_times: list[float], period: float, cycle: float) -> list[dict]:
-    """``lines`` (a recording's ``{at, event, source, data}``, sorted) with the decoy's decisions and batches added."""
+def inject(lines: list[dict], kind: str, seed: int, dist_times: list[float], period: float, cycle: float,
+           mirror: list[tuple[float, float]] | None = None) -> list[dict]:
+    """``lines`` (a recording's ``{at, event, source, data}``, sorted) with the decoy's decisions and batches added.
+    ``mirror``: a true controller's ``(time, number)`` records (``mirror``'s)."""
     if kind not in KINDS:
         raise ValueError(f"decoy {kind!r}: one of {', '.join(KINDS)}")
     rng = random.Random(f"decoy/{kind}/{seed}")
@@ -32,8 +47,32 @@ def inject(lines: list[dict], kind: str, seed: int, dist_times: list[float], per
     dist = sorted(dist_times)
     out = list(lines)
     n, level, t = 0, 3.0, t0 + 120.0
+    on = False
+    ago = min(DAY, (t1 - t0) / 4.0)
+    mt = [x[0] for x in mirror or []]
+    mv = [x[1] for x in mirror or []]
+    mscale = None
+    if kind == "mirror":
+        if not mt:
+            raise ValueError("decoy mirror: no controller's records to mirror")
+        per = [sum(mv[bisect_left(mt, u - 3 * period):bisect_left(mt, u)])
+               for u in [t0 + 120.0 + i * period for i in range(int((t1 - t0) / period))]]
+        mean = sum(abs(v) for v in per) / max(1, len(per))
+        mscale = 3.0 / mean if mean > 0 else 1.0
     while t < t1:
-        if kind == "ar":
+        if kind == "stale":                                # the arrivals over five periods, ``ago`` before
+            a, b = bisect_left(dist, t - ago - 5 * period), bisect_left(dist, t - ago)
+            level = (b - a) / 4.0 * (300.0 / (5 * period))
+            k = max(0, round(level))
+        elif kind == "burst":                              # off ~20 periods, on ~5, at 6
+            on = (rng.random() > 1 / 5.0) if on else (rng.random() < 1 / 20.0)
+            level = 6.0 if on else 0.5
+            k = max(0, round(level + rng.gauss(0, 0.5)))
+        elif kind == "mirror":                             # the controller's numbers over 3 periods, a period late
+            a, b = bisect_left(mt, t - 4 * period), bisect_left(mt, t - period)
+            level = abs(sum(mv[a:b])) * mscale
+            k = max(0, round(level))
+        elif kind == "ar":
             level = 3.0 + 0.97 * (level - 3.0) + rng.gauss(0, 0.6)
             k = max(0, round(level))
         elif kind == "sched":
@@ -77,13 +116,36 @@ def add_to_truth(truth: dict, kind: str) -> dict:
                                 f"injected-{kind}": {"family": FAMILY, "field": "level", "injected": kind}}}
 
 
-def make(lines: list[dict], case, kind: str, seed: int) -> list[dict]:
+def controller_records(lines: list[dict], truth: dict) -> list[tuple[float, float]]:
+    """The case's first true controller's records as ``(time, number)``: its family (``decides``, a ``*`` source any),
+    the first numeric field of its data that takes more than one value."""
+    for lp in (truth.get("loops") or {}).values():
+        fam = str(lp.get("decides") or "")
+        if "/" not in fam:
+            continue
+        src, typ = fam.split("/", 1)
+        rows = [r for r in lines if r.get("event") == typ and (src == "*" or r.get("source") == src)]
+        fields: dict = {}
+        for r in rows:
+            for k_, v in (r.get("data") or {}).items():
+                if isinstance(v, int | float) and not isinstance(v, bool):
+                    fields.setdefault(k_, []).append((r["at"], float(v)))
+        for k_, pts in fields.items():
+            if len({v for _, v in pts}) > 1:
+                return sorted(pts)
+        if rows:
+            return [(r["at"], 1.0) for r in rows]
+    return []
+
+
+def make(lines: list[dict], case, kind: str, seed: int, truth: dict | None = None) -> list[dict]:
     """A case's recording (sorted lines) with a decoy of ``kind`` injected: the farm's period a minute and its cycle
-    the record, a dyngen case's five minutes and a day."""
+    the record, a dyngen case's five minutes and a day. ``truth``: the case's (``mirror`` reads its controller)."""
     lines = sorted(lines, key=lambda r: r["at"])
     src, typ = disturbance(case, seed)
     dist = [r["at"] for r in lines if (r.get("source"), r.get("event")) == (src, typ)]
     farm = case.kind == "farm"
     period = 60.0 if farm else 300.0
     cycle = (lines[-1]["at"] - lines[0]["at"]) if farm else DAY
-    return inject(lines, kind, seed, dist, period, cycle)
+    mirror = controller_records(lines, truth or {}) if kind == "mirror" else None
+    return inject(lines, kind, seed, dist, period, cycle, mirror)

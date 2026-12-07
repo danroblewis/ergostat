@@ -450,6 +450,15 @@ def _state(n: str | None, proj: str) -> str | None:
     return n.split(":", 1)[1] if n and n.startswith(f"{proj}:") else None
 
 
+def _sink(f: dict, proj: str) -> str | None:
+    """Where a flow out of a stock goes when its end is no stock: its sink, or the state its objects enter that holds
+    no stock (one they pass through, or end in, with no stock drafted): a cloud either way. Drafted, so the stock it
+    leaves conserves and a controller acting through it (a valve) has its flow in the model; never waited for."""
+    if _state(f.get("to"), proj) is not None:
+        return None
+    return f.get("sink") or (f.get("into") if _state(f.get("from"), proj) is not None else None)
+
+
 LIFECYCLE = lps.LIFECYCLE   # (dyninfer's: a projection that gets no stocks senses no loop either)
 LEAVE = lps.LEAVE
 
@@ -476,7 +485,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         kind = (spec.items or {}).get(proj)
         if kind is not None:                 # (a state the model's projection lacks: two merged by the search, which
             said = set(states) | {x for f in m["flows"].values() if f.get("projection") == proj     # the model cannot
-                                  for x in (_state(f.get("from"), proj), _state(f.get("to"), proj) or f.get("sink"))}
+                                  for x in (_state(f.get("from"), proj), _state(f.get("to"), proj) or _sink(f, proj))}
             ph = _phases(m, proj)
             said = {y for x in said for y in (ph.get(x) or [x])}
             bad = sorted(x for x in said if x and x not in (kind.states or []))
@@ -490,7 +499,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         fl = [(n, f) for n, f in m["flows"].items() if f.get("projection") == proj and f.get("kind") == "count"]
         into: dict[str, int] = {}
         for _, f in fl:
-            z = _state(f["to"], proj) or f.get("sink")
+            z = _state(f["to"], proj) or _sink(f, proj)
             into[z] = into.get(z, 0) + 1
         skill = held_out_skill(m, sts)
         lawful = isinstance(skill, int | float) and skill > 0
@@ -500,7 +509,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         held = {x for st in ph for x in ph[st] if (proj, x) in _existing(spec)}   # (a phase's states the model has
         for n, f in fl:                                                           # as stocks of their own)
             a, z = _state(f["from"], proj), _state(f["to"], proj)
-            sink = f.get("sink") if z is None else None
+            sink = _sink(f, proj)
             if z is None and sink is None:
                 continue
             owns = [{}]
@@ -1067,7 +1076,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         proj = f.get("projection")
         if proj and f.get("kind") == "count":
             a, z = _state(f["from"], proj), _state(f["to"], proj)
-            flow_names[n] = model_flow(spec, proj, a, z or f.get("sink"), names)[0]
+            flow_names[n] = model_flow(spec, proj, a, z or _sink(f, proj), names)[0]
         elif f.get("kind") == "quantity" and f.get("from") is None:      # (a carried quantity's arrivals)
             of = (m["stocks"].get(f.get("to") or "") or {}).get("of") or {}
             if of.get("projection") and of.get("sum"):
@@ -1161,6 +1170,10 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         d = {"key": key, "what": "loop", "decides": decides, "says": says, "raw": None, "unexpressed": None,
              "block": block, "goal": goal, "agent": agent, "rung": rung, "sensor": sensor, "valves": valves,
              "setpoint": sp, "outer": outer_of, "inner": inner, **({"assumed": True} if assumed else {})}
+        if lp.get("held"):
+            d["unexpressed"] = f"held, not yet a loop: {lp['held']}"
+            out.append(d)
+            continue
         if lp.get("relation"):
             d["unexpressed"] = f"a relation, not yet a loop: {cl.get('band') if cl else 'its decisions slip'}"
             out.append(d)

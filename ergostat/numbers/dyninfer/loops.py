@@ -584,6 +584,8 @@ def _fit_hazard(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
                                "k": round(float(law["law"]["w"][1]), 4) if law["form"] in ("lin", "lina") else None,
                                "deadband": round(law.get("deadband") or 0.0, 4), "exact": law.get("exact_test"),
                                "moves": law.get("moves_test"),
+                               # (the moves its slip share was measured on, and how many sizes they take: ``claims``)
+                               "moves_train": law.get("moves_train"), "sizes": law.get("sizes"),
                                "shift_max": None if shift is None else round(shift, 1),
                                "p": None if pval is None else round(pval, 4)}})
     return out

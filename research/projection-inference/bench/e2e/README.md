@@ -82,7 +82,10 @@ wave2-4: decoys 52 at claim level, 3 written), so a judge is measured at claim l
 **Decoy streams** (`decoys.py`): an open-loop controller injected into farm or a dyngen case, deciding
 `ops/plan.decision` and opening batches: `sched` (a daily schedule: closure passes it, a timing null rejects it), `ar`
 (a random walk) and `ff` (feedforward on the case's disturbance: a null passes it, closure rejects it). Any loop
-deciding it is false.
+deciding it is false. The judge's tests were designed on those three, so three more are held out from them
+(`decoys.HELD`: read after a judge change, never tuned on): `stale` (a forecast from the arrivals a day ago), `burst`
+(maintenance windows: a two-state switch) and `mirror` (a report of what a true controller did, a period late:
+`--decoys stale,burst,mirror`).
 
 **Held-out cases** (`heldout.py`): `held-gen1..3` (the three systems of `heldout/gen.py`, written by an agent that
 never saw dyngen; opaque names; `@SEED` its seed), `held-ocel-cl`, `held-ocel-om` (the public OCEL 2.0 logs, graded
