@@ -252,7 +252,7 @@ def _profiles(cols: list[dict]) -> list[str]:
     return out
 
 
-BLANK = ("", "-", "–", "—")         # a cell that holds no value, as an answer writes it
+BLANK = ("", "-", "–", "—", "[]", "{}")   # a cell that holds no value, as an answer writes it
 
 
 def _table(a: dict) -> dict:
@@ -285,7 +285,8 @@ def _table(a: dict) -> dict:
             dims[name] = distinct
         if typ in ("number", "duration", "share") and c.get("role") not in ("dim",):
             measures.append({"name": name, "unit": c.get("unit"), "kind": typ, **_range(nums)})
-        if rows and all(v is None or (isinstance(v, str) and v.strip() in BLANK) for v in vals):
+        if rows and all(v is None or (isinstance(v, (list, tuple, dict)) and not v)
+                        or (isinstance(v, str) and v.strip() in BLANK) for v in vals):
             info["blank"] = True              # (no value in any row: a column of dashes)
         elif rows:
             same = next((o["name"] for o, ov in zip(out_cols, seen) if ov == vals), None)

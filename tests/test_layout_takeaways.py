@@ -211,3 +211,13 @@ def test_a_blocks_episodes_are_episodes():
          "since": 0, "until": 110}
     got = T.takeaways_for({"id": "p", "query": "$system | blocks program | episodes | as table", "answer": a})
     assert not any("blocks" in t["says"] for t in got) and all(t["role"] in ("episode", "record", "") for t in got)
+
+
+def test_an_empty_list_is_no_word_and_a_records_size_is_existence():
+    rows = [["stock.a", "[]"], ["stock.b", []], ["stock.c", "[]"], ["stock.d", "x"]]
+    a = {"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "blocks", "role": "dim"}]}
+    got = T.takeaways_for({"id": "p", "query": "$system | stocks | scopes | as table", "answer": a})
+    assert not any("[]" in t["says"] for t in got)
+    doc = T.takeaways_for({"id": "d", "query": "$system | goals | as document",
+                           "answer": {"shape": "document", "value": {"name": "g", "value": 1, "setpoint": 2}}})
+    assert all(t["importance"] <= 0.1 for t in doc if t["says"].endswith("fields"))

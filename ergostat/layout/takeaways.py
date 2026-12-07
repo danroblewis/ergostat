@@ -256,6 +256,12 @@ class _Out:
 
 # ---- small statistics
 
+def _blank(x) -> bool:
+    """A cell that holds no value: none, empty, a dash, an empty list or map."""
+    return x is None or (isinstance(x, (list, tuple, dict)) and not x) or (
+        isinstance(x, str) and x.strip() in ("", "-", "–", "—", "[]", "{}"))
+
+
 def _num(x):
     if isinstance(x, bool) or x is None:
         return None
@@ -514,7 +520,8 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
 
     # a few distinct words: the most common (a category's distribution)
     for dc in [n for n in names if kinds[n] == "dim" and n != key]:
-        vals = [str(cell(r, dc)) for r in rows if cell(r, dc) not in (None, "")]
+        # (a cell with no value, a dash or an empty list, is no word: "most stocks' blocks is []" says nothing)
+        vals = [str(cell(r, dc)) for r in rows if not _blank(cell(r, dc))]
         if len(vals) < 3:
             continue
         counts = {}
@@ -826,9 +833,9 @@ def _document(o: _Out, a: dict, query: str, parts: dict):
             o.add("state", f"{name or 'it'} is {x}", [f"field:{k}"], [pid] if pid else [], prole, f"state:{pid}:{lv}",
                   {lv: SURPRISE[lv]}, level=lv)
     if val:
+        # (that a record has N fields is its size, not what any field says: existence, the owner's option (c))
         o.add("value", f"{len(val)} fields", [f"field:{k}" for k in val], [pid] if pid else [], prole,
-              f"value:{query}:fields", content="identifier" if not any(_num(x) is not None for x in val.values())
-              else "")
+              f"value:{query}:fields", content="existence")
 
 
 # ---- the interface
