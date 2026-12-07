@@ -200,6 +200,9 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         for r in rs:
             by.setdefault(r["component"], []).append(r)
         for comp, rr in by.items():
+            if comp != own and not any(r.get("sized") == "exact" for r in rr):
+                continue                            # (another component only where its drawing is held to its facts:
+                #  catalogue tolerance <= 2 px; an estimate-sized one, an xy plot of a runs table, drew nothing there)
             if s.get("section") == "candidate" and comp != own and own in by:
                 continue                            # (a candidate panel the base query's kind offers: its own component;
                 #  the slice's sections are offered in every component that draws them)

@@ -86,7 +86,9 @@ to make a panel appear. The other human choices in the model and its instance:
 - **The preferences' weights**: own component 3, stability 2 (place) and 1 (span), first screen 1.
 - **The instance**: the candidates are today's (`modelquery/candidates.py`'s per-kind lists and the slice's fixed
   sections): hand-written, to be replaced by the general candidate generator. A plan candidate is offered in its own
-  component only (a slice section in every component that draws it): a size limit, not a principle. Two sections
+  component only (a slice section in every component that draws it): a size limit, not a principle. Another
+  component than a section's own is offered only when its drawing is held to its size facts (the catalogue's
+  tolerance of 2 px): an estimate-sized one (an xy plot of the runs table) drew nothing where the model placed it. Two sections
   with the same query text are one answer (the first kept). A section's distance when its takeaways carry none: 0 for
   the subject's own sections and the plan's candidates, 1 for a scope or a projection's items.
 - **The generator's facts chosen here**: a table's key columns never left out (`KEEP_COLUMNS`: id, name, state,
