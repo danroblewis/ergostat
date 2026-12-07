@@ -292,11 +292,11 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
     comp = r["component"]
     ld = TK.load(c["takeaways"], r, w, hr, ch, band)   # (the takeaways it conveys, the elements they rest on)
     conveys = [t for t in ld["takeaways"] if _drawn_in(c, t, r.get("_nodes"))]
-    # (its caption line, under it, only when what it conveys is worth saying: a takeaway of importance imp_page or more;
-    # "2 items", "4 parts in 3 stages" are not statements, they are ink the data does not need)
-    top = max((t["imp"] for t in c["takeaways"] if t["id"] in conveys), default=0)
-    h = hr + (int(chrome) if top >= THRESHOLDS["imp_page"] or r["component"] in ("diagram", "graph") else 0)
-    # (a drawing's caption always: its subject, as a figure is labelled)
+    # (its caption line, under it, only when what it conveys is worth saying: a takeaway of importance imp_page or more
+    # that a caption may say (takeaways.captionable: "2 items", "4 parts in 3 stages", "approval is 0" are not
+    # statements, they are ink the data does not need); a drawing's caption always: its subject, as a figure is labelled
+    said = any(t["imp"] >= THRESHOLDS["imp_page"] and TK.captionable(t) for t in c["takeaways"] if t["id"] in conveys)
+    h = hr + (int(chrome) if said or r["component"] in ("diagram", "graph") else 0)
     eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
     return {"rid": r["id"], "w": w, "h": h, "form": r["form"], "options": r["options"],
             "legible": bool(r["legible"].get(w)), "why": r["why"].get(w, ""),
@@ -397,6 +397,7 @@ class Model:
             for t in p["takeaways"]:
                 k = t.get("key") or t["id"]
                 x = self.TK.setdefault(k, {"id": k, "kind": t["kind"], "says": t["says"], "imp": t["imp"],
+                                           "caption": TK.captionable(t),
                                            "level": t.get("level"), "distance": t.get("distance"), "holders": [],
                                            "conveyable": False})
                 x["imp"] = max(x["imp"], t["imp"])
@@ -1095,6 +1096,10 @@ def read(M: Model, m, pos: dict | None = None) -> dict:
                               "takeaways": sorted(([x["says"], x["imp"]] for x in M.TK.values()
                                                    if any(tid in o["conveys"] for _, tid in x["holders"])),
                                                   key=lambda z: -z[1]),
+                              # (its caption under it: the most important takeaway it conveys worth one, none else)
+                              "caption": next((x["says"] for x in sorted(M.TK.values(), key=lambda z: -z["imp"])
+                                               if x.get("caption") and x["imp"] >= M.th["imp_page"]
+                                               and any(tid in o["conveys"] for _, tid in x["holders"])), None),
                               # (what it is worth: the importance of the takeaways it conveys, from takeaways.py alone)
                               "importance": round(sum(x["imp"] for x in M.TK.values()
                                                       if any(tid in o["conveys"] for _, tid in x["holders"])), 2)}

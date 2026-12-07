@@ -71,11 +71,13 @@ const inN = (p: number) => (p <= 0.02 ? "almost no reader" : p >= 0.98 ? "almost
 /** What the eye models say of one panel, in words, the raw numbers on hover. */
 export function eyeWords(t: SolveTrace, id: string, on?: OnScreen, h = 0, pView?: number): { text: string; raw: string } | null {
   const e = t.eyes;
-  if (!e || e.attention[id] == null && e.ttff[id] == null) return null;
+  if (!e) return null;
   // (below the first screen, or only a sliver of it on it: nothing to say about where the eye goes first; it is seen
-  // only after the reader chooses to scroll, which these models do not model)
+  // only after the reader chooses to scroll, which these models do not model; said of every panel there, whether or
+  // not the eye models have elements of it: a drawing, with no title since 2026-12-06, may have none)
   if (on && !lookable(on, h)) return { text: `below the first screen: seen only after scrolling (probability ${pView != null ? pct(pView) : "?"} within a ${secs} glance, scroll model, proposed)`,
     raw: `${Math.round(on.visible)} px of it on the first screen; P(in view within ${secs}) ${pView != null ? pView.toFixed(3) : "?"}; P(looked at within the glance, the solver's fold) ${e.reach[id] != null ? e.reach[id].toFixed(3) : "?"}` };
+  if (e.attention[id] == null && e.ttff[id] == null) return null;
   const share = e.attention[id] ?? 0, f = e.ttff[id], r = e.reach[id];
   const bits = [share >= 0.2 ? "draws much of the first glance" : share >= 0.05 ? "gets some of the first glance" : "gets little of the first glance"];
   if (f != null) bits.push(f * 0.25 <= 2 ? `likely seen in the first 2 seconds (${looks(f)})` : `first looked at after ${looks(f)}`);

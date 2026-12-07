@@ -525,9 +525,14 @@ cell):
   gaps are these).
 - **A caption under a figure, from data.** One small grey line: the panel's most important takeaway, written from its
   data (`ergostat/layout/takeaways.py` `says`, for the panels the constraint model places), else its `says:`; never
-  template words, and none when there is nothing to say. It is the connective that keeps the reader's flow from one
+  template words, and none when there is nothing to say: not the figure's own latest number again ("approval is 0"), a
+  table's bare row count, a drawing's own size ("4 parts in 3 stages"), an absence, or a sentence about a measure
+  nothing names ("count stepped"; `takeaways.captionable`). It is the connective that keeps the reader's flow from one
   figure to the next, the place a textbook's running text had. What filters the panel ("state stopped ×") is said in
   the same line.
+- **Nothing empty is drawn.** A panel whose rendering draws nothing at its size (a strip with no lane, a cut drawing
+  that keeps no node, a reduced drawing of auxiliaries alone) is not shown, and the page model is told so; a line of
+  the template's ("Wired to nothing: ...") is not drawn under a figure.
 - **A diagram is a still figure.** Drawn whole and fitted, with no pan, zoom or zoom box in the page; a click on a part
   opens the part (its side panel), a click anywhere else, or Enter, opens it large in a dialog (the conversation's
   centred frame), where the wheel zooms and a drag pans. The Diagrams page's own diagram, the explorer, keeps its

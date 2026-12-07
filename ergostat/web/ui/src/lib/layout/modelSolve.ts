@@ -43,7 +43,10 @@ export interface ModelInput { page: string; chrome?: number; answers?: Record<st
 
 export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
   span: number; top: boolean; data_ink: number; load: number; looks: number; conveys: string[]; options?: Record<string, unknown>;
-  importance?: number; takeaways?: [string, number][]; about?: string[] }
+  importance?: number; takeaways?: [string, number][]; about?: string[];
+  /** its takeaway worth a caption: the most important it conveys of importance imp_page or more that a caption may
+   *  say (takeaways.py captionable), none else */
+  caption?: string | null }
 export interface ModelResult {
   ok: boolean; why?: string; placed: Record<string, ModelPlaced>; order: string[]; left: string[]; load_first: number;
   conveyed: string[]; conveyed_first: string[]; aspiration: { page: number; first: number }; relaxed: string[];

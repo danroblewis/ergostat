@@ -1,4 +1,4 @@
-import { drawingPart, looseLine, partsOf } from "../../lib/layout/split";
+import { drawingPart } from "../../lib/layout/split";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ESCAPE, useEscape } from "../../lib/escape";
@@ -83,7 +83,8 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   // wired to nothing left out (draw.loose: drop), named in a line under it)
   const cut = draw.part != null || draw.loose === "drop";
   const data = useMemo(() => (cut && got.data ? drawingPart(got.data, typeof draw.part === "number" ? draw.part : undefined) : got.data), [got.data, cut, draw.part]); // eslint-disable-line react-hooks/exhaustive-deps
-  const looseSaid = useMemo(() => (cut && got.data && draw.loose !== "quiet" ? looseLine(partsOf(got.data).loose) : null), [got.data, cut, draw.loose]);
+  // (what is wired to nothing is left out unsaid: a line naming it, "Wired to nothing: 10 collectors ...", is a template's
+  //  words, not the figure's (2026-12-06, the textbook page); the parts drawn are their own panels)
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const lit = useHighlight(draw.highlight, got.data);
@@ -109,7 +110,6 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
           draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts} takenUp
           onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />
       </DiagramDialog>}
-      {looseSaid && !def.controls && !wrong && !row && <p className="muted small diagram-loose">{looseSaid}</p>}
       {!def.controls && !wrong && !row && view === "blocks" && draw.notes && got.data && (
         // (several loops drawn whole: each one not met says, in a line, where it is stuck or what it is doing, as a row's
         //  note does)

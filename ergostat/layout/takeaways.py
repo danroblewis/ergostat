@@ -741,6 +741,33 @@ def _document(o: _Out, a: dict, query: str, parts: dict):
 
 # ---- the interface
 
+# ---- a caption: a takeaway worth saying under its figure (the owner's textbook page, 2026-12-06)
+
+# the words a column or a series is called when nothing names what it measures: a sentence whose subject is one of
+# them ("count stepped", "value: 0") names nothing a reader can find
+UNNAMED = {"count", "value", "n", "rows", "total", "sum", "series", "rate", "number"}
+_BARE_ROWS = re.compile(r"^\d[\d,]* rows?\b")
+_RESTATED = re.compile(r" is -?[\d.,]+(e[+-]?\d+)?$")       # "router-spend is 0": the figure's own latest number
+
+
+def captionable(t: dict) -> bool:
+    """Whether a takeaway is worth its figure's caption: not an absence ("held steady", a flat value) nor a list of ids,
+    not the drawing's own size ("4 parts in 3 stages") nor a table's bare row count ("7 rows"), not a value the figure
+    states already ("approval is 0": its latest number, at its line's end), and not a sentence about a measure nothing
+    names (its subject a bare column word). Only for the caption: the model still counts each
+    takeaway a panel conveys."""
+    says = str(t.get("says") or "").strip()
+    if not says or (t.get("content") or "data") in ("absence", "identifier"):
+        return False
+    key = str(t.get("key") or "")
+    if t.get("kind") == "structure" and key.endswith(":whole"):
+        return False
+    if _BARE_ROWS.match(says) or (t.get("kind") == "value" and _RESTATED.search(says)):
+        return False
+    subject = re.split(r"[\s:]", says, maxsplit=1)[0].lower()
+    return subject not in UNNAMED
+
+
 def takeaways_for(candidate: dict, context: dict | None = None) -> list[dict]:
     """The takeaways of one candidate panel: ``candidate`` has its ``id``, its model ``query`` (text), its ``answer``
     (the JSON the model query answered) and optionally its ``chars`` (characteristics.py; computed when absent).

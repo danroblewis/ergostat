@@ -105,12 +105,14 @@ const anchor = (i: number) => `slice-section-${i}`;
 /** A figure's caption, as a textbook labels one: its subject in data terms (the parts what it conveys is about, else its
  *  own name), then its most important takeaway when that is worth saying; a drawing always says its subject (it does
  *  not name itself), other panels only with a takeaway (their columns and series name them). */
-function captionOf(p: { component?: string; about?: string[]; takeaways?: [string, number][] } | undefined, name: string, worth: number): string | null {
+function captionOf(p: { component?: string; about?: string[]; takeaways?: [string, number][]; caption?: string | null } | undefined, name: string, worth: number): string | null {
   if (!p) return null;
   const parts = [...new Set((p.about || []).map((a) => a.replace(/^[a-z]+\./, "")))].slice(0, 3);
   const subject = parts.length ? parts.join(", ") : name;
+  // (the model's caption-worthy takeaway when it says one, takeaways.captionable: never the figure's own number again,
+  //  a bare row count or a sentence about a measure nothing names; else its most important at that worth)
   const top = p.takeaways?.[0];
-  const said = top && top[1] >= worth ? top[0] : null;
+  const said = p.caption !== undefined ? p.caption ?? null : top && top[1] >= worth ? top[0] : null;
   if (p.component === "diagram" || p.component === "graph") return said ? `${subject}: ${said}` : subject;
   return said;
 }
@@ -457,6 +459,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
               span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
               tools={p ? handleOf(k, s) : null}
               caption={backend && fromModel ? captionOf(fromModel.placed[k], nameOf(s, fork), fromModel.thresholds?.imp_page ?? 5) : null}
+              onNothing={(kk) => { const rid = fromModel?.placed[kk]?.rid; if (rid) setDrewNothing((had) => had.includes(`${kk}|${rid}`) ? had : [...had, `${kk}|${rid}`]); }}
               onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
@@ -483,16 +486,18 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written
  *  as the text they add, then its panel, at its place on the grid. The count line is read from the section's own
  *  answer (asked as its panel asks it: the server answers the two once). */
-function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape, caption }: { k: string; s: Section; i: number; fork: boolean;
+function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape, caption, onNothing }: { k: string; s: Section; i: number; fork: boolean;
   text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure, r: Result) => void;
   tools: ReactNode;
   /** the solver's span in twelfths (0: left out, not drawn) */
   span: number;
   /** the solver's changes to its panel (span aside: its height, gesture, narrowing) */
   shape?: (def: PanelDef) => PanelDef;
-  /** its caption: the constraint model's most important takeaway it conveys (takeaways.py `says`, from its data);
-   *  none on the quick solver's path */
-  caption?: string | null }) {
+  /** its caption: the most important takeaway it conveys worth one (takeaways.py `says` and `captionable`, from its
+   *  data); none on the quick solver's path */
+  caption?: string | null;
+  /** its rendering drew nothing (a cut drawing that keeps no node): told back to the model */
+  onNothing?: (k: string) => void }) {
   const def = useMemo(() => defOf(s, i, fork, bind), [s, i, fork, bind]);
   const { results } = useComponentAnswers(def);
   const r = results?.[0] as (Result & { cut_line?: string; shape?: string }) | undefined;
@@ -504,6 +509,41 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
   // drawn at its place: as tall as it draws, or the taller height (its query and its answer the same)
   const drawn = useMemo(() => (shape ? shape(def) : def),
     [def, span, shape && JSON.stringify(shape(def))]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (a drawing cut to one of its parts, or to what is wired, that keeps no node: nothing to draw, never a panel that
+  //  says "Nothing to draw"; told back to the model, which leaves that rendering out)
+  const cut = drawn.panel === "diagram" ? (drawn.draw as { part?: unknown; loose?: unknown } | undefined) : undefined;
+  const cutEmpty = !!r && !r.error && !!cut && (typeof cut.part === "number" || cut.loose === "drop")
+    && !((drawingPart(r, typeof cut.part === "number" ? cut.part : undefined) as { nodes?: unknown[] }).nodes || []).length;
+  // (and a rendering that draws nothing at its size, measured once drawn: no mark at least 8 px tall in it (a strip
+  //  with no lane, a plot with no point), or a drawing that says it has nothing (a reduced drawing of auxiliaries alone): never a
+  //  caption standing alone, never "Nothing to draw" as a panel; told back the same way)
+  const box = useRef<HTMLElement>(null);
+  const [drewNone, setDrewNone] = useState(false);
+  useEffect(() => { setDrewNone(false); }, [drawn]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !r || r.error || why || cutEmpty || !span || typeof ResizeObserver === "undefined") return;
+    let t = 0;
+    const look = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => {          // (settled: a drawing still being laid out is empty a moment)
+        const body = el.querySelector<HTMLElement>("article.panel > .panel-body");
+        if (!body) return;
+        const said = !!body.querySelector(".canvas-wrap > .empty") && !body.querySelector("svg.canvas .viewport .node");
+        // (drawn: some mark at least 8 px tall, a drawing's, a table's, an image's, or words of its own)
+        const drew = [...body.querySelectorAll<HTMLElement>("*")].some((e) => e.getBoundingClientRect().height >= 8
+          && (["svg", "canvas", "img", "table"].includes(e.tagName.toLowerCase())
+            || [...e.childNodes].some((n) => n.nodeType === 3 && !!n.textContent?.trim())));
+        if (said || !drew) setDrewNone(true);
+      }, 2500);
+    };
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    look();
+    return () => { ro.disconnect(); window.clearTimeout(t); };
+  }, [r, why, cutEmpty, span, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nothing = cutEmpty || drewNone;
+  useEffect(() => { if (nothing && span) onNothing?.(k); }, [nothing, span]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = fork ? null : s.heading;
   // (no heading over it, no count line: the owner, 2026-12-06, "no headers, treat the content of the panels like they
   //  should be self-evident". What the heading and the count line did, keeping the section alone, its narrowing steps
@@ -528,10 +568,10 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
     // (a section with nothing to draw is not drawn: the index names it, in grey, with why: 12.2)
     <section className={`slice-section panel-c${span || 12}`} id={anchor(i)} data-section={s.section} data-key={k}
       data-size={`c${span}`}
-      aria-label={nameOf(s, fork)} hidden={!!why || span === 0}>
+      aria-label={nameOf(s, fork)} hidden={!!why || nothing || span === 0} ref={box}>
       {!r ? <p className="muted small slice-asking">Asking…</p>
         : r.error ? <p className="small lvl-error slice-error">{nameOf(s, fork)}: {String(r.error).replace(/^model: /, "")}</p> : null}
-      {r && !r.error && !why && <PanelCaption.Provider value={cap}><PanelBox def={drawn} tools={own} /></PanelCaption.Provider>}
+      {r && !r.error && !why && !cutEmpty && <PanelCaption.Provider value={cap}><PanelBox def={drawn} tools={own} /></PanelCaption.Provider>}
     </section>
   );
 }

@@ -132,10 +132,10 @@ def test_the_values(got):
         assert c["legibility"]["value"] >= 0 and c["legibility"]["value"] % 1000 == 0
         assert c["measure"]["value"] >= 0
         assert c["text"]["sum"] > 0 and all(v >= 0 for v in c["text"]["bq"].values())
-        # (longer titles take more reading, question by question)
+        # (a panel's title is not drawn since 2026-12-06, the textbook page: a longer one takes no more reading)
         for q, v in c["text"]["bq"].items():
-            assert c["textLonger"]["bq"][q] >= v
-        assert c["textLonger"]["sum"] > c["text"]["sum"]
+            assert c["textLonger"]["bq"][q] == v
+        assert c["textLonger"]["sum"] == c["text"]["sum"]
 
 
 def test_each_term_is_within_its_budget(got):

@@ -89,7 +89,8 @@ def roles(els):
 
 def test_each_component_predicts_its_elements(got):
     t = roles(got["table"]["els"])
-    assert t["header-cell"] == 3 and t["row"] == 4 and t["cell"] == 12 and t["title"] == 1
+    # (no title drawn over a panel since 2026-12-06: its headings say what it is)
+    assert t["header-cell"] == 3 and t["row"] == 4 and t["cell"] == 12 and "title" not in t
     red = [e for e in got["table"]["els"] if e.get("hue") == "off"]
     assert [e["id"] for e in red] == ["row1/c1"] and red[0]["answer"]
     s = roles(got["stat"]["els"])
@@ -118,7 +119,7 @@ def test_predictions_are_deterministic_inside_the_panel_and_ranked(got):
             assert x >= 0 and y >= 0 and ew >= 0 and eh >= 0 and x + ew <= w + 1, (name, e)
     # a table is read row by row: the header, then row 0's cells left to right, then row 1's
     r = {e["id"]: e["rank"] for e in got["table"]["els"]}
-    assert r["title"] < r["h0"] < r["row0/c0"] < r["row0/c2"] < r["row1/c0"]
+    assert "title" not in r and r["h0"] < r["row0/c0"] < r["row0/c2"] < r["row1/c0"]
     # a stat tile: its number before its label, tile by tile
     r = {e["id"]: e["rank"] for e in got["stat"]["els"]}
     assert r["tile0/number"] < r["tile0/label"] < r["tile1/number"]

@@ -145,7 +145,8 @@ export function geometryOf(d: LayoutDescription, byId: Map<string, PanelFacts>):
     const targets = (sk?.targets || []).map((t) => ({ gesture: t.gesture, what: t.what, box: [x + t.box[0], p.y + t.box[1], t.box[2], t.box[3]] as Box, count: t.count, pitch: t.pitch }));
     const gp: GeoPanel = {
       id, kind: f.kind, form: p.fit, box, c: centre(box), row: p.row, rank, firstScreen: p.y < d.fold, vocab: !!sk, parts,
-      title: parts.find((q) => q.role === "title"),
+      // (where the eye lands on it: its title once; since 2026-12-06 none is drawn, so its first part, its top left)
+      title: parts.find((q) => q.role === "title") ?? [...parts].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])[0],
       main: MAIN_ROLES.map((r) => parts.find((q) => q.role === r)).find((q) => q),
       values: parts.filter((q) => q.role === "value" || q.role === "number"),
       axes: parts.filter((q) => q.role === "axis" || q.role === "tick"),
