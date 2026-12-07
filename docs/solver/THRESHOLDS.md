@@ -39,8 +39,8 @@ next solve; a solved page is kept per facts and settings, so a changed value sol
 Each family is one selector in the formula: switched off, none of its rules bind. A "why not" is a core of families,
 minimised by deletion. When the whole set is unsatisfiable, the solver gives up the family of the core latest in this
 order, says so (`relaxed`), and tries again: first screen filled, no holes, eyes: looks, eyes: competing numbers,
-eyes: answer in the top band, first-screen load, off shown first, takeaways first, takeaways on the page, page length,
-packed, dense, conveys something. Legibility and no overlap are never given up.
+eyes: answer in the top band, first-screen load, more novel than shared, off shown first, takeaways first, takeaways
+on the page, page length, packed, dense, conveys something. Legibility and no overlap are never given up.
 
 | family | on | says |
 |---|---|---|
@@ -94,7 +94,10 @@ to make a panel appear. The other human choices in the model and its instance:
   `takeaways on the page` off because the page-coverage aspiration states the same thing without a fixed cut).
   `load_first` was raised from the research's 40 to 60 and `page_screens` from 3 to 4 after seeing chirp's page in the
   research (marked: a value chosen with the page in view).
-- **The relaxation order** (`RELAX_ORDER`): which family is given up first when every rule at once is unsatisfiable.
+- **The relaxation order** (`RELAX_ORDER`): which family is given up first when every rule at once is unsatisfiable:
+  the qualities of placement and reading first (fill, holes, the eye rules, load), then the content's (novelty, off
+  first, the takeaways), never legibility or overlap. Novelty moved after load on 2026-12-07: given up third, it let a
+  table and its own filtered copy both stand on the first screen.
 - **The preferences' weights**: own component 3, stability 2 (place) and 1 (span), first screen 1.
 - **The instance**: the candidates are today's (`modelquery/candidates.py`'s per-kind lists and the slice's fixed
   sections): hand-written, to be replaced by the general candidate generator. A plan candidate is offered in its own

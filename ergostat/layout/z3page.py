@@ -102,9 +102,9 @@ FAMILIES: dict[str, dict] = {
     "eyes: looks": {"on": False, "says": "the top takeaway's answer is found within {looks_max} looks (its panel alone, "
                                          "M1+M2 over its elements)"},
 }
-RELAX_ORDER = ["first screen filled", "no holes", "more novel than shared", "eyes: looks", "eyes: competing numbers", "eyes: answer in the top band", "first-screen load",
-               "off shown first", "takeaways first", "takeaways on the page", "page length", "packed", "dense",
-               "conveys something"]
+RELAX_ORDER = ["first screen filled", "no holes", "eyes: looks", "eyes: competing numbers", "eyes: answer in the top band",
+               "first-screen load", "more novel than shared", "off shown first", "takeaways first", "takeaways on the page",
+               "page length", "packed", "dense", "conveys something"]
 COLS = 12
 UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
@@ -214,7 +214,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                                  and str(e.get("source", e.get("from"))) in ids and str(e.get("target", e.get("to"))) in ids],
                        "drawn": {k: vz[k] for k in ("w", "h", "rw", "rh") if k in vz}}
                 chv = characteristics(sub)
-                opt = {"part": int(vk.rsplit(":", 1)[1])} if "|part:" in vk else \
+                opt = {"part": int(vk.rsplit(":", 1)[1]), "loose": "quiet"} if "|part:" in vk else \
                     {"layout": "snake", "per-row": int(vk.rsplit(":", 1)[1]), "loose": "drop"} if "|snake:" in vk \
                     else {"loose": "drop"}
                 tag = ",".join(f"{k}={x}" for k, x in opt.items())
