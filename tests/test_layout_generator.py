@@ -30,7 +30,7 @@ COUNTS = {"aws-agents": 544, "aws-goal": 183, "aws-goals": 337, "aws-overview": 
 #  which columns a table shows a choice (generator.column_drops: a blank column, a repeat of another, one value for
 #  every row, long text, up to four left out in turn besides the blank; and one naming column with its state and value
 #  alone; a narrow table keeps its rows' state column; a key column that repeats another qualified, or one word for
-#  every row, may go too): more, 2026-12-07)
+#  every row, may go too; a log with no page draws all its events, its height steps up to all of them): 2026-12-07)
 
 
 def page(name: str) -> dict:

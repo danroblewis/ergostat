@@ -116,7 +116,6 @@ LOG_ROW = SP[1] + LINE + SP[1] + HAIR
 LOG_ROW_FULL = ROW_H
 LOG_CHANGES_ROW = LINE + LINE_SM + SP[2]                # an item's history row: its line and its changes' small line
 LOG_NAT_CHARS = 84                                      # time, type, item and what it says: about 84 letters wide
-LOG_PAGE = 50                                           # (no page: the newest 50, the model query's bound)
 
 # C4 Bars (plots.css .bars: small text, no padding: a row a small line; 4 above and below the table)
 BAR_ROW = LINE_SM
@@ -844,7 +843,10 @@ def _log_row(cfg: dict) -> float:
 
 
 def _log_shown(cfg: dict, stats: dict) -> int:
-    return min(max(0, int(stats.get("rows", 0) or 0)), int(cfg.get("page") or LOG_PAGE))
+    """The events a log draws: a page of them when it is given one (draw.page), else every event its answer holds
+    (general.tsx LogBody: no page, no pager; a query's `first 200` drew 200 rows, 5,648 px, where 50 were assumed)."""
+    rows = max(0, int(stats.get("rows", 0) or 0))
+    return min(rows, int(cfg["page"])) if cfg.get("page") else rows
 
 
 def log_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:

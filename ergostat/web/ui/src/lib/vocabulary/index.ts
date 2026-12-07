@@ -81,7 +81,7 @@ const ROOMY = 560;
 const DOC_CHAR = TEXT * CHAR, FIELD_GAP_Y = SP[1], FIELD_GAP_X = SP[4], ROW_GAP_X = SP[5], HEAD_NAME = TEXT_XL * LEADING, CRUMBS = LINE + SP[1];
 const DRAW_SIDES = 40, DRAW_FOOT = 12, DRAW_TOP = 12, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
 const DRAW_MAX_W = 3000, DRAW_MAX_H = 1200;
-const LOG_ROW = SP[1] + LINE + SP[1] + HAIR, LOG_ROW_FULL = ROW_H, LOG_CHANGES_ROW = LINE + LINE_SM + SP[2], LOG_NAT_CHARS = 84, LOG_PAGE = 50;
+const LOG_ROW = SP[1] + LINE + SP[1] + HAIR, LOG_ROW_FULL = ROW_H, LOG_CHANGES_ROW = LINE + LINE_SM + SP[2], LOG_NAT_CHARS = 84;
 const BAR_ROW = LINE_SM, BAR_LABEL_MAX = 16 * TEXT_SM, BAR_NUM_W = 4 * TEXT_SM;
 const WAIT_PAD = SP[3], WAIT_BUTTON = 28, WAIT_CHAR = TEXT_SM * CHAR;
 
@@ -557,7 +557,8 @@ function diagramSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Ske
 
 // ---- C7 Log
 const logRow = (cfg: PanelCfg) => (cfg.changes ? LOG_CHANGES_ROW : cfg.compact ? LOG_ROW : LOG_ROW_FULL);
-const logShown = (cfg: PanelCfg, stats: Stats) => Math.min(Math.max(0, int(stats.rows, 0)), Math.trunc(cfg.page || LOG_PAGE));
+// (a page of its events when given one, else every event its answer holds: general.tsx LogBody draws them all)
+const logShown = (cfg: PanelCfg, stats: Stats) => (cfg.page ? Math.min(Math.max(0, int(stats.rows, 0)), Math.trunc(cfg.page)) : Math.max(0, int(stats.rows, 0)));
 function logSize(f: string, cfg: PanelCfg, stats: Stats): Size {
   const top = bodyTop(cfg), rows = Math.max(0, int(stats.rows, 0)), shown = logShown(cfg, stats);
   const pager = rows > shown ? LINE_SM + SP[1] : 0, head = cfg.changes ? 0 : HEAD_ROW_H;
