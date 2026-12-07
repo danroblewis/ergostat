@@ -52,6 +52,17 @@ def _append(fd: int, data: bytes) -> None:
         data = data[os.write(fd, data):]
 
 
+def _opened(name: str, flags: int, mode: int, dir_fd: int) -> int:
+    """``name`` under ``dir_fd``, made when missing (``flags`` has O_CREAT, not O_EXCL). macOS can answer ENOENT to one
+    of two threads that make the same new file at once, in a directory both hold open; tried again, it is there."""
+    for _ in range(4):
+        try:
+            return os.open(name, flags, mode, dir_fd=dir_fd)
+        except FileNotFoundError:
+            continue
+    return os.open(name, flags, mode, dir_fd=dir_fd)
+
+
 def _sub(parent: int, name: str) -> int:
     """A directory under ``parent``, made when missing, opened without following a link."""
     try:
@@ -144,7 +155,7 @@ def open_run(p, block: str, seq, run_id: str) -> Run:
     names = [f"{seq}-{hx[:12]}.log", *(f"{seq}-{hx[:12]}-{i}.log" for i in range(2, 10)), f"run-{seq}-{hx}.log"]
     dl = -1
     try:
-        dl = os.open(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=bfd)
+        dl = _opened(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, bfd)
         _lock(dl, fcntl.LOCK_EX)
         for name in names:
             try:                       # (read too, so its tail is read from this descriptor: O_RDWR, not O_WRONLY)
@@ -181,11 +192,11 @@ def finish(run: Run, began: float, why: str, cap: float) -> None:
     if body and not body.endswith(b"\n"):
         body += b"\n"
     head = f"--- {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(began))} run {run.id[:8]} ({why})\n"
-    lk = os.open(f"{run.block}.log.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=run.lfd)
+    lk = _opened(f"{run.block}.log.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, run.lfd)
     try:
         _lock(lk, fcntl.LOCK_EX)
         trim(run.log, cap)
-        fd = os.open(f"{run.block}.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=run.lfd)
+        fd = _opened(f"{run.block}.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644, run.lfd)
         try:
             _append(fd, head.encode() + body)
         finally:
@@ -201,7 +212,7 @@ def prune(p, block: str, n=None) -> list[str]:
     gone: list[str] = []
     dl = -1
     try:
-        dl = os.open(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=bfd)
+        dl = _opened(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, bfd)
         _lock(dl, fcntl.LOCK_EX)
         files = sorted((int(m[1] or m[3]), name) for name in os.listdir(bfd) if (m := OURS.match(name)))
         for _, name in files[:max(0, len(files) - keep(n))]:

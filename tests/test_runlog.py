@@ -247,6 +247,28 @@ def test_finish_writes_header_and_body_in_one_locked_append(tmp_path, monkeypatc
     assert not outside, "trimmed while the block log's lock was not held"
 
 
+def test_a_run_starts_when_the_platform_says_its_new_lock_file_is_not_there(tmp_path, monkeypatch):
+    """macOS answers ENOENT to one of two threads making the same new file at once (O_CREAT, no O_EXCL) in a folder both
+    hold open: the first run of a block started on the engine's thread while another starts it too. The run's log is
+    opened again, never "could not start: its run log"."""
+    p = SimpleNamespace(dir=tmp_path)
+    real_open, said = os.open, []
+
+    def racing(path, flags, *a, **k):
+        if flags & os.O_CREAT and not flags & os.O_EXCL and str(path).endswith("lock") and path not in said:
+            said.append(path)                                # (the platform's answer, the first time each is made)
+            raise FileNotFoundError(2, "No such file or directory", path)
+        return real_open(path, flags, *a, **k)
+
+    monkeypatch.setattr(runlog.os, "open", racing)
+    run = runlog.open_run(p, "b", 1, "a" * 32)
+    run.file.write("ONE\n")
+    runlog.finish(run, time.time(), "test", 5 * 2**20)
+    run.close()
+    assert said == [".lock", "b.log.lock"]
+    assert [i for i, _ in entries((tmp_path / "logs" / "b.log").read_text())] == ["aaaaaaaa"]
+
+
 def test_a_long_run_output_is_copied_capped_into_the_block_log(tmp_path):
     p = SimpleNamespace(dir=tmp_path)
     cap = 10_000
