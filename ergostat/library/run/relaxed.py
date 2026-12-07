@@ -238,7 +238,7 @@ def keys(method: str, argv: list[str]) -> int:
     p = project()
     cfg = best(p, method)
     with rx.applied(cfg):
-        got = m2.search(p)
+        got = m2.search(p, front="infer")       # (its relaxed structure is the key search's: the object front end reads none of it)
     with held(p, method) as box:
         if box["st"]:
             box["st"]["applied"] = rx.key_of(cfg)

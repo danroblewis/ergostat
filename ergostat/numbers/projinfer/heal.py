@@ -397,7 +397,9 @@ def owned_by(evs: list[dict], src, typ, known: set, memo: dict | None = None) ->
     best, hit = None, 0
     ks = {str(k) for k in known}
     for t, x in {**oc["types"], **oc["entities"]}.items():
-        vs = {v for fm in x["owned"] for v in oc["vals"].get((fm, oc["path_of"].get((t, fm))), {})}
+        # (a composite's parts joined as an item's key is, ``container/number``: SEP inside objects.py only)
+        vs = {str(v).replace(ob.SEP, "/") for fm in x["owned"]
+              for v in oc["vals"].get((fm, oc["path_of"].get((t, fm))), {})}
         n = len(vs & ks)
         if n > hit:
             best, hit = t, n

@@ -109,3 +109,28 @@ def test_each_source_read_on_its_own_clock_unless_a_value_is_an_objects_attribut
     clk = ob.clocks(evs)
     assert clk["feed/batched"]["clock"] == "data.at"
     assert clk["feed/snap"]["clock"] is None and clk["feed/snap"]["rejected"]
+
+
+def test_a_composite_kinds_objects_are_known_by_their_item_keys():
+    """heal.owned_by reads a projection's keys as its items say them (``repository/number``): a family of another kind
+    (builds, with ids of their own) is never added to a projection keyed by (repository, number)."""
+    rng = random.Random(3)
+    evs, t, keys = [], 1.0e9, set()
+    for r in range(6):
+        for n in range(1, 41):
+            repo = f"org/repo{r}"
+            num = 1000 + n * 7 + (r * 300 if r > 1 or n > 3 else 0)    # (two repositories share three numbers)
+            keys.add(f"{repo}/{num}")
+            _ev(evs, t, "PullRequestEvent", {"repo": repo, "action": "opened", "number": num})
+            for _ in range(rng.randint(1, 3)):
+                t += 1
+                _ev(evs, t, "IssueCommentEvent", {"repo": repo, "issue": {"number": num},
+                                                  "comment": {"id": rng.randint(1, 10 ** 12)}})
+            b = f"build-{r}-{n:03d}-x{rng.randint(1000, 9999)}"
+            for k, s in enumerate(("queued", "running", "passed")):
+                _ev(evs, t + 1 + k, "Build", {"build": b, "state": s})
+            t += 1
+            _ev(evs, t, "PullRequestEvent", {"repo": repo, "action": "closed", "number": num})
+            t += 5
+    assert heal.owned_by(evs, "feed", "IssueCommentEvent", keys, {}) is True
+    assert heal.owned_by(evs, "feed", "Build", keys, {}) is False
