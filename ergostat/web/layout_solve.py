@@ -28,6 +28,7 @@ MOST_SECTIONS = 80
 BODY_MOST = 1024 * 1024
 KEEP = 64
 _lock = threading.Lock()
+_z3 = threading.Lock()                       # (the solves, one at a time: libz3's shared context)
 _solved: dict[str, dict] = {}                # key -> the result
 _previous: dict[tuple, dict] = {}            # (page, band) -> the last result
 _jobs: dict[str, dict] = {}                  # job id -> {key, status, started, result?, error?}
@@ -106,7 +107,8 @@ def post(live, body: bytes) -> tuple[int, dict]:
 
     def run():
         try:
-            res = z3page.solve(inst, settings, prev, header=header)
+            with _z3:                                # (one solve at a time: Z3's context is shared, and two threads in it
+                res = z3page.solve(inst, settings, prev, header=header)   # crash the process, SIGSEGV)
             res["profile"]["asked"] = asked_s
             res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
             res["drawn"] = drawn                     # (the diagrams' sizes as the page measured them: facts, kept to check)
