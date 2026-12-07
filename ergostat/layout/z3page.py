@@ -34,6 +34,7 @@ Z3 is an optional extra (``ergostat[solver]``): imported only here, only when a 
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import itertools
 import json
@@ -133,6 +134,9 @@ NEARBY_SECONDS = 0.5                             # (a search for a witness near 
 HOLE_SECONDS = 5.0                               # s: a master check while the holes' level is still an aspiration
 HOLE_ROUNDS = 6                                  # first screens packed over a holes' level before it is loosened
 HOLE_UNIT = 16                                   # px: the holes' area in the master in columns x this (a row gap)
+PACKING_BOUNDS = True                            # (the master's packing-aware relaxation, row_weights: a switch only
+#                                                   to measure it against the area alone; it cuts off no placeable page)
+SHORTER_DOMINATES = False                        # (7917debeb's pruning, reverted in 7bfb7d2cd: a switch to measure)
 UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
 GAP = {"wide": 16, "medium": 12, "narrow": 12}                                      # description.ts GAPS row
@@ -434,7 +438,7 @@ class Model:
                         # first screen, the packer's rounds ran out and $system's page was spilled: 89.9 -> 60.8 of
                         # importance on the first screen. The taller is kept; what fills holes with ink that says
                         # nothing is a rule question, docs/solver/proposals/review-1.md, review-3.md)
-                        and a["grow"] >= b["grow"]
+                        and (a["grow"] >= b["grow"] or (SHORTER_DOMINATES and b["grow"] <= b["h"]))
                         and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
                         and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
                         and (not same or ratio(a) > ratio(b)))
@@ -484,6 +488,7 @@ class Model:
         self.pages = []                                 # (each satisfying page found: [model, assertions it was checked
         #                                                  against, the solver's version (pops)]: witnesses, Model.witness)
         self.sel = {f: z3.Bool(f"family:{f}") for f in FAMILIES}
+        self.packing_bounds, self.nogoods = [], []      # (the packing's valid inequalities; the proved no-goods)
         # ("no holes" as an aspiration: holes at most holes_step %, loosened a step at a time (before any family is
         # given up) down to fill_page % covered; each level a selector, so a core names the level that cannot hold)
         st = max(1, int(settings["thresholds"]["holes_step"]))
@@ -739,7 +744,10 @@ class Model:
             spill = z3.Or([z3.And(g["included"], z3.Not(g["top"])) for g in self.G.values()] or [z3.BoolVal(False)])
             # (in units of a column x HOLE_UNIT px, each term rounded up and the need down: still a necessary
             # condition, and small coefficients keep the pseudo-Boolean sum fast)
-            terms = [(tb, -(-o["w"] * (o["grow"] + self.gap) // HOLE_UNIT)) for g in self.G.values() for o, tb in g["tb"]]
+            # (a panel covers no more of a column than the first screen: its growth past the fold covers nothing, so
+            # its cover is capped at the screen, still a necessary condition and a tighter one)
+            terms = [(tb, -(-o["w"] * min(o["grow"] + self.gap, self.F) // HOLE_UNIT)) for g in self.G.values()
+                     for o, tb in g["tb"]]
             if not terms:
                 return
             for L in self.hole_levels:
@@ -797,6 +805,35 @@ class Model:
         z3 = self.z3
         self._add("fits", z3.PbLe([(tb, o["w"] * (o["h"] + self.gap)) for g in self.G.values() for o, tb in g["tb"]]
                                   or [(z3.BoolVal(False), 1)], COLS * (self.F + self.gap)))
+        if not PACKING_BOUNDS:
+            return
+        # (packing-aware, and still a relaxation: at every height the panels crossing it are a row of spans side by
+        # side, so each row-weighting's sum of weight x (height + gap) is at most the screen's height (row_weights):
+        # the widest row (two panels over half the columns are never side by side), the minimum widths a row can hold,
+        # and every mix. Each holds of any first screen that can be placed at all, so it cuts off none; it is the
+        # area's bound made exact for rows. Weights to integers by their common denominator)
+        for u in row_weights(tuple(self.inst.get("spans") or SPANS["wide"])):
+            d = math.lcm(*[x.denominator for x in u.values()])
+            terms = [(tb, int(u[o["w"]] * d) * (o["h"] + self.gap)) for g in self.G.values() for o, tb in g["tb"]
+                     if u.get(o["w"])]
+            if terms:
+                c = z3.PbLe(terms, d * (self.F + self.gap))
+                self.packing_bounds.append(c)
+                self._add("fits", c)
+        # (and the panels never side by side, stacked (``stacks``): those over half the columns, with the tallest of
+        # the narrower ones too wide to stand beside them, in the screen's height. "The tallest" as a threshold: for
+        # each height H one of them reaches, the stack with H in place of it; heights to a row gap, rounded down, so
+        # each is still implied)
+        for K, E in stacks(self.inst.get("spans") or SPANS["wide"]):
+            ks = [(tb, o["h"] + self.gap) for g in self.G.values() for o, tb in g["tb"] if o["w"] in K]
+            if not ks:
+                continue
+            es = [(o["h"] + self.gap, tb) for g in self.G.values() for o, tb in g["tb"] if o["w"] in E]
+            for H in sorted({h // self.gap * self.gap for h, _ in es} | {0}):
+                big = [tb for h, tb in es if h >= H]
+                c = z3.PbLe(ks + ([(z3.Or(big), H)] if H else []), self.F + self.gap)
+                self.packing_bounds.append(c)
+                self._add("fits", c)
 
     def _rule_first_screen_load(self):
         if self.master:                             # (pseudo-Boolean: the first screen's takeaways and their elements)
@@ -1226,10 +1263,30 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 checks.append({"what": f"packed: holes {info['share']}% of the first screen, over {M.holes_at}%",
                                "result": "no-good", "seconds": 0.0})
             else:
-                # (a no-good over the minimal set at the spans chosen; past the first few, over the sections
-                # themselves: those sections are not on one first screen together, at any span)
-                placing = tried["place"] = tried.get("place", 0) + 1
-                M.s.add(z3.Not(z3.And([z3.And(i["lit"], i["gtop"]) if placing <= 5 else i["gtop"] for i in cut])))
+                # (a no-good that generalises: no placement at all exists (``placeable``, an exact search, by
+                # the panels' sizes), so the least set of those sections that still has none, over every variant of
+                # each at its span or wider and its height or taller, with any others on the first screen beside them:
+                # no such first screen can be placed either. When the search is not decided, the first screen as
+                # chosen, exactly (its sections, renderings, and no other on it): what the packer failed to place)
+                why = placeable(cut, M.F, M.gap)
+                if why is False:
+                    for i in list(cut):
+                        trial = [x for x in cut if x is not i]
+                        if trial and placeable(trial, M.F, M.gap) is False:
+                            cut = trial
+                    gone = z3.And([z3.Or([tb for o, tb in M.G[i["g"]]["tb"] if o["w"] >= i["w"] and o["h"] >= i["h"]]
+                                         or [z3.BoolVal(False)]) for i in cut])
+                    M.s.add(z3.Not(gone))
+                    M.nogoods.append(gone)                   # (what it rules out: checked, tests/test_layout_z3page)
+                    tried["proved"] = tried.get("proved", 0) + 1
+                else:
+                    on_top = {i["g"] for i in cut}
+                    M.s.add(z3.Not(z3.And([z3.And(i["lit"], i["gtop"]) for i in cut]
+                                          + [z3.Not(g["top"]) for gid, g in M.G.items() if gid not in on_top])))
+                    tried["undecided"] = tried.get("undecided", 0) + 1
+                checks.append({"what": f"not placed: {len(cut)} panels" + (" (none can be, proved: spans and heights "
+                                f"{sorted((i['w'], i['h']) for i in cut)})" if why is False else ""),
+                               "result": "no-good", "seconds": 0.0})
             # (while "no holes" holds, a check gets HOLE_SECONDS: an aspiration not reached in that time is not
             # reached, as the coverage levels are, and the level is loosened a step; past the last, the family given up)
             budget_of = lambda: min(HOLE_SECONDS if "no holes" not in relaxed and M.on.get("no holes") else 30.0,  # noqa: E731
@@ -1284,7 +1341,8 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         if pos is None:
             return {"ok": False, "why": "the packer placed no first screen the master chose", "conflicts": [],
                     "profile": {**prof, "checks": checks}, "relaxed": relaxed}
-    prof["packing"] = {"rounds": rounds, "seconds": round(time.perf_counter() - tp, 3)}
+    prof["packing"] = {"rounds": rounds, "seconds": round(time.perf_counter() - tp, 3),
+                       **{k: v for k, v in tried.items() if isinstance(k, str)}}
     lay = read(M, model, pos, info.get("grown"))
     lay["holes"] = {k: info[k] for k in ("holes", "share", "H1") if k in info} | {"level": M.holes_at}
     measured = None
@@ -1402,13 +1460,8 @@ def pack(M: Model, m, spill: bool = False) -> tuple[dict | None, list, dict]:
             got = _skyline(items, M.F, M.gap)
             if got is not None:
                 return got["pos"], [i for i in items if i["top"]], got
-    # (the no-good, minimised: the first-screen panels without any one of which it still cannot be packed)
-    tops = [i for i in items if i["top"]]
-    for i in list(tops):
-        trial = [x for x in tops if x is not i]
-        if trial and _skyline(trial, M.F, M.gap) is None:
-            tops = trial
-    return None, tops, {}
+    # (the first screen it cannot place: the no-good's, minimised by the master's loop where a proof allows)
+    return None, [i for i in items if i["top"]], {}
 
 
 def _skyline(items: list[dict], F: int, gap: int) -> dict | None:
@@ -1416,58 +1469,225 @@ def _skyline(items: list[dict], F: int, gap: int) -> dict | None:
     them, then the rest. The first screen's holes: of each column, down to ``H1`` (the fold when the page goes on past
     it, else the first screen panels' bottom), what no first-screen panel covers (a panel covers its height and the
     row gap under it). ``{pos, grown, holes (columns x px), share (% of 12 x H1), H1}`` of the order with the least
-    holes, or None when no order places the first screen."""
+    holes. When none of the three orders places the first screen, the exact search's placement (``placeable``: each
+    panel on the skyline under it, in an order and at columns it finds) when one exists, else None: what cannot be
+    placed is only what no placement can place."""
     orders = [lambda i: (-i["imp"], -i["h"]), lambda i: (-i["h"], -i["w"]), lambda i: (-i["w"], -i["h"])]
     tops = [i for i in items if i["top"]]
-    rest = [i for i in items if not i["top"]]
-    spill = bool(rest)
     best = None
     for key in orders:
-        sky, pos, hs, ok = [0] * COLS, {}, {}, True
+        sky, pos, ok = [0] * COLS, {}, True
         for it in sorted(tops, key=key):
             x, y = _lowest(sky, it["w"])
             if y + it["h"] > F:
                 ok = False
                 break
-            pos[it["g"]], hs[it["g"]] = (x, y), it["h"]
+            pos[it["g"]] = (x, y)
             for c in range(x, x + it["w"]):
                 sky[c] = y + it["h"] + gap
         if not ok:
             continue
-        H1 = F if spill else max((pos[i["g"]][1] + hs[i["g"]] for i in tops), default=0)
-        # (each grown, the lowest first, to the next first-screen panel under it in its columns, else to H1)
-        for it in sorted(tops, key=lambda i: -pos[i["g"]][1]):
-            x, y = pos[it["g"]]
-            under = [pos[q["g"]][1] - gap for q in tops if q is not it and pos[q["g"]][1] >= y + hs[it["g"]]
-                     and pos[q["g"]][0] < x + it["w"] and x < pos[q["g"]][0] + q["w"]]
-            hs[it["g"]] = max(hs[it["g"]], min(it["grow"], min(under, default=H1) - y))
-        holes = 0
-        for c in range(COLS):
-            cov = sorted((pos[i["g"]][1], pos[i["g"]][1] + hs[i["g"]] + gap) for i in tops
-                         if pos[i["g"]][0] <= c < pos[i["g"]][0] + i["w"])
-            y0 = covered = 0
-            for a, b in cov:
-                a, b = max(a, y0), min(b, H1)
-                if b > a:
-                    covered += b - a
-                    y0 = b
-            holes += H1 - covered
-        share = round(100 * holes / (COLS * H1), 1) if H1 else 0.0
-        if best is not None and share >= best["share"]:
-            continue
-        sky = [0] * COLS
-        for it in tops:
-            x, y = pos[it["g"]]
-            for c in range(x, x + it["w"]):
-                sky[c] = max(sky[c], y + hs[it["g"]] + gap)
-        place = dict(pos)
-        for it in sorted(rest, key=key):
-            x, y = _lowest(sky, it["w"])
-            place[it["g"]] = (x, y)
-            for c in range(x, x + it["w"]):
-                sky[c] = y + it["h"] + gap
-        best = {"pos": place, "grown": {g: h for g, h in hs.items()}, "holes": holes, "share": share, "H1": H1}
+        got = _measured(items, pos, F, gap, key)
+        if best is None or got["share"] < best["share"]:
+            best = got
+    if best is None and tops:
+        ok, pos = placeable(tops, F, gap, placement=True)
+        if ok:
+            best = {**_measured(items, pos, F, gap, orders[0]), "searched": True}
     return best
+
+
+def _measured(items: list[dict], pos: dict, F: int, gap: int, key) -> dict:
+    """A first screen placed (``pos``: each first-screen panel's column and top): each grown, the lowest first, to the
+    next first-screen panel under it in its columns, else to H1; its holes measured; the rest placed under it, each on
+    the lowest skyline, in the order ``key``."""
+    tops = [i for i in items if i["top"]]
+    rest = [i for i in items if not i["top"]]
+    hs = {i["g"]: i["h"] for i in tops}
+    H1 = F if rest else max((pos[i["g"]][1] + hs[i["g"]] for i in tops), default=0)
+    for it in sorted(tops, key=lambda i: -pos[i["g"]][1]):
+        x, y = pos[it["g"]]
+        under = [pos[q["g"]][1] - gap for q in tops if q is not it and pos[q["g"]][1] >= y + hs[it["g"]]
+                 and pos[q["g"]][0] < x + it["w"] and x < pos[q["g"]][0] + q["w"]]
+        hs[it["g"]] = max(hs[it["g"]], min(it["grow"], min(under, default=H1) - y))
+    holes = 0
+    for c in range(COLS):
+        cov = sorted((pos[i["g"]][1], pos[i["g"]][1] + hs[i["g"]] + gap) for i in tops
+                     if pos[i["g"]][0] <= c < pos[i["g"]][0] + i["w"])
+        y0 = covered = 0
+        for a, b in cov:
+            a, b = max(a, y0), min(b, H1)
+            if b > a:
+                covered += b - a
+                y0 = b
+        holes += H1 - covered
+    share = round(100 * holes / (COLS * H1), 1) if H1 else 0.0
+    sky = [0] * COLS
+    for it in tops:
+        x, y = pos[it["g"]]
+        for c in range(x, x + it["w"]):
+            sky[c] = max(sky[c], y + hs[it["g"]] + gap)
+    place = dict(pos)
+    for it in sorted(rest, key=key):
+        x, y = _lowest(sky, it["w"])
+        place[it["g"]] = (x, y)
+        for c in range(x, x + it["w"]):
+            sky[c] = y + it["h"] + gap
+    return {"pos": place, "grown": dict(hs), "holes": holes, "share": share, "H1": H1}
+
+
+@functools.lru_cache(maxsize=64)
+def row_weights(spans: tuple, cols: int = COLS) -> list[dict]:
+    """The packing's valid inequalities, as weights on the spans: every ``u`` (u[w] >= 0) with sum u[w] <= 1 over each
+    row of spans side by side (a multiset of spans summing to at most ``cols``), the vertices of that polytope. At any
+    height on the first screen the panels crossing it are such a row, so for a first screen that can be placed at all
+    (by any placement, so by the packer) sum_i u[w_i] (h_i + gap) <= F + gap: the fractional strip packing's bound,
+    contiguity left out (Fekete and Schepers' dual feasible functions; the configuration LP's dual). It holds of every
+    placeable first screen, so it cuts off none: a necessary condition, like the area (u = w / 12, among them), with
+    the widest row (u = 1 for a span over half) and every mix between. Each ``{w: Fraction}``, the zero left out."""
+    from fractions import Fraction
+    spans = sorted({int(w) for w in spans if 0 < int(w) <= cols})
+    rows, stack = set(), [((), 0)]
+    while stack:                                    # (every multiset of spans fitting side by side, then the maximal)
+        r, s = stack.pop()
+        rows.add(r)
+        for w in spans:
+            if (not r or w >= r[-1]) and s + w <= cols:
+                stack.append((r + (w,), s + w))
+    maxi = [r for r in rows if r and not any(sum(r) + w <= cols for w in spans)]
+    cons = [[Fraction(r.count(w)) for w in spans] for r in maxi]
+    n, out = len(spans), set()
+    eye = [[Fraction(int(i == j)) for j in range(n)] for i in range(n)]
+    for pick in itertools.combinations(range(len(cons) + n), n):
+        A = [cons[k] if k < len(cons) else eye[k - len(cons)] for k in pick]
+        b = [Fraction(1) if k < len(cons) else Fraction(0) for k in pick]
+        u = _solve_exact(A, b)
+        if u is None or any(x < 0 for x in u) or not any(u):
+            continue
+        if all(sum(c * x for c, x in zip(row, u)) <= 1 for row in cons):
+            out.add(tuple(u))
+    # (a vertex dominated by another, no larger in any span, says less: left out)
+    vs = [u for u in out if not any(v != u and all(a >= b for a, b in zip(v, u)) for v in out)]
+    return [{w: x for w, x in zip(spans, u) if x} for u in sorted(vs)]
+
+
+def _solve_exact(A: list, b: list) -> list | None:
+    """A x = b over the rationals (Gauss-Jordan), None when singular."""
+    n = len(A)
+    M = [list(r) + [v] for r, v in zip(A, b)]
+    for c in range(n):
+        p = next((r for r in range(c, n) if M[r][c] != 0), None)
+        if p is None:
+            return None
+        M[c], M[p] = M[p], M[c]
+        for r in range(n):
+            if r != c and M[r][c] != 0:
+                f = M[r][c] / M[c][c]
+                M[r] = [a - f * x for a, x in zip(M[r], M[c])]
+    return [M[i][n] / M[i][i] for i in range(n)]
+
+
+def stacks(spans: list[int], cols: int = COLS) -> list[tuple[set, set]]:
+    """The packing's other valid inequalities: sets of panels that are never side by side, so stacked in the first
+    screen's height. Panels of spans over half the columns never are (two of them are wider than the page), and one
+    more beside them only if it is narrow enough: for each such least span m, ``(K, E)``: K the spans m or wider (all of
+    them stacked), E the narrower spans too wide to stand beside an m (one of them, stacked with K): sum over K of
+    (h + gap), plus the tallest of E's, at most F + gap. A column's height bound: every placed first screen meets it."""
+    spans = sorted({int(w) for w in spans if 0 < int(w) <= cols})
+    return [({w for w in spans if w >= m}, {w for w in spans if w < m and w + m > cols})
+            for m in spans if 2 * m > cols]
+
+
+def _bounded_out(its: list[tuple[int, int]], height: int, weights: list[dict], cliques: list) -> bool:
+    """Whether panels of ``(span, height + gap)`` break a valid inequality in ``height``: no placement of them exists."""
+    for d, u in weights:
+        if sum(u.get(w, 0) * h for w, h in its) > d * height:
+            return True
+    for K, E in cliques:
+        if sum(h for w, h in its if w in K) + max((h for w, h in its if w in E), default=0) > height:
+            return True
+    return False
+
+
+def placeable(items: list[dict], F: int, gap: int, nodes: int = 200_000, placement: bool = False):
+    """Whether a first screen's panels can be placed on it AT ALL (any order, any columns), not only by the packer's
+    three orders: True, False (proved: no placement exists), or None (not decided within ``nodes``). Complete: take a
+    placement's panels by their tops and put each, in that order, at its columns on the skyline of those before it:
+    each lands no lower than it was, so still a placement; repeated, the tops stop moving, and then each panel sits on
+    the skyline at its columns and the tops come in order. So a search over which panel next and its columns, each on
+    the skyline under it and no higher up the page than the one before (every column below that top is closed: no
+    later panel can start under it), finds a placement when one exists. A first screen this proves unplaceable the
+    packer cannot place, nor any with more panels on it, or any of them wider or taller: the generalising no-good's
+    proof. ``placement``: ``(answer, {g: (x, y)})``, the placement found (by the items' ``g``) when there is one."""
+    its = tuple(sorted(((int(i["w"]), int(i["h"]) + gap) for i in items), reverse=True))
+    r, found = _search(its, int(F), int(gap), int(nodes))
+    if not placement:
+        return r
+    if not r:
+        return r, None
+    pos, free = {}, sorted(items, key=lambda i: (-int(i["w"]), -int(i["h"])))
+    for w, h, x, y in found:                        # (each size's place to one panel of that size)
+        i = next(i for i in free if (int(i["w"]), int(i["h"]) + gap) == (w, h))
+        free.remove(i)
+        pos[i["g"]] = (x, y)
+    return True, pos
+
+
+@functools.lru_cache(maxsize=4096)
+def _search(its: tuple, F: int, gap: int, nodes: int) -> tuple:
+    """``placeable``'s search over the panels' sizes ``(span, height + gap)``: ``(answer, the places found)``; the same
+    sizes, the same answer (kept)."""
+    top = F + gap
+    found: list = []
+    spans = sorted({w for w, _ in its} | {COLS})
+    weights = [(d, {w: int(x * d) for w, x in u.items()}) for u in row_weights(tuple(spans))
+               for d in [math.lcm(*[x.denominator for x in u.values()])]]
+    cliques = stacks(spans)
+    if any(w > COLS or h > top for w, h in its) or sum(w * h for w, h in its) > COLS * top \
+            or _bounded_out(its, top, weights, cliques):
+        return False, ()
+    seen: set = set()
+    count = [0]
+
+    def go(sky: tuple, left: tuple) -> bool | None:
+        if not left:
+            return True
+        key = (min(sky, sky[::-1]), left)            # (a placement's mirror is one)
+        if key in seen:
+            return False
+        count[0] += 1
+        if count[0] > nodes:
+            return None
+        # (every panel left starts no lower than the lowest of the skyline, so all of them in the band above it)
+        if sum(w * h for w, h in left) > sum(top - s for s in sky) or _bounded_out(left, top - min(sky), weights,
+                                                                                    cliques):
+            seen.add(key)
+            return False
+        if any(all(max(sky[x:x + w]) + h > top for x in range(COLS - w + 1)) for w, h in set(left)):
+            seen.add(key)                           # (a panel left with no columns it fits under the fold)
+            return False
+        undecided = False
+        for k, (w, h) in enumerate(left):
+            if k and left[k - 1] == (w, h):
+                continue                            # (two panels of one size: one order of them)
+            rest = left[:k] + left[k + 1:]
+            for x in range(COLS - w + 1):
+                y = max(sky[x:x + w])
+                if y + h > top:
+                    continue
+                # (the skyline closed below y: no later panel starts lower)
+                r = go(tuple(max(c, y) for c in sky[:x]) + (y + h,) * w + tuple(max(c, y) for c in sky[x + w:]), rest)
+                if r:
+                    found.append((w, h, x, y))
+                    return True
+                undecided = undecided or r is None
+        if undecided:
+            return None
+        seen.add(key)
+        return False
+
+    r = go((0,) * COLS, its)
+    return r, tuple(found)
 
 
 def _lowest(sky: list, w: int) -> tuple[int, int]:

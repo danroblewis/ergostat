@@ -2,6 +2,8 @@
 real-shaped answers solved by Z3 — every panel placed without overlap, the stuck goal on the first screen, an empty
 answer left out with its why-not, the empty space measured, the settings checked. Skipped without the solver extra."""
 
+import itertools
+
 import pytest
 
 from ergostat.layout import z3page as Z
@@ -130,3 +132,85 @@ def test_a_solved_page_says_its_holes_and_each_panel_its_height(solved):
         assert q["height"] == "fit" or q["height"] in ("box", "tall") or q["height"] == q["h"]
         assert q["grows_to"] >= q["h"] - q["grew"]
 
+
+
+def _every_placement(items, F, gap):
+    """Exhaustive: any order, any columns, each on the skyline under it (no pruning): whether a first screen fits."""
+    its = [(i["w"], i["h"] + gap) for i in items]
+
+    def go(sky, left):
+        if not left:
+            return True
+        for k, (w, h) in enumerate(left):
+            for x in range(13 - w):
+                y = max(sky[x:x + w])
+                if y + h <= F + gap and go(sky[:x] + (y + h,) * w + sky[x + w:], left[:k] + left[k + 1:]):
+                    return True
+        return False
+    return go((0,) * 12, tuple(its))
+
+
+def _first_screens(n, seed):
+    import random
+    rnd = random.Random(seed)
+    for _ in range(n):
+        yield [{"g": str(j), "w": rnd.choice([3, 4, 6, 8, 9, 12]), "h": rnd.randint(40, 500), "top": True, "imp": 0}
+               for j in range(rnd.randint(2, 5))]
+
+
+def test_the_exact_placement_search_agrees_with_every_placement_and_its_places_do_not_overlap():
+    """``placeable`` (the no-goods' proof): False only where no order and no columns place the first screen; where it
+    places one, its places are on the screen and apart."""
+    for items in _first_screens(300, 7):
+        got = Z.placeable(items, 700, 16)
+        assert got is _every_placement(items, 700, 16), items
+        if got:
+            ok, pos = Z.placeable(items, 700, 16, placement=True)
+            boxes = [(pos[i["g"]][0], pos[i["g"]][1], i["w"], i["h"] + 16) for i in items]
+            assert all(x + w <= 12 and y + h <= 716 for x, y, w, h in boxes)
+            for a, b in itertools.combinations(boxes, 2):
+                assert a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+
+
+def test_the_packing_bounds_hold_of_every_first_screen_that_can_be_placed():
+    """The master's packing-aware relaxation cuts off no placeable page: each row weighting and each stack holds of
+    every first screen some placement places (so of every one the packer places)."""
+    from fractions import Fraction
+    ws, st = Z.row_weights((3, 4, 6, 8, 9, 12)), Z.stacks([3, 4, 6, 8, 9, 12])
+    assert any(u == {w: Fraction(w, 12) for w in (3, 4, 6, 8, 9, 12)} or all(u.get(w, 0) >= Fraction(w, 12)
+               for w in (3, 4, 6, 8, 9, 12)) for u in ws)          # (the area, or one stronger than it)
+    assert any(u.get(8) == 1 and u.get(9) == 1 and u.get(12) == 1 for u in ws)     # (the widest row)
+    for items in _first_screens(300, 11):
+        if not _every_placement(items, 700, 16):
+            continue
+        its = [(i["w"], i["h"] + 16) for i in items]
+        for u in ws:
+            assert sum(u.get(w, 0) * h for w, h in its) <= 716, (u, items)
+        for K, E in st:
+            assert sum(h for w, h in its if w in K) + max((h for w, h in its if w in E), default=0) <= 716
+
+
+def test_a_first_screen_proved_unplaceable_stays_so_with_more_panels_or_any_wider_or_taller():
+    """The generalising no-good's premise: what no placement places, none places with a panel more, or one of them
+    wider or taller."""
+    import random
+    rnd = random.Random(3)
+    for items in _first_screens(300, 5):
+        if Z.placeable(items, 700, 16) is not False:
+            continue
+        more = [dict(i) for i in items]
+        k = rnd.randrange(len(more))
+        more[k]["w"] = rnd.choice([w for w in (3, 4, 6, 8, 9, 12) if w >= more[k]["w"]])
+        more[k]["h"] += rnd.randint(0, 100)
+        if len(more) < 5:
+            more.append({"g": "x", "w": rnd.choice([3, 4, 6]), "h": rnd.randint(40, 200), "top": True, "imp": 0})
+        assert not _every_placement(more, 700, 16), (items, more)
+
+
+def test_the_packer_places_a_first_screen_its_orders_miss_when_a_placement_exists():
+    """The three orders are a heuristic; when none places a first screen the exact search's placement is used, so
+    what the packer fails to place is only what nothing can place."""
+    for items in _first_screens(300, 13):
+        for i in items:
+            i["grow"] = i["h"]
+        assert (Z._skyline(items, 700, 16) is not None) is _every_placement(items, 700, 16), items
