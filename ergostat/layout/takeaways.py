@@ -517,8 +517,11 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                       f"distribution:{query}:{mc}")
         elif len(have) == 1 or (have and len(set(have)) == 1):
             i = next(i for i, x in enumerate(vals) if x is not None)
+            # (zero in every row: nothing of it happened, an absence: a met goal's "gap: 0", "closed: 0", "then: 0"
+            # were each 5.5, a goal's role, on $system)
             o.add("value", f"{mc}: {_fmt(have[0])}" + (" for all" if len(have) > 1 else ""), [f"row:{i}:{mc}"],
-                  [row_parts[i][0]], row_parts[i][1] or row_role, f"value:{row_parts[i][0]}:{mc}")
+                  [row_parts[i][0]], row_parts[i][1] or row_role, f"value:{row_parts[i][0]}:{mc}",
+                  content="absence" if have[0] == 0 else "")
 
     # a few distinct words: the most common (a category's distribution)
     for dc in [n for n in names if kinds[n] == "dim" and n != key]:

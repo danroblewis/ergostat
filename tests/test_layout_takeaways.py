@@ -229,3 +229,11 @@ def test_two_queries_drawing_the_same_figure_say_one_thing():
     k1 = {t["key"] for t in T.takeaways_for({"id": "p", "query": "$system | stocks | as dynamics", "answer": a})}
     k2 = {t["key"] for t in T.takeaways_for({"id": "q", "query": "$system | flows | as dynamics", "answer": a})}
     assert k1 == k2
+
+
+def test_a_zero_in_every_row_is_an_absence():
+    a = {"shape": "table", "rows": [["goal.b", "met", 0, 0, 3]],
+         "columns": [{"name": "id"}, {"name": "state"}, {"name": "gap", "type": "number"},
+                     {"name": "closed", "type": "number"}, {"name": "speed", "type": "number"}]}
+    got = {t["says"]: t for t in T.takeaways_for({"id": "p", "query": "$system | progress | as table", "answer": a})}
+    assert got["gap: 0"]["content"] == "absence" and got["gap: 0"]["importance"] < got["speed: 3"]["importance"]
