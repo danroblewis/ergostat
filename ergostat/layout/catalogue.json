@@ -1,0 +1,335 @@
+{
+  "about": "The Design Bible as data (docs/solver/MODEL.md §1.5; documented in docs/solver/CATALOGUE.md). One entry a component C1-C18: the shapes it accepts (DESIGN-BIBLE.md §2.15, lib/pivot.ts cannot), the options the generator may vary (each a finite domain, every value one spec/dashboards.py DRAW_WORDS allows), where its size function comes from (ergostat/layout/vocabulary.py, or the rule here drawn from its drawing code), what it conveys (a PROPOSAL for the owner's review: docs/solver/proposals/conveyance.md), its legibility floors and its affordances. tests/test_layout_catalogue.py holds every entry to the Bible and the code; tests/test_react_layout_catalogue.py holds the sizes to the drawn page.",
+  "version": 1,
+  "answer_kinds": ["value", "trend", "distribution", "state", "structure", "sequence", "comparison"],
+  "grid": {
+    "columns": 12,
+    "bands": {"wide": {"width": 1150, "column_gap": 24}, "medium": {"width": 610, "column_gap": 16}, "narrow": {"width": 320, "column_gap": 0}},
+    "px": "floor(span / 12 * (width + column_gap) - column_gap), as the page's solver places a span (lib/layout/solve.ts pxOf; description.ts BAND_MIN, GAPS)"
+  },
+  "floors": {
+    "label": {"px": 10, "source": "label-floor"},
+    "target": {"px": 24, "source": "target"},
+    "plot_knee": {"px": 24, "source": "heer"},
+    "plot_side": {"px": 80, "source": "heer-bostock"},
+    "sideways": {"px": 1, "source": "scroll"}
+  },
+  "sources": {
+    "label-floor": "Legge & Bigelow 2011, J Vision 11(5):8 (critical print size); the 10 px floor is critic.py SOURCES' choice",
+    "target": "WCAG 2.2 SC 2.5.8 Target Size (Minimum): 24 CSS px",
+    "heer": "Heer, Kong & Agrawala 2009, CHI: value-reading error flat above 24 px of plot height, +3.5 to 4.1 units a halving below; order and direction read at 96-98% at every height (docs/solver/proposals/m3-perception.md)",
+    "heer-bostock": "Heer & Bostock 2010, CHI, experiment 3: charts of 40 px worse, flat from 80 px",
+    "cleveland-mcgill": "Cleveland & McGill 1984, JASA 79(387): elementary perceptual tasks ranked, position on a common scale first, then position on non-aligned scales, length, angle and slope, area, volume, shading and colour",
+    "mackinlay": "Mackinlay 1986, ACM TOG 5(2) (APT): the same ranking for quantitative data; for ordinal and nominal data position first, then hue and texture before length",
+    "few-tables": "Few 2004, Show Me the Numbers: a table for looking up exact values, a graph for patterns, trends and comparisons",
+    "gelman": "Gelman, Pasarica & Dodhia 2002, The American Statistician 56(2): tables turned into graphs show comparisons a table hides",
+    "tufte-sparklines": "Tufte 2006, Beautiful Evidence, ch. 2: a sparkline gives the shape and direction of a series in a word's space, the value said beside it",
+    "javed": "Javed, McDonnel & Elmqvist 2010, IEEE TVCG 16(6): several series in one shared space are best for comparing values at a time; small multiples (split panes) for each series' own shape",
+    "ghoniem": "Ghoniem, Fekete & Castagliola 2004, InfoVis: node-link drawings are read better under about 20 nodes and sparse; the adjacency matrix wins above that and when dense",
+    "albers": "Albers, Correll & Gleicher 2014, CHI: position encodings (a line) are best for a series' extremes and points; colour encodings (a heatmap over time) for its averages over ranges",
+    "wickham-box": "Wickham & Stryjewski 2011, 40 years of boxplots: a box plot summarises a distribution for comparison between groups, the histogram shows one distribution's shape",
+    "treisman": "Treisman & Gelade 1980, Cognitive Psychology 12: a colour singleton pops out of a display preattentively; invariant 13 keeps hue for off (red) and warning (amber)",
+    "owner-scroll": "the owner, 2026-12-06: data that needs a scroll to be seen is not trusted (critic.py SOURCES scroll)",
+    "scroll": "the owner, 2026-12-06: \"I wonder if the sparkline is flat because it's actually flat or because I haven't scrolled there yet\" (critic.py SOURCES scroll)",
+    "lohse": "Lohse 1993, Human-Computer Interaction 8(4): a graph read faster than a table for trends, a table for exact values (its GOMS model of graph reading)",
+    "bible": "docs/DESIGN-BIBLE.md (the component's section): what the component is for"
+  },
+  "rules": {
+    "present": "A kind is conveyed only when the answer holds it (generator.py PRESENT): value when not empty; trend when it is over time with two points or more; distribution when it holds two values or more of a measure; state when it holds a state (a state column, a level, a loop's word); structure when it holds nodes and edges; sequence when its records are in time order; comparison when it holds two items or more.",
+    "position-read values": "A value read off a plot by position loses what M3's misread rule says at the plot's height (Heer, Kong & Agrawala 2009: no loss from 24 px, a constant loss each halving below); order and direction (trend, comparison) lose nothing to height (the same study).",
+    "scrolled": "What a form needs a scroll to show is counted as not shown (the owner, 2026-12-06): a table drawn in its box with rows below it conveys value and comparison by the share of rows in view.",
+    "narrow": "A narrow table shows its key columns: its value by the share of columns kept.",
+    "illegible": "Below a floor (words under 10 px, a plot under 80 px a side, a drawing or table cut at its edge) a rendering is not legible at that width: legible = 0, and it conveys nothing there."
+  },
+  "components": {
+    "table": {
+      "id": "C1", "name": "Table", "kind": "table",
+      "accepts": [
+        {"shape": "table"}, {"shape": "pivot"}, {"shape": "schema"},
+        {"shape": "series", "as": "a row a series: its last, mean, least and most (lib/pivot.ts seriesRows)"},
+        {"shape": "graph", "as": "a row an edge (DESIGN-BIBLE.md 2.15: graph, table of its edges)"}
+      ],
+      "options": {
+        "height": {"domain": ["fit", "box", "tall"], "panel": true, "geometry": true,
+                   "why": "as tall as its rows (fit), the page's box (288 px, its rows scrolling) or the tall box (432 px): the panel's fit and tall keys"}
+      },
+      "size": {"from": "vocabulary", "vocabulary": "table", "held": "drawn page within 2 px (tests/test_react_layout_skeleton.py)", "tolerance": 2},
+      "forms": {"whole": "from 420 px", "narrow": "260 to 420 px: its key columns", "tiny": "below 260 px: its rows said as their count"},
+      "conveys": {
+        "value": {"q": 1.0, "read": "text", "sources": ["few-tables", "lohse"]},
+        "comparison": {"q": 0.5, "read": "text", "sources": ["gelman", "few-tables"]},
+        "state": {"q": 0.8, "read": "word and hue", "sources": ["treisman"]},
+        "sequence": {"q": 0.5, "read": "text in order", "sources": ["bible"]},
+        "distribution": {"q": 0.2, "read": "text", "sources": ["gelman"]},
+        "structure": {"q": 0.2, "read": "a row an edge", "sources": ["ghoniem"]},
+        "trend": {"q": 0.5, "read": "a sparkline cell", "needs": "a series cell", "sources": ["tufte-sparklines"]}
+      },
+      "forms_convey": {"tiny": {"value": 0.3, "comparison": 0, "state": 0, "sequence": 0, "distribution": 0, "structure": 0, "trend": 0}},
+      "legibility": ["sideways"],
+      "affordances": {"emits": [{"gesture": "click", "dim": "key", "what": "row"}], "accepts": ["attribute"]}
+    },
+    "stat": {
+      "id": "C2", "name": "Stat tiles", "kind": "stat",
+      "accepts": [
+        {"shape": "table", "as": "a tile a row: its words the first text column, its number the last number (lib/pivot.ts statOf)"},
+        {"shape": "series", "as": "a tile a series, its last value", "needs": "no roles (lib/forms.ts stat: roles none)"}
+      ],
+      "options": {
+        "spark": {"domain": [false, true], "geometry": true, "needs": "series", "why": "a sparkline under each number: its trend in a word's space"}
+      },
+      "size": {"from": "vocabulary", "vocabulary": "stat", "held": "drawn page within 2 px (tests/test_react_layout_skeleton.py)", "tolerance": 2},
+      "forms": {"whole": "from 260 px", "tiny": "below 260 px: no sparkline"},
+      "conveys": {
+        "value": {"q": 1.0, "read": "a large number", "sources": ["few-tables", "bible"]},
+        "state": {"q": 0.9, "read": "its number in red or amber with the word", "sources": ["treisman"]},
+        "comparison": {"q": 0.3, "read": "numbers side by side", "sources": ["gelman"]},
+        "trend": {"q": 0.6, "read": "a sparkline", "needs": "option spark", "sources": ["tufte-sparklines", "heer"]}
+      },
+      "forms_convey": {"tiny": {"trend": 0}},
+      "legibility": [],
+      "affordances": {"emits": [{"gesture": "click", "dim": "key", "what": "tile"}], "accepts": ["attribute"]}
+    },
+    "time-chart": {
+      "id": "C3", "name": "Time chart", "kind": "time-chart",
+      "accepts": [
+        {"shape": "series"},
+        {"shape": "table", "needs": "a time column and a number (lib/pivot.ts timeSeriesOf)"}
+      ],
+      "options": {
+        "legend": {"domain": ["below", "end"], "geometry": true, "needs": "two series or more", "why": "keys under the plot, or each line's name at its end (a right margin of 128 px)"},
+        "split": {"domain": [null, "series"], "geometry": true, "needs": "two series or more", "why": "one pane, or a pane a series (small multiples)"}
+      },
+      "size": {"from": "vocabulary", "vocabulary": "time-chart", "held": "drawn page within 2 px (tests/test_react_layout_skeleton.py)", "tolerance": 2},
+      "forms": {"whole": "from 420 px", "sparks": "below 420 px: a sparkline a series, no axes"},
+      "conveys": {
+        "trend": {"q": 1.0, "read": "position on a common scale over time", "sources": ["cleveland-mcgill", "lohse"]},
+        "comparison": {"q": 0.8, "read": "lines in one pane", "sources": ["javed", "cleveland-mcgill"]},
+        "value": {"q": 0.6, "read": "position against its axis", "position": true, "sources": ["heer", "few-tables"]},
+        "sequence": {"q": 0.3, "read": "events per bucket over time", "sources": ["bible"]},
+        "distribution": {"q": 0.2, "read": "the band its line spans", "sources": ["albers"]}
+      },
+      "forms_convey": {"sparks": {"trend": 0.7, "comparison": 0.4, "value": 0.8, "sequence": 0.1, "distribution": 0.1}},
+      "split_convey": {"comparison": 0.6},
+      "legibility": ["plot_knee"],
+      "affordances": {"emits": [{"gesture": "drag", "dim": "time", "what": "range"}, {"gesture": "click", "dim": "series", "what": "series", "needs": "option legend end"}], "accepts": ["time", "attribute"]}
+    },
+    "bars": {
+      "id": "C4", "name": "Bars", "kind": "bars",
+      "accepts": [
+        {"shape": "table", "as": "a bar a row: its category the first text column, its length the first number (lib/pivot.ts barsOf)"},
+        {"shape": "series", "as": "a bar a series, its last value"},
+        {"shape": "distribution", "as": "a bar a bin or category"}
+      ],
+      "options": {},
+      "size": {"from": "vocabulary", "vocabulary": "bars", "held": "an estimate from the stylesheet (vocabulary.py ESTIMATED), held to the drawn page within its tolerance: drawn 12 px taller (its heading row, which the vocabulary leaves out)", "tolerance": 14},
+      "forms": {"whole": "from 420 px: a bar a row, its numbers beside it", "narrow": "below 420 px: each bar its length alone"},
+      "conveys": {
+        "comparison": {"q": 1.0, "read": "aligned lengths", "sources": ["cleveland-mcgill"]},
+        "value": {"q": 0.8, "read": "the number beside each bar", "sources": ["few-tables"]},
+        "distribution": {"q": 0.7, "read": "a bar a bin", "sources": ["wickham-box"]},
+        "state": {"q": 0.3, "read": "a bar's word", "sources": ["treisman"]}
+      },
+      "forms_convey": {"narrow": {"value": 0.4}},
+      "legibility": [],
+      "affordances": {"emits": [{"gesture": "click", "dim": "key", "what": "bar"}], "accepts": ["attribute"]}
+    },
+    "spans": {
+      "id": "C5", "name": "Spans", "kind": "spans",
+      "accepts": [{"shape": "table", "profile": "spans"}],
+      "options": {},
+      "size": {"from": "vocabulary", "vocabulary": "spans", "held": "drawn page within 2 px (tests/test_react_layout_skeleton.py)", "tolerance": 2},
+      "forms": {"whole": "a lane a row", "strip": "chosen by height: its lanes merged into one row of ticks"},
+      "conveys": {
+        "sequence": {"q": 1.0, "read": "spans along time", "sources": ["bible", "cleveland-mcgill"]},
+        "state": {"q": 0.8, "read": "each span's state, off in red", "sources": ["treisman"]},
+        "comparison": {"q": 0.4, "read": "lengths on non-aligned lanes", "sources": ["cleveland-mcgill"]},
+        "value": {"q": 0.3, "read": "a span's words", "sources": ["bible"]}
+      },
+      "forms_convey": {"strip": {"comparison": 0.1, "state": 0.4, "value": 0.1}},
+      "legibility": [],
+      "affordances": {"emits": [{"gesture": "drag", "dim": "time", "what": "range"}, {"gesture": "click", "dim": "lane", "what": "span", "needs": "form whole"}], "accepts": ["time", "attribute"]}
+    },
+    "graph": {
+      "id": "C6", "name": "Graph", "kind": "graph",
+      "accepts": [{"shape": "graph"}],
+      "options": {
+        "layout": {"domain": ["right", "down"], "geometry": true, "why": "its layers left to right, or top to bottom"}
+      },
+      "size": {"from": "rule", "rule": "graph", "held": "an estimate of components/StateGraph.tsx layoutStates (chips by rank), held to the drawn page within its tolerance (tests/test_react_layout_catalogue.py)", "tolerance": 24},
+      "forms": {"whole": "its states as chips by rank, scrolled sideways when wider than its box"},
+      "conveys": {
+        "structure": {"q": 1.0, "read": "node-link", "dense_drop": true, "sources": ["ghoniem"]},
+        "state": {"q": 0.6, "read": "a node's health", "sources": ["treisman"]},
+        "value": {"q": 0.3, "read": "a node's or an edge's count", "sources": ["bible"]},
+        "comparison": {"q": 0.3, "read": "edge widths", "sources": ["cleveland-mcgill"]}
+      },
+      "legibility": ["sideways"],
+      "affordances": {"emits": [{"gesture": "click", "dim": "node", "what": "node"}], "accepts": ["attribute"]}
+    },
+    "log": {
+      "id": "C7", "name": "Log", "kind": "log",
+      "accepts": [{"shape": "log"}],
+      "options": {
+        "height": {"domain": ["fit", "box", "tall"], "panel": true, "geometry": true, "why": "as tall as its newest 50 events, the box or the tall box"}
+      },
+      "size": {"from": "vocabulary", "vocabulary": "log", "held": "an estimate from the stylesheet (vocabulary.py ESTIMATED), held to the drawn page within its tolerance", "tolerance": 12},
+      "forms": {"whole": "a row an event"},
+      "conveys": {
+        "sequence": {"q": 1.0, "read": "records in time order", "sources": ["bible"]},
+        "value": {"q": 0.5, "read": "each record's data", "sources": ["few-tables"]},
+        "state": {"q": 0.4, "read": "a refused event", "sources": ["bible"]}
+      },
+      "legibility": ["sideways"],
+      "affordances": {"emits": [], "accepts": ["time", "attribute"]}
+    },
+    "document": {
+      "id": "C8", "name": "Document", "kind": "document",
+      "accepts": [{"shape": "document"}, {"shape": "table", "needs": "rows of text (lib/pivot.ts: a table's first row as fields)"}],
+      "options": {},
+      "size": {"from": "vocabulary", "vocabulary": "document", "held": "an estimate from the stylesheet (vocabulary.py ESTIMATED: words' widths from characters), held to the drawn page within its tolerance", "tolerance": 24},
+      "forms": {"whole": "its fields or its text, wrapped to its width"},
+      "conveys": {
+        "value": {"q": 0.8, "read": "name: value", "sources": ["few-tables"]},
+        "state": {"q": 0.5, "read": "a state field's word", "sources": ["treisman"]},
+        "structure": {"q": 0.1, "read": "prose", "sources": ["bible"]}
+      },
+      "legibility": [],
+      "affordances": {"emits": [], "accepts": ["attribute"]}
+    },
+    "diagram": {
+      "id": "C9-C11", "name": "Dynamics diagram, Blocks diagram, Process map", "kind": "diagram", "ids": ["C9", "C10", "C11"],
+      "accepts": [{"shape": "dynamics"}, {"shape": "control"}, {"shape": "process"}],
+      "options": {},
+      "size": {"from": "vocabulary", "vocabulary": "diagram", "held": "an estimate from its parts (vocabulary.py drawing_size_of) until the diagrams describe themselves, held to the drawn page within its tolerance", "tolerance": 64},
+      "forms": {"whole": "at full size", "fit": "fitted to its width, words over the floor", "small": "words under the 10 px floor", "clipped": "cut at its edge"},
+      "conveys": {
+        "structure": {"q": 1.0, "read": "its sub-model drawn as a textbook would", "sources": ["bible", "ghoniem"]},
+        "state": {"q": 0.7, "read": "a loop's word, off in red", "sources": ["treisman"]},
+        "value": {"q": 0.4, "read": "readings on its parts", "sources": ["bible"]},
+        "comparison": {"q": 0.2, "read": "flows' widths", "sources": ["cleveland-mcgill"]}
+      },
+      "legibility": ["label", "sideways"],
+      "affordances": {"emits": [], "accepts": ["time"]}
+    },
+    "decisions": {
+      "id": "C12", "name": "Decisions", "kind": "decisions",
+      "accepts": [{"shape": "table", "profile": "actions"}],
+      "options": {},
+      "size": {"from": "vocabulary", "vocabulary": "decisions", "held": "an estimate from the stylesheet (vocabulary.py ESTIMATED), held to the drawn page within its tolerance", "tolerance": 40},
+      "forms": {"whole": "a card a decision, answered in place"},
+      "conveys": {
+        "state": {"q": 0.8, "read": "what waits for the owner", "sources": ["bible"]},
+        "value": {"q": 0.5, "read": "each decision's words", "sources": ["bible"]},
+        "sequence": {"q": 0.3, "read": "in the order asked", "sources": ["bible"]}
+      },
+      "legibility": ["target"],
+      "affordances": {"emits": [], "accepts": ["attribute"]}
+    },
+    "xy": {
+      "id": "C13", "name": "XY", "kind": "xy",
+      "accepts": [
+        {"shape": "points"},
+        {"shape": "series", "needs": "two signals: the roles input and output (lib/forms.ts scatter, phase)"},
+        {"shape": "table", "needs": "a number (lib/pivot.ts pointsOf)"}
+      ],
+      "options": {
+        "form": {"domain": ["scatter", "phase", "line"], "geometry": false, "why": "dots, a path in time order, or a line over a number",
+                 "needs": {"phase": "points in time order"}}
+      },
+      "size": {"from": "rule", "rule": "family", "held": "drawn page (tests/test_react_layout_catalogue.py): the panel's box, its canvas following it", "tolerance": 2},
+      "forms": {"whole": "the panel's box, its legend beside it"},
+      "conveys": {
+        "distribution": {"q": 0.7, "read": "a cloud of dots", "sources": ["cleveland-mcgill"]},
+        "comparison": {"q": 0.6, "read": "position on two common scales", "sources": ["cleveland-mcgill"]},
+        "trend": {"q": 0.6, "read": "a path in time order", "needs": "form phase or line", "sources": ["cleveland-mcgill"]},
+        "value": {"q": 0.4, "read": "position against its axes", "position": true, "sources": ["heer"]}
+      },
+      "legibility": ["plot_side"],
+      "affordances": {"emits": [], "accepts": ["attribute"]}
+    },
+    "frequency": {
+      "id": "C14", "name": "Frequency", "kind": "frequency",
+      "accepts": [{"shape": "response"}],
+      "options": {
+        "form": {"domain": ["bode", "nyquist", "pole-zero"], "geometry": false, "why": "magnitude and phase over frequency, the Nyquist curve, or poles and zeros",
+                 "needs": {"pole-zero": "a model (has system)", "bode": "a frequency response", "nyquist": "a frequency response"}}
+      },
+      "size": {"from": "rule", "rule": "family", "held": "drawn page (tests/test_react_layout_catalogue.py): the panel's box", "tolerance": 2},
+      "forms": {"whole": "the panel's box"},
+      "conveys": {
+        "structure": {"q": 0.8, "read": "how the system responds, as a control engineer reads it", "sources": ["bible"]},
+        "value": {"q": 0.4, "read": "gain and phase at a frequency", "position": true, "sources": ["heer"]}
+      },
+      "legibility": ["plot_side"],
+      "affordances": {"emits": [], "accepts": []}
+    },
+    "distribution": {
+      "id": "C15", "name": "Distribution", "kind": "distribution",
+      "accepts": [
+        {"shape": "distribution"},
+        {"shape": "series", "as": "the histogram of its values", "needs": "no roles"},
+        {"shape": "table", "needs": "a number (lib/pivot.ts spreadOf)"}
+      ],
+      "options": {
+        "form": {"domain": ["histogram", "box"], "geometry": false, "why": "one distribution's shape, or a box a group for comparing them"}
+      },
+      "size": {"from": "rule", "rule": "family", "held": "drawn page (tests/test_react_layout_catalogue.py): the panel's box", "tolerance": 2},
+      "forms": {"whole": "the panel's box"},
+      "conveys": {
+        "distribution": {"q": 1.0, "read": "bars a bin (histogram), or quartiles (box)", "sources": ["wickham-box", "cleveland-mcgill"]},
+        "comparison": {"q": 0.5, "read": "boxes side by side", "needs": "form box", "sources": ["wickham-box"]},
+        "value": {"q": 0.3, "read": "the median and quartiles", "position": true, "sources": ["heer"]}
+      },
+      "form_convey": {"histogram": {"comparison": 0.2}, "box": {"distribution": 0.8, "comparison": 0.9}},
+      "legibility": ["plot_side"],
+      "affordances": {"emits": [], "accepts": ["attribute"]}
+    },
+    "heatmap": {
+      "id": "C16", "name": "Heatmap", "kind": "heatmap",
+      "accepts": [
+        {"shape": "points"},
+        {"shape": "distribution", "needs": "bins over time"},
+        {"shape": "graph", "as": "its adjacency matrix"},
+        {"shape": "table", "needs": "a number"}
+      ],
+      "options": {},
+      "size": {"from": "rule", "rule": "family", "held": "drawn page (tests/test_react_layout_catalogue.py): the panel's box", "tolerance": 2},
+      "forms": {"whole": "the panel's box, its scale beside it"},
+      "conveys": {
+        "distribution": {"q": 0.7, "read": "counts as shading", "sources": ["albers", "cleveland-mcgill"]},
+        "trend": {"q": 0.5, "read": "averages over ranges of time as shading", "sources": ["albers"]},
+        "structure": {"q": 0.7, "read": "an adjacency matrix", "needs": "a graph", "dense_gain": true, "sources": ["ghoniem"]},
+        "comparison": {"q": 0.3, "read": "shading (low in the ranking)", "sources": ["cleveland-mcgill", "mackinlay"]}
+      },
+      "legibility": ["plot_side"],
+      "affordances": {"emits": [], "accepts": ["time", "attribute"]}
+    },
+    "candlestick": {
+      "id": "C17", "name": "Candlestick", "kind": "candlestick",
+      "accepts": [{"shape": "series", "needs": "the candle roles, or asked as candles (the query's panel candlestick: lib/forms.ts ask)"}],
+      "options": {},
+      "size": {"from": "rule", "rule": "family", "held": "drawn page (tests/test_react_layout_catalogue.py): the panel's box", "tolerance": 2},
+      "forms": {"whole": "the panel's box"},
+      "conveys": {
+        "trend": {"q": 0.8, "read": "each bucket's close against the last", "sources": ["cleveland-mcgill"]},
+        "distribution": {"q": 0.6, "read": "each bucket's range", "sources": ["bible"]},
+        "value": {"q": 0.4, "read": "position against its axis", "position": true, "sources": ["heer"]}
+      },
+      "legibility": ["plot_side"],
+      "affordances": {"emits": [], "accepts": ["time"]}
+    },
+    "transcript": {
+      "id": "C18", "name": "Transcript", "kind": "transcript",
+      "accepts": [{"shape": "log", "profile": "transcript", "needs": "a session's events (the query's panel transcript)"}],
+      "options": {},
+      "size": {"from": "rule", "rule": "transcript", "held": "its CSS: a scroll of --chat-h (560 px) under its head; not yet held to the drawn page", "tolerance": null},
+      "forms": {"whole": "a turn a block, scrolled"},
+      "conveys": {
+        "sequence": {"q": 1.0, "read": "turns in order", "sources": ["bible"]},
+        "value": {"q": 0.4, "read": "what was said", "sources": ["bible"]}
+      },
+      "legibility": [],
+      "affordances": {"emits": [], "accepts": ["time"]}
+    }
+  }
+}

@@ -153,9 +153,13 @@ second on the server for typical pages is plausible; to be measured on the 14 ca
 
 ## 8. What has to be built for this (in order)
 
-1. **Data characteristics**: probe each template's answer and record the facts in §1.4.
+1. **Data characteristics**: probe each template's answer and record the facts in §1.4. *Built 2026-12-06:*
+   `ergostat/layout/characteristics.py` (CATALOGUE.md §1).
 2. **The catalogue as data**: each Bible component's accepted shapes, option domains, exact size function, conveyance
-   and affordances, generated from the components' own code where possible, so it cannot drift.
+   and affordances, generated from the components' own code where possible, so it cannot drift. *Built 2026-12-06:*
+   `ergostat/layout/catalogue.json` and `catalogue.py`, held to the Bible, the code and the drawn page; the renderings
+   R_p with their constants, `ergostat/layout/generator.py` (CATALOGUE.md §2, §3); the conveyance a proposal
+   (proposals/conveyance.md).
 3. **The question and template grammar**: general rules from the model's kinds of part to questions and to the query
    steps that answer them; replaces `candidates.py`'s per-kind lists.
 4. **The encoding** of §2–§5 in the chosen solver, with named constraints for cores.

@@ -1,0 +1,253 @@
+"""The generator's renderings: for one candidate (a fixed query and its answer's measured characteristics), every
+legal rendering R_p with all its constants (docs/solver/MODEL.md §2; docs/solver/CATALOGUE.md). No solver here, and
+nothing chosen: what the page shows, where and how is the solver's.
+
+A rendering is a component, its options and its form (the form is a function of width for most: whole from 420 px,
+narrow from 260, tiny below; so each form is a rendering of its own, legal over the spans where the page draws it).
+Its constants, each a fact read from the catalogue (catalogue.json, catalogue.py) and the answer (characteristics.py):
+
+- ``wmin``, ``wmax``: the grid spans (1 to 12) over which the page draws this form;
+- ``H[w]``: its height in px at span ``w`` (the size function: vocabulary.py, or the catalogue's rule);
+- ``legible[w]``: 1 when no legibility floor is broken at span ``w`` (words of 10 px, a plot of 80 px a side, nothing
+  cut at its edge), 0 otherwise (and ``why[w]``);
+- ``conv[k]``: how well it conveys each answer kind ``k`` this answer holds (value, trend, distribution, state,
+  structure, sequence, comparison), 0 to 1: the catalogue's proposal times the rules in catalogue.json ``rules``;
+- ``emit[d]``, ``acc[d]``: whether it can send a selection on dimension ``d`` (time, a key column, a lane, a series,
+  a node), and whether a selection on ``d`` narrows it.
+
+``renderings(chars)`` lists them; ``instance(candidates)`` does it for a page's candidates. Pure, standard library."""
+
+from __future__ import annotations
+
+import itertools
+
+from . import catalogue as cat
+from . import perception, vocabulary as v
+
+KINDS = ("value", "trend", "distribution", "state", "structure", "sequence", "comparison")
+
+
+# ---- which answer kinds an answer holds (catalogue.json rules.present)
+
+def _state_held(c: dict) -> bool:
+    from .characteristics import STATE_COLUMNS
+    if (c.get("states") or {}).get("off") or (c.get("states") or {}).get("warning"):
+        return True
+    if any(str(x.get("name")) in STATE_COLUMNS for x in c.get("column") or []):
+        return True
+    return c.get("shape") in ("dynamics", "control") and bool(c.get("loops"))
+
+
+def present(c: dict) -> dict:
+    """Each answer kind this answer holds (1) or not (0): facts of the answer, before any rendering."""
+    if c.get("empty"):
+        return {k: 0 for k in KINDS}
+    shape = c.get("shape")
+    t = c.get("time") or {}
+    timed = (t.get("points") or 0) >= 2 and (t.get("span") or 0) > 0
+    items = max(int(c.get("rows") or 0), int(c.get("series") or 0), int(c.get("nodes") or 0), int(c.get("bins") or 0),
+                int(c.get("events") or 0), int(c.get("points") or 0) if shape == "points" else 0)
+    values = int(c.get("n") or 0) if shape == "distribution" else max(
+        int(c.get("points") or 0) if shape in ("series", "points") else 0,
+        int(c.get("rows") or 0) if any(m for m in c.get("measures") or []) else 0)
+    return {
+        "value": 1,
+        "trend": int(timed and shape in ("series", "points", "table", "log")),
+        "distribution": int(values >= 2 and shape in ("distribution", "series", "points", "table", "pivot")),
+        "state": int(_state_held(c)),
+        "structure": int(shape in ("graph", "dynamics", "control", "process", "response")),
+        "sequence": int(timed and shape in ("log", "table", "series") or "spans" in (c.get("profiles") or [])),
+        "comparison": int(items >= 2),
+    }
+
+
+# ---- the options each component may be drawn with, for this answer (catalogue.json options, filtered by needs)
+
+def _series_cell(c: dict) -> bool:
+    return any(x.get("type") == "series" for x in c.get("column") or [])
+
+
+def option_sets(name: str, c: dict) -> list[dict]:
+    """Every combination of the component's generator options this answer allows."""
+    comp = cat.components()[name]
+    doms = []
+    many = int(c.get("series") or 0) >= 2
+    for opt, spec in comp["options"].items():
+        dom = list(spec["domain"])
+        if opt == "spark":
+            dom = [False, True] if (c.get("shape") == "series" or _series_cell(c)) else [False]
+        elif opt in ("legend", "split") and not many:
+            dom = dom[:1]
+        elif opt == "height":
+            kind, cfg, st = cat.inputs(name, {"height": "fit"}, c)
+            whole = v.skeleton(kind, v.choose(kind, cfg, st, cat.grid_px(12), built_only=True)["id"], cfg, st,
+                               cat.grid_px(12))["box"][3]
+            dom = ["fit"] + (["box"] if whole > v.PANEL_H + 1 else []) + (["tall"] if whole > v.PANEL_TALL + 1 else [])
+        elif opt == "form" and name == "xy":
+            ordered = c.get("order") == "time" or set(c.get("roles") or []) >= {"input", "output"}
+            dom = [f for f in dom if f != "phase" or ordered]
+        elif opt == "form" and name == "frequency":
+            has = set(c.get("has") or [])
+            dom = [f for f in dom if (f == "pole-zero" and "system" in has) or (f != "pole-zero" and "frequency" in has)]
+        doms.append([(opt, x) for x in dom])
+    if not doms:
+        return [{}]
+    return [{k: x for k, x in combo if x is not None} for combo in itertools.product(*doms) if combo]
+
+
+# ---- what a rendering conveys (catalogue.json conveys, forms_convey, rules)
+
+def conveys(name: str, opts: dict, form: dict, c: dict) -> dict:
+    comp = cat.components()[name]
+    held = present(c)
+    out = {}
+    over = (comp.get("forms_convey") or {}).get(form["id"], {})
+    by_form = (comp.get("form_convey") or {}).get(opts.get("form", ""), {})
+    for k in KINDS:
+        spec = comp["conveys"].get(k)
+        if not held[k] or not spec:
+            out[k] = 0.0
+            continue
+        q = float(over.get(k, by_form.get(k, spec["q"])))
+        needs = spec.get("needs", "")
+        if needs == "option spark" and not opts.get("spark"):
+            q = 0.0
+        elif needs == "a series cell" and not _series_cell(c):
+            q = 0.0
+        elif needs == "option legend end" and opts.get("legend") != "end":
+            q = 0.0
+        elif needs.startswith("form ") and opts.get("form") not in needs[5:].split(" or "):
+            q = 0.0
+        elif needs == "a graph" and c.get("shape") != "graph":
+            q = 0.0
+        if k == "comparison" and opts.get("split") == "series" and "split_convey" in comp:
+            q = min(q, comp["split_convey"]["comparison"])
+        if spec.get("position") and form.get("plot") and k not in over:   # (M3: a value read off a plot at its height;
+            # a form that says the value otherwise, a sparkline's number beside it, is not read off the plot)
+            q *= 1 - perception.misread(form["plot"][1])
+        if k == "structure" and spec.get("dense_drop"):          # (Ghoniem et al. 2004: node-link past 20 nodes)
+            q *= min(1.0, 20 / max(1, int(c.get("nodes") or 0)))
+        if k == "structure" and spec.get("dense_gain") and int(c.get("nodes") or 0) > 20:
+            q = min(1.0, q + 0.2)
+        h = form.get("hidden") or {}
+        if k == "value" and name == "document" and c.get("shape") == "table":    # (a table as fields: its first row)
+            q /= max(1, int(c.get("rows") or 1))
+        if k in ("value", "comparison", "state", "sequence") and h.get("rows") and opts.get("height") in ("box", "tall"):
+            # (rows in its box below its edge: what needs a scroll is not shown, the owner, 2026-12-06)
+            rows = h["rows"] + max(1, int(c.get("rows") or c.get("events") or 1) - h["rows"])
+            q *= max(0.0, 1 - h["rows"] / max(1, rows))
+        if k == "value" and h.get("cols") and name == "table" and form["id"] == "narrow":
+            n = len(cat.table_columns(c)) or 1
+            q *= max(0.0, 1 - h["cols"] / n)
+        out[k] = round(q, 3)
+    return out
+
+
+# ---- what it can send and what narrows it
+
+def _key_column(c: dict) -> str | None:
+    cols = c.get("column") or []
+    for want in ("id", "name", "label"):
+        if any(x.get("name") == want for x in cols):
+            return want
+    first = next((x for x in cols if x.get("type") == "text"), None)
+    return str(first["name"]) if first else ("series" if c.get("shape") == "series" else None)
+
+
+def _lane_column(c: dict) -> str | None:
+    return c.get("lane") or _key_column(c)
+
+
+def affordances(name: str, opts: dict, form: dict, c: dict) -> tuple[dict, dict]:
+    comp = cat.components()[name]
+    emit: dict = {}
+    keeps = set(form.get("keeps") or [])
+    for e in comp["affordances"]["emits"]:
+        d = {"key": _key_column(c), "lane": _lane_column(c)}.get(e["dim"], e["dim"])
+        if not d:
+            continue
+        ok = e["gesture"] in keeps if form.get("keeps") is not None else True
+        if e.get("needs") == "option legend end":
+            ok = ok and opts.get("legend") == "end"
+        if e.get("needs") == "form whole":
+            ok = ok and form["id"] == "whole"
+        if name == "time-chart" and e["gesture"] == "drag":
+            ok = form["id"] == "whole"                         # (only the whole chart has an axis to drag across)
+        emit[d] = int(bool(ok))
+    acc: dict = {}
+    if "time" in comp["affordances"]["accepts"]:
+        acc["time"] = 1
+    if "attribute" in comp["affordances"]["accepts"]:
+        for x in c.get("column") or []:
+            acc[str(x.get("name"))] = 1
+        for d in (c.get("dims") or {}):
+            acc[str(d)] = 1
+        if c.get("shape") == "series":
+            acc["series"] = 1
+        if c.get("shape") in ("graph",):
+            acc["node"] = 1
+    return emit, acc
+
+
+# ---- the renderings
+
+def _rid(name: str, opts: dict, form: str) -> str:
+    o = ",".join(f"{k}={str(x).lower()}" for k, x in sorted(opts.items()))
+    return f"{name}{'[' + o + ']' if o else ''}:{form}"
+
+
+def _empty(c: dict, named: str | None, band: str) -> list[dict]:
+    """An empty answer: one rendering, its component's words for nothing (the one the query named, else the first that
+    draws its shape), conveying nothing."""
+    names = [n for n in cat.components() if cat.accepts(n, {**c, "empty": False})[0]]
+    name = named if named in cat.components() else (names[0] if names else "document")
+    h = round(v.body_top({}) + v.LINE + v.BODY_PAD, 2)
+    spans = list(range(1, 13))
+    return [{"id": _rid(name, {}, "empty"), "component": name, "options": {}, "form": "empty", "wmin": 1, "wmax": 12,
+             "H": {w: h for w in spans}, "legible": {w: 1 for w in spans}, "why": {}, "conv": {k: 0.0 for k in KINDS},
+             "emit": {}, "acc": {}, "sized": "exact", "said": "nothing to draw: its words for nothing, in grey"}]
+
+
+def renderings(c: dict, named: str | None = None, band: str = "wide", built_only: bool = True) -> list[dict]:
+    """Every legal rendering of an answer with characteristics ``c`` (MODEL.md §2 ``R_p``), each with its constants.
+    ``named``: the component the candidate's query named (``as stat``), used only for an empty answer's words."""
+    if c.get("shape") in ("error", "unknown", None):
+        return []
+    if c.get("empty"):
+        return _empty(c, named or c.get("panel"), band)
+    out: list[dict] = []
+    spans = range(1, cat.catalogue()["grid"]["columns"] + 1)
+    for name, comp in cat.components().items():
+        if not cat.accepts(name, c)[0]:
+            continue
+        tol = comp["size"].get("tolerance")
+        for opts in option_sets(name, c):
+            by: dict = {}
+            for w in spans:
+                px = cat.grid_px(w, band)
+                if px <= 0:
+                    continue
+                for f in cat.forms_at(name, opts, c, px, built_only):
+                    by.setdefault(f["id"], []).append((w, f))
+            for fid, at in by.items():
+                ws = [w for w, _ in at]
+                f0 = at[-1][1]
+                emit, acc = affordances(name, opts, f0, c)
+                out.append({
+                    "id": _rid(name, opts, fid), "component": name, "options": opts, "form": fid,
+                    "wmin": min(ws), "wmax": max(ws),
+                    "H": {w: f["height"] for w, f in at},
+                    "legible": {w: int(f["legible"]) for w, f in at},
+                    "why": {w: f["why"] for w, f in at if f["why"]},
+                    "conv": conveys(name, opts, f0, c),
+                    "emit": emit, "acc": acc,
+                    "sized": "exact" if tol is not None and tol <= 2 else "estimate",
+                    "said": f0.get("said", ""),
+                })
+    return out
+
+
+def instance(candidates: list[dict], band: str = "wide", built_only: bool = True) -> list[dict]:
+    """A page's candidates (each ``{id, query, chars}``, ``named`` optional) with their renderings: the generator's
+    half of the instance MODEL.md §2 describes (the groups, scopes and page constants are step 3's)."""
+    return [{**p, "renderings": renderings(p["chars"], p.get("named"), band, built_only)} for p in candidates]

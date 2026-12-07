@@ -1,0 +1,104 @@
+"""The data characteristics of a model query's answer (ergostat/layout/characteristics.py; docs/solver/MODEL.md §1.4),
+read off real answers: copies of examples/aws-sim and examples/modelling3-farm asked on 2026-12-06
+(tests/fixtures/generator/answers.json, trimmed). Facts, measured, never guessed."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from ergostat.layout.characteristics import _layers, _volatility, characteristics
+
+ANSWERS = json.loads((Path(__file__).parent / "fixtures" / "generator" / "answers.json").read_text())["answers"]
+
+
+def of(key: str) -> dict:
+    return characteristics(ANSWERS[key]["answer"])
+
+
+def test_every_real_answer_has_its_shape_and_the_facts_every_answer_has():
+    for key, x in ANSWERS.items():
+        c = characteristics(x["answer"])
+        assert c["shape"] == x["answer"].get("shape"), key
+        for k in ("empty", "count", "states", "profiles"):
+            assert k in c, (key, k)
+        assert set(c["states"]) == {"off", "warning"}, key
+        json.dumps(c)                                  # (plain JSON: the generator and the page read it alike)
+
+
+def test_a_series_its_count_its_time_its_range_unit_and_volatility():
+    c = of("aws-agents/events")                    # agents' events per minute by kind, an hour at 30 s
+    assert (c["series"], c["points"]) == (3, 121)
+    assert c["time"]["span"] == 3580 and c["time"]["step"] == 30 and c["time"]["points"] == 121
+    assert c["range"] == {"min": 0.0, "max": 50.0} and c["units"] == ["per minute"]
+    assert c["kinds"] == {"count": 3}
+    v = {x["name"]: x for x in c["volatility"]}
+    assert v["agent.failed"]["changes"] == 2 and v["agent.failed"]["cv"] == 11.0   # (two spikes in an hour of zeros)
+    assert v["agent.failed"]["changes_per_hour"] == pytest.approx(2.01, abs=0.01)
+    flat = of("aws/all | goal router-budget | show r, y | as series")
+    r = next(x for x in flat["volatility"] if x["name"].endswith(" r"))
+    assert r["cv"] == 0.0 and r["changes"] == 0            # (a setpoint: it never moves)
+
+
+def test_a_table_its_columns_dimensions_text_lengths_units_and_what_is_off():
+    c = of("aws-goal/acted")                       # a goal's blocks' runs, asked as spans: three failed runs
+    assert (c["rows"], c["columns"]) == (3, 24)
+    assert c["states"] == {"off": 3, "warning": 0}   # (outcome: failed, as the runs' table draws it red)
+    assert "spans" in c["profiles"] and c["lane"] == "block" and c["lanes"] == 1 and c["spans"]["total"] == 3
+    assert c["units"] == ["MB", "s", "usd"]
+    assert c["dims"]["outcome"] == 1 and c["dims"]["id"] == 3
+    by = {x["name"]: x for x in c["column"]}
+    assert by["block"]["chars"]["max"] == len("route-ticket")
+    assert by["started"]["type"] == "time" and by["started"]["min"] <= by["started"]["max"]
+    assert c["time"]["points"] == 6 and 0 < c["time"]["span"] < 60
+
+
+def test_an_empty_answer_is_empty_and_a_failed_one_an_error():
+    assert of("farm-goals/goals")["empty"] and of("farm-goals/goals")["rows"] == 0
+    assert of("farm-q-system/process")["empty"]
+    assert of("aws/tickets | blocks | runs | count by time, outcome | as time-chart")["empty"]
+    r = of("aws/all | goal router-budget | as response")
+    assert r["empty"] and r["supported"] is False
+    e = characteristics({"error": "model: no such goal"})
+    assert e["shape"] == "error" and e["empty"] and "no such goal" in e["error"]
+
+
+def test_drawings_and_graphs_their_nodes_edges_layers_breadth_and_loops():
+    c = of("aws-goal/loop")                        # a goal's control loop as the Blocks diagram
+    assert (c["nodes"], c["edges"], c["loops"]) == (10, 9, 1)
+    assert (c["layers"], c["breadth"]) == (6, 3)
+    assert c["node_kinds"]["block"] == 4
+    farm = of("farm-overview/dynamics~0")
+    assert (farm["nodes"], farm["loops"]) == (15, 12)
+    assert farm["states"]["off"] == 1                # (a stuck loop: its word, never the model's attention list)
+    g = of("aws-agents/states")                    # an agent projection's states and moves
+    assert (g["nodes"], g["edges"], g["layers"], g["breadth"]) == (3, 1, 2, 2)
+
+
+def test_a_log_a_document_a_distribution_a_pivot_points_and_a_schema():
+    log = of("farm-q-system/events")
+    assert log["events"] == 12 and log["types"] == 4 and log["dims"]["source"] == 2
+    assert log["time"]["span"] > 0 and log["volatility"][0]["changes_per_hour"] > 0
+    head = of("aws-agents/q-head")
+    assert head["format"] == "fields" and head["fields"] == 7 and head["label_chars"] == len("not finished")
+    yaml = of("aws-agents/q-definition")
+    assert yaml["format"] == "yaml" and yaml["lines"] >= 5 and yaml["chars"] == 205
+    took = of("aws/all | where kind = block | runs | show took | as distribution")
+    assert took["n"] == 8 and took["range"] == {"min": 0.019, "max": 1.421} and not took["empty"]
+    piv = of("aws/all | where kind = block | show rung, name, runs today | as pivot")
+    assert piv["hierarchy"] == ["rung", "name"] and piv["groups_per_level"] == [3] and piv["dims"]["rung"] == 3
+    pts = of("aws/all | keep stock.routed-tickets, stock.unsolved-tickets | as points")
+    assert pts["order"] == "time" and pts["points"] == 3 and pts["measures"][0]["unit"] == "tickets"
+    sch = of("farm/all | projection job | as schema")
+    assert sch["fields"] == 5 and sch["states_declared"] == 5 and sch["rows"] == 5
+
+
+def test_layers_leave_a_cycles_closing_edge_out_and_volatility_reads_numbers_only():
+    assert _layers(["a", "b", "c"], [("a", "b"), ("b", "c"), ("c", "a")]) == (3, 1)
+    assert _layers(["a", "b", "c", "d"], [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")]) == (3, 2)
+    assert _layers([], []) == (0, 0)
+    v = _volatility([1, None, 1, 3, 3], 3600)
+    assert v["n"] == 4 and v["changes"] == 1 and v["changes_per_hour"] == 1.0
+    assert _volatility([5], 60)["cv"] is None
