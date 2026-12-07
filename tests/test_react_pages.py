@@ -1018,6 +1018,11 @@ def test_a_removed_perspective_page_opens_the_query_page_on_its_step(browser, si
     assert parse_qs(urlparse(pg.url).query)["q"] == [query]
     pg.wait_for_function("(q) => document.querySelector('#main')?.innerText.includes(q)", arg=query,
                          timeout=WAIT)                                     # the step's query, in the box, asked
+    if page == "focus":          # (a narrowing step: a slice, its sections said, here none of them stuck)
+        pg.wait_for_function("() => /\\d+ parts? of \\d+/.test(document.querySelector('#main')?.innerText || '')",
+                             timeout=WAIT)
+    else:                        # (a perspective's rows: its own questions drawn, each a panel)
+        pg.locator("article.panel >> visible=true").first.wait_for(timeout=WAIT)
     assert pg.locator("#nav a", has_text=page.capitalize()).count() == 0
     assert settled(pg) == []
     pg.close()

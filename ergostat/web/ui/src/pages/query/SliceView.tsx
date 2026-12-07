@@ -154,7 +154,10 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   // (the constraint model is also offered the plan's candidates, each a section of its own: the goals, the runs ...)
   const backend = useMemo(modelBackend, []);
   const plan = useMemo<Plan>(() => {
-    const more: Section[] = backend ? (plan0.candidates || []).filter((c) => !c.quiet && typeof c.query === "string").map((c) => ({
+    // (a perspective's answer, `| progress`, `| since 1h | happened`: no sections of its own, its candidates are its
+    //  panels, offered whichever solver lays them out; the owner, 2026-12-06: its steps are asked here)
+    const perspective = !plan0.sections.length && ["since", "progress", "forecast", "focus"].includes(plan0.kind ?? "");
+    const more: Section[] = backend || perspective ? (plan0.candidates || []).filter((c) => !c.quiet && typeof c.query === "string").map((c) => ({
       // (generated from the model and the grammar, plan-general: drawn in whichever component the model chooses)
       section: plan0.kind === "general" ? "generated" : "candidate", query: c.query, heading: null, keep: c.query, narrow: [], ask: "", label: c.says || c.id,
       cand: { id: c.id, panel: c.panel, draw: c.draw, says: c.says } })) : [];
