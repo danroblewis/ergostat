@@ -225,6 +225,8 @@ def test_engine_drafts_wait_for_their_projections_then_carry_the_shape():
     ready = [d for d in sd.engine(found, have, 3600.0) if d["key"] == lp[0]["key"]][0]
     lo = ready["raw"]["loop"]
     assert lo["shape"] == "scaler" and lo["key"] == ready["key"] and lo["families"] and lo["span_s"] == 3600.0
+    # (evidence the change pipeline can check: the structure object modelling3's pass keeps for the draft)
+    assert [r["evidence"] for r in ready["raw"]["reasons"]] == [f"structure:ergostat.structure/{ready['key']}"]
 
 
 class _Events:

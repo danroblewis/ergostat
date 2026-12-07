@@ -407,5 +407,9 @@ def engine(found: dict, spec, span_s: float) -> list[dict]:
             continue
         raw = dict(d["raw"])
         raw["loop"] = {**raw["loop"], "span_s": round(float(span_s), 1)}
+        # (the change cites the structure object the pass keeps for it, as dyndraft's drafts do: evidence the change
+        # pipeline checks stands; the shape's own key is no evidence it can read)
+        raw["reasons"] = [{"says": r.get("says"), "evidence": f"structure:ergostat.structure/{d['key']}"}
+                          for r in raw.get("reasons") or [{"says": d.get("says")}]]
         out.append({**d, "raw": raw})
     return out
