@@ -20,7 +20,7 @@ import { solverBackend } from "../../lib/env";
 import { proposedRules, searchInWorker } from "../../components/panels/DashboardView";
 import { logTrace } from "../../lib/layout/trace";
 import { PARAMS } from "../../lib/presets";
-import { layoutOf, modelBackend, useLastLayout, useMasonry, useModelSolve, type ModelInput } from "../../lib/layout/modelSolve";
+import { layoutOf, layoutSetting, modelBackend, useLastLayout, useMasonry, useModelSolve, type ModelInput } from "../../lib/layout/modelSolve";
 // (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
@@ -274,7 +274,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     // it, one small line, measured on the probe drawn as a caption is: the model adds it to a panel that conveys a
     // takeaway, the one it says)
     const chrome = Math.max(0, Math.round(captionProbe.current?.getBoundingClientRect().height || 0));
-    return { page: `/query?q=${text}`, chrome, ...(drewNothing.length ? { drew_nothing: drewNothing } : {}), answers: Object.fromEntries(keys.filter((k) => answers[k] && !answers[k].error).map((k) => [k, answers[k]])), band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
+    return { page: `/query?q=${text}`, chrome, ...(layoutSetting() === "bands" ? { layout: "bands" as const } : {}), ...(drewNothing.length ? { drew_nothing: drewNothing } : {}), answers: Object.fromEntries(keys.filter((k) => answers[k] && !answers[k].error).map((k) => [k, answers[k]])), band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
       drawn: drawn.sizes as never,
       sections: keys.map((k, i) => { const s0 = plan.sections[i]; const d = defOf(s0, i, fork, bind);
         // (asked exactly as its panel asks it: its query's words, lib/presets.ts `words`)
@@ -340,8 +340,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     return l;
   }, [backend, fromModel, searched, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
   const gridEl = useRef<HTMLDivElement>(null);
+  // (the model placed the page in bands (localStorage ergostat.solver.layout = "bands"): drawn by CSS grid, each band a
+  // row of the 12 columns, each side its panels stacked)
+  const bandsOf = backend && fromModel?.layout === "bands" && fromModel.bands?.length ? fromModel.bands : null;
   useMasonry(gridEl, backend && fromModel ? fromModel.placed : null, solved?.gap ?? { column: 24, row: 16, group: 48 },
-    (ks) => setDrewNothing((had) => { const all2 = [...new Set([...had, ...ks])]; return all2.length === had.length ? had : all2; }));
+    (ks) => setDrewNothing((had) => { const all2 = [...new Set([...had, ...ks])]; return all2.length === had.length ? had : all2; }), !!bandsOf);
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
@@ -413,6 +416,20 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       onPointerDown={(e) => { if (out.open) out.drag({ s, cell: cellOf(k) }, e); }}
       onClick={(e) => { if (e.detail === 0) out.put({ s, cell: cellOf(k) }); }}>⠿</button>) : null;
   const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
+  const frameOf = (k: string) => {
+    const i = byKey.get(k)!;
+    const s = plan.sections[i];
+    const p = solved?.placed[k];
+    return (
+      <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
+        span={p ? p.span : 0} shape={(def) => solvedDef(k, def)} modelH={(p as { modelH?: number } | undefined)?.modelH}
+        tools={p ? handleOf(k, s) : null}
+        caption={backend && fromModel ? captionOf(fromModel.placed[k], nameOf(s, fork), fromModel.thresholds?.imp_page ?? 5) : null}
+        onNothing={(kk) => { const rid = fromModel?.placed[kk]?.rid; if (rid) setDrewNothing((had) => had.includes(`${kk}|${rid}`) ? had : [...had, `${kk}|${rid}`]); }}
+        onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
+    );
+  };
+
   return (
     <div className={`slice-view${explaining ? " explain-host" : ""}`} data-testid="slice-view" ref={host}>
       {(() => {
@@ -454,22 +471,18 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band} data-laid={solved ? "" : undefined}
         style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
       <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>
-      <div ref={gridEl} className="panel-grid slice-grid" data-testid="slice-grid" hidden={!solved}>
+      <div ref={gridEl} className={`panel-grid slice-grid${bandsOf ? " slice-bands" : ""}`} data-testid="slice-grid" data-layout={bandsOf ? "bands" : undefined} hidden={!solved}>
         {/* (each section once: those laid out in order, then those not yet laid out, asked here so the solver has their
             answers; a section folded under "More in this slice" is drawn there alone, never twice) */}
-        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))].map((k) => {
-          const i = byKey.get(k)!;
-          const s = plan.sections[i];
-          const p = solved?.placed[k];
-          return (
-            <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
-              span={p ? p.span : 0} shape={(def) => solvedDef(k, def)} modelH={(p as { modelH?: number } | undefined)?.modelH}
-              tools={p ? handleOf(k, s) : null}
-              caption={backend && fromModel ? captionOf(fromModel.placed[k], nameOf(s, fork), fromModel.thresholds?.imp_page ?? 5) : null}
-              onNothing={(kk) => { const rid = fromModel?.placed[kk]?.rid; if (rid) setDrewNothing((had) => had.includes(`${kk}|${rid}`) ? had : [...had, `${kk}|${rid}`]); }}
-              onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
-          );
-        })}
+        {bandsOf && bandsOf.map((b, n) => (
+          <div key={`band:${n}`} className="slice-band" data-band-type={b.type} data-first={b.top ? "" : undefined}>
+            {b.sides.map((sd, j) => (
+              <div key={j} className="slice-band-side" style={{ gridColumn: `${sd.x + 1} / span ${sd.w}` }} data-span={sd.w}>
+                {sd.keys.filter((k) => mine(k) && drawnOrder.includes(k)).map((k) => frameOf(k))}
+              </div>))}
+          </div>))}
+        {(bandsOf ? keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))
+          : [...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))]).map((k) => frameOf(k))}
       </div>
       </DashboardScope>
       </div>

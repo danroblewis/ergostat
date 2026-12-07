@@ -136,6 +136,13 @@ HOLE_ROUNDS = 6                                  # first screens packed over a h
 HOLE_UNIT = 16                                   # px: the holes' area in the master in columns x this (a row gap)
 PACKING_BOUNDS = True                            # (the master's packing-aware relaxation, row_weights: a switch only
 #                                                   to measure it against the area alone; it cuts off no placeable page)
+BANDS_LENGTH = __import__("os").environ.get("ERGOSTAT_BANDS_LENGTH", "0") == "1"     # (bands: the page's length
+#                                                   in bands, exact; off: the area, as masonry. Measured 2026-12-07:
+#                                                   exact, it binds where masonry's never did (its pages run 5.5 screens
+#                                                   under a length of 4) and $system's first screen fell 85.7 -> 59.7:
+#                                                   a changed rule, not a layout; proposals/bands.md)
+BANDS_IMPLIED = __import__("os").environ.get("ERGOSTAT_BANDS_IMPLIED", "1") == "1"   # (bands: the masonry fits
+#                                                   relaxations kept beside the exact band fit; a method switch)
 SHORTER_DOMINATES = False                        # (7917debeb's pruning, reverted in 7bfb7d2cd: a switch to measure)
 UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
@@ -151,7 +158,10 @@ def settings_of(given: dict | None) -> dict:
     th = {**THRESHOLDS, **{k: float(v) for k, v in (g.get("thresholds") or {}).items() if k in THRESHOLDS}}
     fam = {k: bool((g.get("families") or {}).get(k, f["on"])) for k, f in FAMILIES.items()}
     return {"thresholds": th, "families": fam, "measure_after": bool(g.get("measure-after", False)),
-            "solve": "monolithic" if g.get("solve") == "monolithic" else "benders"}
+            "solve": "monolithic" if g.get("solve") == "monolithic" else "benders",
+            # (how the page is placed: masonry on the 12 columns (the default), or a stack of bands (bands.py; the
+            # owner, 2026-12-07; proposals/bands.md), off until the owner decides)
+            "layout": "bands" if g.get("layout") == "bands" else "masonry"}
 
 
 def check_setting(v) -> list[str]:
@@ -160,8 +170,10 @@ def check_setting(v) -> list[str]:
         return []
     if not isinstance(v, dict):
         return ["page-solver: a map of thresholds:, families: and measure-after:"]
-    out = [f"page-solver: {k} is not a key (thresholds, families, measure-after, solve)" for k in v
-           if k not in ("thresholds", "families", "measure-after", "solve")]
+    out = [f"page-solver: {k} is not a key (thresholds, families, measure-after, solve, layout)" for k in v
+           if k not in ("thresholds", "families", "measure-after", "solve", "layout")]
+    if v.get("layout") not in (None, "masonry", "bands"):
+        out.append("page-solver.layout: masonry (the default) or bands (a stack of bands: proposals/bands.md)")
     if v.get("solve") not in (None, "benders", "monolithic"):
         out.append("page-solver.solve: benders (content in Z3, places by the packer) or monolithic (one formula)")
     for k, x in (v.get("thresholds") or {}).items():
@@ -782,6 +794,10 @@ class Model:
         self._add("no holes", 100 * self.area_all >= int(self.th["fill_page"]) * COLS * self.bottom)
 
     def _rule_page_length(self):
+        if self.master and self.S.get("layout") == "bands" and BANDS_LENGTH:   # (in bands: exact, bands.py)
+            from . import bands
+            bands.encode_length(self)
+            return
         if self.master:                             # (the page's area at most its length's: a capacity the packer meets)
             z3 = self.z3
             self._add("page length", z3.PbLe([(b, o["w"] * (o["h"] + self.gap)) for g in self.G.values()
@@ -819,6 +835,11 @@ class Model:
         the packing, which the packer then checks exactly (masonry), its failure a no-good back to the master."""
         if not self.master:
             return
+        if self.S.get("layout") == "bands":         # (in bands: exact, bands.py; the relaxations below still hold of
+            from . import bands                     #  every band layout, a placement like any, and are kept: implied,
+            bands.encode_fits(self)                 #  they let a check refute a first screen sooner)
+            if not BANDS_IMPLIED:
+                return
         z3 = self.z3
         self._add("fits", z3.PbLe([(tb, o["w"] * (o["h"] + self.gap)) for g in self.G.values() for o, tb in g["tb"]]
                                   or [(z3.BoolVal(False), 1)], COLS * (self.F + self.gap)))
@@ -1305,7 +1326,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 # each at its span or wider and its height or taller, with any others on the first screen beside them:
                 # no such first screen can be placed either. When the search is not decided, the first screen as
                 # chosen, exactly (its sections, renderings, and no other on it): what the packer failed to place)
-                why = placeable(cut, M.F, M.gap)
+                why = placeable(cut, M.F, M.gap) if M.S.get("layout") != "bands" else None
                 if why is False:
                     for i in list(cut):
                         trial = [x for x in cut if x is not i]
@@ -1381,6 +1402,9 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                        **{k: v for k, v in tried.items() if isinstance(k, str)}}
     lay = read(M, model, pos, info.get("grown"))
     lay["holes"] = {k: info[k] for k in ("holes", "share", "H1") if k in info} | {"level": M.holes_at}
+    lay["layout"] = S.get("layout", "masonry")
+    if info.get("bands") is not None:                # (the bands the page is drawn in, top to bottom: bands.py)
+        lay["bands"] = info["bands"]
     measured = None
     if S.get("measure_after"):
         measured = _measure_after(M, base, lay, min(60.0, left()))
@@ -1522,13 +1546,19 @@ def pack(M: Model, m, spill: bool = False) -> tuple[dict | None, list, dict]:
         first = bool(M.top_t) and any(tid in o["conveys"] for _, tid in M.TK[M.top_t]["holders"])
         items.append({"g": gid, "w": o["w"], "h": o["h"], "grow": max(o["h"], int(o.get("grow") or o["h"])), "top": top,
                       "imp": imp + (100 if first else 0), "lit": b, "gtop": g["top"]})
-    got = _skyline(items, M.F, M.gap)
+    if M.S.get("layout") == "bands":
+        from . import bands
+        lay = lambda its: bands.place(its, M.F, M.gap, M.inst.get("spans") or SPANS["wide"],   # noqa: E731
+                                      int(M.th["page_screens"] * M.F) if BANDS_LENGTH else None)
+    else:
+        lay = lambda its: _skyline(its, M.F, M.gap)                                             # noqa: E731
+    got = lay(items)
     if got is not None:
         return got["pos"], [i for i in items if i["top"]], got
     if spill:                                       # (no time left to ask the master again: the least important of its
         for i in sorted([i for i in items if i["top"]], key=lambda i: i["imp"]):   # first screen go below the fold,
             i["top"] = False                        # one at a time, until the rest is placed; never no page at all)
-            got = _skyline(items, M.F, M.gap)
+            got = lay(items)
             if got is not None:
                 return got["pos"], [i for i in items if i["top"]], got
     # (the first screen it cannot place: the no-good's, minimised by the master's loop where a proof allows)
@@ -1568,19 +1598,21 @@ def _skyline(items: list[dict], F: int, gap: int) -> dict | None:
     return best
 
 
-def _measured(items: list[dict], pos: dict, F: int, gap: int, key) -> dict:
+def _measured(items: list[dict], pos: dict, F: int, gap: int, key, H1: int | None = None, cap: dict | None = None) -> dict:
     """A first screen placed (``pos``: each first-screen panel's column and top): each grown, the lowest first, to the
     next first-screen panel under it in its columns, else to H1; its holes measured; the rest placed under it, each on
-    the lowest skyline, in the order ``key``."""
+    the lowest skyline, in the order ``key``. (The band packer, bands.py: ``H1`` given, and ``cap``, the lowest bottom
+    each may grow to: its band's.)"""
     tops = [i for i in items if i["top"]]
     rest = [i for i in items if not i["top"]]
     hs = {i["g"]: i["h"] for i in tops}
-    H1 = F if rest else max((pos[i["g"]][1] + hs[i["g"]] for i in tops), default=0)
+    if H1 is None:
+        H1 = F if rest else max((pos[i["g"]][1] + hs[i["g"]] for i in tops), default=0)
     for it in sorted(tops, key=lambda i: -pos[i["g"]][1]):
         x, y = pos[it["g"]]
         under = [pos[q["g"]][1] - gap for q in tops if q is not it and pos[q["g"]][1] >= y + hs[it["g"]]
                  and pos[q["g"]][0] < x + it["w"] and x < pos[q["g"]][0] + q["w"]]
-        hs[it["g"]] = max(hs[it["g"]], min(it["grow"], min(under, default=H1) - y))
+        hs[it["g"]] = max(hs[it["g"]], min(it["grow"], min(under, default=H1) - y, (cap or {}).get(it["g"], H1) - y))
     holes = 0
     for c in range(COLS):
         cov = sorted((pos[i["g"]][1], pos[i["g"]][1] + hs[i["g"]] + gap) for i in tops

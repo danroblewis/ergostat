@@ -1,0 +1,23 @@
+{
+  "about": "The band types of the page's band layout (docs/solver/proposals/bands.md), as data: a page is an ordered stack of bands, each band one of these, each panel in one side of one band, a side's panels stacked. Each side is a span of the 12-column grid (style.css draws 3, 4, 6, 8, 9 and 12). Switched by the page solver's layout: bands (default masonry). The catalogue and the split positions are the human choices here.",
+  "version": 1,
+  "columns": 12,
+  "bands": [
+    {"id": "full", "sides": [12],
+     "why": "One panel the page's width: a drawing or a table that needs it, or a lead read alone.",
+     "precedent": "Every Layout's stack; a dashboard's full-width row (Grafana rows)."},
+    {"id": "main-side", "sides": [8, 4], "mirror": true,
+     "why": "A main column and a narrow one beside it: a figure with the numbers or notes that go with it, each column filled on its own.",
+     "precedent": "Tufte's main column and margin column (Beautiful Evidence; the Tufte-LaTeX layout); Every Layout's sidebar."},
+    {"id": "main-margin", "sides": [9, 3], "mirror": true,
+     "why": "The same split with a narrower margin: a wide figure with small numbers beside it.",
+     "precedent": "Tufte's wide main column and margin; Müller-Brockmann's grid, a field of three of twelve."},
+    {"id": "halves", "sides": [6, 6],
+     "why": "Two columns of equal weight: two answers read side by side.",
+     "precedent": "Müller-Brockmann's two-column grid; Every Layout's switcher at two."},
+    {"id": "thirds", "sides": [4, 4, 4],
+     "why": "Three equal columns: small multiples, or a row of numbers.",
+     "precedent": "Müller-Brockmann's three-column grid; Every Layout's grid; Tufte's small multiples."}
+  ],
+  "splits": "main-side at 8|4 and main-margin at 9|3: the two places a narrow column stands on the 12-column grid that style.css draws (a 7|5 split is no span it draws); 6|6 is halves. A mirrored type puts its narrow side on the left (the side holding the more important panel is drawn first, on the left, where a reader's eye starts)."
+}

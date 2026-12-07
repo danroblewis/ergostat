@@ -92,6 +92,11 @@ still be loosened a master check has 5 s of work (`HOLE_SECONDS`; *Budgets* belo
 coverage levels are. `no overlap` and `packed` are the packer's. `monolithic`: the first version, places as variables
 in one formula (its `no holes` the page's cover, `fill_page`), kept to compare.
 
+**`layout:`** (proposed, off): `masonry` (the default: the packer above) or `bands`, the page as a stack of bands from
+a small catalogue (full, a main column with a side column at 8|4 or 9|3, halves, thirds), each panel in one side of
+one band; `fits` and `page length` then exact in bands in the master, the packer arranging the bands
+([proposals/bands.md](proposals/bands.md)). For one browser: `localStorage ergostat.solver.layout = "bands"`.
+
 **`fits`, packing-aware (2026-12-07).** The area alone let the master propose first screens no placement can hold
 (two panels over half the columns, together taller than the screen), each refused one at a time until the forty
 rounds ran out. `fits` now states what every placement of a first screen satisfies, so it cuts off no placeable page

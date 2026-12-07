@@ -29,9 +29,9 @@ BODY_MOST = 32 * 1024 * 1024                 # (the page sends its sections' ans
 KEEP = 64
 _lock = threading.Lock()
 _z3 = threading.Lock()                       # (the solves, one at a time: libz3's shared context)
-_latest: dict[tuple, str] = {}               # (page, band) -> the newest job asked for it: an older one waiting is dropped
+_latest: dict[tuple, str] = {}               # (page, band, layout) -> the newest job asked for it: an older one waiting is dropped
 _solved: dict[str, dict] = {}                # key -> the result
-_previous: dict[tuple, dict] = {}            # (page, band) -> the last result
+_previous: dict[tuple, dict] = {}            # (page, band, layout) -> the last result
 _jobs: dict[str, dict] = {}                  # job id -> {key, status, started, result?, error?}
 _running: dict[str, str] = {}                # key -> job id
 _facts: dict[str, dict] = {}                 # key -> the instance solved (its facts: GET ...?job=ID&facts=1, to check)
@@ -131,6 +131,11 @@ def post(live, body: bytes) -> tuple[int, dict]:
                               "'ergostat[solver]' (z3-solver)"}
     p = live.get()
     settings = _settings(p)
+    # (how the page is placed, asked by the page (its switch, localStorage ergostat.solver.layout): masonry or bands,
+    # over the model's page-solver: layout; neither changes the default, masonry)
+    if d.get("layout") in ("masonry", "bands"):
+        settings = {**settings, "layout": d["layout"]}
+    lay = settings.get("layout", "masonry")
     t = time.perf_counter()
     spec = getattr(getattr(p, "model", None), "spec", None)
     mark_internal(spec, sections)
@@ -167,27 +172,27 @@ def post(live, body: bytes) -> tuple[int, dict]:
             _facts.pop(next(iter(_facts)))
         if key in _solved:
             return 200, {"status": "solved", "key": key, "layout": _solved[key], "asked_s": asked_s, "cached": True}
-        prev = _previous.get((page, band))
+        prev = _previous.get((page, band, lay))
         if key in _running:
             return 200, {"status": "solving", "job": _running[key], "key": key, "previous": prev}
         job = uuid.uuid4().hex[:12]
         _jobs[job] = {"key": key, "status": "solving", "started": time.time(), "page": page}
         _running[key] = job
-        _latest[(page, band)] = job
+        _latest[(page, band, lay)] = job
 
     def run():
         try:
             def page_first(early: dict) -> None:     # (the page as soon as it is placed; its why-nots after)
                 with _lock:
                     _jobs[job].update(status="solved", result={**early, "why_not": "pending"})
-                    _previous[(page, band)] = _jobs[job]["result"]    # (the next visit draws it at once)
+                    _previous[(page, band, lay)] = _jobs[job]["result"]    # (the next visit draws it at once)
 
             with _z3:                                # (one solve at a time: Z3's context is shared, and two threads in it
                 # (a live page's data moves every few seconds, and each look at it asks a solve of its own facts:
                 # one still waiting its turn when a newer one for the same page is asked is dropped, never queued
                 # behind the others; its page asks again and gets the newer)
                 with _lock:
-                    stale = _latest.get((page, band)) != job
+                    stale = _latest.get((page, band, lay)) != job
                     if stale:
                         _jobs[job].update(status="superseded")
                 if stale:
@@ -203,7 +208,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
                 _jobs[job].update(status="solved" if res.get("ok") else "failed", result=res)
                 _solved[key] = res
                 if res.get("ok"):
-                    _previous[(page, band)] = res
+                    _previous[(page, band, lay)] = res
                 while len(_solved) > KEEP:
                     _solved.pop(next(iter(_solved)))
         except Exception as e:                       # a solve's failure is its own: said to the page, never the server's
@@ -220,12 +225,14 @@ def post(live, body: bytes) -> tuple[int, dict]:
     return 202, {"status": "solving", "job": job, "key": key, "previous": prev, "asked_s": asked_s}
 
 
-def get(job: str | None, facts: str | None = None, page: str | None = None, band: str | None = None) -> dict:
+def get(job: str | None, facts: str | None = None, page: str | None = None, band: str | None = None,
+        layout: str | None = None) -> dict:
     with _lock:
         if facts:                                # (?facts=HASH: the instance a solved page's facts came from)
             return {"hash": facts, "instance": _facts.get(facts)}
         if page and not job:                     # (?page=&band=: the last layout solved for it, drawn at once while
-            prev = _previous.get((page, band or "wide"))   #  the page's own solve runs: stale while revalidating)
+            prev = _previous.get((page, band or "wide", layout if layout == "bands" else "masonry"))   # (stale while
+            # revalidating: the page's own solve runs meanwhile)
             return {"status": "previous" if prev else "none", "layout": prev}
         x = _jobs.get(job or "")
         if x is None:

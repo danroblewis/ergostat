@@ -82,6 +82,19 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 /* a height the page model chose within the rendering's range (z3page.py: a step of a table's or a log's rows, or grown
    into the space under it): the panel that tall, caption included; its rows past its edge a scroll away */
 .query-page .slice-grid > .slice-section[data-model-h] article.panel { height: var(--model-h); }
+/* the page model's bands (ergostat/layout/bands.py, behind localStorage ergostat.solver.layout = "bands"): the bands
+   stacked, each a row of the 12 columns, each side a column of its panels stacked; on a narrow screen a band's sides
+   are stacked too (its sidebar collapsed into the stack) */
+.query-page .slice-grid.slice-bands { display: flex; flex-direction: column; gap: var(--solved-row-gap, var(--rhythm)); }
+.query-page .slice-band { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--solved-col-gap, var(--rhythm-across)); align-items: start; }
+.query-page .slice-band-side { display: flex; flex-direction: column; gap: var(--solved-row-gap, var(--rhythm)); min-width: 0; }
+.query-page .slice-band-side > .slice-section { position: relative; min-width: 0; margin: 0; }
+.query-page .slice-band-side > .slice-section[data-model-h] article.panel { height: var(--model-h); }
+.query-page .slice-band-side > .slice-section:hover .dash-edge { opacity: 1; }
+@media (max-width: 640px) {
+  .query-page .slice-band { grid-template-columns: minmax(0, 1fr); row-gap: var(--solved-row-gap, var(--rhythm)); }
+  .query-page .slice-band-side { grid-column: 1 / -1 !important; }
+}
 .query-page .slice-grid .dash-edge { opacity: 0; }
 .query-page .slice-grid > .slice-section:hover .dash-edge, .query-page .slice-grid .dash-edge:active { opacity: 1; }
 /* a section's own tools (SliceView: keep it alone, what was cut, its narrowing steps), over its panel's corner on hover

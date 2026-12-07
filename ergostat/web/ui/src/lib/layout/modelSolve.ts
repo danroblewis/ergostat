@@ -24,6 +24,14 @@ export const modelBackend = (): boolean => {
   catch { return true; }
 };
 
+/** How the model places the page: masonry (the default) or a stack of bands (ergostat/layout/bands.py;
+ *  docs/solver/proposals/bands.md), switched by `localStorage ergostat.solver.layout = "bands"`, off until the owner
+ *  decides. */
+export const layoutSetting = (): "bands" | "masonry" => {
+  try { return localStorage.getItem("ergostat.solver.layout") === "bands" ? "bands" : "masonry"; }
+  catch { return "masonry"; }
+};
+
 /** The last layout the model solved for a page and band, fetched at once (stale while revalidating): drawn with the
  *  current answers until the page's own solve lands. */
 export function useLastLayout(page: string | null, band: string | null): ModelResult | null {
@@ -31,7 +39,7 @@ export function useLastLayout(page: string | null, band: string | null): ModelRe
   useEffect(() => {
     if (!page || !band) return;
     let live = true;
-    apiGet<{ status: string; layout?: ModelResult | null }>("layout/solve", { page, band })
+    apiGet<{ status: string; layout?: ModelResult | null }>("layout/solve", { page, band, layout: layoutSetting() })
       .then((r) => { if (live && r.layout) setGot(r.layout); }).catch(() => undefined);
     return () => { live = false; };
   }, [page, band]);
@@ -39,7 +47,7 @@ export function useLastLayout(page: string | null, band: string | null): ModelRe
 }
 
 export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string }
-export interface ModelInput { page: string; chrome?: number; answers?: Record<string, unknown>; drew_nothing?: string[]; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
+export interface ModelInput { page: string; chrome?: number; layout?: "bands" | "masonry"; answers?: Record<string, unknown>; drew_nothing?: string[]; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
   drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
 
 /** `height`: "fit" (as tall as it draws), the box or tall box, or a height in px within its rendering's range (a step
@@ -62,9 +70,15 @@ export interface ModelResult {
   hash: string;
   /** the first screen's holes as the packer measured them (columns x px; share: % of 12 x H1) and the level held */
   holes?: { holes?: number; share?: number; H1?: number; level?: number };
+  /** how it was placed, and in bands its bands top to bottom: each band's type and sides, each side its columns (x, w)
+   *  and its panels stacked (ergostat/layout/bands.py) */
+  layout?: "bands" | "masonry";
+  bands?: ModelBand[];
   /** the page review's findings (ergostat/layout/review.py) */
   review?: { check: string; severity: string; panel?: string; takeaway?: string; finding: string; because?: string }[];
 }
+
+export interface ModelBand { type: string; top: boolean; y: number; h: number; sides: { x: number; w: number; keys: string[] }[] }
 
 type Reply = { status: "solved" | "solving" | "failed" | "unknown" | "superseded"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
 
@@ -173,11 +187,13 @@ export function optionsOf(rid: string): Record<string, unknown> {
  *  panel drawn taller or shorter than its fact said never overlaps another (the difference is a residual, kept in
  *  `window.__ergostatLayout.residuals`). Imperative: the grid's children (`[data-key]`) are placed in its box. */
 export function useMasonry(host: { current: HTMLElement | null }, placed: Record<string, ModelPlaced> | null, gap: Gap,
-  drewNothing?: (keys: string[]) => void) {
+  drewNothing?: (keys: string[]) => void, bands = false) {
   useEffect(() => {
     const el = host.current;
     if (!el || !placed || typeof ResizeObserver === "undefined") return;
     const keys = Object.keys(placed).sort((a, b) => placed[a].y - placed[b].y || placed[a].x - placed[b].x);
+    // (in bands the page's CSS grid places them (SliceView's bands): only their drawn heights measured here)
+    const child = (k: string) => el.querySelector<HTMLElement>(bands ? `[data-key="${CSS.escape(k)}"]` : `:scope > [data-key="${CSS.escape(k)}"]`);
     const place = () => {
       const W = el.clientWidth;
       const col = (W + gap.column) / 12;
@@ -185,9 +201,14 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
       const residuals: Record<string, number> = {};
       let bottom = 0;
       for (const k of keys) {
-        const s = el.querySelector<HTMLElement>(`:scope > [data-key="${CSS.escape(k)}"]`);
+        const s = child(k);
         if (!s) continue;
         const p = placed[k];
+        if (bands) {
+          drawnH[k] = s.offsetHeight;
+          residuals[k] = Math.round(drawnH[k] - p.h);
+          continue;
+        }
         let y = 0;
         for (const q of keys) {
           if (!(q in top)) continue;
@@ -203,8 +224,10 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
         residuals[k] = Math.round(drawnH[k] - p.h);
         bottom = Math.max(bottom, y + drawnH[k]);
       }
-      el.style.position = "relative";
-      el.style.height = `${Math.ceil(bottom)}px`;
+      if (!bands) {
+        el.style.position = "relative";
+        el.style.height = `${Math.ceil(bottom)}px`;
+      }
       const g = window as unknown as { __ergostatLayout?: Record<string, unknown> };
       if (g.__ergostatLayout) {
         g.__ergostatLayout.residuals = residuals;
@@ -231,7 +254,7 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
     const late = window.setTimeout(() => place(), 6000);
     const ro = new ResizeObserver(() => place());
     ro.observe(el);
-    el.querySelectorAll(":scope > [data-key]").forEach((c) => ro.observe(c));
+    el.querySelectorAll(bands ? "[data-key]" : ":scope > [data-key]").forEach((c) => ro.observe(c));
     place();
     return () => {
       ro.disconnect();
@@ -239,5 +262,5 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
       el.style.position = ""; el.style.height = "";
       el.querySelectorAll<HTMLElement>(":scope > [data-key]").forEach((c) => { c.style.position = ""; c.style.left = ""; c.style.width = ""; c.style.top = ""; });
     };
-  }, [host, placed, gap]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [host, placed, gap, bands]); // eslint-disable-line react-hooks/exhaustive-deps
 }
