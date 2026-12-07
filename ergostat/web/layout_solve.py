@@ -126,6 +126,15 @@ def post(live, body: bytes) -> tuple[int, dict]:
             ids = _ids(answers.get(s["key"]) or {})
             if ids and all("/" in i and not own_projection(spec, i.split("/", 1)[0]) for i in ids):
                 s["internal"] = True
+        # (a count of those rows, by time or a dimension, is of the same rows: internal when the rows it counts are,
+        # read from the section that asks them uncounted)
+        rows_of = {" ".join(s["query"].split()).rsplit("| as ", 1)[0].strip(): s for s in sections}
+        for s in sections:
+            q = " ".join(s["query"].split())
+            if " | count by " in q:
+                sib = rows_of.get(q.split(" | count by ", 1)[0].strip())
+                if sib is not None and sib.get("internal"):
+                    s["internal"] = True
     nothing = {str(x) for x in d.get("drew_nothing") or [] if isinstance(x, str)}
     inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome, drew_nothing=nothing)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,

@@ -188,6 +188,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
             continue
         dz = (drawn or {}).get(s["key"])
         ch = characteristics({**a, **({"drawn": dz} if dz else {})})
+        if isinstance(dz, dict) and dz.get("empty"):
+            ch = {**ch, "empty": True}           # (the canvas has nothing to draw: measured by the page)
         own = s.get("kind")
         # (relevance: the subject's own whole-slice sections 0; a part of it (a scope, a projection's items) 1)
         distance = 0 if s.get("section") in ("candidate", "generated") else 1 if (s.get("label") or
@@ -204,15 +206,17 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
             # (one connected part of the drawing, or the whole without what is wired to nothing: the page cut it by
             # graph analysis (lib/layout/split.ts, the same as DiagramPanel draws with draw: part / loose) and measured
             # it, `KEY|part:I` and `KEY|loose`, with its nodes: a rendering of the section drawing that part only)
-            if isinstance(vz, dict) and (vk.startswith(s["key"] + "|part:") or vk == s["key"] + "|loose") \
-                    and isinstance(vz.get("nodes"), list):
+            if isinstance(vz, dict) and (vk.startswith(s["key"] + "|part:") or vk == s["key"] + "|loose"
+                                         or vk.startswith(s["key"] + "|snake:")) and isinstance(vz.get("nodes"), list):
                 ids = {str(x) for x in vz["nodes"]}
                 sub = {**a, "nodes": [n for n in a.get("nodes") or [] if isinstance(n, dict) and str(n.get("id")) in ids],
                        "edges": [e for e in a.get("edges") or [] if isinstance(e, dict)
                                  and str(e.get("source", e.get("from"))) in ids and str(e.get("target", e.get("to"))) in ids],
                        "drawn": {k: vz[k] for k in ("w", "h", "rw", "rh") if k in vz}}
                 chv = characteristics(sub)
-                opt = {"part": int(vk.rsplit(":", 1)[1])} if "|part:" in vk else {"loose": "drop"}
+                opt = {"part": int(vk.rsplit(":", 1)[1])} if "|part:" in vk else \
+                    {"layout": "snake", "per-row": int(vk.rsplit(":", 1)[1]), "loose": "drop"} if "|snake:" in vk \
+                    else {"loose": "drop"}
                 tag = ",".join(f"{k}={x}" for k, x in opt.items())
                 for r in G.renderings(chv, own, band):
                     if r["component"] == "diagram":
@@ -363,6 +367,16 @@ class Model:
                     seen.add(sig)
                     uniq.append(o)
             keep = uniq
+            # (dominated renderings: at the same span conveying the same takeaways, one no shorter, no heavier to read,
+            # with no more large numbers, its answer no lower and no more looks to find than another's can do nothing
+            # another cannot do better under every rule (capacities, load, eyes; packing is monotone in height): left
+            # out, the same page)
+            def worse(b, a):
+                return (a is not b and a["w"] == b["w"] and set(a["conveys"]) == set(b["conveys"])
+                        and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
+                        and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
+                        and (a["h"], a["load"], a["numbers"], a["looks"]) != (b["h"], b["load"], b["numbers"], b["looks"]))
+            keep = [b for b in keep if not any(worse(b, a) for a in keep)]
             if keep:
                 self.P.append({**c, "options": keep})
             else:

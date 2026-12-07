@@ -13,6 +13,8 @@ import config from "../../lib/designs/slice-view.json";
 import { arranged, type Cell, type Measure } from "./sliceLayout";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { drawingPart, partsOf } from "../../lib/layout/split";
+import { emptyText, graphOf } from "../../components/diagram/useLayout";
+import { viewOfQuery } from "../../components/diagram/model";
 import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
@@ -219,11 +221,14 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     const variants = (k: string, d: PanelDef): Variant[] => {
       if (!backend) return [];
       const a = answers[k];
-      const out: Variant[] = /\|\s*as\s+dynamics\s*$/.test(String((d.query as { model?: string })?.model || ""))
-        ? [3, 4, 6].map((n) => [`|snake:${n}`, { ...d, draw: { ...(d.draw || {}), layout: "snake", "per-row": n } }, a, undefined] as const) : [];
-      if (!a || a.error) return out;
+      if (!a || a.error) return [];
       const { parts, loose } = partsOf(a);
       const ids = (x: unknown) => ((x as { nodes?: { id: unknown }[] }).nodes || []).map((n) => String(n.id));
+      // (the snakes without what is wired to nothing too: clouds and collectors are not information)
+      const cut = loose.length ? drawingPart(a) : a;
+      const out: Variant[] = /\|\s*as\s+dynamics\s*$/.test(String((d.query as { model?: string })?.model || ""))
+        ? [3, 4, 6].map((n) => [`|snake:${n}`, { ...d, draw: { ...(d.draw || {}), layout: "snake", "per-row": n, ...(loose.length ? { loose: "drop" } : {}) } },
+          cut, loose.length ? ids(cut) : undefined] as const) : [];
       if (parts.length >= 2 && parts.length <= 8) parts.forEach((_, i) => {
         const sub = drawingPart(a, i);
         out.push([`|part:${i}`, { ...d, draw: { ...(d.draw || {}), part: i, loose: "quiet" } }, sub, ids(sub)]);
@@ -233,7 +238,12 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     };
     (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.flatMap(([k, d]) =>
       [["", d, answers[k], undefined] as Variant, ...variants(k, d)].map(([v, dv, av, nodes]) => drawnSizeOf(dv as never, av)
-      .then((z) => { if (z) sizes[k + v] = (nodes ? { ...z, nodes } : z) as DrawnSize; }).catch(() => undefined))))) : Promise.resolve())
+      .then((z) => {
+        if (z) sizes[k + v] = (nodes ? { ...z, nodes } : z) as DrawnSize;
+        // (a drawing with nothing to draw, by the canvas's own rule (emptyText): an empty fact, no rendering)
+        else if (!v && emptyText(graphOf(viewOfQuery(String((dv.query as { model?: string })?.model || "")), av), viewOfQuery(String((dv.query as { model?: string })?.model || ""))))
+          sizes[k] = { w: 0, h: 0, rw: 0, rh: 0, empty: true } as unknown as DrawnSize;
+      }).catch(() => undefined))))) : Promise.resolve())
       .catch(() => undefined).finally(() => { window.clearTimeout(late); done(); });
     return () => { live = false; window.clearTimeout(late); };
   }, [all, key]); // eslint-disable-line react-hooks/exhaustive-deps

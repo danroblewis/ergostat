@@ -97,7 +97,8 @@ def predict(component: str, opts: dict, form: str, chars: dict, w_px: float, tit
             body = next((p for p in parts if p.get("role") in ("text", "value", "marks")), None)
             if body:
                 b = body["box"]
-                add("body", "text", b, True, b[2] * b[3] * 0.35, v.TEXT)
+                # (a definition, the model's own text (yaml, code, json): the page's template, not data to read)
+                add("body", "text", b, chars.get("format") not in ("yaml", "code", "json"), b[2] * b[3] * 0.35, v.TEXT)
     elif kind == "log":
         n = min(v.LOG_NAT_CHARS, w_px / (v.TEXT * CHAR_W))
         for r in [p for p in parts if p.get("role") == "row"]:

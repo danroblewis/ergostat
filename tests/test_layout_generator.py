@@ -18,11 +18,12 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 291, "aws-goal": 126, "aws-goals": 205, "aws-overview": 313, "aws-projection": 86,
-          "aws-q-goal": 34, "aws-q-projection": 23, "aws-q-system": 92, "aws-tickets": 190, "farm-goals": 219,
-          "farm-overview": 267, "farm-projection": 202, "farm-q-projection": 42, "farm-q-system": 86}
+COUNTS = {"aws-agents": 288, "aws-goal": 126, "aws-goals": 205, "aws-overview": 301, "aws-projection": 86,
+          "aws-q-goal": 34, "aws-q-projection": 23, "aws-q-system": 92, "aws-tickets": 190, "farm-goals": 207,
+          "farm-overview": 264, "farm-projection": 196, "farm-q-projection": 39, "farm-q-system": 83}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
-#  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer)
+#  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
+#  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07)
 
 
 def page(name: str) -> dict:
