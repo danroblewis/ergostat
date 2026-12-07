@@ -25,7 +25,7 @@ import uuid
 log = logging.getLogger("ergostat")
 
 MOST_SECTIONS = 80
-BODY_MOST = 1024 * 1024
+BODY_MOST = 32 * 1024 * 1024                 # (the page sends its sections' answers: a few MB on a big page)
 KEEP = 64
 _lock = threading.Lock()
 _z3 = threading.Lock()                       # (the solves, one at a time: libz3's shared context)
@@ -101,7 +101,13 @@ def post(live, body: bytes) -> tuple[int, dict]:
         header["stuck"] = sorted(set(off["system"]) | {g for v in off["own"].values() for g in v})
     except Exception:
         pass
-    answers = _ask(live, p, sections, params)
+    sent = d.get("answers") if isinstance(d.get("answers"), dict) else {}
+    # (the answers the page drew, sent with the sections: asking eighty again took minutes; a section it did not send
+    # is asked here)
+    answers = {k: a for k, a in sent.items() if isinstance(a, dict) and any(s["key"] == k for s in sections)}
+    missing = [s for s in sections if s["key"] not in answers]
+    if missing:
+        answers.update(_ask(live, p, missing, params))
     asked_s = round(time.perf_counter() - t, 3)
     inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,

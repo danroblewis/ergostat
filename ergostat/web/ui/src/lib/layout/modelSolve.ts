@@ -21,7 +21,7 @@ export const modelBackend = (): boolean => {
 };
 
 export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string }
-export interface ModelInput { page: string; chrome?: number; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
+export interface ModelInput { page: string; chrome?: number; answers?: Record<string, unknown>; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
   drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
 
 export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
@@ -46,7 +46,8 @@ export function useModelSolve(input: ModelInput | null): { result: ModelResult |
   const [got, setGot] = useState<{ result: ModelResult | null; previous: ModelResult | null; solving: boolean; error: string | null; since: number }>(
     { result: null, previous: null, solving: false, error: null, since: 0 });
   const asked = useRef("");
-  const sig = input ? JSON.stringify(input) : "";
+  // (what it is asked for, without the answers: their size is MBs, their keys and the sections say which they are)
+  const sig = input ? JSON.stringify({ ...input, answers: Object.keys(input.answers || {}).length }) : "";
   useEffect(() => {
     if (!input || sig === asked.current) return;
     asked.current = sig;

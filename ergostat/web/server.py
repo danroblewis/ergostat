@@ -1851,9 +1851,9 @@ def handler(project):
                 elif u.path == "/api/layout/solve":   # a page laid out by the constraint model (layout/z3page.py)
                     from .layout_solve import BODY_MOST as LAYOUT_MOST
                     from .layout_solve import post as layout_solve
-                    if n > len(body):                 # (its sections and each drawing's parts measured: up to 1 MB)
+                    if n > len(body):                 # (its sections, their answers, each drawing's parts measured)
                         body += self.rfile.read(min(n, LAYOUT_MOST) - len(body))
-                    code, data = (413, {"error": "layout/solve: a body of at most 1 MB"}) if n > LAYOUT_MOST else \
+                    code, data = (413, {"error": "layout/solve: a body of at most 32 MB"}) if n > LAYOUT_MOST else \
                         layout_solve(live, body)
                 elif u.path == "/api/layouts/seen":   # a page seen laid out: kept only when it changed
                     from ..layoutmemory import post as layout_seen

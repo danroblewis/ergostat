@@ -368,7 +368,7 @@ class Model:
         self.F = int(inst["fold"])
         self.gap = int(inst["gap"])
         self.grounding: dict[str, float] = {}
-        self.s = z3.Solver()
+        self.s = (settings.get("make_solver") or z3.Solver)()      # (a tactic solver for measurement, else Solver)
         self.sel = {f: z3.Bool(f"family:{f}") for f in FAMILIES}
         self.says = {f: FAMILIES[f]["says"].format(**{k: _n(v) for k, v in self.th.items()}) for f in FAMILIES}
         t = time.perf_counter()

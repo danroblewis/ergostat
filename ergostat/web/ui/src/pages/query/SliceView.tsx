@@ -241,7 +241,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     const sec = host.current?.querySelector<HTMLElement>("section.slice-section:not([hidden])");
     const panel = sec?.querySelector<HTMLElement>(".panel");
     const chrome = sec && panel ? Math.max(0, Math.round(panel.getBoundingClientRect().top - sec.getBoundingClientRect().top)) : 0;
-    return { page: `/query?q=${text}`, chrome, band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
+    return { page: `/query?q=${text}`, chrome, answers: Object.fromEntries(keys.filter((k) => answers[k] && !answers[k].error).map((k) => [k, answers[k]])), band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
       drawn: drawn.sizes as never,
       sections: keys.map((k, i) => { const s0 = plan.sections[i]; const d = defOf(s0, i, fork, bind);
         // (asked exactly as its panel asks it: its query's words, lib/presets.ts `words`)
