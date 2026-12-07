@@ -41,7 +41,7 @@ Each family is one selector in the formula: switched off, none of its rules bind
 minimised by deletion. When the whole set is unsatisfiable, the solver gives up the family of the core latest in this
 order, says so (`relaxed`), and tries again: first screen filled, no holes, eyes: looks, eyes: competing numbers,
 eyes: answer in the top band, first-screen load, more novel than shared, off shown first, takeaways first, takeaways
-on the page, page length, packed, dense, conveys something. Legibility and no overlap are never given up.
+on the page, page length, packed, dense, earns its place (when switched on), conveys something. Legibility and no overlap are never given up.
 
 | family | on | says |
 |---|---|---|
@@ -64,6 +64,8 @@ on the page, page length, packed, dense, conveys something. Legibility and no ov
 | eyes: answer in the top band | yes | `top_band` |
 | eyes: competing numbers | yes | `numbers_first` |
 | no wider than needed | **no** | a preference (soft, weight 1): a panel no wider than the narrowest of its renderings conveying the same takeaways. Proposed (docs/solver/proposals/review-1.md), off until the owner decides |
+| coverage counts what is so | **no** | the aspirations count only takeaways drawn from data (not an absence, a bare count, a list of ids). Proposed (docs/solver/proposals/review-2.md), off until the owner decides |
+| earns its place | **no** | every panel conveys at least one takeaway drawn from data (not only an absence, a bare count, a list of ids). Proposed (docs/solver/proposals/review-3.md), off until the owner decides |
 | eyes: looks | **no** | `looks_max`. Off: the owner (2026-12-06) found the eye models inaccurate; the looks are computed (a constant per rendering and span) and shown, kept switchable so their use can be measured |
 
 A takeaway that no rendering of its holders can convey within the panel rules (legible, dense) is not asked of the

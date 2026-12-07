@@ -159,6 +159,8 @@ the owner makes one the default.
 | `eyes: answer in the top band` | z3 | the top takeaway's answer element starts within 320 px of the page's top | proposed |
 | `eyes: competing numbers` | z3 | at most 4 large numbers on the first screen | proposed |
 | `no wider than needed` | z3 | a preference (soft, weight 1): a panel drawn no wider than the narrowest of its renderings that conveys the same takeaways (off; docs/solver/proposals/review-1.md) | proposed |
+| `coverage counts what is so` | z3 | the aspirations (the page's and the first screen's coverage) count only takeaways drawn from data: not an absence ("held steady", "none off"), a bare count or a list of ids (off; docs/solver/proposals/review-2.md) | proposed |
+| `earns its place` | z3 | every panel conveys at least one takeaway drawn from data, not only an absence, a bare count or a list of ids; given up just before `conveys something` (off; docs/solver/proposals/review-3.md) | proposed |
 | `eyes: looks` | z3 | the top takeaway's answer is found within 6 looks (its panel alone, M1+M2 over its elements) (off in the model) | proposed |
 
 ## Facts and hard rules every page keeps

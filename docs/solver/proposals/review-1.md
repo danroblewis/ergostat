@@ -45,3 +45,18 @@ appended below by the review.
   wide form then conveys and the narrow one does not, and the preference does not bind.
 - Narrow panels side by side leave more short columns for masonry to pack below the fold: more, smaller holes there
   (the first screen's holes are bound by `no holes` already).
+
+Measured (the owner's captured `$system` body, 80 candidates, solved offline at the band's 1150 px grid, 2026-12-07):
+
+| | off (today) | on |
+|---|---|---|
+| page length | 3,914 px | 3,379 px (−14 %) |
+| first screen's holes | 8.8 % (its level loosened to 10 %) | 5.2 % |
+| importance on the first screen | 99.4 | 98.8 |
+| panels placed | 29 | 29 |
+| the flat cost chart | left out | 3 wide, 50 px (its sparklines) |
+| solve | 237 s | 180 s |
+
+## Review
+
+(For a reviewer other than the author.)

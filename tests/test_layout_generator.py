@@ -28,7 +28,7 @@ COUNTS = {"aws-agents": 547, "aws-goal": 174, "aws-goals": 340, "aws-overview": 
 #  a table's and a log's height range, a step each 3, 5, 8, 13, 21, 34 rows short of all in place of the box and the
 #  tall box: more, 2026-12-07;
 #  which columns a table shows a choice (generator.column_drops: a blank column, a repeat of another, one value for
-#  every row, long text, up to four left out in turn; and the key columns alone): more, 2026-12-07)
+#  every row, long text, up to four left out in turn besides the blank; and the key columns alone): more, 2026-12-07)
 
 
 def page(name: str) -> dict:

@@ -107,12 +107,19 @@ FAMILIES: dict[str, dict] = {
     "no wider than needed": {"on": False, "says": "a preference: a panel at no wider a span than the narrowest of its "
                                                   "renderings that conveys the same takeaways (proposed, "
                                                   "docs/solver/proposals/review-1.md)"},
+    "coverage counts what is so": {"on": False, "says": "a preference of the aspirations: the page's and the first "
+                                                         "screen's coverage count only takeaways drawn from data, not "
+                                                         "an absence, a bare count or a list of ids (proposed, "
+                                                         "docs/solver/proposals/review-2.md)"},
+    "earns its place": {"on": False, "says": "every panel conveys at least one takeaway drawn from data: not only an "
+                                              "absence, a bare count or a list of ids (proposed, "
+                                              "docs/solver/proposals/review-3.md)"},
     "eyes: looks": {"on": False, "says": "the top takeaway's answer is found within {looks_max} looks (its panel alone, "
                                          "M1+M2 over its elements)"},
 }
 RELAX_ORDER = ["first screen filled", "no holes", "eyes: looks", "eyes: competing numbers", "eyes: answer in the top band",
                "first-screen load", "more novel than shared", "off shown first", "takeaways first", "takeaways on the page",
-               "page length", "packed", "dense", "conveys something"]
+               "page length", "packed", "dense", "earns its place", "conveys something"]
 COLS = 12
 HOLE_SECONDS = 5.0                               # s: a master check while the holes' level is still an aspiration
 HOLE_ROUNDS = 6                                  # first screens packed over a holes' level before it is loosened
@@ -423,6 +430,7 @@ class Model:
                 x = self.TK.setdefault(k, {"id": k, "kind": t["kind"], "says": t["says"], "imp": t["imp"],
                                            "caption": TK.captionable(t),
                                            "level": t.get("level"), "distance": t.get("distance"), "holders": [],
+                                           "content": t.get("content") or "data",
                                            "conveyable": False})
                 x["imp"] = max(x["imp"], t["imp"])
                 x["holders"].append((p["id"], t["id"]))
@@ -570,6 +578,24 @@ class Model:
 
     def _rule_no_wider_than_needed(self):
         pass                                            # (a preference, not a hard rule: solve's preferences read it)
+
+    def _rule_earns_its_place(self):
+        """(proposed, off: review-3.md) An included panel conveys a takeaway drawn from data."""
+        z3 = self.z3
+        for p in self.P:
+            data = [self.conveys[(p["id"], t["id"])] for t in p["takeaways"] if t["id"] in self.tids
+                    and (t.get("content") or "data") not in ("absence", "existence", "identifier")]
+            self._add("earns its place", z3.Implies(self.V[p["id"]]["included"], z3.Or(data) if data else z3.BoolVal(False)))
+
+    def _rule_coverage_counts_what_is_so(self):
+        pass                                            # (read by coverage and coverage_at: what the aspirations count)
+
+    def _counted(self) -> list:
+        """The takeaways the coverage aspirations count: every conveyable one, or with "coverage counts what is so"
+        (proposed, off) only those drawn from data."""
+        on = self.on.get("coverage counts what is so")
+        return [t for t, x in self.TK.items() if x["conveyable"]
+                and not (on and x.get("content") in ("absence", "existence", "identifier"))]
 
     def _rule_said_once(self):
         """The same proposition (takeaway key) in two panels is a repeat the reader reads twice: at most one included
@@ -818,7 +844,7 @@ class Model:
     def coverage_at(self, first: bool, lvl: int):
         """Coverage at least ``lvl`` per cent, pseudo-Boolean: the conveyed takeaways' importance (hundredths)."""
         z3 = self.z3
-        ts = [t for t, x in self.TK.items() if x["conveyable"]]
+        ts = self._counted()
         imp = {t: int(round(100 * self.TK[t]["imp"])) for t in ts}
         tot = sum(imp.values())
         if not tot:
@@ -829,7 +855,7 @@ class Model:
         z3 = self.z3
         # (in hundredths, integers: an importance of 5.5 as a real made the coverage a mixed integer and real sum, the
         # aspiration checks timing out at 30 s; the same meaning, integer arithmetic)
-        ts = [t for t, x in self.TK.items() if x["conveyable"]]
+        ts = self._counted()
         imp = {t: int(round(100 * self.TK[t]["imp"])) for t in ts}
         tot = sum(imp.values())
         got = z3.Sum([z3.If((self.conveyed_first if first else self.conveyed)[t], imp[t], 0) for t in ts]

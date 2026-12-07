@@ -93,6 +93,7 @@ def height_steps(name: str, c: dict) -> list[int]:
 
 
 MAX_DROPS = 4                                    # a table's column sets: up to this many columns left out, in turn
+                                                 # (besides its blank ones)
 
 
 def column_drops(c: dict) -> list[list[str]]:
@@ -126,7 +127,10 @@ def column_drops(c: dict) -> list[list[str]]:
             return (4, -longest)
         return None
     ranked = sorted(((rank(x), i, str(x["name"])) for i, x in enumerate(cols) if rank(x) is not None))
-    names = [n for _, _, n in ranked][:min(MAX_DROPS, len(cols) - 1)]     # (at least one column stays)
+    # (the blank ones count for nothing against the bound: a forecast's four blank columns used up its four drops and
+    # its 145-character method column was never left out, the table illegible at every width)
+    blank = sum(1 for r, _, _ in ranked if r == (0, 0))
+    names = [n for _, _, n in ranked][:min(MAX_DROPS + blank, len(cols) - 1)]     # (at least one column stays)
     out = [names[:k] for k in range(1, len(names) + 1)]
     # (and the narrowest: the key columns alone, every other left out, so a narrow box can still show a row's name
     # beside its state: a phone's table that kept its first columns lost "stuck" in the state column)
