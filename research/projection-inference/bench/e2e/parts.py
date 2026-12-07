@@ -535,14 +535,58 @@ def claim_counts(claims: list[dict], truth: dict, ts: float = 1.0) -> dict:
     return out
 
 
+def record_kind(decides: str) -> str:
+    """The kind of record a loop decides by, as one word: its projection's kind (``event-2.replica-set`` ->
+    replicaset); empty when the decisions are a family alone (``source/type``)."""
+    return re.sub(r"[^a-z0-9]", "", (str(decides).split("/") + ["", ""])[2].rpartition(".")[2].lower())
+
+
+def behaviour_pairs(loops: dict, truth: dict, ts: float = 1.0, sign: bool = True) -> list[tuple]:
+    """Candidate pairs ``(score, block, true loop)`` for a truth without series (aws, the held-out generator), by
+    behaviour. A loop whose record kind some true loop acts by (``acts_words``) pairs only with those loops; else its
+    decisions' type must be among those that show the true loop. When the kind or the type is shared by more than one
+    true loop (aws's k8s.watch shows seven) its period or its lag must agree too: a shared feed alone names no
+    controller.
+    ``sign``: a direction agreeing breaks ties among pairs that qualify, never makes one (it is graded after)."""
+    tl = truth.get("loops") or {}
+    known = {w for y in tl.values() for w in (y.get("acts_words") or [])}
+    pairs = []
+    for n, x in loops.items():
+        dec = str(x.get("decides") or "")
+        typ = (dec.split("/") + [""])[1]
+        kind = record_kind(dec)
+        for l, y in tl.items():
+            if kind and kind in known:
+                if kind not in (y.get("acts_words") or []):
+                    continue
+                named = sum(1 for z in tl.values() if kind in (z.get("acts_words") or [])) == 1
+            elif typ and typ in (y.get("shows") or []):
+                named = sum(1 for z in tl.values() if typ in (z.get("shows") or [])) == 1
+            else:
+                continue
+            per = bool(y.get("every_s") and x.get("every_s")
+                       and abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2))
+            lag = bool(lag_ranges(y) and x.get("lag_s") and lag_in_range(x["lag_s"], y, ts))
+            if not (named or per or lag):
+                continue
+            sc = 1.0 + (3.0 if named else 0.0) + per + lag
+            if sign and y.get("sign") is not None and x.get("sign") is not None and x["sign"] == y["sign"]:
+                sc += 0.5
+            pairs.append((sc, n, l))
+    return pairs
+
+
 def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> dict:
     tl = truth.get("loops") or {}
     if not tl:
         return {"found": None}
     pairs = []
+    dfam = decoy_families(truth)
+    # (a loop deciding a decoy family is false by construction: never matched to a true loop, whatever it senses)
+    cand = {n: x for n, x in loops.items() if not _fam_in(str(x.get("decides") or ""), dfam)}
     if truth.get("series") and dyn is not None:
         smatch, fmatch = dyn["smatch"], dyn["fmatch"]
-        for n, x in loops.items():
+        for n, x in cand.items():
             s = smatch.get(x.get("sensor"))
             vs = {fmatch.get(a[5:]) for a in x.get("acts_on") or [] if a.startswith("flow:")} - {None}
             for l, y in tl.items():
@@ -551,26 +595,7 @@ def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> 
                 if score:
                     pairs.append((score, n, l, s == y.get("sensor"), _jac(vs, tv)))
     else:
-        # (aws: by behaviour, e2escore's rule: the decisions' type among those that show the controller, its period
-        #  and lag agreeing; and first a controller its decisions name: k8s.watch/deployment.replica-set is the
-        #  ReplicaSet's, never the HPA's, though k8s.watch shows both)
-        for n, x in loops.items():
-            dec = str(x.get("decides") or "")
-            typ = (dec.split("/") + [""])[1]
-            flat = re.sub(r"[^a-z0-9]", "", dec.lower())
-            for l, y in tl.items():
-                if not typ or typ not in (y.get("shows") or []):
-                    continue
-                sc = 1.0
-                if re.sub(r"[^a-z0-9]", "", l.lower()) in flat:
-                    sc += 3.0
-                if y.get("every_s") and x.get("every_s"):
-                    sc += 1.0 if abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2) else 0.0
-                if lag_ranges(y) and x.get("lag_s"):
-                    sc += 1.0 if lag_in_range(x["lag_s"], y, ts) else 0.0
-                if y.get("sign") is not None and x.get("sign") is not None:
-                    sc += 1.0 if x["sign"] == y["sign"] else 0.0      # (a direction agreeing: insight wave2-1)
-                pairs.append((sc, n, l, None, None))
+        pairs = [(sc, n, l, None, None) for sc, n, l in behaviour_pairs(cand, truth, ts)]
     pairs.sort(key=lambda p: -p[0])
     match, used = {}, set()
     for sc, n, l, sok, vj in pairs:
@@ -602,7 +627,6 @@ def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> 
         out[c] = _mean(vals)
     out["per"] = per
     out["extra"] = sorted(n for n in loops if n not in match)
-    dfam = decoy_families(truth)
     out["decoy"] = sorted(n for n in loops if n not in match and _fam_in(str(loops[n].get("decides") or ""), dfam))
     # (precision: the drafted loops that are true ones; none drafted: nothing to grade)
     out["P"] = round(sum(1 for n in loops if n in match) / len(loops), 3) if loops else None

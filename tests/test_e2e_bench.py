@@ -481,6 +481,30 @@ def test_precision_decoys_and_claims_are_counted():
     assert s == [("x mean(2)", {"loops.found": 0.75}), ("x spread", {"loops.found": 0.5})]
 
 
+def test_a_loop_is_matched_on_evidence_not_a_shared_feed_or_a_decoy():
+    """A loop deciding a decoy family is never a true loop, whatever it senses; on aws a loop deciding by a feed seven
+    controllers share (k8s.watch), with its period and lag agreeing with none, is no controller's (it was hpa's, by
+    its sign alone: lp 0.11, lpP 1.0); claim level reads the same."""
+    import parts
+    import truth as tr
+    t = {"series": True, "loops": {"L": {"sensor": "S", "acts_on": ["flow:F"], "sign": -1, "decides": "ctl/decision"}},
+         "decoys": {"d": {"family": "sched/plan.decision"}}}
+    dyn = {"smatch": {"s": "S"}, "fmatch": {"f": "F"}}
+    lp = parts.grade_loops({"b": {"sensor": "s", "acts_on": ["flow:f"], "sign": -1, "decides": "sched/plan.decision"}},
+                           t, dyn)
+    assert (lp["found"], lp["P"], lp["decoy"]) == (0.0, 0.0, ["b"])
+    aws = tr.aws_loops()
+    junk = {"decides": "k8s-feed/k8s.watch/event-9.node", "every_s": 7200.0, "lag_s": 9000.0, "sign": 1}
+    lp = parts.grade_loops({"x": junk}, aws, None)
+    assert lp["found"] == 0.0 and lp["P"] == 0.0
+    assert parts.claim_counts([junk], aws)["true"] == 0
+    # (a shared feed with its period and lag agreeing still counts; the record kind names the ReplicaSet at any lag)
+    ok = parts.grade_loops({"y": {"decides": "k8s-feed/k8s.watch", "every_s": 60.0, "lag_s": 30.0}}, aws, None)
+    assert ok["found"] > 0 and ok["P"] == 1.0
+    rs = parts.grade_loops({"rs": {"decides": "k8s-feed/k8s.watch/event-2.replica-set", "lag_s": 300.0}}, aws, None)
+    assert set(rs["per"]) == {"replicaset"}
+
+
 def test_case_specs_record_seeds_decoys_and_heldout(tmp_path):
     import fast
     assert fast.parse("dyn-workqueue@2+sched") == ("dyn-workqueue", 2, "sched") and fast.parse("farm") == ("farm", 1, None)

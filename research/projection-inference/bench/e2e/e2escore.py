@@ -239,26 +239,10 @@ def _behaves(truth: dict, name: str, decides: str) -> bool:
 
 
 def match_loops_by_behaviour(truth: dict, got: dict, ts: float) -> dict:
-    """aws-sim's loops (no series): a written loop matches a true one when the event types that show the true
-    controller include its decisions' type; among those, one whose period and lag agree counts first."""
-    pairs = []
-    for n, x in got["loops"].items():
-        dec = str(x.get("decides") or "")
-        typ = (dec.split("/") + [""])[1]               # (source/type, or source/type/projection.kind)
-        # (the kind of record it decides by, its projection's kind: event-2.replica-set -> replicaset; a type that seven
-        #  true loops share, k8s.watch, tells them apart only by it)
-        kind = _kind(dec)
-        for l, y in truth["loops"].items():
-            if typ and typ in (y.get("shows") or []):
-                s = 1.0
-                if kind and kind in (y.get("acts_words") or []):
-                    s += 3.0
-                if y.get("every_s") and x.get("every_s"):
-                    s += 1.0 if abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2) else 0.0
-                if pg.lag_ranges(y) and x.get("lag_s"):
-                    s += 1.0 if pg.lag_in_range(x["lag_s"], y, ts) else 0.0
-                pairs.append((s, n, l))
-    m = dynscore._greedy(pairs)
+    """aws-sim's loops (no series): a written loop matches a true one by the kind of record it decides by, else by its
+    decisions' type among those that show the controller; a kind or type several true loops share counts only with
+    its period or lag agreeing (``parts.behaviour_pairs``, the per-part grader's rule, without the sign)."""
+    m = dynscore._greedy(pg.behaviour_pairs(got["loops"], truth, ts, sign=False))
     return {a: b for a, (b, _) in m.items()}
 
 
