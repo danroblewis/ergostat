@@ -1563,3 +1563,23 @@ What's next:
    a bound is.
 3. The bench's matcher names a loop deciding on `deployment.other-rest` by its period and lag alone (its kind word is
    `otherrest`): it matched `hpa` here; a matcher by what it hands on would be surer.
+
+## Integration: one modelling3 (2026-12-06, the insight build order on main, the host, fast replay)
+
+Before is main at 2df5f4178 (the instrument alone); after is main with the object front end, the per-object shapes
+drafted in modelling3's own pass (and judged by being found again held out), the claims tests, the hazard score, the
+AI labelling step (off by default) and round 13A. `fast.py`'s default dynamics stage is now that whole pass
+(`shapes_stage:dyn` and `ailabel_stage:base` are the same pipeline; `ailabel_stage:dyn` adds the labellers). Means
+over seeds; aws's 9 seeds recorded with `fast.py`'s `aws@N`.
+
+| bench | before → after |
+|---|---|
+| tuning, 8 cases x 3 | lp 0.46 → 0.71, lpP 0.90 → 0.88, lsgn 0.46 → 0.71, llag 0.41 → 0.66, lsp 0.38 → 0.46; typ 0 → 0.67-1.00, rel 0 → 1.00 where relations exist; inventory stR 0.50 → 1.00, accounts stR 0 → 0.33; lagged lp 0 → 1.00, autoscale 0.50 → 1.00 |
+| decoys (sched, ar, ff), 72 runs | decoy loops drafted 3 → 1, claims on a decoy 52 → 8, true claims 84 → 76, lp 0.46 → 0.67, lpP 0.87 → 0.94 |
+| aws, 9 seeds | lp 0.12 → 0.36 (AI on 0.42, $0.50 a run), lpP 1.00 → 0.94; strictly the ReplicaSet's convergence 8/9 and the HPA's law 9/9 (0/9 before) |
+| held-gen1..3 x 3 (held out) | lp 0.17 / 0 / 0.33 → 0 / 0 / 0: the claims' closure test refuses their true loops as open (their flow to a cloud is never drafted); sts 0.92 → 0.67 / 0.92 / 0.75 (the object front end) |
+| OCEL-CL, OCEL-OM (held out) | pj 0.71 → 0.71, 0.50 → 0.33; no loop drafted |
+
+The shapes read the newest 250,000 events (`modelling3.SHAPES_MOST`), not the search's 50,000: on 2 of 9 aws seeds
+the 50k window held no convergence nor law. A run of aws takes 800-1400 s on the host under load (projections most of
+it), 1100-1500 s before. The full tables: the integration card's scoreboard.
