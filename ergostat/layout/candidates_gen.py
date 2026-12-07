@@ -41,13 +41,15 @@ import time
 
 DEPTH = 2              # expand steps after a selection, at most
 MOST = 60              # candidates kept, at most (the solver's instance stays bounded)
-MOST_PROBES = 1500     # answers asked, at most, before the rest are dropped unasked
-SECONDS = 60.0         # the time the probing may take, at most
+MOST_PROBES = 80       # answers asked, at most, before the rest are dropped unasked: the probing's work budget, the
+                       # same candidates however busy the engine (the 60 s bound it replaces cut every page's probing
+                       # on the demo, 31 to 82 asked of 72 to 1,701, fewer the busier: 8 of 67 kept none on stocks)
+SECONDS = 300.0        # a backstop on the clock only: a generation it cuts is said cut (counts.cut) and never kept
 
 HUMAN_CHOICES = (
     "complete.READS / ONE_ITEM / ONE_PROJECTION / GROUP_ONLY / NEEDS_WORDS: which part kinds each expand step reads, written down by hand from "
     "answer._expand's code (a fact of the language, kept beside EXPANDS; a test holds it to the engine)",
-    "DEPTH, MOST, MOST_PROBES, SECONDS: the bounds",
+    "DEPTH, MOST, MOST_PROBES (a work budget: answers asked), SECONDS (a clock backstop, its cut never kept): the bounds",
     "the tie-break order after distance: steps added, then parts covered (more first), then the query's text",
     "the measures: only `count` (by time, by a dimension, by both); sum/mean/p90 of a measure column are not generated",
     "a dimension: a column the engine marks role=dim, with 2 or more values and fewer than the rows (measured)",
@@ -362,7 +364,10 @@ def generate(model, base: str, values: dict | None = None, probe=None, most: int
         if probe is None:
             kept.append(_cand(c, panel_kind(c["query"]), None, None))
             return []
-        if asked >= MOST_PROBES or time.monotonic() - t0 > seconds:
+        if asked >= MOST_PROBES:
+            dropped.append({"query": c["query"], "why": "not asked: past the probing budget"})
+            return []
+        if time.monotonic() - t0 > seconds:
             dropped.append({"query": c["query"], "why": "not asked: past the probing bound"})
             return []
         asked += 1
