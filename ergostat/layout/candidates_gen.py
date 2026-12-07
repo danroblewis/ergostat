@@ -227,11 +227,15 @@ def _shapes(f: dict) -> list[str]:
     C, _ = _lang()
     ok = [sh["name"] for sh in f["shapes"] if not sh.get("panel") and sh["ok"] is not False]
     rows = f["rows"]
-    if rows is None:
-        own = [x for x in ok if C.SHAPE_FOLLOWS[x] <= (C._PARTS | {"loops"})]
-    else:
-        own = [x for x in ok if rows in C.SHAPE_FOLLOWS[x]]
-    return own or [x for x in ok if C.ANY in C.SHAPE_FOLLOWS[x]][:1]
+    drawings = [x for x in ok if C.SHAPE_FOLLOWS[x] <= (C._PARTS | {"loops"})]
+    if rows is None:                                # (the parts: the drawings, and their readings over time)
+        return drawings + [x for x in ok if x == "series" and None in C.SHAPE_FOLLOWS[x]]
+    own = [x for x in ok if rows in C.SHAPE_FOLLOWS[x]]
+    if f.get("count") == 1 or rows in C.ONE_ROW:    # (one row: the shape that draws one row)
+        own += [x for x in ok if x == "document" and x not in own]
+    if not [x for x in own if x not in drawings]:   # (a drawing after rows draws the parts they widen to, not the
+        own += [x for x in ok if C.ANY in C.SHAPE_FOLLOWS[x]][:1]   # rows: the rows themselves, the first
+    return own                                      #  shape that takes any rows)
 
 
 def _texts(model, sel: dict, values: dict, g) -> list[dict]:
@@ -407,8 +411,8 @@ def _title(sel: dict, query: str, root: bool) -> str:
         elif s.name == "aggregate" and s.args.get("by"):
             by = [str(x.get("column")) if isinstance(x, dict) else str(x) for x in s.args["by"]]
             words.append("by " + ", ".join(by))
-        elif s.name == "as" and not words and root:
-            words.append(str(s.args.get("shape")))
+        elif s.name == "as" and s.args.get("shape") not in ("table", None):   # (how it is drawn, the language's
+            words.append(str(s.args.get("shape")))                              #  word, but for the plain table)
     head = [] if root else [sel["says"]]
     return " ".join([*head, *words]) or sel["says"]
 
