@@ -3482,14 +3482,30 @@ def _plain_name(t: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", t.strip())) and t.strip() != "all"
 
 
+_GENERAL_KEPT: dict = {}       # (text, values, the model) -> (when, the generated candidates): GENERAL_KEEP seconds
+GENERAL_KEEP = 600.0           # (generating them asks hundreds of queries, about a minute on a live page; the model's
+                               #  structure, which decides them, moves far slower than its data, which the page asks)
+
+
 def slice_plan(text_: str, st: State, t0: float, values: dict | None = None, general: bool = False) -> dict:
     got = _plan(st, text_)
     if values is not None:
         # (generated: as many as the page model takes beside the plan's sections, web/layout_solve.MOST_SECTIONS)
         room = GENERAL_MOST - len(got["sections"]) - len(got.get("scoped") or [])
-        got = {**got, **(general_questions(st.a, text_, values, max(0, room),
-                                                     [x["query"] for x in [*got["sections"], *(got.get("scoped") or [])]]) if general else
-                         offered_questions(st.a, text_, values, st))}
+        given = [x["query"] for x in [*got["sections"], *(got.get("scoped") or [])]]
+        if general:
+            key = (text_, tuple(sorted((str(k), str(v)) for k, v in values.items())), id(st.a.spec), room, tuple(given))
+            hit = _GENERAL_KEPT.get(key)
+            if hit is not None and time.monotonic() - hit[0] < GENERAL_KEEP:
+                extra = hit[1]
+            else:
+                extra = general_questions(st.a, text_, values, max(0, room), given)
+                _GENERAL_KEPT[key] = (time.monotonic(), extra)
+                while len(_GENERAL_KEPT) > 32:
+                    _GENERAL_KEPT.pop(next(iter(_GENERAL_KEPT)))
+        else:
+            extra = offered_questions(st.a, text_, values, st)
+        got = {**got, **extra}
     return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
             "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),
             "took_ms": round((time.monotonic() - t0) * 1000, 1)}
