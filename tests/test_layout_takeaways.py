@@ -246,3 +246,10 @@ def test_one_tables_facts_asked_by_two_queries_are_one():
     k2 = {t["key"] for t in T.takeaways_for({"id": "q", "query": "$system | goal b | scope model:b | scopes | as table",
                                              "answer": a})}
     assert k1 == k2
+
+
+def test_a_column_of_lists_is_no_category():
+    a = {"shape": "table", "rows": [["g.a", ["x", "y"]], ["g.b", ["x", "y"]], ["g.c", ["z"]]],
+         "columns": [{"name": "id"}, {"name": "blocks", "role": "dim"}]}
+    got = T.takeaways_for({"id": "p", "query": "$system | goals | scopes | as table", "answer": a})
+    assert not any("blocks is" in t["says"] for t in got)

@@ -350,6 +350,9 @@ def _column_kinds(cols: list, rows: list) -> dict:
             out[name] = "id" if seq else "measure"
         elif vals and distinct == len(vals) and len(vals) >= 3 and all(_IDISH.match(str(x)) for x in vals):
             out[name] = "id"
+        elif any(isinstance(x, (list, dict)) for x in vals):
+            out[name] = "text"                   # (a cell of a list is several words, not one category of a few:
+            #  "most goals' blocks is ['route-ticket', 'route-ticket-rule', 'router-gate']" was a takeaway of 5)
         elif role in ("dim", "lane", "category") or (vals and distinct <= max(2, n // 3)):
             out[name] = "dim"
         else:
