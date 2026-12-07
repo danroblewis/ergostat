@@ -147,3 +147,26 @@ page's length exact in bands bound where masonry's area never has (its pages run
 `$system`'s first screen fell to 59.7: a changed rule, for the owner.
 
 Live (through the tunnel, the switch set for the look's browser alone): appended below.
+
+Live (2026-12-07, the demo at 8b37361fa through the tunnel, masonry then bands a few minutes apart, the switch set in
+the look's browser only; the data moves between looks, so these are noisier than the offline table). Drawn holes are
+the first screen's uncovered share measured on the drawn boxes; agreement is the ledger's predicted against drawn.
+
+| page | layout | first-screen importance | top 10 first | on little | holes (model / drawn) | agreement | solve s | rounds |
+|---|---|---|---|---|---|---|---|---|
+| `$system` 1440 | masonry | 77.3 | 6 | 1.8 % | 4.5 / 5.3 % | 0.92 | 31 | 12 |
+| | bands | 78.4 | 6 | 9.6 % | 1.6 / 2.0 % | 1.00 | 21 | 1 |
+| `$system` 390 | masonry | 52.2 | 3 | 31 % | 3.6 / 0 % | 0.63 | 0.4 | 1 |
+| | bands | 49.2 | 3 | 21 % | 0 / 0 % | 0.98 | 11 | 1 |
+| goal | masonry | 47.1 | 5 | 23 % | 4.6 / 4.8 % | 0.80 | 78 | 4 |
+| | bands | 54.7 | 6 | 28 % | 3.0 / 5.2 % | 0.77 | 27 | 1 |
+| projection | masonry | 52.0 | 7 | 65 % | 4.0 / 5.0 % | 0.68 | 51 | 1 (28 in another look) |
+| | bands | 52.8 | 7 | 56 % | 4.6 / 7.5 % | 0.71 | 6 | 1 |
+| program | masonry | 1.2 | 0 | 100 % | 4.4 / 21 % | 0.69 | 15 | 6 |
+| | bands | 19.9 | 1 | 62 % | 4.2 / 18 % | 0.94 | 6 | 1 |
+| stocks | masonry | 22.2 | 4 | 82 % | 2.6 / 1.9 % | 1.00 | 1.7 | 1 |
+| | bands | 22.2 | 4 | 82 % | 4.3 / 2.3 % | 1.00 | 0.2 | 2 |
+
+No family was given up in any look. Seen: the first screens read as rows of known columns (the control drawing full,
+then the fault table beside a stat, the forecast beside a stat); below the fold some bands have an empty side.
+Screenshots side by side: `scratchpad/bands/ab/*-first.png`, `*-full.png` (the coordinator's scratchpad).
