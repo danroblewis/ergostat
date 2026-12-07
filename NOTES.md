@@ -77,6 +77,13 @@ result and into providing the right kind of data to a constraint solver to get a
   show the same takeaway twice, choose the best option considering other things in the model." The rule `said once`
   (z3page.py; SOLVER-RULES.md): at most one included panel conveys each proposition (takeaway key), anywhere on the
   page, which one chosen by the rest of the model; never given up.
+- **Ergostat's upkeep is out of the page's reach: a default chosen while the owner was away, to overrule** (2026-12-07,
+  the page review, deafc0496; not the owner's decision). A takeaway about ergostat's own upkeep of the model (content
+  upkeep: the modelling goal, its loop) is given the distance of ergostat's own projections (z3page.py UNREACHED), so
+  no rule asks for it: "off shown first" no longer holds the whole `$system | as control` drawing, with the modelling
+  box, on $system's first screen for the stuck modelling goal, and `drop internal | as control` is chosen. The open
+  question is the owner's: whether a system's page includes ergostat's own upkeep at all (the default design's query,
+  what `$system` holds). To revert: the one line in z3page.instance that sets the upkeep takeaways' distance.
 - **A real constraint solver, not summed demerits** (2026-12-06, the owner, reading "Why this layout"): the page solver
   as built (a hand-written search scoring layouts by weighted demerits summed) "is a naive approach that avoids
   constraint solving and optimization... it evades the combinatorics that constraint solvers are designed for. We want
