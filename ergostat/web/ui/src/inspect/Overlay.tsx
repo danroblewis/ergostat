@@ -88,7 +88,7 @@ export function eyeWords(t: SolveTrace, id: string, on?: OnScreen, h = 0, pView?
 export function answerWords(x: ElementEyes, id: string): string | null {
   const a = x.answers[id];
   if (!a) return null;
-  const n = a.ids.length, what = n === 1 ? `its answer (${ROLE_WORDS[a.ids[0].split("|")[1].split("/").pop()!.replace(/\d+$/, "")] ?? a.ids[0].split("|")[1]})` : `its ${n} answer elements`;
+  const n = a.ids.length, what = a.by === "content" ? "what it shows" : n === 1 ? `its answer (${ROLE_WORDS[a.ids[0].split("|")[1].split("/").pop()!.replace(/\d+$/, "")] ?? a.ids[0].split("|")[1]})` : `its ${n} answer elements`;
   const where = a.looks >= x.B ? `not on the first screen, or not reached on it in a ${x.B}-look glance` : `first looked at after ${looks(a.looks)}`;
   return `${what}: ${where}; ${inN(a.seen)} look at it within a ${secs} glance (scrolling included)`;
 }
@@ -119,7 +119,7 @@ function Callout({ l, b, t, on, fold, x }: { l: PanelLine; b: Box; t: SolveTrace
         {(l.writes || l.readBy) && <div><span className="xo-k">filters</span> {[...(l.writes || []).map((w) => `writes $${w.names.join("/$")} for ${w.readers} panel${w.readers > 1 ? "s" : ""}`),
           ...(l.readBy || []).map((w) => `narrowed by ${t.panels[w]?.title ?? w}`)].join("; ")}</div>}
         <div><span className="xo-k">placed</span> {l.note[3]}; {l.note[4]}</div>
-        {aw && <div><span className="xo-k">eyes, its elements</span> {aw} <span className="xo-k">(M1, M2 over elements: proposed, not validated at element level)</span></div>}
+        {aw && <div><span className="xo-k">eyes, its elements</span> {aw} <span className="xo-k">(M1, M2 over elements: the order checked on one-screen data, the chance not beyond its baseline)</span></div>}
         {ew && <div title={ew.raw}><span className="xo-k">eyes, the panel</span> {ew.text} <span className="xo-k">(M1, M2: {e?.status["m2.ttff"] ?? "?"})</span></div>}
         {models.map((m) => <div key={m.id} className="xo-model" title={`${m.value.toFixed(3)} ${m.currency}`}><span className="xo-k">{m.id}</span> {m.why} ({statusOf(m)})</div>)}
         </div>
@@ -209,7 +209,7 @@ function Summary({ t, close, details, boxes, fold, x }: { t: SolveTrace; close: 
         {(() => { const missed = [...on].filter((id) => e.reach[id] != null && e.reach[id] < 0.5).map((id) => t.panels[id]?.title ?? id);
           return missed.length ? ` On the first screen, most readers would still miss in a ${e.B}-look glance: ${missed.slice(0, 5).join(", ")}.` : ""; })()}</span> : "eye models not yet in"}</p>
       {x && <p><span className="xo-k">eyes, elements</span> {x.path.length ? <>the first look most likely lands on {elWords(t, x.path[0])}, then {x.path.slice(1, 4).map((id) => elWords(t, id)).join(", then ")} (numbered on the page).</> : "nothing on the first screen to look at."}
-        {" "}{x.nodes.length} elements measured on the drawn page; about {pct(x.background)} of the first 3 s lands on none. Not validated at element level: the models were fitted on UEyes blocks and transferred.</p>}
+        {" "}{x.nodes.length} elements measured on the drawn page; about {pct(x.background)} of the first 3 s lands on none. Checked on held-out element-level eye data (UEyes, MASSVIS; single screens): the order beats salience plus reading order and an area split; the chance of being looked at only ties salience plus reading order; scrolling is not checked.</p>}
       <p className="xo-k">{EYE_LIMITS}</p>
       <p title={`summed over the page's questions × their weights: ${by("F").toFixed(2)} fixations, ${by("A").toFixed(2)} actions, ${by("E").toFixed(3)} misses, ${by("C").toFixed(2)} comfort excess`}>
         <span className="xo-k">per question</span> as the reader models estimate (none votes unless admitted), averaged over the page's {t.questions.length} questions by how much each matters:

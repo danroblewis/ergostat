@@ -252,14 +252,57 @@ the two panels we think a user will look at first." The eye models now run over 
   screen's elements. Each panel's callout says its answer element's looks and `seen`, and the summary says these
   numbers are not validated at element level.
 
-**Validation: none yet at element level.** Both models were fitted on UEyes: M1's content model over parts, M2's chain
-over XY-cut blocks, which are between an element and a panel in size. Running them over ergostat's elements is a
-transfer with no held-out check. The planned check needs element-level eye data, whose loaders are coming from the
-elements work (`scratchpad/elements`). It is held out by viewer and image, scored on first-visit order (Kendall τ) and
-on reached-within-B (Brier), against two baselines:
-- salience plus reading order: an element's share by its size and contrast, the moves by the component's reading
-  order;
-- the panel chain: each element given its panel's chain probability, split by area.
+**Validation at element level (2026-12-06, `scripts/eyes/element_eval.py`).** The data come from the loaders in
+`scripts/eye_elements.py`. They sit outside the repository and nothing from them is committed:
 
-Until it is run, the element terms are **proposed**. The overlay says so, and the constraint model uses them as
-preferences only.
+- **UEyes** (CC BY 4.0): 990 images. Text lines and faces are segmented; graphics are not, so 45% of fixations land on
+  no element.
+- **MASSVIS** (research and education only): 393 charts with hand-drawn element polygons. It is used to check only,
+  never to fit.
+
+The split holds out 30% of the images and 30% of the viewers, by a hash of their ids. On MASSVIS, every image is
+scored with its held-out viewers. Each element's mean first-visit index over the held-out viewers is compared with
+the predicted order by Kendall τ-b, per image. Reach is the Brier score of P(fixated within B = 15), per held-out
+viewer and element. "Δτ" is the element model's τ less the other's, paired per image, ± SE.
+
+| UEyes, held out (276 images) | τ first-visit order | Δτ | Brier, reached within 15 |
+|---|---|---|---|
+| **element model** (M1 start, M2 chain, background state) | **0.337 ± 0.012** | | **0.0953** |
+| salience + reading order | 0.173 ± 0.016 | +0.164 ± 0.017 | 0.0952 |
+| the panel split by area | 0.275 ± 0.012 | +0.062 ± 0.011 | 0.1123 |
+| M1 alone | 0.333 ± 0.012 | +0.004 ± 0.002 | 0.0981 |
+| M2 chain alone (its own start) | 0.335 ± 0.011 | +0.001 ± 0.005 | 0.1062 |
+| element model, no background state | 0.340 ± 0.011 | −0.003 ± 0.004 | 0.1060 |
+| element model, M2 refitted on UEyes elements | 0.334 ± 0.012 | +0.003 ± 0.001 | 0.0958 |
+
+| MASSVIS, check only (393 charts) | τ | Δτ | Brier |
+|---|---|---|---|
+| **element model** | **0.511 ± 0.008** | | **0.121** |
+| salience + reading order (its logistic fitted on UEyes) | 0.296 ± 0.012 | +0.215 ± 0.012 | 0.194 |
+| the panel split by area | 0.380 ± 0.009 | +0.132 ± 0.006 | 0.150 |
+| M1 alone | 0.511 ± 0.009 | +0.001 ± 0.006 | 0.131 |
+| M2 chain alone | 0.493 ± 0.008 | +0.018 ± 0.004 | 0.122 |
+| element model, M2 refitted on UEyes elements | 0.517 ± 0.008 | −0.006 ± 0.003 | 0.121 |
+
+What this says, plainly:
+
+- **Order: the element model beats both named baselines by a wide margin**, on UEyes held out and on MASSVIS. It beats
+  salience plus reading order by 0.16 to 0.21 in τ and the panel split by area by 0.06 to 0.13, all well over 2 SE.
+  Almost all of that comes from M1: M1 alone orders elements about as well. The chain adds little to the order: on
+  UEyes, +0.004 over M1 alone (2 SE) and +0.001 over the chain alone (not significant).
+- **Reach within the glance: a tie with salience plus reading order on UEyes** (0.0953 against 0.0952). That baseline
+  is a logistic fitted on UEyes' own training split. The element model does not beat it there. Adding the background
+  state was needed to get even that: without it the chain over-predicts reach (0.106). On MASSVIS the element model is
+  far better (0.121 against 0.194), but there the logistic is used out of its domain.
+- **The element-level refit of M2 did not help** on held-out data: Δτ +0.003 on UEyes and −0.006 on MASSVIS, and the
+  Brier score is no better. So the panel-level UEyes parameters are kept, and the refitted ones are not shipped (they
+  are recorded in the script's output only).
+- Every image in both sets is one screen. None of this checks the composition with scrolling (*The viewport*), which
+  stays proposed.
+
+Status: the element order (`looks`) passes its gate against both baselines and is validated within one screen. The
+element reach (`seen`) ties its best baseline and is not validated. Both are said so wherever they are shown. They
+were not added as new registry terms: the constraint model reads them as constants (MODEL.md §1.6), from **predicted**
+elements (`elementConstants(geometry, facts)`, also in the solve trace's `eyes.elements`), so a rendering never drawn
+can be priced. A panel with no marked answer element (a table, or a chart drawn without its latest value) is answered
+by what it shows, all its elements except the title and note, and is marked `by: "content"`.

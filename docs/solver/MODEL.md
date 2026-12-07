@@ -55,10 +55,13 @@ solve for missing variables." Invariant 14: our work is the inputs and a few gen
    screen) and `seen` (P(one is looked at within the glance), scrolling included). As constants:
    `looks[p,r,w,y]` and `seen[p,r,w,y]`. They depend on the place (`y`: the first screen or not), so the generator
    gives them per row band (on the first screen at its top, crossing the fold, below it), and on the neighbours only
-   through the chain on the same screen (a second-order effect the generator may drop, said where it does). Read from
-   the measured elements of the drawn page today; from the predicted ones (`elements/predict.ts`) once they land, which
-   is what pricing renderings never drawn needs. Status: proposed, not validated at element level (see
-   proposals/m2-paths.md, *Elements*): use them as preferences, never as hard constraints, until validated.
+   through the chain on the same screen (a second-order effect the generator may drop, said where it does). They are
+   computed from PREDICTED elements (`elementConstants(geometry, facts)` over `elements/page.ts` `elementsOfPage`; the
+   solve trace carries them as `eyes.elements`), so any rendering at any width can be priced before it is drawn. The
+   overlay reads the measured elements. Status (proposals/m2-paths.md, *Elements*): `looks`, the element order, beats
+   salience plus reading order and the panel split by area on held-out UEyes and MASSVIS, within one screen. `seen`
+   only ties a fitted salience-plus-reading-order logistic on UEyes. Scrolling is proposed. Use `looks` for ordering
+   preferences and `seen` as a soft preference only, never as hard constraints.
 7. **Preferences.** The page's YAML (panels, order, sizes) and the layout last seen here (memory): soft, never fixed,
    unless the owner pins something.
 

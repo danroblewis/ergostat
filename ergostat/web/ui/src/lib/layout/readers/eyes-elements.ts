@@ -27,7 +27,9 @@ import type { PanelElements, Box } from "../elements/types";
 import { CONTAINERS } from "../elements/types";
 import { kindOfRole } from "../elements/features";
 import { contentUtility, priorMass } from "./m1-attention";
-import { GLANCE_B, missedOf, reach, ttffWithin, viewportOf, type PanelView, type Viewport } from "./m2-paths";
+import { GLANCE_B, reach, ttffWithin, viewportOf, type Chain, type PanelView, type Viewport } from "./m2-paths";
+import { elementsOfPage } from "../elements/page";
+import type { PanelFacts } from "../description";
 import { firstScreenPath } from "./viewport";
 
 /** At most this many elements are states of the chain (the first in reading order): a page of long tables has
@@ -70,7 +72,7 @@ export interface ElementEyes {
   view: Viewport;
   /** per panel: its answer elements, the looks before one is first looked at (within B), P(one is looked at within the
    *  glance, scrolling included) */
-  answers: Record<string, { ids: string[]; looks: number; seen: number }>;
+  answers: Record<string, { ids: string[]; by: "answer" | "content"; looks: number; seen: number }>;
   B: number;
 }
 
@@ -132,23 +134,53 @@ export function elementEyes(ps: PanelElements[], W: number, V: number, origin: [
 
   // (where the first look lands: M1's shares, which know what an element is (a number, words, a mark) as well as
   // where it is; the chain's own start knows only size and place. The moves after it are the chain's.)
-  const f = view.first;
+  const f0 = view.first;
   let z = 0;
-  for (const id of f.ids) z += share.get(id) ?? 0;
-  if (z > 0) {
-    f.ids.forEach((id, i) => { f.p0[i] = (share.get(id) ?? 0) / z; });
-    f.ids.forEach((id, i) => { const pv = view.panels.get(id); if (pv) pv.pLooked = reach(f, new Set([i]), view.B0); });
-  }
-  const path = firstScreenPath(f.ids, f.p0, f.P, new Set(f.ids), 8);
+  for (const id of f0.ids) z += share.get(id) ?? 0;
+  if (z > 0) f0.ids.forEach((id, i) => { f0.p0[i] = (share.get(id) ?? 0) / z; });
+  // (and a background state: a fixation lands on no element with M1's background share, as 45% of UEyes' do; without
+  // it the chain over-predicts each element's reach: held-out Brier 0.106 against 0.095 with it, scripts/eyes/
+  // element_eval.py)
+  const bgShare = Math.min(0.95, bg / (bg + sum));
+  const f = withBackground(f0, bgShare);
+  f0.ids.forEach((id, i) => { const pv = view.panels.get(id); if (pv) pv.pLooked = reach(f, new Set([i]), view.B0); });
+  const path = firstScreenPath(f0.ids, f0.p0, f0.P, new Set(f0.ids), 8);
 
   const answers: ElementEyes["answers"] = {};
   for (const p of ps) {
-    const ids = nodes.filter((n) => n.panel === p.panel && n.answer).map((n) => n.id);
+    // (its marked answer elements; a panel with none marked (a table, a chart drawn without its latest value) is
+    // answered by what it shows: its elements but its title and note)
+    let ids = nodes.filter((n) => n.panel === p.panel && n.answer).map((n) => n.id);
+    const by: "answer" | "content" = ids.length ? "answer" : "content";
+    if (!ids.length) ids = nodes.filter((n) => n.panel === p.panel && n.role !== "title" && n.role !== "note").map((n) => n.id);
     if (!ids.length) continue;
     const t = new Set(ids.map((id) => f.ids.indexOf(id)).filter((i) => i >= 0));
-    answers[p.panel] = { ids, looks: t.size ? ttffWithin(f, t) : GLANCE_B, seen: 1 - missedOf(view, ids) };
+    // (the first screen's answers through the chain with its background, those below by their scroll and screen)
+    let below = 1;
+    for (const id of ids) { const pv = view.panels.get(id); if (pv && pv.need > 0) below *= 1 - pv.pLooked; }
+    const seen = 1 - (t.size ? 1 - reach(f, t, view.B0) : 1) * below;
+    answers[p.panel] = { ids, by, looks: t.size ? ttffWithin(f, t) : GLANCE_B, seen };
   }
   return { nodes, share, background: bg / (bg + sum), path, view, answers, B: GLANCE_B };
+}
+
+/** A chain with a background state (the last): from any element the eye goes to no element with probability `bg`, else
+ *  by the chain; from the background back to an element by the start vector. */
+export function withBackground(c: Chain, bg: number): Chain {
+  const k = c.k, n = k + 1, P = new Float64Array(n * n), p0 = new Float64Array(n);
+  for (let i = 0; i < k; i++) {
+    for (let j = 0; j < k; j++) P[i * n + j] = (1 - bg) * c.P[i * k + j];
+    P[i * n + k] = bg;
+  }
+  for (let j = 0; j < k; j++) { P[k * n + j] = (1 - bg) * c.p0[j]; p0[j] = (1 - bg) * c.p0[j]; }
+  P[k * n + k] = bg; p0[k] = bg;
+  return { ids: [...c.ids, "|background"], P, p0, k: n };
+}
+
+/** The constants the constraint model reads (docs/solver/MODEL.md §1.6), from PREDICTED elements, so a rendering never
+ *  drawn can be priced: per panel, its answer elements' looks and P(seen in the glance), on a laid-out page. */
+export function elementConstants(g: PageGeometry, byId: Map<string, PanelFacts>): ElementEyes["answers"] {
+  return elementEyes(elementsOfPage(g, byId), g.width, g.fold).answers;
 }
 
 /** One element's viewport facts (on the first screen, the scroll it needs, P(in view), P(looked at)). */

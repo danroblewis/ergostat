@@ -118,3 +118,16 @@ def test_the_explain_switch_is_read_only_through_the_pages_environment_variables
     import re
     for name in re.findall(r'"(ergostat\.[a-z.-]+)"', env):
         assert f"`{name}`" in docs, name
+
+
+def test_the_trace_carries_each_panels_answer_constants_from_predicted_elements(got):
+    """MODEL.md §1.6: per panel, its answer elements' looks (within B) and P(seen in the glance), from the PREDICTED
+    elements (readers/eyes-elements.ts elementConstants), so a rendering never drawn can be priced."""
+    seen = 0
+    for c in got:
+        e = (c["trace"] or {}).get("eyes") or {}
+        for pid, a in (e.get("elements") or {}).items():
+            seen += 1
+            assert a["ids"] and all(i.startswith(pid + "|") for i in a["ids"])
+            assert 0 <= a["looks"] <= 15 and 0 <= a["seen"] <= 1
+    assert seen
