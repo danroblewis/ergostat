@@ -1013,8 +1013,12 @@ def _atoms(ix: Index) -> dict[tuple, list[int]]:
                 multi[(fm, p)] += 1
                 varies[(fm, p)] += len(vs) > 1
     keep = {}
+    # a path that holds a family's object ids (of five objects or more) holds ids wherever it appears, never a
+    # category: a worker's id on a job's record is the worker, even when that worker's own records came before the
+    # record read
+    idpaths = {q for f2, q in ix.idpath.items() if len(ix.recs.get(f2, ())) >= 5}
     for (fm, p), c in vals.items():
-        if not 2 <= len(c) <= CATEGORIES_MOST or p == ix.idpath.get(fm):
+        if not 2 <= len(c) <= CATEGORIES_MOST or p == ix.idpath.get(fm) or p in idpaths:
             continue
         nums = all(_num(v) is not None for v in c)
         if nums and len(c) > 3:
