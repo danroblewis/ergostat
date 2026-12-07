@@ -1,4 +1,5 @@
 import type { DrawnSize } from "../../components/diagram/drawnSize";
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent,
   type ReactNode } from "react";
 import { Button } from "../../components/ui";
@@ -123,13 +124,15 @@ export interface Out {
   put: (a: ArrangedSection) => void;
 }
 
-export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: { plan: Plan; text: string;
+export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, beside }: { plan: Plan; text: string;
   bind: Record<string, string>;
   /** the query put in the box and run (a heading's or a narrowing step's): the address changes, Back returns */
   onRun: (q: string) => void;
   out?: Out;
   /** the arrangement drawn, its sections with something to draw in order, each time it changes */
-  onArranged?: (a: ArrangedSection[]) => void }) {
+  onArranged?: (a: ArrangedSection[]) => void;
+  /** where its counts and its sections' index are put (the Query page: beside the editor); else over the sections */
+  beside?: HTMLElement | null }) {
   const fork = plan0.shape === "fork";
   // laid out by the solver: the plan's sections are the candidates, the solver chooses which to draw, their order,
   // spans, forms, heights and the filters between them, as on every page
@@ -279,27 +282,33 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
   const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
   return (
     <div className={`slice-view${explaining ? " explain-host" : ""}`} data-testid="slice-view" ref={host}>
-      {/* (its counts alone: what a slice is and that a panel draws one rendering are the guide's, not the page's ink) */}
-      <p className="slice-line small" data-testid="slice-line">
-        {fork ? `${plan.sections.length} renderings`
-          : parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
-            : `${(parts ?? 0).toLocaleString()} ${parts === 1 ? "part" : "parts"}`}
-      </p>
-      <p className="slice-index small" data-testid="slice-index">
-        {shownIndex.map(([s, i], n) => (
-          <span key={i} data-index={s.section}>{n > 0 && " · "}
-            {empty[i] ? <span className="muted">{nameOf(s, fork)}: none, {empty[i]}</span>
-              : <a href={`#${anchor(i)}`} onClick={(e) => { e.preventDefault(); document.getElementById(anchor(i))?.scrollIntoView({ block: "start" }); }}>
-                {s.section === "items" && !fork ? `Items (${items.length})` : nameOf(s, fork)}</a>}
-          </span>))}
-        {plan.absent.map((a) => (
-          <span key={a.section} className="muted" data-absent={a.section}>{" · "}{WORDS[a.section] || a.section}: none, {a.why}</span>))}
-      </p>
+      {(() => {
+        // (its counts and its sections' names alone: what a slice is, that a panel draws one rendering and why a section
+        //  has nothing to draw are the guide's or the title's, not the page's ink)
+        const head = (<div className="slice-head-lines">
+          <p className="slice-line" data-testid="slice-line">
+            {fork ? `${plan.sections.length} renderings`
+              : parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
+                : `${(parts ?? 0).toLocaleString()} ${parts === 1 ? "part" : "parts"}`}
+          </p>
+          <p className="slice-index" data-testid="slice-index">
+            {shownIndex.map(([s, i], n) => (
+              <span key={i} data-index={s.section}>{n > 0 && " · "}
+                {empty[i] ? <span className="muted" title={empty[i]}>{nameOf(s, fork)}: none</span>
+                  : <a href={`#${anchor(i)}`} onClick={(e) => { e.preventDefault(); document.getElementById(anchor(i))?.scrollIntoView({ block: "start" }); }}>
+                    {s.section === "items" && !fork ? `Items ${items.length}` : nameOf(s, fork)}</a>}
+              </span>))}
+            {plan.absent.map((a) => (
+              <span key={a.section} className="muted" data-absent={a.section} title={a.why}>{" · "}{WORDS[a.section] || a.section}: none</span>))}
+          </p>
+          {!solved && <p className="muted" data-solving>Laying out…</p>}
+        </div>);
+        return beside ? createPortal(head, beside) : <div className="small">{head}</div>;
+      })()}
       {/* (when each section's answer came and how the solver laid them out: the page's own measures, kept as data on it
           for tests and the explain view, never drawn: they are not the answer) */}
       <span hidden data-testid="slice-times" data-first-ms={times.length ? Math.min(...times) : undefined}
         data-all-ms={times.length === plan.sections.length && times.length ? Math.max(...times) : undefined} />
-      {!solved && <p className="muted small" data-solving>Laying out…</p>}
       {solved && <span hidden data-testid="slice-solved" data-drawn={solved.order.length} data-sections={keys.length} data-filters={solved.links.length}
         data-ms={solved.ms.toFixed(0)} data-work={solved.search.work} data-ended={solved.search.ended}
         data-backend={!solverBackend() ? "search" : bySolver?.of === quick ? solverBackend()! : "search"} />}

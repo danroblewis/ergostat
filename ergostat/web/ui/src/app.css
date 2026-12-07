@@ -19,7 +19,20 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-box legend { padding: 0 var(--sp-1); font-size: var(--text-sm); display: flex; align-items: center; }
 .query-page .query-source { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .query-page .query-source { margin-left: var(--sp-3); }
-.query-page .query-help { margin: var(--sp-1) 0 0; text-align: right; }
+/* the editor, and beside it its source's words and what the answer is (its counts, its sections' index): a column at
+   desktop widths, under it only where there is no room, so the answer starts right under the editor */
+.query-page .query-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem); gap: var(--sp-4);
+  align-items: start; margin: 0 0 var(--sp-3); }
+.query-page .query-head .query-box { margin: 0; }
+.query-page .query-beside { color: var(--muted); padding-top: var(--sp-2); min-width: 0; }
+.query-page .query-beside p { margin: 0 0 var(--sp-1); }
+.query-page .query-beside .slice-line { color: var(--ink); }
+.query-page .query-help { margin: 0 0 var(--sp-1); }
+.query-page.has-canvas .query-head { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }   /* (beside the canvas: no room) */
+@media (max-width: 800px) {
+  .query-page .query-head { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .query-page .query-beside { padding-top: 0; }
+}
 .query-page .query-answer-row { display: flex; gap: var(--sp-4); align-items: flex-start; justify-content: space-between; margin: 0 0 var(--sp-2); }
 .query-page .query-answer { flex: 1; min-width: 0; }
 .query-page .query-answer-row .pe-kind { flex: none; width: 26rem; max-width: 100%; }

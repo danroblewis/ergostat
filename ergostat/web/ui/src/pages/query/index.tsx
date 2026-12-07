@@ -297,6 +297,8 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
   const kindWords = `drawn by ${(KINDS[kind]?.label || kind).replace(/\s*\(.*\)$/, "")}${named === kind && asWord ? `, from as ${asWord}` : source === "model" ? "" : `, its kind: ${kind}`}`;
   // a bare slice's sections as the slice view arranges them (its order and each one's place): what is kept of it
   const [arranged, setArranged] = useState<ArrangedSection[]>([]);
+  // (beside the editor: where the slice view puts its counts and its sections' index)
+  const [beside, setBeside] = useState<HTMLDivElement | null>(null);
   const sliceAnswer = !!slice;                       // (a bare slice's or a fork's plan: story 11's SliceView)
   // a kind chosen that the query's `as` does not name: `as KIND` written into the query, the one place it is chosen
   const onKindChosen = (k: string) => {
@@ -376,6 +378,9 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
           {Object.entries(carried).map(([k, v], i) => <span key={k}>{i ? ", " : ""}<code>${k}</code> {v}</span>)}
         </p>
       )}
+      {/* (the editor, and beside it what the answer is: its source's words, its counts, its sections' index; under it
+          only where there is no room, so the answer starts right under the editor) */}
+      <div className="query-head">
       <fieldset className="query-box" onKeyDownCapture={keys}>
         <legend>
           Source:{" "}
@@ -391,14 +396,18 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
           problems={result?.error && source === "model" && Array.isArray(result.error_span)
             ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
           onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} draft={drafter} />
-        <p className="muted small query-help">
+      </fieldset>
+      <aside className="query-beside small" aria-label="The answer's index">
+        <p className="muted query-help">
           {source === "sql" ? ":system, :since, :until · " : source === "promql" ? "$window · " : ""}
           {source === "events" ? "Enter or ⌘↵ runs it." : "⌘↵ runs it."}
           {" "}<a href={queryingGuide(source)} target="_blank" rel="noreferrer" data-testid="query-guide">How to write a query</a>
         </p>
-      </fieldset>
+        <div ref={setBeside} />
+      </aside>
+      </div>
 
-      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText} onArranged={setArranged}
+      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText} onArranged={setArranged} beside={beside}
         // (each section's handle moves it on the slice's grid; let go over the dashboard below, story 12's canvas, it is
         //  put there, at its place's size)
         out={{ open: !!choice, drag: (a, e) => drag.drag(() => arrangedPanels([a], text, system), e),
@@ -520,7 +529,7 @@ function WholeSlice({ panels, open, onKeep }: { panels: PanelDef[]; open: boolea
         <button type="button" className="dash-grab" aria-label="Drag the whole slice onto the dashboard" disabled={!open}
           title={open ? "Drag every section onto the dashboard below, a panel each" : "Open a dashboard below, then drag it there"}
           onPointerDown={(e) => drag.drag(() => panels, e)}>⠿</button>
-        <span>The whole slice: {n} {n === 1 ? "section" : "sections"}, a panel each, as laid out</span>
+        <span>{n} {n === 1 ? "section" : "sections"}</span>
         <Button onClick={() => onKeep(panels)}
           title="A new dashboard below with every section on it, in this order at these sizes: name it and Save">Keep as a dashboard</Button>
         <Button onClick={() => drag.put(panels)}>Put them all on the dashboard</Button>

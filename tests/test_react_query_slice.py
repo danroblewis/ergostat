@@ -65,6 +65,11 @@ def test_a_bare_slice_draws_its_sections_and_says_their_counts(browser, site):
     # the index names each section; one not drawn says why, in grey
     index = pg.locator("[data-testid='slice-index']").inner_text()
     assert "Dynamics" in index and "Parts" in index
+    # its counts and its index stand beside the editor (the owner, 2026-12-06), the sections right under it
+    assert pg.locator(".query-head .query-beside [data-testid='slice-index']").count() == 1
+    assert re.fullmatch(r"[\d,]+ parts?( of [\d,]+)?", pg.get_by_test_id("slice-line").inner_text().strip())
+    box, side = pg.locator(".query-box").bounding_box(), pg.locator(".query-beside").bounding_box()
+    assert side["x"] >= box["x"] + box["width"] and side["y"] < box["y"] + box["height"], (box, side)
     # a panel draws one rendering: Add and Copy YAML are disabled, saying why; Make a dashboard stays
     add = pg.get_by_role("button", name="Add to a dashboard…")
     assert add.is_disabled() and "one rendering" in (add.get_attribute("title") or "")

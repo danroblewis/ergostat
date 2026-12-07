@@ -221,7 +221,7 @@ def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
         "ss => ss.map(s => [s.dataset.section, s.dataset.size])")
     secs = [next(s for s in secs if s["section"] == d) for d, _ in drawn]
     whole = pg.get_by_test_id("keep-slice")
-    whole.get_by_text(f"The whole slice: {len(secs)} sections, a panel each, as laid out").wait_for(timeout=WAIT)
+    whole.get_by_text(f"{len(secs)} sections", exact=True).wait_for(timeout=WAIT)
     assert pg.get_by_test_id("keep-line").count() == 0                    # a panel draws one rendering (D6): no keep line
     x, y = beside(pg, "Gamma", after=False)
     drag(pg, whole.get_by_label("Drag the whole slice onto the dashboard"), x, y)
