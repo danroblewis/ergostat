@@ -8,6 +8,12 @@ this links to it; where you act, this says exactly what to write. Read with it: 
 13, and *The page*), `NOTES.md` (the words) and [QUERYING.md](QUERYING.md) (how to write each panel's query: the
 model query's steps, readings and shapes, with a cookbook).
 
+**Working on the page solver** (`web/ui/src/lib/layout/`, its candidates in `modelquery/candidates.py`)? Read
+[SOLVER-RULES.md](SOLVER-RULES.md) first (invariant 14). Fix a wrong layout in a fact (what a panel is or says) or in
+the model, never with a new rule for the case in front of you; a new or changed term or hard rule is a proposal in
+`docs/solver/proposals/`, reviewed by someone else and decided by the owner, off by default until then.
+`tests/test_solver_rules.py` fails when the code's rules and that page differ.
+
 ## 1. What a page is
 
 - **A page is a dashboard of panels.** Every page, ergostat's own and the owner's, is a dashboard: a title, optional

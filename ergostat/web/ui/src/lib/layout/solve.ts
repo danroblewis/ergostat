@@ -34,6 +34,27 @@ export interface Layout extends LayoutDescription {
   trace?: SolveTrace;
 }
 
+/** The hard rules: never broken by a candidate (the terms, terms.ts, are the soft ones). The accepted list is
+ *  docs/SOLVER-RULES.md's (invariant 14: the rules are mostly fixed); each is enforced where a `hard: <id>` comment says,
+ *  and tests/test_solver_rules.py fails when this list, those comments and the document differ. A new or changed hard
+ *  rule is a proposal (docs/solver/proposals/), decided by the owner, off by default until then (`proposed: true`). */
+export const HARD: { id: string; says: string; proposed?: boolean }[] = [
+  { id: "legible-forms", says: "a panel takes only a form legible at its width that keeps every gesture its role needs" },
+  { id: "grid", says: "the textbook grid: twelve columns, a band's spans and most panels a row; rows never cross a titled row" },
+  { id: "one-writer", says: "one writer per name; a panel writes at most one click's name; a repeated row's panel writes none" },
+  { id: "writers-first", says: "a filter's writer comes before every reader in reading order (the YAML's own links too)" },
+  { id: "reader-needs-writer", says: "a panel narrowed by a name the YAML's gesture sets is never shown without that gesture's panel" },
+  { id: "linked-stays", says: "a panel that writes or reads a filter in force is never folded or left out" },
+  { id: "head-first", says: "the page's head is first (the query bar above any other head), alone in its row, and on the page from the start" },
+  { id: "lead-first", says: "what the page is for (a panel marked lead) is read first after the head, and on the page from the start" },
+  { id: "no-empty", says: "a panel with nothing to draw takes no place (left off, or quiet and drawn as nothing alone in its row); when every one is empty, the most important says why" },
+  { id: "says-something", says: "a page never says nothing when its query has something to show" },
+  { id: "important-stays", says: "a given panel of importance 2 or more is never folded or left out" },
+  { id: "adds-answer", says: "a candidate is added only when coverage or filter adequacy falls, never for a side effect of laying out" },
+  { id: "family-together", says: "one figure in parts: a row never ends inside it, its parts in a row are one width, folded together" },
+  { id: "separable-links", says: "no filter link between two panels of truly separable parts, except on time (terms.ts PROPOSED_RULES)", proposed: true },
+];
+
 // ---------------------------------------------------------------------------------------------------------------
 // bands and the grid
 
@@ -48,6 +69,7 @@ export function bandOf(width: number, had?: Band | null): Band {
   return raw;
 }
 
+// hard: grid
 export const SPANS: Record<Band, number[]> = { wide: [3, 4, 6, 8, 9, 12], medium: [4, 6, 8, 12], narrow: [12] };
 export const MOST_IN_ROW: Record<Band, number> = { wide: 4, medium: 2, narrow: 1 };
 // (BAND_MIN and GAPS live in description.ts: the page geometry (geometry.ts) reads them too)
@@ -100,12 +122,13 @@ interface Option { dim: string; link: Link }
 export function optionsOf(page: Page, separable = false): Map<string, Option[]> {
   const by = new Map<string, Option[]>();
   // (PROPOSED, scope-terms.md 5: a link between panels of truly separable parts only on time)
+  // hard: separable-links
   const apart = (w: PanelFacts, r: PanelFacts, dim: string) => separable && dim !== "time" && !!w.scope?.parts.length && !!r.scope?.parts.length
     && !w.scope!.parts.some((x) => r.scope!.parts.includes(x));
   const ps = page.panels.filter((p) => !p.silent);
   const shared = (dim: string) => ps.filter((p) => p.splits.some((s) => s.dim === dim)).length >= 2;
   for (const w of ps) {
-    if (w.repeated) continue;
+    if (w.repeated) continue;                            // hard: one-writer
     for (const e of w.emits) {
       if (!shared(e.dim)) continue;
       const can = ps.filter((r) => r.id !== w.id && r.accepts.some((a) => a.dim === e.dim) && !apart(w, r, e.dim));
@@ -130,7 +153,7 @@ export function optionsOf(page: Page, separable = false): Map<string, Option[]> 
 
 /** A hierarchy's hard rules: one writer per name (one link a dimension, by construction), a panel writes at most one
  *  click's name, no cycle (checked by the order). */
-const hierarchyOk = (links: Link[]) => {
+const hierarchyOk = (links: Link[]) => {             // hard: one-writer
   const clicks = links.filter((l) => l.gesture === "click").map((l) => l.writer);
   return new Set(clicks).size === clicks.length;
 };
@@ -229,11 +252,11 @@ export function knit(units: string[][], byId: Map<string, PanelFacts>): string[]
 
 /** Writers before their readers in reading order (row, then column: earlier in the order). The hard rule. */
 function legal(order: string[], links: Link[], heads?: Set<string>, leads?: Set<string>): boolean {
-  if (heads && heads.size && !heads.has(order[0])) return false;
+  if (heads && heads.size && !heads.has(order[0])) return false;        // hard: head-first
   // (what the page is for is read first: right after the head, else first)
-  if (leads && leads.size) { const at = heads && heads.size ? 1 : 0; if (!leads.has(order[at])) return false; }
+  if (leads && leads.size) { const at = heads && heads.size ? 1 : 0; if (!leads.has(order[at])) return false; }   // hard: lead-first
   const at = new Map(order.map((id, i) => [id, i]));
-  return links.every((l) => l.readers.every((r) => at.get(l.writer)! < at.get(r)!));
+  return links.every((l) => l.readers.every((r) => at.get(l.writer)! < at.get(r)!));   // hard: writers-first
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -279,6 +302,7 @@ export class Rows {
     const px = this.pxOf(span);
     let fs: Form[];
     if (p.silent) fs = [ZERO_FORM];
+    // hard: legible-forms
     else fs = modelOf(p.kind, !!p.cfg).forms(px, p, role).filter((f) => f.vocab || px >= f.minWidth)
       // (legible[p,r,w], docs/solver/MODEL.md: a form whose words are under the floor is legal only at the page's full
       // width, where nothing wider can be had; narrower, a wider span is the way to draw it legibly)
@@ -406,10 +430,10 @@ export class Rows {
           if (forced && n !== forced.ids.length) continue;
           const ids = flat.slice(i, i + n);
           if (forced && ids.some((id, a) => id !== forced.ids[a])) continue;
-          if (n > 1 && ids.some((id) => byId.get(id)!.silent || byId.get(id)!.head)) continue;
+          if (n > 1 && ids.some((id) => byId.get(id)!.silent || byId.get(id)!.head)) continue;   // hard: head-first, no-empty
           // (a row never ends inside one figure in parts, unless the figure is wider than a row can hold)
           const fa = byId.get(flat[i + n - 1])!.family, fb = i + n < runEnd[i] ? byId.get(flat[i + n])!.family : undefined;
-          if (fa && fa === fb && n < most) continue;
+          if (fa && fa === fb && n < most) continue;     // hard: family-together
           for (const spans of forced ? [forced.spans] : combos(n, band, i + n === runEnd[i] && runs.length > 1)) {
             if (this.exclude && ids.some((id, a) => id === this.exclude!.id && spans[a] === this.exclude!.span)) continue;
             // (one figure in parts in a row: small multiples, each part the same width)
@@ -512,7 +536,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const live0 = page.panels.filter((p) => !p.head && !p.silent);
   const allEmpty = live0.length > 0 && live0.every((p) => p.empty);
   const keepOne = allEmpty ? [...live0].sort((a, b) => b.importance - a.importance || a.yaml - b.yaml)[0].id : null;
-  const gone = new Set(live0.filter((p) => p.empty && p.id !== keepOne).map((p) => p.id));
+  const gone = new Set(live0.filter((p) => p.empty && p.id !== keepOne).map((p) => p.id));   // hard: no-empty
   // (one figure in parts: siblings shown or folded together)
   const familyOf = new Map<string, string[]>();
   for (const p of page.panels) if (p.family && !gone.has(p.id)) familyOf.set(p.family, [...(familyOf.get(p.family) || []), p.id]);
@@ -521,6 +545,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   let shown: Page = { ...page, panels: page.panels.filter((p) => isShown(p)) };
   // (the page's head: the first of the heads on the page; a candidate head not on it yet asks nothing of the order)
   // (the query bar, when it is on the page, is that first head: above any other head)
+  // hard: head-first
   const headsOf = (ps: PanelFacts[]): Set<string> => {
     const on = [...heads0].filter((h) => ps.some((p) => p.id === h));
     const q = on.filter((h) => byId.get(h)?.query);
@@ -569,10 +594,10 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     const units = knit(units0, byId);
     const order = units.flat();
     // (a page never says nothing when its query has something to say: the hard rule behind the first pass's adds)
-    if (anyCandidate && !shown.panels.some((p) => !p.head && !p.silent)) return null;
+    if (anyCandidate && !shown.panels.some((p) => !p.head && !p.silent)) return null;   // hard: says-something
     // (a panel narrowed by a name the YAML's gesture sets is never on the page without that gesture's panel: it would
     // wait for a choice no one can make)
-    if (!relaxed) for (const f of fixedAll) {
+    if (!relaxed) for (const f of fixedAll) {          // hard: reader-needs-writer
       const w = shown.panels.some((p) => p.id === f.writer);
       // (folded by the YAML, or by a constraint solver's answer (the rule `filters` allows a folded writer): its readers read the name unset)
       if (!w && !byId.get(f.writer)?.folded && !(by === "solver" && presence.folded.has(f.writer)) && f.readers.some((r) => shown.panels.some((p) => p.id === r))) return null;
@@ -701,7 +726,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // when the whole is better after its order is searched too (iterated local search)
   // (what the page is for is on it from the first, never weighed as an addition: the owner's first ask, 2026-12-06)
   const leadCands = page.panels.filter((p) => p.lead && p.origin === "candidate" && !gone.has(p.id)).map((p) => p.id).slice(0, 1);
-  if (leadCands.length) setPresence({ ...presence, added: new Set([...presence.added, ...leadCands]) });
+  if (leadCands.length) setPresence({ ...presence, added: new Set([...presence.added, ...leadCands]) });   // hard: lead-first
   function* anytime(): Generator<Scored | null, void> {
     if (gone.size) log.push(`left off: nothing to draw now: ${[...gone].sort().join(", ")}`);
     if (leadCands.length) log.push(`first, what the page is for: ${leadCands.join(", ")}`);
@@ -745,7 +770,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       // (the base query's head is the page's head: on it from the first, never weighed as an addition (alone it
       // would be a page that says nothing, which the hard rule refuses)
       const candHeads = cands.filter((x) => x.head);
-      if (candHeads.length) {
+      if (candHeads.length) {                            // hard: head-first
         setPresence({ ...presence, added: new Set([...presence.added, ...candHeads.map((x) => x.id)]) });
         log.push(`anytime: first, the head ${candHeads.map((x) => x.id).join(", ")}`);
         cands = cands.filter((x) => !x.head);
@@ -764,9 +789,10 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
           yield got;
           if (got && (!pick || better(got, pick.got))) pick = { said, pr, got };
         }
-        const none = !shown.panels.some((x) => x.origin === "candidate" && !x.head && x.id !== p.id) && k === 0;
+        const none = !shown.panels.some((x) => x.origin === "candidate" && !x.head && x.id !== p.id) && k === 0;   // hard: says-something
         // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a
         // side effect of laying the page out again, as in the later moves)
+        // hard: adds-answer
         const answers = !!pick && !!cur && ((pick.got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9
           || (pick.got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9
           || (pick.got.values.spine ?? 0) < (cur.values.spine ?? 0) - 1e-9);
@@ -787,6 +813,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     const linked = (id: string) => links.some((l) => l.writer === id || l.readers.includes(id));
     const moves: { said: string; pr: Presence; with?: Link }[] = [];
     // (never the page's first answers: what is most important stays on the page, a hard rule for now)
+    // hard: important-stays
     const givens = page.panels.filter((p) => p.origin !== "candidate" && !p.head && !p.silent && !p.folded && (p.importance < 2 || p.empty))
       .sort((a, b) => a.importance - b.importance || a.yaml - b.yaml);
     for (const p of givens) {
@@ -807,6 +834,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     // shorten a page whose length was a drawing's below it); a fold may be undone too
     const presenceOf = (m: { said: string }, target: string): Presence | null => {
       if (m.said.startsWith("unfold")) return presence.folded.has(target) ? { ...presence, folded: new Set([...presence.folded].filter((x) => !siblings(target).includes(x))) } : null;
+      // hard: linked-stays, family-together (siblings fold together)
       if (m.said.startsWith("fold") || m.said.startsWith("leave")) { if (siblings(target).some((x) => linked(x)) || presence.added.has(target) || gone.has(target)) return null; }
       if (m.said.startsWith("add") && presence.added.has(target) && !(m as { with?: Link }).with) return null;
       if (!m.said.startsWith("unfold") && (presence.folded.has(target) || presence.dropped.has(target))) return null;
@@ -830,6 +858,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         if (opts.trace) log.push(`  move ${m.said}: ${got ? got.total.toFixed(2) + " " + JSON.stringify(Object.fromEntries(Object.entries(got.values).filter(([, v]) => v).map(([k, v]) => [k, +v.toFixed(2)]))) : "illegal"}`);
         // (a panel is added only for what it answers or narrows: coverage (of questions, or with the proposed rules, of
         // the model's parts: spine) or filter adequacy must fall, never for a side effect of laying the page out again)
+        // hard: adds-answer
         const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9
           || (got.values.spine ?? 0) < (cur.values.spine ?? 0) - 1e-9 : true;
         if (got && why && got.score < total && (!pick || better(got, pick.got))) pick = { m, pr, got, ls };

@@ -343,6 +343,10 @@ export const redundancy: ReaderTerm = {
   },
 };
 
+/** The accepted rule set (invariant 14: the rules are mostly fixed). docs/SOLVER-RULES.md lists each with its principle,
+ *  weight and threshold, and tests/test_solver_rules.py fails when this list, a weight or a threshold differs from it. A
+ *  new or changed term is a proposal (docs/solver/proposals/), reviewed by someone else and decided by the owner; a new
+ *  one ships in the registry (registry.ts, readers/), proposed, computed and explained but never voting. */
 export const TERMS: ReaderTerm[] = [adequacy, placement, position, hidden, waste, stretch, family, length, load, motor, stability, author, redundancy, omitted, coverage];
 
 // ---------------------------------------------------------------------------------------------------------------
