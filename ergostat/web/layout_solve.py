@@ -158,6 +158,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
             def page_first(early: dict) -> None:     # (the page as soon as it is placed; its why-nots after)
                 with _lock:
                     _jobs[job].update(status="solved", result={**early, "why_not": "pending"})
+                    _previous[(page, band)] = _jobs[job]["result"]    # (the next visit draws it at once)
 
             with _z3:                                # (one solve at a time: Z3's context is shared, and two threads in it
                 # (a live page's data moves every few seconds, and each look at it asks a solve of its own facts:
