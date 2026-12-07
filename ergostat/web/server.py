@@ -1773,10 +1773,12 @@ def handler(project):
             from ..layout import z3solve
             try:
                 q = json.loads(self.rfile.read(n) or b"{}")
-                if q.get("why") is not None:
-                    data = {"why": z3solve.why_not(q["hard"], q["objectives"], [int(i) for i in q["why"]], q.get("costs"), int(q.get("deadlineMs") or 2000))}
-                else:
-                    data = z3solve.solve(q["hard"], q["objectives"], q.get("start") or [], int(q["panels"]), int(q["links"]), int(q.get("deadlineMs") or 1000))
+                from .layout_solve import _z3 as one_solve   # (Z3's work one at a time: a page solve renews its context)
+                with one_solve:
+                    if q.get("why") is not None:
+                        data = {"why": z3solve.why_not(q["hard"], q["objectives"], [int(i) for i in q["why"]], q.get("costs"), int(q.get("deadlineMs") or 2000))}
+                    else:
+                        data = z3solve.solve(q["hard"], q["objectives"], q.get("start") or [], int(q["panels"]), int(q["links"]), int(q.get("deadlineMs") or 1000))
                 code = 200
             except z3solve.Missing as e:
                 code, data = 501, {"error": str(e)}

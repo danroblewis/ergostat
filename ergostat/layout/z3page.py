@@ -1078,8 +1078,14 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
           log=lambda *a: None, header: dict | None = None, on_page=None) -> dict:
     """Solve one page: the families as hard rules (given up in RELAX_ORDER, said, only when the whole set is
     unsatisfiable), the coverage aspirations raised, the preferences as MaxSMT, the why-not cores for each section left
-    out or kept off the first screen. Returns the placement, the conflicts and the profile (where the time went)."""
+    out or kept off the first screen. Returns the placement, the conflicts and the profile (where the time went).
+
+    Each solve in a Z3 context of its own: Z3's search depends on what its context already holds (its terms' ids, its
+    caches), so in a process that had solved pages before (the server, all day) the same facts got another page:
+    $system's first screen 95.7 solved first, 77.8 solved again in the same process. A caller never runs two solves
+    at once, nor other Z3 work beside one (the server's lock, web/layout_solve.py)."""
     import z3
+    z3.z3._main_ctx = None                              # (a fresh main context: the next term made creates it)
     S = settings or settings_of(None)
     th = S["thresholds"]
     budget = float(th["solve_seconds"])
@@ -1152,6 +1158,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     base = M.active(relaxed)
     step = int(th["coverage_step"])
     asp = {}
+    unknown: dict = {}                                   # (each aspiration check that ran out of work, how often)
     for first in (False, True):
         got, tot = M.coverage(first)
         best, lo, hi = 0, 1, 100 // step                 # (levels step..100, a binary search: unknown is not reached)
@@ -1166,15 +1173,28 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 kept = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl0}")
                 M.s.add(z3.Implies(kept, M.coverage_at(first, lvl0)))
                 best, lo = lvl0, lvl0 // step + 1
+        def reach(page) -> int:                          # (the level a satisfying page already reaches)
+            try:
+                return (100 * page.eval(got, model_completion=True).as_long() // tot) // step * step
+            except Exception:
+                return 0
         while tot and lo <= hi and left() > 10:
             mid = (lo + hi) // 2
             lvl = mid * step
             c = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl}")
             M.s.add(z3.Implies(c, M.coverage_at(first, lvl)))
-            rr, page = decided(f"{'first-screen' if first else 'page'} coverage >= {lvl}%", base + [c],
-                               min(10.0, left()))
+            what = f"{'first-screen' if first else 'page'} coverage >= {lvl}%"
+            rr, page = decided(what, base + [c], min(10.0, left()))
+            if rr == z3.unknown:
+                # (a level whose check ran out of work, counted and said: not reached, as unsat is. Asked once more with
+                # twice the work it stayed unknown on the goal page (2026-12-07, the solve 165 -> 259 s), so not asked)
+                unknown[what] = unknown.get(what, 0) + 1
             if rr == z3.sat:
-                best, lo = lvl, mid + 1
+                got_lvl = max(lvl, min(100, reach(page)))  # (the page may prove a higher level: no check for it)
+                if got_lvl > lvl:
+                    c = z3.Bool(f"aspire:{'first' if first else 'page'}>={got_lvl}")
+                    M.s.add(z3.Implies(c, M.coverage_at(first, got_lvl)))
+                best, lo = got_lvl, got_lvl // step + 1
                 kept = c
                 last = page
             else:
@@ -1359,7 +1379,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         measured = _measure_after(M, base, lay, min(60.0, left()))
     if on_page is not None:                          # (the page, at once: its why-nots follow)
         from .review import ledger, review
-        early = {"ok": True, **lay, "conflicts": [], "aspiration": asp, "relaxed": relaxed, "top_takeaway": M.top_t,
+        early = {"ok": True, **lay, "conflicts": [], "aspiration": asp, "aspiration_unknown": unknown, "relaxed": relaxed, "top_takeaway": M.top_t,
                  "unconveyable": M.unconveyable, "thresholds": th, "hash": inst.get("hash"),
                  "profile": {**prof, "checks": list(checks), "total": round(time.perf_counter() - t0, 3)},
                  "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES}}
@@ -1424,7 +1444,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     from .review import ledger, review
     res = {"ok": True, **lay, "conflicts": conflicts}
     found = review(inst, res, S, header)
-    return {"ok": True, "review": found, "ledger": ledger(inst, res), **lay, "aspiration": asp, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
+    return {"ok": True, "review": found, "ledger": ledger(inst, res), **lay, "aspiration": asp, "aspiration_unknown": unknown, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
             "conflicts": conflicts, "unconveyable": unconv, "top_takeaway": M.top_t,
             "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES},
             "thresholds": th, "profile": prof, "measured": measured, 
