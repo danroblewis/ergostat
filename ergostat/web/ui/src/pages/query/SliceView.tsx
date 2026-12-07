@@ -340,11 +340,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     return l;
   }, [backend, fromModel, searched, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
   const gridEl = useRef<HTMLDivElement>(null);
-  // (the model placed the page in bands (localStorage ergostat.solver.layout = "bands"): drawn by CSS grid, each band a
-  // row of the 12 columns, each side its panels stacked)
+  // (the model placed the page in bands (localStorage ergostat.solver.layout = "bands"): each band a row of the 12
+  // columns, each side its panels stacked: useMasonry places them)
   const bandsOf = backend && fromModel?.layout === "bands" && fromModel.bands?.length ? fromModel.bands : null;
   useMasonry(gridEl, backend && fromModel ? fromModel.placed : null, solved?.gap ?? { column: 24, row: 16, group: 48 },
-    (ks) => setDrewNothing((had) => { const all2 = [...new Set([...had, ...ks])]; return all2.length === had.length ? had : all2; }), !!bandsOf);
+    (ks) => setDrewNothing((had) => { const all2 = [...new Set([...had, ...ks])]; return all2.length === had.length ? had : all2; }), bandsOf);
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
@@ -474,15 +474,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       <div ref={gridEl} className={`panel-grid slice-grid${bandsOf ? " slice-bands" : ""}`} data-testid="slice-grid" data-layout={bandsOf ? "bands" : undefined} hidden={!solved}>
         {/* (each section once: those laid out in order, then those not yet laid out, asked here so the solver has their
             answers; a section folded under "More in this slice" is drawn there alone, never twice) */}
-        {bandsOf && bandsOf.map((b, n) => (
-          <div key={`band:${n}`} className="slice-band" data-band-type={b.type} data-first={b.top ? "" : undefined}>
-            {b.sides.map((sd, j) => (
-              <div key={j} className="slice-band-side" style={{ gridColumn: `${sd.x + 1} / span ${sd.w}` }} data-span={sd.w}>
-                {sd.keys.filter((k) => mine(k) && drawnOrder.includes(k)).map((k) => frameOf(k))}
-              </div>))}
-          </div>))}
-        {(bandsOf ? keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))
-          : [...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))]).map((k) => frameOf(k))}
+        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))].map((k) => frameOf(k))}
       </div>
       </DashboardScope>
       </div>

@@ -187,28 +187,51 @@ export function optionsOf(rid: string): Record<string, unknown> {
  *  panel drawn taller or shorter than its fact said never overlaps another (the difference is a residual, kept in
  *  `window.__ergostatLayout.residuals`). Imperative: the grid's children (`[data-key]`) are placed in its box. */
 export function useMasonry(host: { current: HTMLElement | null }, placed: Record<string, ModelPlaced> | null, gap: Gap,
-  drewNothing?: (keys: string[]) => void, bands = false) {
+  drewNothing?: (keys: string[]) => void, bands: ModelBand[] | null = null) {
   useEffect(() => {
     const el = host.current;
     if (!el || !placed || typeof ResizeObserver === "undefined") return;
     const keys = Object.keys(placed).sort((a, b) => placed[a].y - placed[b].y || placed[a].x - placed[b].x);
-    // (in bands the page's CSS grid places them (SliceView's bands): only their drawn heights measured here)
-    const child = (k: string) => el.querySelector<HTMLElement>(bands ? `[data-key="${CSS.escape(k)}"]` : `:scope > [data-key="${CSS.escape(k)}"]`);
+    const child = (k: string) => el.querySelector<HTMLElement>(`:scope > [data-key="${CSS.escape(k)}"]`);
     const place = () => {
       const W = el.clientWidth;
       const col = (W + gap.column) / 12;
       const top: Record<string, number> = {}, drawnH: Record<string, number> = {};
       const residuals: Record<string, number> = {};
       let bottom = 0;
-      for (const k of keys) {
+      // (in bands (ergostat/layout/bands.py): each band a row of the 12 columns, as tall as its taller side drawn; each
+      // side's panels stacked in its columns; the next band under it. On a screen under 640 px a band's sides are
+      // stacked too, its sidebar in the stack. The sections stay the grid's own children, placed here as masonry's
+      // are: moved into a band's own element, React would make each anew and every panel ask its answer again)
+      if (bands) {
+        const one = W < 640;
+        let y = 0;
+        bands.forEach((b, n) => {
+          let H = 0, yy = y;
+          b.sides.forEach((sd, j) => {
+            if (!one) yy = y;
+            for (const k of sd.keys) {
+              const s = child(k);
+              if (!s || !placed[k]) continue;
+              s.style.position = "absolute";
+              s.style.left = one ? "0px" : `${Math.round(sd.x * col)}px`;
+              s.style.width = one ? `${W}px` : `${Math.round(sd.w * col - gap.column)}px`;
+              s.style.top = `${Math.round(yy)}px`;
+              s.dataset.band = String(n);
+              s.dataset.side = String(j);
+              drawnH[k] = s.offsetHeight;
+              residuals[k] = Math.round(drawnH[k] - placed[k].h);
+              yy += drawnH[k] + gap.row;
+            }
+            H = Math.max(H, yy - y);
+          });
+          if (H > 0) { y += H; bottom = y - gap.row; }
+        });
+      }
+      for (const k of bands ? [] : keys) {
         const s = child(k);
         if (!s) continue;
         const p = placed[k];
-        if (bands) {
-          drawnH[k] = s.offsetHeight;
-          residuals[k] = Math.round(drawnH[k] - p.h);
-          continue;
-        }
         let y = 0;
         for (const q of keys) {
           if (!(q in top)) continue;
@@ -224,10 +247,8 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
         residuals[k] = Math.round(drawnH[k] - p.h);
         bottom = Math.max(bottom, y + drawnH[k]);
       }
-      if (!bands) {
-        el.style.position = "relative";
-        el.style.height = `${Math.ceil(bottom)}px`;
-      }
+      el.style.position = "relative";
+      el.style.height = `${Math.ceil(bottom)}px`;
       const g = window as unknown as { __ergostatLayout?: Record<string, unknown> };
       if (g.__ergostatLayout) {
         g.__ergostatLayout.residuals = residuals;
@@ -254,13 +275,13 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
     const late = window.setTimeout(() => place(), 6000);
     const ro = new ResizeObserver(() => place());
     ro.observe(el);
-    el.querySelectorAll(bands ? "[data-key]" : ":scope > [data-key]").forEach((c) => ro.observe(c));
+    el.querySelectorAll(":scope > [data-key]").forEach((c) => ro.observe(c));
     place();
     return () => {
       ro.disconnect();
       window.clearTimeout(late);
       el.style.position = ""; el.style.height = "";
-      el.querySelectorAll<HTMLElement>(":scope > [data-key]").forEach((c) => { c.style.position = ""; c.style.left = ""; c.style.width = ""; c.style.top = ""; });
+      el.querySelectorAll<HTMLElement>(":scope > [data-key]").forEach((c) => { c.style.position = ""; c.style.left = ""; c.style.width = ""; c.style.top = ""; delete c.dataset.band; delete c.dataset.side; });
     };
   }, [host, placed, gap, bands]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -34,11 +34,12 @@ class _M:
     def __init__(self, panels, spans):
         self.z3, self.F, self.gap = z3, F, GAP
         self.inst = {"spans": spans}
-        self.s = z3.Solver()
+        ctx = z3.Context()          # (its own: a page solve in another thread of this process renews the main one)
+        self.s = z3.Solver(ctx=ctx)
         self.packing_bounds = []
         self.G = {}
         for n, (w, h) in enumerate(panels):
-            tb = z3.Bool(f"tb{n}")
+            tb = z3.Bool(f"tb{n}", ctx)
             self.s.add(tb)
             self.G[f"p{n}"] = {"tb": [({"w": w, "h": h}, tb)]}
 

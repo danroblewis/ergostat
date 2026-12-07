@@ -89,7 +89,7 @@ def _encode(M, choices: list, cap: int, fam: str, tag: str) -> dict:
         if len(where) == 1:
             side.setdefault(where[0], []).append((lit, o["h"] + M.gap))
             continue
-        ys = [z3.Bool(f"{tag}[{gid},{k},{t}:{j}]") for t, j in where]
+        ys = [z3.Bool(f"{tag}[{gid},{k},{t}:{j}]", lit.ctx) for t, j in where]     # (in the formula's context)
         M.s.add(z3.PbEq([(y, 1) for y in ys] + [(z3.Not(lit), 1)], 1))     # (chosen: in one side)
         for y, w in zip(ys, where):
             side.setdefault(w, []).append((y, o["h"] + M.gap))
