@@ -380,6 +380,16 @@ def _corr(xs: list[float], ys: list[float]) -> float | None:
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / math.sqrt(vx * vy)
 
 
+def _saw(m: dict, decides: str, path: str) -> bool:
+    """A number its records carry that is what the controller read or was handed, never what it did (dyninfer's own
+    exclusions, ``loops.decisions``): a reading of a stock or an auxiliary, a value handed to it, a count of objects
+    named alike (``counted``). Such a number tracks the level by construction: it would re-check any loop at r 1."""
+    key = f"{decides}:{path}"
+    r = (m.get("readings") or {}).get(key) or {}
+    return bool(r.get("stock") or r.get("aux") or key in (m.get("handed") or {})
+                or path in ((m.get("counted") or {}).get(decides) or {}))
+
+
 def recheck(m: dict, decides: str, sensor: str, sign: int, valves: list[str] | None = None) -> dict:
     """The program's re-check of a labelled loop, no AI: ``{ok, acts, senses, lag, r, how, action}``. It acts: the
     controller has valves (each labelled valve one of them). It senses: what it does after each record (its valves'
@@ -407,6 +417,8 @@ def recheck(m: dict, decides: str, sensor: str, sign: int, valves: list[str] | N
     ts = [rec.when[e] for e in rec.by_fam.get(fam, [])]
     acts = {"valves": [float(bisect_right(marks, t + win) - bisect_left(marks, t)) for t in ts]}
     for f in _fields(rec, fam):
+        if _saw(m, decides, f["path"]):
+            continue                              # (what it read or was handed: never its decision, as dyninfer's)
         vals = dict((rec.when[e], rec.nums.get(e, {}).get(f["path"])) for e in rec.by_fam.get(fam, []))
         acts[f"field:{f['path']}"] = [vals.get(t) for t in ts]
     period = float(ctl.get("period") or 0.0)
@@ -434,14 +446,16 @@ def recheck(m: dict, decides: str, sensor: str, sign: int, valves: list[str] | N
                 if sum(1 for x in h[0] if x) < ONE_HALF_N:
                     continue
                 score = sign * one - (R_ONE - R_MIN)
+                pick = score
             else:
                 score = min(sign * r1, sign * r2)
-            if best is None or score > best[0]:
-                best = (score, name, lag, r1, r2)
+                pick = sign * r1                  # (chosen on the first half alone; the second half only judges it)
+            if best is None or pick > best[0]:
+                best = (pick, score, name, lag, r1, r2)
     if best is None:
         out["how"] = "too few records, or a level that never moves, in both halves"
         return out
-    score, name, lag, r1, r2 = best
+    _pick, score, name, lag, r1, r2 = best
     out.update(lag=lag, r=[None if r1 is None else round(r1, 3), None if r2 is None else round(r2, 3)], action=name)
     out["senses"] = score >= R_MIN
     out["ok"] = out["acts"] and out["senses"]
@@ -479,6 +493,7 @@ def apply(m: dict, verdicts: list[dict], model: str = MODEL, n: int = N) -> dict
     counts = {"rows": len(verdicts), "unanimous": 0, "split": 0, "accepted": 0, "confirmed": 0, "setpoints": 0,
               "refused": 0, "asked": 0, "reactions": 0}
     agreed = f"{n} of {n} labellers ({model}) agreed"
+    owners = set(((m.get("declared") or {}).get("labels") or {}))
     for v in verdicts:
         r = v["row"]
         if v["verdict"] == "split":
@@ -499,6 +514,10 @@ def apply(m: dict, verdicts: list[dict], model: str = MODEL, n: int = N) -> dict
                 settled.append({"row": r["id"], "says": r["says"], "reading": "not a controller", "labelled": agreed})
             continue
         dec = r["decides"]
+        if dec in owners:                         # (the owner answered of it: a declared fact, never relabelled)
+            counts.setdefault("owners", 0)
+            counts["owners"] += 1
+            continue
         have = {lp.get("sensor"): (ln, lp) for ln, lp in loops.items() if lp.get("decides") == dec}
         if v["role"] == "not":
             if have:

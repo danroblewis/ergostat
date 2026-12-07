@@ -177,6 +177,33 @@ def test_the_owner_answering_a_label_question_is_kept_by_the_next_pass(fulfil):
     assert got and got[0]["labelled"]["by"] == "owner"
 
 
+def test_the_re_check_never_confirms_a_loop_by_a_number_the_controller_read():
+    """A number its records carry that dyninfer reads as a reading of a stock (what it saw) tracks that stock by
+    construction: the re-check, asked whether the controller acts on the stock, never answers by it (it did, at r 1.0,
+    on accounts' invite decision and its waitlisted count)."""
+    m = _model("accounts")
+    assert (m["readings"].get("onboarding/invite.decision:waitlisted") or {}).get("stock") == \
+        "accounts:customer:waitlisted"
+    chk = al.recheck(m, "onboarding/invite.decision", "accounts:customer:waitlisted", 1)
+    assert chk["action"] != "field:waitlisted" and not chk["ok"]
+
+
+def test_the_owners_answer_is_never_relabelled(fulfil):
+    """The owner answered "not a loop" of a controller (assumptions.apply, before the labelling step): labellers who
+    agree it is one at another stock are not asked over the owner, and no loop of it is written."""
+    from ergostat.numbers import assumptions as asm
+    m = _fresh()
+    s, f = _ids(m)
+    asm.apply(m, {"sensors": {}, "labels": {"shop/dispatch.run": {"decides": "shop/dispatch.run", "not": True}}})
+    held = "fulfil:order:held"
+    rel = next(n for n, x in m["flows"].items() if x.get("from") == held)
+    ans = {"labels": [{"id": "C1", "role": "controller", "why": "x",
+                       "loops": [{"sensor": s[held], "valves": [f[rel]], "sign": 1, "lag_s": 170, "setpoint": 0}]}]}
+    lab = al.label(m, call=_stand_in(lambda t, k: ans), n=3)
+    assert lab["counts"]["owners"] == 1 and lab["counts"]["accepted"] == 0
+    assert not any(lp.get("decides") == "shop/dispatch.run" for lp in m["loops"].values())
+
+
 def test_a_reaction_all_agree_on_is_drafted_as_the_strong_ones_are():
     shapes = {"reactions": [{"says": "B follows A", "n": 4, "share": 0.7, "shuffled": 0.1, "p": 0.01, "lag_s": 30,
                              "covers": 0.25, "direct": True, "regular": False, "strong": False}]}
