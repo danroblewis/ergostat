@@ -114,8 +114,9 @@ def column_drops(c: dict) -> list[list[str]]:
         n = str(x.get("name"))
         if x.get("blank"):
             return (0, 0)
-        if n in KEEP_COLUMNS:
-            return None
+        if n in KEEP_COLUMNS and not (x.get("same_as") or rows >= 3 and int(x.get("distinct") or 0) <= 1
+                                      and n not in ("name", "title", "id", "state", "status", "value")):
+            return None                       # (a key column stays, unless it repeats another or is one word for all)
         if x.get("address"):
             return (1, 0)
         if x.get("same_as"):

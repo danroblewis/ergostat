@@ -29,7 +29,8 @@ COUNTS = {"aws-agents": 544, "aws-goal": 183, "aws-goals": 337, "aws-overview": 
 #  tall box: more, 2026-12-07;
 #  which columns a table shows a choice (generator.column_drops: a blank column, a repeat of another, one value for
 #  every row, long text, up to four left out in turn besides the blank; and one naming column with its state and value
-#  alone; a narrow table keeps its rows' state column): more, 2026-12-07)
+#  alone; a narrow table keeps its rows' state column; a key column that repeats another qualified, or one word for
+#  every row, may go too): more, 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -156,10 +157,11 @@ def test_which_columns_a_table_shows_is_a_choice():
         {"name": "last", "type": "time"}, {"name": "system"}, {"name": "n", "type": "number"}]})
     by = {x["name"]: x for x in c["column"]}
     assert by["state"].get("blank") and by["last"].get("same_as") == "first" and not by["n"].get("blank")
-    assert g.column_drops(c) == [["state"], ["state", "last"], ["state", "last", "system"],
-                                 ["state", "last", "system", "kind", "first", "n"]]   # (its naming column alone, last)
+    assert g.column_drops(c) == [["state"], ["state", "last"], ["state", "last", "kind"],
+                                 ["state", "last", "kind", "system"],
+                                 ["state", "last", "kind", "system", "first", "n"]]   # (its naming column alone, last)
     doms = {r["options"].get("columns") for r in g.renderings(c) if r["component"] == "table"}
-    assert {None, "-state", "-state+last", "-state+last+system"} <= doms
+    assert {None, "-state", "-state+last", "-state+last+kind"} <= doms
 
 
 def test_a_drawing_that_writes_values_conveys_them():
@@ -173,3 +175,11 @@ def test_a_drawing_that_writes_values_conveys_them():
     bare = {**a, "nodes": [{"id": n["id"], "kind": "block"} for n in nodes]}
     q = lambda ans: max(r["conv"]["value"] for r in g.renderings(characteristics(ans)) if r["component"] == "diagram")  # noqa
     assert q(a) >= 0.5 > q(bare)
+
+
+def test_a_qualified_id_beside_its_name_and_one_kind_for_all_may_go():
+    from ergostat.layout.characteristics import characteristics
+    rows = [[f"block.f{i}", "block", f"f{i}", None] for i in range(10)]
+    c = characteristics({"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"},
+                                                                       {"name": "system"}]})
+    assert g.column_drops(c) == [["system"], ["system", "id"], ["system", "id", "kind"]]
