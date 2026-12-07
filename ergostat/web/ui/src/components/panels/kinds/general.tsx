@@ -273,8 +273,10 @@ export function sortedBy(rows: Row[], sort: string): Row[] {
   });
 }
 
-/** A narrow table's key columns (Design Bible §5.7): its `draw.keys` when given, else its first column, the links, and
- *  its first measure (a number, a bar or a sparkline), at most three, in their order. */
+const STATE_KEYS = ["state", "status", "health", "outcome"];   // (layout/vocabulary.py STATE_KEYS)
+
+/** A narrow table's key columns (Design Bible §5.7): its `draw.keys` when given, else its first column, the links,
+ *  its rows' state (STATE_KEYS) and its first measure (a number, a bar or a sparkline), at most four, in their order. */
 export function keyColumns(cols: ColumnDef[], typed: Map<string, string | undefined>, keys?: unknown): ColumnDef[] {
   const named = Array.isArray(keys) ? keys.map(String) : typeof keys === "string" ? keys.split(",").map((x) => x.trim()) : null;
   if (named) return cols.filter((x) => named.includes(x.name));
@@ -283,7 +285,9 @@ export function keyColumns(cols: ColumnDef[], typed: Map<string, string | undefi
   const links = shown.filter((x) => x !== first && x.format === "link");
   const measure = shown.find((x) => x !== first && !links.includes(x) && (typed.get(x.name) === "number"
     || ["number", "bar", "sparkline", "duration", "ago"].includes(String(x.format || ""))));
-  const keep = new Set([first, ...links.slice(0, 1), measure].filter(Boolean));
+  // (and its rows' state, the word a row is off or fine by: a phone's goals table showed the goal and never "stuck")
+  const state = shown.find((x) => x !== first && STATE_KEYS.includes(x.name));
+  const keep = new Set([first, ...links.slice(0, 1), state, measure].filter(Boolean));
   return cols.filter((x) => keep.has(x));
 }
 

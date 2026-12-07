@@ -232,8 +232,12 @@ def _table_cols(cfg: dict, stats: dict) -> list:
             for c in cols]
 
 
+STATE_KEYS = ("state", "status", "health", "outcome")    # a column of a row's state word (general.tsx STATE_KEYS)
+
+
 def _key_cols(cols: list) -> list:
-    """panels/kinds/general.tsx keyColumns: the named keys, else the first, a link and a measure, at most three."""
+    """panels/kinds/general.tsx keyColumns: the named keys, else the first, a link, its state and a measure, at most
+    four."""
     named = [c for c in cols if c["key"]]
     if named:
         return named
@@ -244,7 +248,8 @@ def _key_cols(cols: list) -> list:
     links = [c for c in shown[1:] if c["format"] == "link"][:1]
     measure = next((c for c in shown[1:] if c not in links and (c["num"] or c["format"] in
                     ("number", "bar", "sparkline", "duration", "ago"))), None)
-    keep = [first, *links, *([measure] if measure else [])]
+    state = next((c for c in shown[1:] if c["name"] in STATE_KEYS), None)     # (its rows' state word)
+    keep = [first, *links, *([state] if state else []), *([measure] if measure else [])]
     return [c for c in cols if any(c is k for k in keep)]
 
 

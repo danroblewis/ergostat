@@ -18,9 +18,9 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 547, "aws-goal": 174, "aws-goals": 340, "aws-overview": 446, "aws-projection": 96,
-          "aws-q-goal": 60, "aws-q-projection": 26, "aws-q-system": 174, "aws-tickets": 234, "farm-goals": 385,
-          "farm-overview": 332, "farm-projection": 323, "farm-q-projection": 74, "farm-q-system": 175}
+COUNTS = {"aws-agents": 544, "aws-goal": 183, "aws-goals": 337, "aws-overview": 449, "aws-projection": 93,
+          "aws-q-goal": 69, "aws-q-projection": 26, "aws-q-system": 186, "aws-tickets": 234, "farm-goals": 382,
+          "farm-overview": 334, "farm-projection": 332, "farm-q-projection": 83, "farm-q-system": 196}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
 #  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07;
@@ -28,7 +28,8 @@ COUNTS = {"aws-agents": 547, "aws-goal": 174, "aws-goals": 340, "aws-overview": 
 #  a table's and a log's height range, a step each 3, 5, 8, 13, 21, 34 rows short of all in place of the box and the
 #  tall box: more, 2026-12-07;
 #  which columns a table shows a choice (generator.column_drops: a blank column, a repeat of another, one value for
-#  every row, long text, up to four left out in turn besides the blank; and the key columns alone): more, 2026-12-07)
+#  every row, long text, up to four left out in turn besides the blank; and one naming column with its state and value
+#  alone; a narrow table keeps its rows' state column): more, 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -156,6 +157,6 @@ def test_which_columns_a_table_shows_is_a_choice():
     by = {x["name"]: x for x in c["column"]}
     assert by["state"].get("blank") and by["last"].get("same_as") == "first" and not by["n"].get("blank")
     assert g.column_drops(c) == [["state"], ["state", "last"], ["state", "last", "system"],
-                                 ["state", "last", "system", "first", "n"]]       # (the key columns alone, last)
+                                 ["state", "last", "system", "kind", "first", "n"]]   # (its naming column alone, last)
     doms = {r["options"].get("columns") for r in g.renderings(c) if r["component"] == "table"}
     assert {None, "-state", "-state+last", "-state+last+system"} <= doms

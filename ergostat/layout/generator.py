@@ -134,7 +134,12 @@ def column_drops(c: dict) -> list[list[str]]:
     out = [names[:k] for k in range(1, len(names) + 1)]
     # (and the narrowest: the key columns alone, every other left out, so a narrow box can still show a row's name
     # beside its state: a phone's table that kept its first columns lost "stuck" in the state column)
-    keys = [str(x["name"]) for x in cols if str(x["name"]) in KEEP_COLUMNS and not x.get("blank")]
+    # (one column that names the row, its shortest of name, title and id, and the columns that say its state or value:
+    # a phone's table of id, kind, name and state showed id and kind, never "stuck")
+    have = {str(x["name"]): x for x in cols if not x.get("blank")}
+    ident = sorted((n for n in ("name", "title", "id") if n in have),
+                   key=lambda n: ((have[n].get("chars") or {}).get("max") or 0))[:1]
+    keys = ident + [n for n in ("state", "status", "value") if n in have]
     rest = [str(x["name"]) for x in cols if str(x["name"]) not in keys]
     if keys and rest and len(cols) > 2 and (not out or set(out[-1]) != set(rest)):
         out.append(list(dict.fromkeys(names + rest)))

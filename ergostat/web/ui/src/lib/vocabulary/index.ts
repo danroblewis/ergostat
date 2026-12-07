@@ -134,7 +134,8 @@ function tableCols(cfg: PanelCfg, stats: Stats): Col[] {
   return cols.map((c) => ({ name: String(c.name), chars: Math.max(1, int(c.chars, 8)), key: !!c.key, num: !!c.num,
     format: String(c.format || ""), aside: c.title === "" }));
 }
-/** panels/kinds/general.tsx keyColumns: the named keys, else the first, a link and a measure, at most three. */
+/** panels/kinds/general.tsx keyColumns: the named keys, else the first, a link, its rows' state and a measure, at most
+ *  four. */
 function keyCols(cols: Col[]): Col[] {
   const named = cols.filter((c) => c.key);
   if (named.length) return named;
@@ -143,7 +144,8 @@ function keyCols(cols: Col[]): Col[] {
   const first = shown[0];
   const links = shown.slice(1).filter((c) => c.format === "link").slice(0, 1);
   const measure = shown.slice(1).find((c) => !links.includes(c) && (c.num || ["number", "bar", "sparkline", "duration", "ago"].includes(c.format)));
-  const keep = [first, ...links, ...(measure ? [measure] : [])];
+  const state = shown.slice(1).find((c) => ["state", "status", "health", "outcome"].includes(c.name));
+  const keep = [first, ...links, ...(state ? [state] : []), ...(measure ? [measure] : [])];
   return cols.filter((c) => keep.includes(c));
 }
 const rowH = (cols: Col[]) => (cols.some((c) => c.format === "sparkline") ? ROW_SPARK : ROW_H);

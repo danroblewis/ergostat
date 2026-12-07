@@ -623,8 +623,13 @@ def test_a_panel_draws_itself_by_its_width(browser, declared):
     states.locator(".spark-rows[data-fit=narrow] .spark-row").first.wait_for(timeout=WAIT)
     assert states.locator(".time-chart").count() == 0
     at_width(tickets, 360)                                                 # (its key columns, or tiny: its count)
-    tickets.locator("[data-fit=narrow], [data-fit=tiny]").first.wait_for(timeout=WAIT)
-    assert "when wider" in tickets.locator("[data-fit]").first.inner_text() or \
+    # (its key columns: its first, its rows' state and a measure (2026-12-07); a table of no more than those keeps
+    # them all and says nothing of more columns)
+    pg.wait_for_function("""(el) => !!el.querySelector('[data-fit=narrow], [data-fit=tiny]')
+        || [...el.querySelectorAll('thead th')].map((t) => t.textContent.trim()).join(',') === 'id,state'""",
+                         arg=tickets.element_handle(), timeout=WAIT)
+    fit = tickets.locator("[data-fit]")
+    assert not fit.count() or "when wider" in fit.first.inner_text() or \
         tickets.locator("[data-fit=tiny] .panel-stat-num").inner_text() == "3"
     at_width(tickets, 200)                                                 # tiny: its count
     tickets.locator("[data-fit=tiny]").first.wait_for(timeout=WAIT)
