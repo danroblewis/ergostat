@@ -121,6 +121,14 @@ RELAX_ORDER = ["first screen filled", "no holes", "eyes: looks", "eyes: competin
                "first-screen load", "more novel than shared", "off shown first", "takeaways first", "takeaways on the page",
                "page length", "packed", "dense", "earns its place", "conveys something"]
 COLS = 12
+# (a check's budget is WORK, Z3's resource count (rlimit), never the clock: the same facts give the same page however
+# loaded the machine. A second of budget is this much of each solver's work: what it did in a second of the master's
+# checks on the owner's Mac under its usual load (measured 2026-12-07, a load of 12-18 on 14 cores: the SMT core about
+# 10 M a second, the SAT core 2-4 M), so a budget asks about what the clock's budget asked there)
+WORK_PER_SECOND = 10_000_000                     # the SMT core (the master's solver)
+FD_WORK_PER_SECOND = 3_000_000                   # the SAT core (QF_FD: Model.fd_check)
+WALL_FACTOR = 30                                 # (no solve's deadline: a check's clock backstop, times its budget)
+NEARBY_SECONDS = 0.5                             # (a search for a witness near the page solved: Model.nearby)
 HOLE_SECONDS = 5.0                               # s: a master check while the holes' level is still an aspiration
 HOLE_ROUNDS = 6                                  # first screens packed over a holes' level before it is loosened
 HOLE_UNIT = 16                                   # px: the holes' area in the master in columns x this (a row gap)
@@ -459,6 +467,15 @@ class Model:
         self.gap = int(inst["gap"])
         self.grounding: dict[str, float] = {}
         self.s = (settings.get("make_solver") or z3.Solver)()      # (a tactic solver for measurement, else Solver)
+        self.work = self.aside = 0.0                    # (the solvers' work spent so far, in seconds of work; aside:
+        #                                                  the part spent searching for witnesses, Model.nearby)
+        self.fd, self.fd_had = None, 0                  # (the SAT core's copy of the formula, and how much of it it has)
+        self.version = 0                                # (pops so far: a witness is checked again after one)
+        self.centre = None                              # (the page solved: where why-not searches for witnesses)
+        self.counter = 0                                # (names of fresh assumption literals: a count, never a clock)
+        self.deadline = None                            # (the clock's backstop, perf_counter: set by solve)
+        self.pages = []                                 # (each satisfying page found: [model, assertions it was checked
+        #                                                  against, the solver's version (pops)]: witnesses, Model.witness)
         self.sel = {f: z3.Bool(f"family:{f}") for f in FAMILIES}
         # ("no holes" as an aspiration: holes at most holes_step %, loosened a step at a time (before any family is
         # given up) down to fill_page % covered; each level a selector, so a core names the level that cannot hold)
@@ -869,9 +886,111 @@ class Model:
                      or [z3.IntVal(0)])
         return got, tot
 
-    def check(self, assumptions, timeout_s: float):
-        self.s.set("timeout", max(1000, int(timeout_s * 1000)))
-        return self.s.check(*assumptions)
+    def _limits(self, s, timeout_s: float, rate: int):
+        s.set("rlimit", max(rate // 4, int(timeout_s * rate)))
+        wall = (self.deadline - time.perf_counter()) if self.deadline is not None else timeout_s * WALL_FACTOR
+        s.set("timeout", max(1000, int(wall * 1000)))
+
+    def check(self, assumptions, timeout_s: float, aside: bool = False):
+        """A check with a budget of ``timeout_s`` seconds of WORK (Z3's resource count, ``WORK_PER_SECOND`` a second),
+        not of the clock: the same facts get the same answer however busy the machine is. A clock limit stays only as
+        a backstop (the whole solve's deadline, else ``WALL_FACTOR`` times the budget), for a machine so loaded that the
+        work takes far longer."""
+        self._limits(self.s, timeout_s, WORK_PER_SECOND)
+        before = _work_count(self.s)
+        r = self.s.check(*assumptions)
+        done = max(0, _work_count(self.s) - before) / WORK_PER_SECOND
+        self.work += done
+        if aside:                                       # (a search for a witness: never counted against a budget, so
+            self.aside += done                          #  what the budgets decide is as without it)
+        if r == self.z3.sat:
+            self.pages.append([self.s.model(), 0, self.version])
+        return r
+
+    def fd_check(self, assumptions, timeout_s: float):
+        """The same check by Z3's SAT core with its own pseudo-Boolean constraints (``QF_FD``), on its own copy of the
+        formula (every assertion so far): the master is pure Booleans and pseudo-Boolean sums, which the SAT core
+        often decides where the SMT core runs out (the owner's $system, 2026-12-07: first-screen coverage 30 % under
+        page 60 % unreachable in 2-4 s, where the SMT core had no answer in its 10). Its defaults only:
+        ``pb.resolve=rounding`` was faster again but unsound in z3 5.4.1 (it answered unsat to four satisfiable
+        coverage levels of $system, each a page the other two solvers found and checked). A decided answer of either
+        is the formula's. Returns the answer and its page (None: not sat)."""
+        z3 = self.z3
+        if self.fd is None:
+            self.fd, self.fd_had = z3.SolverFor("QF_FD"), 0
+        A = self.s.assertions()
+        if len(A) > self.fd_had:
+            self.fd.add([A[i] for i in range(self.fd_had, len(A))])
+            self.fd_had = len(A)
+        self._limits(self.fd, timeout_s, FD_WORK_PER_SECOND)
+        before = _work_count(self.fd)
+        r = self.fd.check(*assumptions)
+        self.work += max(0, _work_count(self.fd) - before) / FD_WORK_PER_SECOND
+        if r == z3.sat:
+            m = self.fd.model()
+            self.pages.append([m, 0, self.version])
+            return r, m
+        return r, None
+
+    def witness(self, lits: list, q=None) -> bool:
+        """Whether a page found by an earlier check satisfies every assertion, every literal in ``lits`` and ``q``:
+        then a check of them is sat, and needs not be asked (the same answer, no search). Each page is checked against
+        the assertions made since it was last checked (they only grow; a pop starts it again)."""
+        z3 = self.z3
+        want = z3.And(list(lits) + ([q] if q is not None else []))
+        A = None
+        for x in self.pages:
+            m, upto, ver = x
+            if upto < 0 or not z3.is_true(m.eval(want, model_completion=True)):
+                continue
+            if A is None:
+                A = list(self.s.assertions())
+            if ver != self.version or upto > len(A):
+                upto, x[2] = 0, self.version
+            if upto < len(A) and not z3.is_true(m.eval(z3.And(A[upto:]), model_completion=True)):
+                x[1] = -1                               # (an assertion since breaks it: never a witness again)
+                continue
+            x[1] = len(A)
+            return True
+        return False
+
+    def spent(self) -> float:
+        """The solver's work so far, in seconds of work (deterministic: the budget's clock), but the searches for
+        witnesses (``aside``)."""
+        return self.work - self.aside
+
+    def nearby(self, lits: list, q, free: set, centre) -> bool:
+        """A witness searched for near a page found (``centre``): the question ``q`` with every section but those in
+        ``free`` kept as it is there, first the first screen's (the rest free: room made below the fold), then the
+        rest's (the first screen free). Each a small search (``NEARBY_SECONDS``, aside); a page found is a witness
+        (``pages``), proving the question sat as a check of it would; none found, nothing is concluded."""
+        z3 = self.z3
+        if not self.master or centre is None:
+            return False
+        ev = lambda e: z3.is_true(centre.eval(e, model_completion=True))           # noqa: E731
+        self.counter += 1
+        a = z3.Bool(f"near:{self.counter}")
+        self.s.add(z3.Implies(a, q))
+        for part in (True, False):                      # (the first screen kept, then the rest kept)
+            fix = []
+            for gid, g in self.G.items():
+                top = ev(g["top"])
+                if gid in free or top != part:
+                    continue
+                b = next((b for _, b in g["pairs"] if ev(b)), None)
+                fix += [b if b is not None else z3.Not(g["included"]), g["top"] if top else z3.Not(g["top"])]
+            if self.check(list(lits) + [a] + fix, NEARBY_SECONDS, aside=True) == z3.sat:
+                return True
+        return False
+
+
+def _work_count(s) -> int:
+    """The solver's context's resource count so far (rlimit units)."""
+    try:
+        st = s.statistics()
+        return int(st.get_key_value("rlimit count")) if "rlimit count" in st.keys() else 0
+    except Exception:
+        return 0
 
 
 def _fact(f: str, xs: list[dict]) -> str:
@@ -912,20 +1031,37 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     budget = float(th["solve_seconds"])
     t0 = time.perf_counter()
     prof: dict = {"instance": inst.get("seconds")}
-    left = lambda: max(2.0, budget - (time.perf_counter() - t0))           # noqa: E731
     tb = time.perf_counter()
     M = Model(inst, S, previous, master=S.get("solve", "benders") != "monolithic")
+    # (the budget is the solver's WORK, in seconds of it (Model.check), never the clock: the same facts, the same page,
+    # however loaded the machine; the clock is only a backstop at the budget's end, for a machine far slower)
+    M.deadline = t0 + budget
+    left = lambda: max(2.0, budget - M.spent())                           # noqa: E731
     prof["grounding"] = {**M.grounding, "total": round(time.perf_counter() - tb, 3)}
     prof["size"] = {"candidates": len(M.P), "options": sum(len(p["options"]) for p in M.P),
                     "takeaways": len(M.TK), "assertions": len(M.s.assertions())}
     checks = []
 
     def timed(label, assumptions, timeout):
-        t = time.perf_counter()
+        t, w = time.perf_counter(), M.spent()
         r = M.check(assumptions, timeout)
-        checks.append({"what": label, "result": str(r), "seconds": round(time.perf_counter() - t, 3)})
+        checks.append({"what": label, "result": str(r), "seconds": round(time.perf_counter() - t, 3),
+                       "work": round(M.spent() - w, 3), "budget": round(timeout, 3)})
         log(f"  {label}: {r} ({checks[-1]['seconds']} s)")
         return r
+
+    def decided(label, assumptions, timeout):
+        """A check asked of the SAT core first (Model.fd_check), then, when it runs out, of the SMT core as before:
+        either's decided answer is the formula's. Returns the answer and its page (sat)."""
+        t, w = time.perf_counter(), M.spent()
+        r, m = M.fd_check(assumptions, timeout / 2)     # (half the budget: an answer it cannot reach soon, the SMT core's)
+        checks.append({"what": label + " (SAT core)", "result": str(r), "seconds": round(time.perf_counter() - t, 3),
+                       "work": round(M.spent() - w, 3), "budget": round(timeout / 2, 3)})
+        log(f"  {label} (SAT core): {r} ({checks[-1]['seconds']} s)")
+        if r != z3.unknown:
+            return r, m
+        r = timed(label, assumptions, timeout)
+        return r, (M.s.model() if r == z3.sat else None)
 
     # 1. the rules, all on; the families given up one at a time (said) when they cannot all hold
     relaxed: list[str] = []
@@ -974,11 +1110,22 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             lvl = mid * step
             c = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl}")
             M.s.add(z3.Implies(c, M.coverage_at(first, lvl)))
-            rr = timed(f"{'first-screen' if first else 'page'} coverage >= {lvl}%", base + [c], min(10.0, left()))
+            rr, page = decided(f"{'first-screen' if first else 'page'} coverage >= {lvl}%", base + [c],
+                               min(10.0, left()))
             if rr == z3.sat:
                 best, lo = lvl, mid + 1
                 kept = c
-                last = M.s.model()
+                last = page
+                # (the page found may reach a higher level than asked: that level is reached, proven by this page, and
+                # the search goes on above it; the same level found, fewer checks)
+                try:
+                    reached = (100 * last.eval(got, model_completion=True).as_long() // tot) // step * step
+                except Exception:
+                    reached = lvl
+                if reached > lvl:
+                    c = z3.Bool(f"aspire:{'first' if first else 'page'}>={reached}")
+                    M.s.add(z3.Implies(c, M.coverage_at(first, reached)))
+                    best, lo, kept = reached, reached // step + 1, c
             else:
                 hi = mid - 1
         if best:
@@ -996,7 +1143,10 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         q = prev.get(p["group"])
         if q and q.get("candidate") == p["id"]:
             soft.append((2, "stability", v["included"]))
-            soft.append((1, "stability", v["w"] == int(q.get("w", 0))))
+            # (its section's span as before: one of the section's choices at that span, in pure Booleans (the same as
+            # w[section] == w, since at most one choice is made), so the master stays pseudo-Boolean)
+            soft.append((1, "stability", z3.Or([b for o, b in M.G[p["group"]]["pairs"] if o["w"] == int(q.get("w", 0))]
+                                               or [z3.BoolVal(False)])))
         # (on the first screen, weighed by what it conveys: the most important takeaway it holds; a panel of
         # importance 1 is given up first when they cannot all be there)
         top_imp = max((t["imp"] for t in p["takeaways"] if t["id"] in M.tids), default=1)
@@ -1163,19 +1313,31 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                         says = "it is ergostat's own projection, not a part of the subject (relevant)"
                     cs.append({"id": f, "says": says + _fact(f, xs), "kind": "hard"})
             conflicts.append({"panel": g, "what": "on the page", "constraints": cs})
+        # (the questions, each "can it be": asked together first. A page with ANY of them is a witness for those it
+        # has (Model.witness answers them sat, no check of their own); when none of them can be, each cannot, and
+        # only its core is left to find. The same answers as asked one at a time, far fewer searches)
+        asks = {}
+        for g, ps in groups.items():
+            placed = lay["placed"].get(g)
+            if not placed:
+                asks[g] = ("on the page", z3.Or([M.V[p["id"]]["included"] for p in ps]))
+            elif not placed["top"] and any(t["imp"] >= th["imp_page"] for p in ps for t in p["takeaways"]):
+                asks[g] = ("on the first screen", z3.Or([M.V[p["id"]]["top"] for p in ps]))
+        M.centre = model
+        _witness_together(M, base, [q for _, q in asks.values()], left)
         for g, ps in groups.items():
             if left() < 5:
                 conflicts.append({"panel": g, "what": "not asked: the budget ran out", "constraints": []})
                 continue
             placed = lay["placed"].get(g)
             if not placed:
-                q = z3.Or([M.V[p["id"]]["included"] for p in ps])
-                c = _family_core(M, base, q, min(10.0, left()))
+                q = asks[g][1]
+                c = _family_core(M, base, q, min(10.0, left()), {g})
                 if c:
                     conflicts.append({"panel": g, "what": "on the page", **_explained(M, c, ps)})
-            elif not placed["top"] and any(t["imp"] >= th["imp_page"] for p in ps for t in p["takeaways"]):
-                q = z3.Or([M.V[p["id"]]["top"] for p in ps])
-                c = _family_core(M, base, q, min(10.0, left()))
+            elif g in asks:
+                q = asks[g][1]
+                c = _family_core(M, base, q, min(10.0, left()), {g})
                 if c:
                     conflicts.append({"panel": g, "what": "on the first screen", **_explained(M, c, ps)})
     prof["why_not"] = round(time.perf_counter() - tw, 3)
@@ -1392,24 +1554,50 @@ def measures(placed: dict, F: int, M: Model | None = None) -> dict:
             "bottom": bottom, "data_ink_page": round(di / (di + ti), 3) if di + ti else None}
 
 
-def _family_core(M: Model, base: list, ask, timeout: float) -> list[str] | None:
-    """Why ``ask`` cannot be (None: it can): the families (and aspiration levels) in a core, minimised by deletion."""
+def _witness_together(M: Model, base: list, asks: list, left, per: float = 1.0) -> None:
+    """Witnesses for many "can it be" questions at once: a page under ``base`` with any one of those not yet
+    witnessed, asked again until none is left or none can be (then each alone cannot: it is one of the disjuncts) or
+    the search runs out (then each is asked alone, as before). Each page found is kept (``Model.pages``). Its work is
+    aside: no budget counts it."""
     import z3
-    t0 = time.perf_counter()
-    a = z3.Bool(f"assume:{time.perf_counter_ns()}")
+    while left() > 5:
+        open_ = [q for q in asks if not M.witness(base, q)]
+        if not open_:
+            return
+        M.counter += 1
+        a = z3.Bool(f"assume:{M.counter}")
+        M.s.add(z3.Implies(a, z3.Or(open_)))
+        if M.check(list(base) + [a], per, aside=True) != z3.sat:
+            return
+
+
+def _family_core(M: Model, base: list, ask, timeout: float, free: set | None = None) -> list[str] | None:
+    """Why ``ask`` cannot be (None: it can): the families (and aspiration levels) in a core, minimised by deletion.
+    A check a page already found answers (``Model.witness``: it satisfies the formula, the literals and ``ask``), or a
+    page found near the page solved with the sections ``free`` free (``Model.nearby``), is sat without being asked: the
+    same answer (a sat check and one that runs out are both "it can": no core)."""
+    import z3
+    w0 = M.spent()
+    M.counter += 1
+    a = z3.Bool(f"assume:{M.counter}")
     if ask is not None:
         M.s.add(z3.Implies(a, ask))
     asm = list(base) + ([a] if ask is not None else [])
     per = max(5.0, timeout / 3)
+    near = lambda lits: ask is not None and free is not None and M.nearby(lits, ask, free, M.centre)   # noqa: E731
+    if M.witness(base, ask) or near(base):
+        return None
     r = M.check(asm, per)
     if r != z3.unsat:
         return None
     core = set(str(x) for x in M.s.unsat_core())
     keep = [b for b in base if str(b) in core]
     for b in list(keep):
-        if time.perf_counter() - t0 > timeout:
+        if M.spent() - w0 > timeout:
             break
         trial = [x for x in keep if x is not b]
+        if M.witness(trial, ask) or near(trial):
+            continue
         if M.check(trial + ([a] if ask is not None else []), per) == z3.unsat:
             keep = trial
     return [str(b).removeprefix("family:") for b in keep] or ["the facts alone (no rendering can)"]
@@ -1445,12 +1633,12 @@ def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) 
     takeaway's looks on each whole first screen with the element eye model, and say which passes. Advisory only: it
     changes nothing in the solve (the owner, 2026-12-06: the eye models are a characterisation, not a loop)."""
     import z3
-    t0 = time.perf_counter()
+    t0, w0 = time.perf_counter(), M.spent()
     out = []
     M.s.push()
     try:
         for _ in range(K):
-            if time.perf_counter() - t0 > timeout or M.check(base, timeout) != z3.sat:
+            if M.spent() - w0 > timeout or M.check(base, timeout) != z3.sat:
                 break
             m = M.s.model()
             pos = pack(M, m)[0] if M.master else None
@@ -1473,6 +1661,7 @@ def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) 
             M.s.add(z3.Not(z3.And([M.V[q["candidate"]]["included"] for q in L["placed"].values()])))
     finally:
         M.s.pop()
+        M.version += 1
     return {"pages": out, "seconds": round(time.perf_counter() - t0, 3)}
 
 

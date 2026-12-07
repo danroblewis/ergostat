@@ -33,7 +33,7 @@ next solve; a solved page is kept per facts and settings, so a changed value sol
 | `numbers_first` | 4 | eyes: at most this many large numbers (24 px or more) on the first screen | Large numbers compete for the first fixation (M1's content utility gives a number a high share); more than four tiles make each a fifth of the glance or less. |
 | `looks_max` | 6 | eyes: the top takeaway's answer found within this many looks (its panel alone, M1 + M2 over its elements) | The research's value; off by default (below). |
 | `coverage_step` | 10 % | the aspiration levels: the page's and the first screen's coverage of the takeaways' importance, raised in steps of this | Ten levels, a binary search: four checks per aspiration. |
-| `solve_seconds` | 240 s | the budget of one solve: aspirations, preferences and why-not stop asking at it | The owner: up to 5 minutes per solve is fine, the previous layout shown meanwhile. |
+| `solve_seconds` | 240 s | the budget of one solve: aspirations, preferences and why-not stop asking at it. Seconds of the solver's WORK (Z3's resource count, `WORK_PER_SECOND` a second), not of the clock: the same facts give the same page however loaded the machine (*Budgets* below) | The owner: up to 5 minutes per solve is fine, the previous layout shown meanwhile. |
 
 ## The rule families
 
@@ -82,9 +82,52 @@ skyline under each), grows each first-screen panel within its range into the spa
 keeps the one of three orders with the least; a first screen it cannot place comes back as a no-good over the minimal
 failing set (at the chosen spans for five rounds, then over the sections themselves), one whose holes are over the
 level as a no-good under that level (and every stricter one), and the master is asked again. While the level can
-still be loosened a master check has 5 s (`HOLE_SECONDS`): an aspiration not reached in time is loosened, as the
+still be loosened a master check has 5 s of work (`HOLE_SECONDS`; *Budgets* below): an aspiration not reached in it is loosened, as the
 coverage levels are. `no overlap` and `packed` are the packer's. `monolithic`: the first version, places as variables
 in one formula (its `no holes` the page's cover, `fill_page`), kept to compare.
+
+## Budgets: work, not the clock
+
+Every check has a budget (an aspiration level 10 s, a master check while the holes' level can still be loosened 5 s,
+a why-not 10 s, the whole solve `solve_seconds`), and a check that runs out of it is "not reached", which decides the
+page: an aspiration not reached is not kept, a holes' level not reached is loosened. Measured on the clock, the same
+facts gave different pages as the machine's load changed (the owner's `$system`, 2026-12-07: its holes' level 5 % on
+one run and 25 % on the next, 40-159 s a solve). So a budget is WORK: Z3's resource count (`rlimit`), counted per
+solver at what it did in a second of the master's checks on the owner's Mac under its usual load (a load of 12-18
+on 14 cores: the SMT core about 10 M a second, `WORK_PER_SECOND`; the SAT core 3 M, `FD_WORK_PER_SECOND`), so a
+budget asks about what the clock's budget asked there. The same facts and settings ask the same checks with the same
+budgets and get the same answers: the same page (checked: two runs of each captured request, under different loads
+and Python hash seeds, the same checks, answers, places and why-nots). The clock is only a backstop, at
+`solve_seconds` of it from the solve's start, for a machine so loaded that the work takes far longer.
+
+A smaller budget is not a faster solve: at 0.3 of these, `$system` gave up "off shown first", loosened the holes'
+level to 20 % and took longer (more packer rounds); `blocks` was the same (every check decided).
+
+## Faster, the same model (2026-12-07)
+
+Meaning-preserving changes to how it is solved, each giving the answer a check of the same formula gives:
+
+- **The SAT core first, for the aspirations.** The master is pure Booleans and pseudo-Boolean sums, so each aspiration
+  level is asked first of Z3's SAT core with its native pseudo-Boolean constraints (`QF_FD`, on its own copy of the
+  formula, half the level's budget), then, when it runs out, of the SMT core as before. Both are sound; a decided
+  answer is the formula's (`$system`: first-screen coverage 30 % under page 60 % proved unreachable in 2-4 s, where
+  the SMT core had no answer in its 10). Its defaults only: `pb.resolve=rounding` was 3-5x faster again but UNSOUND in
+  z3 5.4.1: it answered unsat to four satisfiable coverage levels of `$system` (each a page the SMT core and the plain
+  SAT core found and checked) and, incrementally, to the master after a packer's no-good (a page found earlier
+  satisfies it); `pb.lemma_format=pb` likewise. The plain SAT core and the SMT core never disagreed (88 checks).
+  The master stays the SMT core: its pages after the aspirations (the preferences, the packer's no-goods, why-not)
+  are the same pages as before when nothing runs out, and the SAT core's were slower there.
+- **Stability's span** as one of the section's choices at that span (pure Booleans), not `w[section] == w`: the same,
+  since at most one choice is made.
+- **The aspirations** search the levels by halves as before, and a page found at a level that reaches a higher one
+  proves that one too: the search goes on above it (the same level found, fewer checks).
+- **Why-not** keeps every page any check found (`Model.pages`); a question one of them already answers yes (it
+  satisfies the whole formula, the assumed families and the question: checked) is sat without a check. Before its own
+  check, a question is searched for near the page solved (`Model.nearby`: every other section kept as it is there,
+  the first screen's or the rest's), and all the questions are first asked together (any one of them). A sat check
+  and one that runs out both answer "it can" (no core), so a witness gives the same why-not; their work is aside,
+  never counted against a budget. Only an unsat answer makes a why-not, and on the captured pages every one was
+  proved in under a second; the time left is in questions that are satisfiable but hard to show, or not decided.
 
 ## Height ranges
 
