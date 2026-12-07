@@ -128,6 +128,7 @@ COLS = 12
 WORK_PER_SECOND = 10_000_000                     # the SMT core (the master's solver)
 FD_WORK_PER_SECOND = 3_000_000                   # the SAT core (QF_FD: Model.fd_check)
 WALL_FACTOR = 30                                 # (no solve's deadline: a check's clock backstop, times its budget)
+CORE_REFINE = True                               # (why-not's deletion shrinks by each trial's own core)
 NEARBY_SECONDS = 0.5                             # (a search for a witness near the page solved: Model.nearby)
 HOLE_SECONDS = 5.0                               # s: a master check while the holes' level is still an aspiration
 HOLE_ROUNDS = 6                                  # first screens packed over a holes' level before it is loosened
@@ -1054,18 +1055,25 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         log(f"  {label}: {r} ({checks[-1]['seconds']} s)")
         return r
 
+    def asked(label, assumptions, timeout):
+        """A master check of the packer's loop: the SMT core alone (the SAT core decided none of them in time on the
+        captured pages, and cost a second each), its page."""
+        r = timed(label, assumptions, timeout)
+        return r, (M.s.model() if r == z3.sat else None)
+
     def decided(label, assumptions, timeout):
-        """A check asked of the SAT core first (Model.fd_check), then, when it runs out, of the SMT core as before:
-        either's decided answer is the formula's. Returns the answer and its page (sat)."""
+        """A check asked of the SMT core as before; when it runs out, of the SAT core (Model.fd_check, half the
+        budget again): either's decided answer is the formula's. So the solver's history, and every page after, is
+        the same as before whenever nothing runs out. Returns the answer and its page (sat)."""
+        r = timed(label, assumptions, timeout)
+        if r != z3.unknown:
+            return r, (M.s.model() if r == z3.sat else None)
         t, w = time.perf_counter(), M.spent()
-        r, m = M.fd_check(assumptions, timeout / 2)     # (half the budget: an answer it cannot reach soon, the SMT core's)
+        r, m = M.fd_check(assumptions, timeout / 2)
         checks.append({"what": label + " (SAT core)", "result": str(r), "seconds": round(time.perf_counter() - t, 3),
                        "work": round(M.spent() - w, 3), "budget": round(timeout / 2, 3)})
         log(f"  {label} (SAT core): {r} ({checks[-1]['seconds']} s)")
-        if r != z3.unknown:
-            return r, m
-        r = timed(label, assumptions, timeout)
-        return r, (M.s.model() if r == z3.sat else None)
+        return r, m
 
     # 1. the rules, all on; the families given up one at a time (said) when they cannot all hold
     relaxed: list[str] = []
@@ -1120,16 +1128,6 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 best, lo = lvl, mid + 1
                 kept = c
                 last = page
-                # (the page found may reach a higher level than asked: that level is reached, proven by this page, and
-                # the search goes on above it; the same level found, fewer checks)
-                try:
-                    reached = (100 * last.eval(got, model_completion=True).as_long() // tot) // step * step
-                except Exception:
-                    reached = lvl
-                if reached > lvl:
-                    c = z3.Bool(f"aspire:{'first' if first else 'page'}>={reached}")
-                    M.s.add(z3.Implies(c, M.coverage_at(first, reached)))
-                    best, lo, kept = reached, reached // step + 1, c
             else:
                 hi = mid - 1
         if best:
@@ -1234,8 +1232,9 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             budget_of = lambda: min(HOLE_SECONDS if "no holes" not in relaxed and M.on.get("no holes") else 30.0,  # noqa: E731
                                     left())
             r = timed(f"after a no-good ({rounds})", base + on, budget_of())
+            found = M.s.model() if r == z3.sat else None
             if r != z3.sat:
-                r = timed(f"after a no-good ({rounds}), without the preferences", base, budget_of())
+                r, found = asked(f"after a no-good ({rounds}), without the preferences", base, budget_of())
                 on = [] if r == z3.sat else on
             while r != z3.sat and left() > 10:       # (the rules and what packing proved cannot hold together: the
                 if r == z3.unknown:                  #  family the core gives up first, said)
@@ -1246,13 +1245,13 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                     if nb is None:
                         break
                     base = nb
-                    r = timed(f"after a no-good ({rounds}), holes at most {M.holes_at}%", base, budget_of())
+                    r, found = asked(f"after a no-good ({rounds}), holes at most {M.holes_at}%", base, budget_of())
                     continue
                 core = _family_core(M, base, None, min(30.0, left())) or []
                 nb = M.loosen_holes(core, base)
                 if nb is not None:                   # (the holes' level loosened a step first)
                     base = nb
-                    r = timed(f"after a no-good ({rounds}), holes at most {M.holes_at}%", base, budget_of())
+                    r, found = asked(f"after a no-good ({rounds}), holes at most {M.holes_at}%", base, budget_of())
                     continue
                 f = next((f for f in RELAX_ORDER if f in core and f not in relaxed), None)
                 if f is None:
@@ -1263,10 +1262,11 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 else:
                     relaxed.append(f)
                     base = [b for b in base if str(b) != f"family:{f}"]
-                r = timed(f"after a no-good ({rounds}), without {f or 'an aspiration'}", base, min(30.0, left()))
+                r, found = asked(f"after a no-good ({rounds}), without {f or 'an aspiration'}", base,
+                                   min(30.0, left()))
             if r != z3.sat:
                 break
-            model = M.s.model()
+            model = found                            # (the SMT core's page, or the SAT core's where it ran out)
         if best is not None and (pos is None or (cut and info.get("share", 0) > best[0])):
             _, pos, model, info = best               # (the rounds or the budget spent: the least holes packed)
         if pos is not None and info.get("share", 0) > M.holes_at and "no holes" not in relaxed and M.on.get("no holes"):
@@ -1599,11 +1599,16 @@ def _family_core(M: Model, base: list, ask, timeout: float, free: set | None = N
     for b in list(keep):
         if M.spent() - w0 > timeout:
             break
+        if not any(x is b for x in keep):               # (left out by a core on the way)
+            continue
         trial = [x for x in keep if x is not b]
         if M.witness(trial, ask) or near(trial):
             continue
         if M.check(trial + ([a] if ask is not None else []), per) == z3.unsat:
-            keep = trial
+            # (its own core may leave out more of them: those go too, unasked; what is left is still a core, and the
+            # deletion goes on through it, so the core found is minimal as before)
+            sub = set(str(x) for x in M.s.unsat_core())
+            keep = [x for x in trial if str(x) in sub] if CORE_REFINE else trial
     return [str(b).removeprefix("family:") for b in keep] or ["the facts alone (no rendering can)"]
 
 

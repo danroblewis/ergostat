@@ -162,15 +162,13 @@ def predict(component: str, opts: dict, form: str, chars: dict, w_px: float, tit
             nw, nh = (lab * v.DRAW_LABEL * CHAR_W + 16) * k, 28 * k
             cols_ = max(1, int(chars.get("layers") or 1))
             rows_ = max(1, math.ceil(nodes / cols_))
-            idle = int(chars.get("idle_nodes") or 0)      # (the last ones: ergostat's upkeep and lone collectors,
-            for i in range(nodes):                       #  drawn but carrying none of the page's data: template ink)
+            for i in range(nodes):
                 cx = b[0] + (i % cols_ + 0.5) * b[2] / cols_
                 cy = b[1] + (i // cols_ + 0.5) * b[3] / rows_
                 box = [cx - nw / 2, cy - nh / 2, nw, nh]
-                data = i < nodes - idle
-                add(f"node{i}", "node", box, data, 2 * (nw + nh) * 1.5, v.DRAW_LABEL * k, answer=data)
+                add(f"node{i}", "node", box, True, 2 * (nw + nh) * 1.5, v.DRAW_LABEL * k, answer=True)
                 ww, hh = _words(lab, v.DRAW_LABEL * k)
-                add(f"node{i}/label", "label", [cx - ww / 2, cy - hh / 2, ww, hh], data, ww * hh, v.DRAW_LABEL * k)
+                add(f"node{i}/label", "label", [cx - ww / 2, cy - hh / 2, ww, hh], True, ww * hh, v.DRAW_LABEL * k)
             span = math.hypot(b[2] / cols_, b[3] / rows_)
             for j in range(edges):
                 add(f"edge{j}", "edge", [b[0], b[1], 1, 1], True, span * 1.5)

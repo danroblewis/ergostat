@@ -211,7 +211,7 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
                   "label_chars": int(chars.get("label_chars") or 8), "lines": int(chars.get("lines") or 1)}
     elif kind == "diagram":
         st = {"nodes": int(chars.get("nodes") or 0), "layers": int(chars.get("layers") or 0),
-              "breadth": int(chars.get("breadth") or 0), "loop_rows": int(chars.get("loop_rows") or 0)}
+              "breadth": int(chars.get("breadth") or 0)}
         dz = chars.get("drawn") or {}                   # (its drawing laid out and measured before the page: drawnSize.ts)
         st.update({k: float(dz[x]) for k, x in (("drawn_w", "w"), ("drawn_h", "h"), ("reduced_w", "rw"),
                                                  ("reduced_h", "rh")) if isinstance(dz.get(x), int | float) and dz[x] > 0})

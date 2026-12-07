@@ -107,26 +107,26 @@ level to 20 % and took longer (more packer rounds); `blocks` was the same (every
 
 Meaning-preserving changes to how it is solved, each giving the answer a check of the same formula gives:
 
-- **The SAT core first, for the aspirations.** The master is pure Booleans and pseudo-Boolean sums, so each aspiration
-  level is asked first of Z3's SAT core with its native pseudo-Boolean constraints (`QF_FD`, on its own copy of the
-  formula, half the level's budget), then, when it runs out, of the SMT core as before. Both are sound; a decided
-  answer is the formula's (`$system`: first-screen coverage 30 % under page 60 % proved unreachable in 2-4 s, where
-  the SMT core had no answer in its 10). Its defaults only: `pb.resolve=rounding` was 3-5x faster again but UNSOUND in
-  z3 5.4.1: it answered unsat to four satisfiable coverage levels of `$system` (each a page the SMT core and the plain
-  SAT core found and checked) and, incrementally, to the master after a packer's no-good (a page found earlier
-  satisfies it); `pb.lemma_format=pb` likewise. The plain SAT core and the SMT core never disagreed (88 checks).
-  The master stays the SMT core: its pages after the aspirations (the preferences, the packer's no-goods, why-not)
-  are the same pages as before when nothing runs out, and the SAT core's were slower there.
+- **The SAT core where the SMT core runs out.** The master is pure Booleans and pseudo-Boolean sums. Each aspiration
+  level is asked of the SMT core as before; when it runs out, of Z3's SAT core with its native pseudo-Boolean constraints (`QF_FD`, on its own copy of
+  the formula, half the budget again). Both are sound, so a decided answer is the formula's; and the SMT core's
+  history, so every page after, is the one it was whenever nothing ran out (asked SAT core first, `blocks` drew 5
+  panels over a 15 % holes' level where it had drawn 3 over 10 %: the same aspirations, another of the equal pages).
+  Where the SMT core ran out the page was the budget's; there the SAT core can prove what was only "not reached"
+  (`$system`: first-screen coverage 30 % under page 60 % unreachable in 2-4 s; the SMT core had no answer in 400 s).
+  Its defaults only: `pb.resolve=rounding` was 3-5x faster but UNSOUND in z3 5.4.1: it answered unsat to four
+  satisfiable coverage levels of `$system` (each a page the SMT core and the plain SAT core found and checked) and,
+  incrementally, to the master after a packer's no-good; `pb.lemma_format=pb` likewise. The plain SAT core and the
+  SMT core never disagreed (88 checks, every sat page checked against the formula).
 - **Stability's span** as one of the section's choices at that span (pure Booleans), not `w[section] == w`: the same,
   since at most one choice is made.
-- **The aspirations** search the levels by halves as before, and a page found at a level that reaches a higher one
-  proves that one too: the search goes on above it (the same level found, fewer checks).
 - **Why-not** keeps every page any check found (`Model.pages`); a question one of them already answers yes (it
   satisfies the whole formula, the assumed families and the question: checked) is sat without a check. Before its own
   check, a question is searched for near the page solved (`Model.nearby`: every other section kept as it is there,
   the first screen's or the rest's), and all the questions are first asked together (any one of them). A sat check
   and one that runs out both answer "it can" (no core), so a witness gives the same why-not; their work is aside,
-  never counted against a budget. Only an unsat answer makes a why-not, and on the captured pages every one was
+  never counted against a budget. The deletion that minimises a core drops, with each family it proves not needed,
+  every other its check's own core leaves out (a core still, minimal at the end). Only an unsat answer makes a why-not, and on the captured pages every one was
   proved in under a second; the time left is in questions that are satisfiable but hard to show, or not decided.
 
 ## Height ranges

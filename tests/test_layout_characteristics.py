@@ -102,14 +102,3 @@ def test_layers_leave_a_cycles_closing_edge_out_and_volatility_reads_numbers_onl
     v = _volatility([1, None, 1, 3, 3], 3600)
     assert v["n"] == 4 and v["changes"] == 1 and v["changes_per_hour"] == 1.0
     assert _volatility([5], 60)["cv"] is None
-
-
-def test_a_drawings_idle_nodes_are_counted():
-    """Ergostat's upkeep (a node marked upkeep, what it holds, its terminals) and collectors wired to nothing carry
-    none of the page's data (elements.py draws their ink as template ink)."""
-    a = {"shape": "control", "nodes": [
-        {"id": "sys:m", "kind": "block", "upkeep": True, "holds": []}, {"id": "ref:m", "kind": "input"},
-        {"id": "blk:f", "kind": "block", "role": "collector"}, {"id": "blk:a", "kind": "block"},
-        {"id": "ref:a", "kind": "input"}],
-        "edges": [{"source": "ref:m", "target": "sys:m"}, {"source": "ref:a", "target": "blk:a"}]}
-    assert characteristics(a)["idle_nodes"] == 3

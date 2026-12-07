@@ -183,11 +183,3 @@ def test_a_qualified_id_beside_its_name_and_one_kind_for_all_may_go():
     c = characteristics({"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"},
                                                                        {"name": "system"}]})
     assert g.column_drops(c) == [["system"], ["system", "id"], ["system", "id", "kind"]]
-
-
-def test_a_goals_loops_drawn_as_rows_are_sized_as_rows():
-    from ergostat.layout.characteristics import characteristics
-    a = {"shape": "control", "layout": "row", "rows": [{"goal": "g"}],
-         "nodes": [{"id": "ref:g", "kind": "input"}, {"id": "blk:a", "kind": "block"}], "edges": []}
-    r = next(r for r in g.renderings(characteristics(a)) if r["component"] == "diagram" and r["form"] == "whole")
-    assert all(h >= 300 for h in r["H"].values())
