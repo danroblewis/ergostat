@@ -39,7 +39,7 @@ export interface ModelResult {
   review?: { check: string; severity: string; panel?: string; takeaway?: string; finding: string; because?: string }[];
 }
 
-type Reply = { status: "solved" | "solving" | "failed" | "unknown"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
+type Reply = { status: "solved" | "solving" | "failed" | "unknown" | "superseded"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
 
 /** The model's layout of `input` (null: not asked yet): the solved one, the previous one meanwhile, and whether it is
  *  being laid out. */
@@ -62,6 +62,8 @@ export function useModelSolve(input: ModelInput | null): { result: ModelResult |
         if (r.previous) setGot((g) => ({ ...g, previous: r.previous! }));
         const job = r.job;
         timer = window.setTimeout(() => apiGet<Reply>("layout/solve", { job }).then(settle).catch(() => { timer = window.setTimeout(ask, 3000); }), 2000);
+      } else if (r.status === "superseded" || r.status === "unknown") {
+        timer = window.setTimeout(ask, 1000);   // (a newer solve of this page was asked, or the server restarted: ask again)
       } else setGot((g) => ({ ...g, solving: false, error: r.error || r.layout?.why || `the model's solve ${r.status}` }));
     };
     // (a server restarting a moment: asked again, the layout drawn kept, a few times before it is said)

@@ -29,6 +29,7 @@ BODY_MOST = 32 * 1024 * 1024                 # (the page sends its sections' ans
 KEEP = 64
 _lock = threading.Lock()
 _z3 = threading.Lock()                       # (the solves, one at a time: libz3's shared context)
+_latest: dict[tuple, str] = {}               # (page, band) -> the newest job asked for it: an older one waiting is dropped
 _solved: dict[str, dict] = {}                # key -> the result
 _previous: dict[tuple, dict] = {}            # (page, band) -> the last result
 _jobs: dict[str, dict] = {}                  # job id -> {key, status, started, result?, error?}
@@ -125,6 +126,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
         job = uuid.uuid4().hex[:12]
         _jobs[job] = {"key": key, "status": "solving", "started": time.time(), "page": page}
         _running[key] = job
+        _latest[(page, band)] = job
 
     def run():
         try:
@@ -133,6 +135,15 @@ def post(live, body: bytes) -> tuple[int, dict]:
                     _jobs[job].update(status="solved", result={**early, "why_not": "pending"})
 
             with _z3:                                # (one solve at a time: Z3's context is shared, and two threads in it
+                # (a live page's data moves every few seconds, and each look at it asks a solve of its own facts:
+                # one still waiting its turn when a newer one for the same page is asked is dropped, never queued
+                # behind the others; its page asks again and gets the newer)
+                with _lock:
+                    stale = _latest.get((page, band)) != job
+                    if stale:
+                        _jobs[job].update(status="superseded")
+                if stale:
+                    return
                 res = z3page.solve(inst, settings, prev, header=header, on_page=page_first)   # crash it, SIGSEGV)
             res["profile"]["asked"] = asked_s
             res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
