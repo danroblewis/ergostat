@@ -972,6 +972,18 @@ def test_a_levels_series_carries_its_stocks_unit(chirp):
     assert units["unexplained-events"] == "events" and units["pending-changes"] == "changes"
 
 
+def test_a_sensors_series_carries_what_it_measures_unit(chirp):
+    """A sensor's readings are in its own unit, else its stock's (a flow's: an hour), so split: unit panes the sensors
+    of tickets and of dollars apart, never one axis for both."""
+    p, _ = chirp
+    sensors = {n: s for n, s in p.model.sensors.items() if s.measures in p.model.stocks and not s.unit}
+    assert sensors, "the fixture has a sensor of a stock"
+    got = ask(chirp, "all | sensors | as series")
+    units = {s["name"]: s.get("unit") for s in got["series"]}
+    said = [n for n, s in sensors.items() if p.model.stocks[s.measures].unit]
+    assert said and all(units[n] == p.model.stocks[sensors[n].measures].unit for n in said), units
+
+
 # ---- the process map without ergostat's own projections; a map of ergostat's own work reads its two ends
 def test_as_process_drop_where_internal_leaves_ergostats_own_projections_out(tmp_path):
     d = tmp_path / "chirp"

@@ -292,3 +292,20 @@ def test_a_parts_row_quantity_is_that_parts_value_and_a_live_number_is_no_captio
     got = {t["key"]: t for t in T.takeaways_for({"id": "p", "query": "$system | forecast | as table", "answer": a})}
     assert got["value:stock.r"]["says"] == "stock.r is 1.9e+03" or "value:stock.r" in got
     assert not T.captionable({"kind": "value", "says": "unsolved-held is 52, holds <= 40", "content": "data"})
+
+
+def test_a_drawing_writing_a_parts_value_says_that_parts_value():
+    """A stock-and-flow drawing writes each stock's level on its box (routed-tickets 1,949 tickets): the stock's value,
+    keyed as the part (its node stock:NAME is the part stock.NAME, an auxiliary drawn as a stock its own kind), so two
+    drawings, a table row and a line of routed-tickets are one proposition, said once a page."""
+    a = {"shape": "dynamics", "nodes": [
+        {"id": "stock:routed-tickets", "kind": "stock", "label": "routed-tickets", "unit": "tickets", "value": 1949},
+        {"id": "stock:router-spend", "kind": "auxiliary", "label": "router-spend", "unit": "USD", "value": 2},
+        {"id": "flow:tickets-routed", "kind": "valve", "label": "tickets-routed"},
+        {"id": "gap:router-budget", "kind": "auxiliary", "role": "gap", "label": "excess", "value": 0}],
+        "edges": [{"source": "flow:tickets-routed", "target": "stock:routed-tickets"},
+                  {"source": "flow:tickets-routed", "target": "stock:router-spend"}]}
+    got = {t["key"]: t for t in T.takeaways_for({"id": "p", "query": "$system | as dynamics", "answer": a}, {})}
+    assert got["value:stock.routed-tickets"]["says"] == "routed-tickets is 1.95e+03 tickets"
+    assert "value:auxiliary.router-spend" in got
+    assert not [k for k in got if k.startswith("value:") and ("gap" in k or k.startswith("value:stock:"))]

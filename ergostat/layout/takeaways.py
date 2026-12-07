@@ -175,6 +175,20 @@ def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
     return pid, prole
 
 
+def _node_part(i: str, parts: dict, kind: str = "") -> tuple[str, str]:
+    """A drawn node's part: a drawing names its nodes KIND:NAME (``stock:routed-tickets``; an auxiliary drawn as a
+    stock, ``stock:router-spend`` of kind auxiliary), the part ``stock.routed-tickets`` (``auxiliary.router-spend``),
+    so a part drawn is the same subject as its row and its line."""
+    head, _, name = str(i).partition(":")
+    if name and ":" not in name and head in PART_KINDS:
+        for k in dict.fromkeys((head, kind) + PART_KINDS):
+            if k in PART_KINDS and f"{k}.{name}" in parts:
+                return f"{k}.{name}", parts.get(f"{k}.{name}", k)
+        k = kind if head == "stock" and kind == "auxiliary" else head
+        return f"{k}.{name}", k
+    return _part_of(i, "", parts)
+
+
 def _part_of_named(name, role: str, parts: dict) -> tuple[str, str]:
     s = str(name if name is not None else "")
     if s.startswith("blk:"):                    # (a block as the control view draws it: blockdiagram's own id for it)
@@ -752,7 +766,7 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
         return
     ids = [str(x.get("id")) for x in nodes]
     label = {str(x.get("id")): str(x.get("label") or x.get("id")) for x in nodes}
-    pid_of = {i: (_part_of(i, "", parts)) for i in ids}
+    pid_of = {str(x.get("id")): _node_part(str(x.get("id")), parts, str(x.get("kind") or "")) for x in nodes}
     loops = a.get("loops")
     # (what ergostat keeps for itself, the model's upkeep: a node the answer marks upkeep and every node it holds)
     upkeep = {str(x.get("id")) for x in nodes if x.get("upkeep")}
@@ -822,6 +836,17 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
         o.add("state", f"{label[i]} is wired to nothing in the model", [f"node:{i}"], [pid], prole or "block",
               f"state:{pid}:unwired", {"warning": SURPRISE["warning"] / 2}, level="warning", unexplained=True,
               content="upkeep" if i in upkeep else "")
+    # (the values it writes on its parts' symbols: a stock's level, an auxiliary's reading, "routed-tickets 1,949
+    # tickets": the part's value, the same proposition as its row in a table or its line's latest, said once a page)
+    for x in nodes:
+        i, v = str(x.get("id")), _num(x.get("value"))
+        pid, prole = pid_of[i]
+        if v is None or pid.split(".", 1)[0] not in PART_KINDS or "." not in pid \
+                or str(x.get("role") or "") in ("desired", "gap") or i in upkeep:
+            continue
+        unit = str(x.get("unit") or "")
+        o.add("value", f"{label[i]} is {_fmt(v)}" + (f" {unit}" if unit and unit != "1" else ""), [f"node:{i}"],
+              [pid], prole, f"value:{pid}", content="" if v else "absence")
     # where the work is now (a process map's states) and where it goes back (rework)
     now = [(_num(x.get("now")), str(x.get("id"))) for x in nodes if _num(x.get("now"))]
     if len(now) >= 2:

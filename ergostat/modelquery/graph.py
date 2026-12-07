@@ -142,7 +142,8 @@ def build(model) -> ModelGraph:
         g.add("projection", n, (lambda s: None if s == OTHER else s)((where.get(n) or {}).get("system")))
     for n, s in model.sensors.items():
         tgt = model.stocks.get(s.measures) or model.flows.get(s.measures)
-        g.add("sensor", n, sys_of(tgt) if tgt is not None else sys_of(s), measures=s.measures, implied=s.implied)
+        g.add("sensor", n, sys_of(tgt) if tgt is not None else sys_of(s), measures=s.measures, implied=s.implied,
+              unit=_sensor_unit(model, s))
     for n, c in model.controllers.items():
         gl = goals.get(n)
         g.add("controller", n, gl.system if gl is not None else sys_of(c), holds=c.holds, agent=c.agent)
@@ -216,6 +217,20 @@ def _model_of(b) -> str | None:
 def _daemon_of(b) -> str | None:
     """The daemon a block's runs are served by (its ``daemon:``, by name): one ergostat runs, a collector's."""
     return ((getattr(b, "params", None) or {}).get("daemon") or None) if b is not None else None
+
+
+def _sensor_unit(model, s) -> str:
+    """What a sensor's readings count: its own unit (its collector's), else what it measures: a stock's or an
+    auxiliary's unit, a flow's an hour (a flow's sensor reads its rate per hour), its own unit else its stocks'."""
+    if getattr(s, "unit", ""):
+        return s.unit
+    if (st := model.stocks.get(s.measures)) is not None:
+        return getattr(st, "unit", "") or ""
+    if (f := model.flows.get(s.measures)) is not None:
+        u = f.unit or next((getattr(model.stocks.get(x), "unit", "") for x in (f.target, f.source)
+                            if model.stocks.get(x) is not None and getattr(model.stocks.get(x), "unit", "")), "")
+        return f"{u}/h" if u and u != "1" else ""
+    return ""
 
 
 def _budgets(g: ModelGraph, spec, blocks: dict) -> None:
