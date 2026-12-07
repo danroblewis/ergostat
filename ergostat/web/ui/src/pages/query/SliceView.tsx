@@ -13,8 +13,6 @@ import config from "../../lib/designs/slice-view.json";
 import { arranged, type Cell, type Measure } from "./sliceLayout";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { drawingPart, partsOf } from "../../lib/layout/split";
-import { emptyText, graphOf } from "../../components/diagram/useLayout";
-import { viewOfQuery } from "../../components/diagram/model";
 import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
@@ -236,13 +234,13 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       if (loose.length) { const sub = drawingPart(a); out.push(["|loose", { ...d, draw: { ...(d.draw || {}), loose: "drop" } }, sub, ids(sub)]); }
       return out;
     };
-    (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.flatMap(([k, d]) =>
+    (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf, isEmptyDrawing }) => Promise.all(defs.flatMap(([k, d]) =>
       [["", d, answers[k], undefined] as Variant, ...variants(k, d)].map(([v, dv, av, nodes]) => drawnSizeOf(dv as never, av)
       .then((z) => {
-        if (z) sizes[k + v] = (nodes ? { ...z, nodes } : z) as DrawnSize;
-        // (a drawing with nothing to draw, by the canvas's own rule (emptyText): an empty fact, no rendering)
-        else if (!v && emptyText(graphOf(viewOfQuery(String((dv.query as { model?: string })?.model || "")), av), viewOfQuery(String((dv.query as { model?: string })?.model || ""))))
-          sizes[k] = { w: 0, h: 0, rw: 0, rh: 0, empty: true } as unknown as DrawnSize;
+        // (a drawing with nothing to draw, by the canvas's own rule over the graph it draws (Diagram: drawnDynamics,
+        // then emptyText): an empty fact, no rendering, whatever size the layout gave its lone auxiliary)
+        if (!v && isEmptyDrawing(dv as never, av)) sizes[k] = { w: 0, h: 0, rw: 0, rh: 0, empty: true } as unknown as DrawnSize;
+        else if (z) sizes[k + v] = (nodes ? { ...z, nodes } : z) as DrawnSize;
       }).catch(() => undefined))))) : Promise.resolve())
       .catch(() => undefined).finally(() => { window.clearTimeout(late); done(); });
     return () => { live = false; window.clearTimeout(late); };

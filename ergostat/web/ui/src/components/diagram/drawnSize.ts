@@ -4,7 +4,7 @@ import { drawnDynamics, drawOf, withSparks } from "./dynamicsDraw";
 import { viewOfQuery } from "./model";
 import { onGrid, type ProcessDraw } from "./processGrid";
 import { reduced as reduce, reducedShow } from "./reduce";
-import { boundsOf, graphOf, laidOut } from "./useLayout";
+import { boundsOf, emptyText, graphOf, laidOut } from "./useLayout";
 
 /* A diagram panel's drawing measured before the page is laid out (the owner, 2026-12-06: "components should render
    without anything overflowed"): the drawing laid out exactly as the panel will draw it (DiagramPanel, Diagram,
@@ -46,4 +46,17 @@ export async function drawnSizeOf(def: Def, answer: any): Promise<DrawnSize | nu
   };
   const [[w, h], [rw, rh]] = await Promise.all([one(false), one(true)]);
   return w > 0 && h > 0 ? { w, h, rw: rw || w, rh: rh || h } : null;
+}
+
+/** Whether a diagram panel's answer draws nothing (the canvas's own rule over the graph it draws: emptyText after
+ *  drawnDynamics), whatever size the layout would give what is left: the page model's fact that it is empty. */
+export function isEmptyDrawing(def: Def, answer: any): boolean {
+  if (def.panel !== "diagram" || def.controls || !answer || answer.error) return false;
+  const q = def.query && typeof def.query === "object" ? (def.query as { model?: unknown }).model : undefined;
+  const view = viewOfQuery(String(q || "$system | as dynamics"));
+  const got = graphOf(view, answer);
+  if (!got) return false;
+  const draw0 = (def.draw && typeof def.draw === "object" ? def.draw : {}) as Record<string, any>;
+  const g = view === "dynamics" ? drawnDynamics(got, { per: "h", ...(drawOf(draw0) as object) }) : got;
+  return !!emptyText(g, view);
 }
