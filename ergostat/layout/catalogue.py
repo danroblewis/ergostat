@@ -117,8 +117,8 @@ TEXTUAL = ("text", "list", "json", "")
 def _col_chars(c: dict, flex: bool = False) -> int:
     """A column's width in characters as the page draws it: its heading or its longest cell, on one line (general.tsx:
     white-space nowrap); the flex column (general.tsx flexColumn: the textual one with the longest cell) cut at 48."""
-    t = c.get("chars") or {}
-    n = max(len(str(c.get("name") or "")), int(t.get("max") or 0), 1)
+    t = c.get("letters") or c.get("chars") or {}     # (its cells' widths in average letters, measured advances)
+    n = max(len(str(c.get("name") or "")), int(math.ceil(t.get("max") or 0)), 1)
     return min(FLEX_MAX, n) if flex else n
 
 

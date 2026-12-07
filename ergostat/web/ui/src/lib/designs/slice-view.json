@@ -8,7 +8,7 @@
     "items": {"panel": "table", "draw": {"columns": [{"name": "id", "title": "item", "format": "link"}, {"name": "state"},
       {"name": "first", "format": "ago"}, {"name": "last", "format": "ago"}]}},
     "readings": {"panel": "time-chart", "draw": {"split": "unit"}},
-    "events": {"panel": "log", "draw": {"compact": true, "fold": true}},
+    "events": {"panel": "log", "draw": {"compact": true, "fold": true, "changes": true}},
     "runs": {"panel": "table", "draw": {"columns": [{"name": "block"}, {"name": "rung", "format": "rung"},
       {"name": "started", "format": "ago"}, {"name": "took", "format": "duration"}, {"name": "outcome"}]}}
   },

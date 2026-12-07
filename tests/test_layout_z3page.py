@@ -253,3 +253,40 @@ def test_every_component_of_a_section_can_be_chosen_not_only_its_own():
     assert others, [p["id"] for p in M.P]
     for pid in others:
         assert M.check([M.V[pid]["included"]], 30) == z3.sat, pid
+
+
+def test_a_rendering_dominated_by_another_component_of_its_section_is_left_out():
+    """A section's components (its own and KEY~xy, KEY~table ...) may draw the same propositions: one no better under
+    any rule than another's (or the same in every constant the model reads) is left out, as within one component. Each
+    one left out has a rendering kept in another component of its section that conveys the same propositions at the same
+    span, no taller, and it is never the section's own component's when the other is not its own."""
+    rows = [["router-budget", "model", 13], ["router-spend", "dynamics", 3], ["router-budget", "control", 10],
+            ["router-budget", "loop", 7], ["routed-ticket", "process", 2], ["routed-ticket", "lifecycle", 2]]
+    inst = Z.instance([{"key": "scopes", "title": "scopes", "kind": "table", "section": "generated",
+                        "query": "$system | scopes | as table"}],
+                      {"scopes": {"shape": "table", "rows": rows, "total": len(rows), "columns": [
+                          {"name": "name", "type": "text"}, {"name": "view", "type": "text", "role": "dim"},
+                          {"name": "elements", "type": "number", "role": "measure"}]}},
+                      "wide", None, 760, 1230, "$system")
+    Z.CROSS_DOMINANCE = False
+    try:
+        before = Z.Model(inst, Z.settings_of(None))
+    finally:
+        Z.CROSS_DOMINANCE = True
+    after = Z.Model(inst, Z.settings_of(None))
+    keys = lambda p, o: frozenset(next(t.get("key") or t["id"] for t in p["takeaways"] if t["id"] == x)   # noqa: E731
+                                  for x in o["conveys"])
+    kept = {(p["group"], p["id"], o["rid"], o["w"]) for p in after.P for o in p["options"]}
+    for p in before.P:
+        for o in p["options"]:
+            if (p["group"], p["id"], o["rid"], o["w"]) in kept:
+                continue
+            assert any(q["id"] != p["id"] and (q["own"] or not p["own"]) and keys(q, a) == keys(p, o)
+                       and a["w"] == o["w"] and a["h"] <= o["h"]
+                       for q in after.P if q["group"] == p["group"] for a in q["options"]), (p["id"], o["rid"], o["w"])
+    # (the same page's propositions: every one a section could convey it still can)
+    assert after.dominated_across and len(kept) < sum(len(p["options"]) for p in before.P)
+    conv = lambda M: {(p["group"], keys(p, o)) for p in M.P for o in p["options"]}                     # noqa: E731
+    assert {g for g, _ in conv(before)} == {g for g, _ in conv(after)}
+    assert {k for _, ks in conv(before) for k in ks} == {k for _, ks in conv(after) for k in ks}
+

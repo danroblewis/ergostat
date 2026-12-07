@@ -102,3 +102,18 @@ def test_layers_leave_a_cycles_closing_edge_out_and_volatility_reads_numbers_onl
     v = _volatility([1, None, 1, 3, 3], 3600)
     assert v["n"] == 4 and v["changes"] == 1 and v["changes_per_hour"] == 1.0
     assert _volatility([5], 60)["cv"] is None
+
+
+def test_a_column_is_as_wide_as_its_letters_are_drawn_not_seven_px_a_letter():
+    """A table's column width counts its cells' letters by their measured advances (system-ui, 14 px): an id of narrow
+    letters is narrower than its count (the open fault's 45-letter id is 279 px drawn, not 315: a phone's table of it
+    was judged too wide and drawn nowhere), a column of digits wider."""
+    from ergostat.layout import catalogue as cat
+    from ergostat.layout.characteristics import _letters, characteristics
+    fault = "ergostat.fault/accept-all/ladder/route-ticket"
+    assert 38 < _letters(fault) < 42
+    assert _letters(1234567890) > 12
+    a = {"shape": "table", "columns": [{"name": "id", "type": "text"}, {"name": "n", "type": "number"}],
+         "rows": [[fault, 1234567]], "total": 1}
+    cols = {c["name"]: c["chars"] for c in cat.table_columns(characteristics(a))}
+    assert cols["id"] == 41 and cols["n"] == 9

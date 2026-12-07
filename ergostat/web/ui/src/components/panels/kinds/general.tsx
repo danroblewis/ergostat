@@ -817,7 +817,9 @@ function LogBody({ def, evs, total, f, changes, empty, page, head }: {
   const shown = page.n ? <LogPager page={page} total={total} shown={evs.length} />
     : total != null && total > evs.length ? <p className="small muted" data-log-total>{evs.length} of {total} shown</p> : null;
   const work = evs.some((e: any) => e.row);          // a work log (several items' events, a session and a run a row each)
-  if (changes && (work || evs.some((e: any) => "changes" in e || "move" in e))) {
+  // (`changes` is one item's history: several items' events, which a history would draw as one item's, stay a table)
+  const one = new Set(evs.map((e) => e.item)).size <= 1;
+  if (changes && (work || (one && evs.some((e: any) => "changes" in e || "move" in e)))) {
     const log: LogEntry[] = [...evs].sort((a, b) => b.time - a.time || (b.seq ?? 0) - (a.seq ?? 0))
       .map((e: any) => ({ event: e, move: e.move || undefined, changes: e.changes || [], refused: e.refused }));
     const id = (evs.find((e: any) => e.item && (!work || e.via === "itself")) || evs.find((e) => e.item))?.item;

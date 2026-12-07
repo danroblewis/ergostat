@@ -77,6 +77,35 @@ def _chars(v, typ: str = "") -> int:
     return len(str(v))
 
 
+# (the advance of each printable ASCII letter of the page's body text, in thousandths of an em: system-ui at 14 px,
+# measured in Chromium (canvas measureText, 2026-12-07). A letter outside it counts as the widest lower-case letter's
+# 0.6 em. A text's width in the page's average letters (vocabulary.CHAR, 0.5 em): a column of ids such as
+# "ergostat.fault/accept-all/ladder/route-ticket" is 279 px drawn, 315 counted at 7 px a letter (a phone's table of
+# the open fault was judged 8 px too wide and drawn nowhere), and a column of digits is wider than counted)
+ADVANCE = [int(x) for x in "271,300,467,619,619,915,701,286,371,371,461,619,286,461,286,294,619,453,593,616,633,607,626,577,628,626,286,286,619,619,619,502,907,663,646,705,716,585,562,736,731,257,527,648,557,863,731,761,625,761,643,626,623,727,663,957,668,645,651,371,294,371,619,536,489,541,604,549,604,561,351,599,578,236,236,532,242,859,573,580,600,599,379,503,353,573,531,764,514,532,528,371,248,371,619,".rstrip(",").split(",")]
+OTHER_EM = 0.6
+
+
+def _letters(v, typ: str = "") -> float:
+    """A value's plain text (as ``_chars`` counts it) as wide as how many average letters (0.5 em)."""
+    if v is None or typ == "series" or (isinstance(v, dict) and "values" in v and typ != "json"):
+        return 0.0
+    if typ == "time":
+        text = "12 min ago"
+    elif isinstance(v, bool):
+        text = str(v).lower()
+    elif typ == "duration" or isinstance(v, (int, float)):
+        text = "8" * _chars(v, typ)               # (digits: every digit as wide as the others, a point counted as one)
+    elif isinstance(v, list):
+        text = ", ".join(str(x) for x in v)
+    elif isinstance(v, dict):
+        text = json.dumps(v, default=str)
+    else:
+        text = str(v)
+    em = sum(ADVANCE[ord(c) - 32] / 1000 if 32 <= ord(c) < 127 else OTHER_EM for c in text)
+    return round(em / 0.5, 1)
+
+
 def _p90(xs: list[float]) -> float:
     if not xs:
         return 0
@@ -270,7 +299,8 @@ def _table(a: dict) -> dict:
         except TypeError:
             distinct = len(present)
         info = {"name": name, "type": typ, "role": c.get("role"), "distinct": distinct, "nulls": len(vals) - len(present),
-                "chars": _text_stats([_chars(v, typ) for v in vals])}
+                "chars": _text_stats([_chars(v, typ) for v in vals]),
+                "letters": _text_stats([_letters(v, typ) for v in vals])}
         if c.get("unit"):
             info["unit"] = c["unit"]
         if present and all(isinstance(v, str) and (v.startswith("/") or v.startswith("http://")

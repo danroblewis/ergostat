@@ -144,6 +144,8 @@ BANDS_LENGTH = __import__("os").environ.get("ERGOSTAT_BANDS_LENGTH", "0") == "1"
 BANDS_IMPLIED = __import__("os").environ.get("ERGOSTAT_BANDS_IMPLIED", "1") == "1"   # (bands: the masonry fits
 #                                                   relaxations kept beside the exact band fit; a method switch)
 SHORTER_DOMINATES = False                        # (7917debeb's pruning, reverted in 7bfb7d2cd: a switch to measure)
+CROSS_DOMINANCE = True                           # (a rendering dominated by one of another component of its section,
+#                                                   Model._prune_across: the same page, fewer choices; a switch to measure)
 UNREACHED = 99                                   # a part the subject does not reach (ergostat's own bookkeeping)
 SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
 GAP = {"wide": 16, "medium": 12, "narrow": 12}                                      # description.ts GAPS row
@@ -393,6 +395,39 @@ def _signature(inst: dict) -> list:
 
 # ================================================================= the model
 
+
+def _ink_ratio(o: dict) -> float:
+    return o["data_ink"] / max(1, o["data_ink"] + o["template_ink"])
+
+
+def _sig(o: dict) -> tuple:
+    """Every constant of a rendering the model reads but what it conveys."""
+    return (o["w"], o["h"], o["legible"], o["data_ink"], o["template_ink"], o["area"], o["load"], o["looks"],
+            o["answer_top"], o["numbers"], o["grow"])
+
+
+def _worse(b: dict, a: dict, same_takeaways=None) -> bool:
+    """Whether rendering ``b`` is dominated by ``a``: at the same span conveying the same takeaways, ``a`` no shorter,
+    no heavier to read, with no more large numbers, its answer no lower and no more looks to find, so ``b`` can do
+    nothing ``a`` cannot do better under every rule (capacities, load, eyes; packing is monotone in height): left out,
+    the same page. ``same_takeaways``: how two renderings' takeaways are compared (default: the same ids, one
+    component's)."""
+    # (equal under every rule, the one with less of its ink from its data is the worse: its address column or its
+    # headings are template ink; the rules cannot tell them apart, the reader can)
+    same = (a["h"], a["load"], a["numbers"], a["looks"]) == (b["h"], b["load"], b["numbers"], b["looks"])
+    alike = same_takeaways(a, b) if same_takeaways else set(a["conveys"]) == set(b["conveys"])
+    return (a is not b and a["w"] == b["w"] and alike
+            # (a reaches what b can grow to. Tried 2026-12-07 and reverted: letting the shorter of two
+            # renderings without a height range dominate the taller (the control drawing without its ten
+            # lone collectors over the one with them) left "no holes" too little height to cover the
+            # first screen, the packer's rounds ran out and $system's page was spilled: 89.9 -> 60.8 of
+            # importance on the first screen. The taller is kept; what fills holes with ink that says
+            # nothing is a rule question, docs/solver/proposals/review-1.md, review-3.md)
+            and (a["grow"] >= b["grow"] or (SHORTER_DOMINATES and b["grow"] <= b["h"]))
+            and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
+            and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
+            and (not same or _ink_ratio(a) > _ink_ratio(b)))
+
 class Model:
     """The grounded formula for one page: variables, predicates, rule families (each a selector), and incremental
     checks (push/pop) for aspirations and why-not."""
@@ -441,38 +476,18 @@ class Model:
             # choice: the first kept. The same page; fewer symmetric choices for the solver)
             seen, uniq = set(), []
             for o in keep:
-                sig = (o["w"], o["h"], o["legible"], o["data_ink"], o["template_ink"], o["area"], o["load"], o["looks"],
-                       o["answer_top"], o["numbers"], tuple(sorted(o["conveys"])), o["grow"])
+                sig = (_sig(o), tuple(sorted(o["conveys"])))
                 if sig not in seen:
                     seen.add(sig)
                     uniq.append(o)
             keep = uniq
-            # (dominated renderings: at the same span conveying the same takeaways, one no shorter, no heavier to read,
-            # with no more large numbers, its answer no lower and no more looks to find than another's can do nothing
-            # another cannot do better under every rule (capacities, load, eyes; packing is monotone in height): left
-            # out, the same page)
-            ratio = lambda o: o["data_ink"] / max(1, o["data_ink"] + o["template_ink"])     # noqa: E731
-
-            def worse(b, a):
-                # (equal under every rule, the one with less of its ink from its data is the worse: its address column
-                # or its headings are template ink; the rules cannot tell them apart, the reader can)
-                same = (a["h"], a["load"], a["numbers"], a["looks"]) == (b["h"], b["load"], b["numbers"], b["looks"])
-                return (a is not b and a["w"] == b["w"] and set(a["conveys"]) == set(b["conveys"])
-                        # (a reaches what b can grow to. Tried 2026-12-07 and reverted: letting the shorter of two
-                        # renderings without a height range dominate the taller (the control drawing without its ten
-                        # lone collectors over the one with them) left "no holes" too little height to cover the
-                        # first screen, the packer's rounds ran out and $system's page was spilled: 89.9 -> 60.8 of
-                        # importance on the first screen. The taller is kept; what fills holes with ink that says
-                        # nothing is a rule question, docs/solver/proposals/review-1.md, review-3.md)
-                        and (a["grow"] >= b["grow"] or (SHORTER_DOMINATES and b["grow"] <= b["h"]))
-                        and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
-                        and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
-                        and (not same or ratio(a) > ratio(b)))
-            keep = [b for b in keep if not any(worse(b, a) for a in keep)]
+            # (dominated renderings, _worse: left out, the same page)
+            keep = [b for b in keep if not any(_worse(b, a) for a in keep)]
             if keep:
                 self.P.append({**c, "options": keep})
             else:
                 self.out[c["id"]] = {"group": c["group"], "options": len(c["options"]), "by": why, "candidate": c}
+        self.dominated_across = self._prune_across(previous) if CROSS_DOMINANCE else 0
         # the takeaways by PROPOSITION (their key): two candidates asking the same thing convey one takeaway, and the
         # page's rules and coverage count it once
         self.TK, self.says_of = {}, {}
@@ -534,6 +549,69 @@ class Model:
             t = time.perf_counter()
             getattr(self, "_rule_" + f.replace(":", "").replace(" ", "_").replace("-", "_"))()
             self.grounding[f] = round(time.perf_counter() - t, 3)
+
+    def _prune_across(self, previous: dict | None) -> int:
+        """Dominated renderings ACROSS a section's components (its own and KEY~xy, KEY~stat ...), as ``_worse`` within
+        one: one component's rendering conveying the same propositions as another's, no better under any rule, is left
+        out. The same page: every rule reads a rendering's constants and the propositions (takeaway keys) it conveys,
+        so the propositions must be the same ones with the same facts (importance, level, distance, content, kind,
+        caption), and the preferences must not favour the dominated one's component: it is not the section's own when
+        the other is not (own component), not the one the layout last solved here chose (stability), and its
+        "first screen" weight (its most important takeaway) is no lower. A component left with no rendering is
+        dropped; its section is still drawn by the others. Returns the renderings left out."""
+        prev = (previous or {}).get("placed") or {}
+        groups: dict = {}
+        for p in self.P:
+            groups.setdefault(p["group"], []).append(p)
+
+        def facts(p):
+            by = {}
+            for t in p["takeaways"]:
+                k = t.get("key") or t["id"]
+                by[t["id"]] = (k, t["imp"], t.get("level"), t.get("distance"), t.get("content") or "data", t["kind"],
+                               TK.captionable(t))
+            return by
+
+        def first_weight(p):                         # (solve's "first screen" preference weight)
+            return max(1, int(round(max((t["imp"] for t in p["takeaways"]), default=1))))
+
+        dropped = 0
+        for gid, ps in groups.items():
+            if len(ps) < 2:
+                continue
+            F = {p["id"]: facts(p) for p in ps}
+            said = {p["id"]: {} for p in ps}             # (each component's own importance by key, as TK.redundancy's)
+            for p in ps:
+                for t in p["takeaways"]:
+                    k = t.get("key") or t["id"]
+                    said[p["id"]][k] = max(said[p["id"]].get(k, 0.0), float(t.get("importance", t["imp"])))
+            kept_prev = (prev.get(gid) or {}).get("candidate")
+            out: dict = {p["id"]: set() for p in ps}
+            for q in ps:                                  # (q's renderings, each against every other component's)
+                if q["id"] == kept_prev:
+                    continue
+                for p in ps:
+                    if p is q or (q["own"] and not p["own"]) or first_weight(p) > first_weight(q):
+                        continue
+
+                    def alike(a, b, p=p, q=q):
+                        fa = {F[p["id"]][t] for t in a["conveys"] if t in F[p["id"]]}
+                        fb = {F[q["id"]][t] for t in b["conveys"] if t in F[q["id"]]}
+                        return fa == fb and all(said[p["id"]].get(x[0]) == said[q["id"]].get(x[0]) for x in fa)
+                    # (two renderings the model cannot tell apart, every constant it reads the same, are one choice,
+                    # as within a component: the one of the component the preferences favour, else the first)
+                    first = ps.index(p) < ps.index(q) or (p["own"] and not q["own"]) or first_weight(p) < first_weight(q)
+                    for j, b in enumerate(q["options"]):
+                        if j not in out[q["id"]] and any(
+                                _worse(b, a, alike) or (first and _sig(a) == _sig(b) and alike(a, b))
+                                for i, a in enumerate(p["options"]) if i not in out[p["id"]]):
+                            out[q["id"]].add(j)
+            for p in ps:
+                if out[p["id"]]:
+                    dropped += len(out[p["id"]])
+                    p["options"] = [o for j, o in enumerate(p["options"]) if j not in out[p["id"]]]
+        self.P = [p for p in self.P if p["options"]]
+        return dropped
 
     # ---- declarations first: every variable and predicate
     def _declare(self):
@@ -1284,6 +1362,11 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         lightest = min(drop, key=lambda b: next(w for x, _, w in lits if x is b))
         on = [b for b in on if b is not lightest]
         given_up.append(next(y for x, y, _ in lits if x is lightest))
+    # (on a page of fifty sections most below the fold, the rounds run out with every check unsat, each round giving up
+    # one panel's first-screen wish: the page is then any satisfying one, every preference lost ($system and the goal
+    # page, 2026-12-07). Tried: the lightest weight given up a class at a time after the rounds (still unsat to weight
+    # 3, its check undecided in 30-65 s: +40-60 s, no preference kept), the heaviest kept first greedily (58 s of
+    # checks, slower), a section's preferences one literal per section (as many rounds, slower). Open: docs/solver)
     if model is None:                                # (the budget spent: the last satisfying page, never none)
         model = M.s.model() if M.check(base, min(60.0, max(left(), 10.0))) == z3.sat else last
     prof["preferences"] = round(time.perf_counter() - t, 3)
