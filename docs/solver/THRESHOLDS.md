@@ -94,5 +94,9 @@ to make a panel appear. The other human choices in the model and its instance:
 - **The generator's facts chosen here**: a table's key columns never left out (`KEEP_COLUMNS`: id, name, state,
   value, title, kind, status) and a text column longer than 24 characters may be (`LONG_TEXT`); the spans the grid
   draws (3, 4, 6, 8, 9, 12 wide; style.css).
+- **Facts read as template ink or as renderings**: a column whose every value is a page's address (`/...`, `http...`)
+  is template ink; a drawing's connected parts and its whole without what is wired to nothing (clouds, collectors,
+  loose inputs: lib/layout/split.ts `blank`) are renderings of its section; the slice view's heading over each
+  panel is measured by the page and added to its height.
 - **The eye constants**: M1 and M2 are fitted (UEyes), but applying them to one panel alone, with answer elements as
   `elements.py` marks them, is a modelling choice.

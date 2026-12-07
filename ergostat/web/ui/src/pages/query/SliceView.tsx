@@ -435,7 +435,9 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
           </div>
         </details>)}
       {explaining && solved?.trace && <LayoutExplain trace={solved.trace} root={host} find={(id) => `section[data-key="${CSS.escape(id)}"]`} />}
-      {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out">Left out: {solvedHidden.filter((k) => !solved?.folded.includes(k)).map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
+      {/* (what the layout left out: a count, its why-nots in the explain view; never a list of titles on the page) */}
+      {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out"
+        data-left={solvedHidden.filter((k) => !solved?.folded.includes(k)).join(" ")}>{solvedHidden.filter((k) => !solved?.folded.includes(k)).length} left out</p>}
     </div>
   );
 }

@@ -7,9 +7,9 @@
    every two seconds). The server keeps what it solved for the same facts, so a second visit is at once.
 
    The model's placement becomes the page's Layout: each section's span and height class, its order (rows, then left to
-   right: the model's shelves are the grid's rows, so the grid's flow draws its places), the component that draws it
+   right; placed masonry by useMasonry from the drawn heights), the component that draws it
    (the solver's choice among the components that draw its answer) and that component's options; the sections it left
-   out are folded under "More" (one gesture away, nothing lost); the why-not cores are the trace's conflicts. */
+   out are left out (a count on the page); the why-not cores are the trace's conflicts. */
 
 import { useEffect, useRef, useState } from "react";
 import { apiGet, apiSend } from "../api";
@@ -86,7 +86,8 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
       form: { id: p.form, heightClass: p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
       contribution: { value: 0 }, reason: p.conveys.join("; "), component: p.component, options: optionsOf(p.rid) };
   });
-  const folded = r.left.filter((k) => keys.includes(k));
+  // (what the model left out is left out: its why-not in the explain view, a count on the page; none folded)
+  const folded: string[] = [];
   const gap: Gap = GAPS[band];
   const panels: SolveTrace["panels"] = {};
   r.order.forEach((k, i) => {
