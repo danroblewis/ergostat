@@ -137,3 +137,30 @@ def test_the_query_engine_takes_bare_on_a_model_query(story1):
         said = str(e)
     assert said and "bare" in said, said
     assert json.dumps(got["p"])
+
+
+def test_the_engine_faults_open_are_in_every_bare_slice_and_none_when_cleared(story1):
+    """The header counts the engine's open faults on every page: the plan offers their objects (items) and, after the
+    events, their record (a log), each of the projection ergostat.fault; none once they clear."""
+    from ergostat.faults import FAULT, Faults
+    f = Faults(story1.p)
+    f.failed("evaluating", "boom")
+    try:
+        got = [s for s in ask(story1, "all", bare="plan")["sections"] if s.get("projection") == FAULT]
+        assert [s["section"] for s in got] == ["items", "events"], got
+        assert all("where state = 'open'" in s["query"] for s in got)
+    finally:
+        f.ok("evaluating")
+    assert not [s for s in ask(story1, "all", bare="plan")["sections"] if s.get("projection") == FAULT]
+
+
+def test_a_count_of_items_is_one_line_named_by_what_it_counts(story1):
+    """``items | count by time`` over several projections is one line, the counts of each bucket added, named "items"
+    (it was each projection's buckets interleaved as one line named "count"); over one projection, named by it."""
+    many = ask(story1, "all | items | count by time | as series")
+    assert [s["name"] for s in many["series"]] == ["items"]
+    times = many["series"][0]["times"]
+    assert len(times) == len(set(times)), "one value a bucket"
+    one = ask(story1, "all | projection task | items | count by time | as series")
+    assert [s["name"] for s in one["series"]] == ["task"]
+    assert sum(v or 0 for v in many["series"][0]["values"]) > sum(v or 0 for v in one["series"][0]["values"]) > 0

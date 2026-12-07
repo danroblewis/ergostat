@@ -540,7 +540,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         base = "item_list l where l.projection = :projection" + "".join(f" and ({w})" for w in wheres)
         got = AG.sql_aggregate(st, nxt, expr, types, base, {"projection": k, **params}, "l.first",
                                [R.col(n, "number" if types.get(n) in ("number", "integer") else types.get(n) or "text")
-                                for n in expr])
+                                for n in expr], of=k)
         if got is not None:
             return got, took + 1
     order = None
@@ -787,6 +787,9 @@ def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.
             r.setdefault("projection", k)
         got.append(rows)
         took = t if took is None else min(took, t)
+    merged = _aggregates_merged(got)
+    if merged is not None:
+        return merged, took or 0
     cols: list[dict] = []
     for rows in got:
         cols += [c for c in rows.columns if c["name"] not in {x["name"] for x in cols}]
@@ -799,6 +802,33 @@ def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.
     total = sum(t if isinstance(t, int) else len(rows.rows) for t, rows in zip(totals, got, strict=True))
     out = R.Rows("items", cols, every[:R.MOST_ROWS], projection=None, doc={"total": total})
     return out, took or 0
+
+
+def _aggregates_merged(got: list) -> R.Rows | None:
+    """Each projection's items counted alike (``items | count by time``, asked of the item index a projection at a
+    time): one count of them all, each group's counts added; as rows they interleaved, two counts a bucket read as one
+    line named ``count``. None when they are not all such counts (a mean or a bound does not add up)."""
+    if not got or any(r.kind != "aggregate" or not isinstance(r.doc, dict) for r in got):
+        return None
+    doc = got[0].doc
+    if any((r.doc.get("groups"), r.doc.get("measures")) != (doc.get("groups"), doc.get("measures")) for r in got):
+        return None
+    adds = all(m == "count" or m.startswith(("rate", "sum ", "count ")) for m in doc.get("measures") or [])
+    if not adds:
+        return None
+    groups, measures = doc.get("groups") or [], doc.get("measures") or []
+    by: dict = {}
+    for rows in got:
+        for r in rows.rows:
+            k = tuple(r.get(g) for g in groups)
+            if k not in by:
+                by[k] = {**{g: r.get(g) for g in groups}, **{m: 0 for m in measures}}
+            for m in measures:
+                by[k][m] = (by[k][m] or 0) + (r.get(m) or 0)
+    out = list(by.values())
+    if doc.get("time"):
+        out.sort(key=lambda r: r.get("time") or 0)
+    return R.Rows("aggregate", got[0].columns, out, doc={**doc, "of": "items"})
 
 
 def _slice_blocks(st: State, daemons: bool = False) -> list[str]:
@@ -3253,6 +3283,14 @@ def _item_counts(st: State) -> dict[str, int]:
     return {str(k): int(c) for k, c in (got[1] if got else [])}
 
 
+def _faults_open(st: State) -> list[str]:
+    """The engine's own faults open now (faults.py, its state file: a small read, never the snapshot's), by part: what
+    the page's header counts as engine faults."""
+    from ..faults import read_state
+    d = getattr(st.a.p, "dir", None)
+    return sorted(read_state(d)) if d else []
+
+
 def _plan(st: State, text_: str) -> dict:
     """The sections a bare slice has, in 12.2's order, each with its query, the step its heading appends (``heading``,
     and the query that keeps it alone, ``keep``), the steps that narrow it (``narrow``) and the bare word it is asked
@@ -3323,11 +3361,20 @@ def _plan(st: State, text_: str) -> dict:
         add("parts", f"{q}\n| as table", HEADING["parts"], narrow["parts"])
     else:
         none("parts", "no part in it")
+    # (the engine's own faults open now: the header counts them on every page, so every bare slice has them, the
+    # faulting parts' objects and, after the events, their record; none when none is open. Not the model's own
+    # projection, never upkeep: a part of the engine's work not being done)
+    from ..faults import FAULT
+    opened = f"all | projection {FAULT} | items | where state = 'open'" \
+        if sel.restriction is None and _faults_open(st) else None
+    if opened:
+        add("items", f"{opened} | first {BARE['items']} | as table", f"| projection {FAULT} | items | as table",
+            [], projection=FAULT, projections=1)
     if sel.restriction is not None and ks:
         add("items", f"{q}\n| items | first {BARE['items']} | as table", "| items | as table",
             [f"| projection {k}" for k in ks[:1]], projection=ks[0], projections=len(ks))
     else:
-        shown = with_items[:BARE["projections"]]
+        shown = [k for k in with_items if not (opened and k == FAULT)][:BARE["projections"]]
         for k in shown:
             add("items", f"all | projection {k} | items | first {BARE['items']} | as table",
                 f"| projection {k} | items | as table", [f"| projection {k}"], projection=k,
@@ -3339,6 +3386,9 @@ def _plan(st: State, text_: str) -> dict:
     else:
         none("readings", "no part in it")
     add("events", f"{q}\n| events | first {BARE['events']} | as log", HEADING["events"], narrow["events"])
+    if opened:
+        add("events", f"{opened} | events | first {BARE['events']} | as log", f"| projection {FAULT} | events | as log",
+            [], projection=FAULT, label="engine faults open")
     scoped = _scoped_sections(st, q, {x["section"] for x in sections})
     if "block" in kinds:
         add("runs", f"{q}\n| runs | first {BARE['runs']} | as table", HEADING["runs"], narrow["runs"])

@@ -54,16 +54,20 @@ def mark_internal(spec, sections: list[dict], answers: dict | None = None) -> No
     review's tools) mark them alike."""
     if spec is None:
         return
+    from ..faults import FAULT
     from ..modelquery.answer import own_projection
+
+    def upkeep(k: str) -> bool:                  # (the engine's own faults are no upkeep: a part of its work not being
+        return k != FAULT and not own_projection(spec, k)   # done, which the header counts on every page)
     for s in sections:                           # (an items section of ergostat's own projection: its bookkeeping)
         if s.get("projection"):
-            s["internal"] = not own_projection(spec, str(s["projection"]))
+            s["internal"] = upkeep(str(s["projection"]))
     if answers is None:
         return
     for s in sections:                           # (a section whose rows are ergostat's own items, by their ids
         # ("ergostat.decision/...": a projection not the model's own), is its bookkeeping too, however it was asked)
         ids = _ids(answers.get(s["key"]) or {})
-        if ids and all("/" in i and not own_projection(spec, i.split("/", 1)[0]) for i in ids):
+        if ids and all("/" in i and upkeep(i.split("/", 1)[0]) for i in ids):
             s["internal"] = True
     # (a count of those rows, by time or a dimension, is of the same rows: internal when the rows it counts are,
     # read from the section that asks them uncounted)
@@ -130,11 +134,17 @@ def post(live, body: bytes) -> tuple[int, dict]:
     t = time.perf_counter()
     spec = getattr(getattr(p, "model", None), "spec", None)
     mark_internal(spec, sections)
-    header = {}
+    header, status = {}, {}
     try:                                         # (what the header counts: the review checks the page conveys it)
         from .. import state as st
-        off = st.goals_off(live.snapshot(p, 3600.0, None), names=True)
+        from ..faults import item_of
+        snap = live.snapshot(p, 3600.0, None)
+        off = st.goals_off(snap, names=True)
         header["stuck"] = sorted(set(off["system"]) | {g for v in off["own"].values() for g in v})
+        # (the engine's own faults open now: counted in the header, and a fact of their objects' rows: off, whatever
+        # word their state column says)
+        header["fault"] = [item_of(f) for f in sorted(snap.get("faults") or {})]
+        status = {i: "off" for i in header["fault"]}
     except Exception:
         pass
     sent = d.get("answers") if isinstance(d.get("answers"), dict) else {}
@@ -147,7 +157,8 @@ def post(live, body: bytes) -> tuple[int, dict]:
     asked_s = round(time.perf_counter() - t, 3)
     mark_internal(spec, sections, answers)
     nothing = {str(x) for x in d.get("drew_nothing") or [] if isinstance(x, str)}
-    inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome, drew_nothing=nothing)
+    inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome, drew_nothing=nothing,
+                           status=status)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,
                                   default=str).encode()).hexdigest()[:20]
     with _lock:

@@ -508,7 +508,11 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     for sc in [n for n in names if kinds[n] == "state"]:
         if all(cell(r, sc) in (None, "") for r in rows):
             continue                                 # (a column of no state says none: "all 20 items None" was a takeaway)
-        lv = [_level_of(sc, cell(r, sc)) for r in rows]
+        # (what the engine's status says of a row's item (an open fault: off) is that row's level, whatever word its
+        # state column says: a fact given by the caller, context ``status``)
+        said = (getattr(o, "context", None) or {}).get("status") or {}
+        lv = [said.get(str(cell(r, idcol))) if idcol and said.get(str(cell(r, idcol))) else _level_of(sc, cell(r, sc))
+              for r in rows]
         offs = [i for i, x in enumerate(lv) if x == "off"]
         warns = [i for i, x in enumerate(lv) if x == "warning"]
         # (rows that are the model's parts, of one kind or several (a goal, three stocks, three flows): each off one
@@ -518,14 +522,15 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         for level, idx in (("off", offs), ("warning", warns)):
             # (a row that is a part of the model, by its own id, is named as that part whatever the table's rows are:
             # "goal.unsolved-held is stuck" is the same proposition the loop's drawing says)
-            named = idx if part_rows else [i for i in idx if (row_parts[i][1] or "") in PART_KINDS]
+            named = idx if part_rows else [i for i in idx if (row_parts[i][1] or "") in PART_KINDS
+                                            or (idcol and str(cell(rows[i], idcol)) in said)]
             if named:
                 for i in named[:MAX_ROWS_NAMED]:
                     pid = row_parts[i][0]
                     o.add("state", f"{rows[i][ki]} is {cell(rows[i], sc)}", [f"row:{i}:{sc}", f"row:{i}:{key}"],
                           [pid], row_parts[i][1] or row_role, f"state:{pid}:{level}", {level: SURPRISE[level]},
                           level=level)
-            if len(idx) >= 2 or (idx and not part_rows):
+            if len(idx) >= 2 or (idx and not part_rows and len(named) < len(idx)):
                 share = len(idx) / len(rows)
                 # (parts' rows are each named above: the count of them adds half; raw records, by their share)
                 sur = SURPRISE[level] / 2 if part_rows else SURPRISE[level] * (0.5 + 0.5 * min(1.0, 2 * share))
@@ -648,7 +653,9 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         lo, hi = span
         if tc in ("first", "entered", "started", "created", "since") and hi and lo and hi > lo:
             new = [j for t, j in have if t >= hi - NEW_SHARE * (hi - lo)]
-            if new and len(new) < len(rows):
+            # (a list cut to its first rows of many (total over those shown: "first 20" of 2,977, newest first) is a
+            # sample its cut chose: how many of those are new says what the cut took, never what is new among all)
+            if new and len(new) < len(rows) and total <= len(rows):
                 o.add("sequence", f"{len(new)} {noun}s new in the window's last tenth",
                       [f"row:{j}:{tc}" for j in new], [row_parts[j][0] for j in new], row_role,
                       f"sequence:{over}:{tc}:new", {"new": SURPRISE["new"]}, content=content)

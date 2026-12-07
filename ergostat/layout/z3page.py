@@ -218,7 +218,7 @@ def _graph_of(sections: list[dict], answers: dict) -> dict:
 
 def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,
              fold: int = 860, width: int | None = None, base: str = "", chrome: int = 0,
-             drew_nothing: set | None = None) -> dict:
+             drew_nothing: set | None = None, status: dict | None = None) -> dict:
     """The page's instance from its sections (each ``{key, title, kind, section, label?, projection?}``: ``kind`` the
     component its configuration names) and their answers (by key), with the diagrams' drawn sizes (by key, drawnSize.ts
     ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
@@ -226,7 +226,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
     spans = SPANS.get(band, SPANS["wide"])
     # (the grid the page draws on: its own width when it says it, else the band's; every size fact reads it)
     grid = f"{band}@{int(width)}" if isinstance(width, int | float) and width > 0 else band
-    context = {"base": base, "graph": _graph_of(sections, answers)}
+    # (``status``: what the engine's status says of an item by its id (an open fault: off), a fact of its rows)
+    context = {"base": base, "graph": _graph_of(sections, answers), "status": dict(status or {})}
     cands, asked = [], set()
     for s in sections:
         a = answers.get(s["key"])
@@ -536,8 +537,11 @@ class Model:
             g["members"].append(p["id"])
         for gid, g in self.G.items():
             g.update({k: z3.Int(f"{k}[{gid}]") for k in (("w", "h") if self.master else ("x", "y", "w", "h"))})
-            g.update({"included": z3.Bool(f"included[{gid}]"), "top": z3.Bool(f"top[{gid}]"),
-                      "visible": z3.Bool(f"visible[{gid}]")})
+            # (a section's own names, never a candidate's: its own candidate's id is the section's key, and one name is
+            # one variable in Z3, so "the section is included" was "its own component is chosen", and no other
+            # component of it (KEY~xy, KEY~time-chart ...) could ever be: a scatter of a table was never drawn)
+            g.update({"included": z3.Bool(f"included[section:{gid}]"), "top": z3.Bool(f"top[section:{gid}]"),
+                      "visible": z3.Bool(f"visible[section:{gid}]")})
         for p in self.P:
             i, g = p["id"], self.G[p["group"]]
             v = {"included": z3.Bool(f"included[{i}]"), "legible": z3.Bool(f"legible[{i}]"),

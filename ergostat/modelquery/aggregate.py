@@ -201,7 +201,7 @@ def over_rows(st, s: Step) -> R.Rows:
 
 
 def sql_aggregate(st, s: Step, expr: dict[str, str], types: dict, base: str, params: dict, time_expr: str,
-                  src_cols: list[dict]) -> R.Rows | None:
+                  src_cols: list[dict], of: str = "source") -> R.Rows | None:
     """The aggregation asked of an index (21.2's cost): ``select groups, measures from BASE group by groups``, each
     column by its expression in ``expr`` (a field's subquery, a move's column), the window's buckets bound. None when a
     column has no expression (then it is counted over the rows read)."""
@@ -252,7 +252,7 @@ def sql_aggregate(st, s: Step, expr: dict[str, str], types: dict, base: str, par
             else:
                 merged[k] = v
         out = list(merged.items())
-    src = R.Rows("source", src_cols, [])
+    src = R.Rows(of, src_cols, [])                   # (what it counted: a projection's items, by its name; a move)
     return finish(st, s, out, src, gr)
 
 
@@ -382,7 +382,7 @@ def moved(st, s: Step, steps: list[Step], i: int, ks: list[str], ids: list[str] 
     nxt = steps[j] if j < len(steps) else None
     base = "transitions t where " + " and ".join(wheres)
     if pushable(nxt, set(expr)):
-        got = sql_aggregate(st, nxt, expr, {}, base, params, "t.at", cols)
+        got = sql_aggregate(st, nxt, expr, {}, base, params, "t.at", cols, of="moved")
         if got is not None:
             return got, took + 1
     order = "t.at asc" if ids is not None else "t.at desc"
@@ -573,7 +573,10 @@ def rows_series(st, at) -> dict | None:
             label = ", ".join(str(r[g]) for g in groups)
             for m in measures:
                 # (a count with no group to name it is named by what it counts: "runs", "events", not "count")
-                bare = doc.get("of") if m == "count" and len(measures) == 1 and doc.get("of") not in (None, "aggregate") else m
+                # (by its noun when the step's word is not one: "compared" counts comparisons, R.NOUNS)
+                of = doc.get("of")
+                bare = R.NOUNS.get(of, of) if m == "count" and len(measures) == 1 and of not in (None, "aggregate", "source") \
+                    else m
                 name = (f"{label} {m}" if len(measures) > 1 else label) if label else bare
                 line = lines.setdefault(name, {"name": name, "values": {}, "unit": units.get(m, ""), "measure": m})
                 line["values"][r["time"]] = r[m]

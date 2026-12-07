@@ -228,3 +228,28 @@ def test_a_lifted_no_good_rules_out_exactly_the_first_screens_holding_a_larger_c
         matched = any(all(ge(P[k], t) for k, t in zip(perm, T)) for perm in itertools.permutations(range(len(P)), len(T)))
         counts = all(sum(1 for p in P if any(ge(p, a) for a in A)) >= need for A, need in Z._hall(T))
         assert matched is counts, (T, P)
+
+
+def test_the_engine_faults_are_never_marked_internal_as_upkeep_is():
+    """ergostat's own projections are its upkeep, out of the page's reach; its open faults are a part of its work not
+    being done, counted in the header: in reach, by their projection or by their rows' ids."""
+    from types import SimpleNamespace
+    from ergostat.web.layout_solve import mark_internal
+    secs = [{"key": "items:ergostat.question", "query": "q1", "projection": "ergostat.question"},
+            {"key": "items:ergostat.fault", "query": "q2", "projection": "ergostat.fault"},
+            {"key": "x", "query": "q"}]
+    ans = {"x": {"columns": ["id", "state"], "rows": [["ergostat.fault/evaluating", "open"]]}}
+    mark_internal(SimpleNamespace(items={}), secs, ans)
+    assert [s.get("internal") for s in secs] == [True, False, None]
+
+
+def test_every_component_of_a_section_can_be_chosen_not_only_its_own():
+    """A section's answer is offered in each component that draws it (``KEY~component``); the section's variables are
+    its own, so choosing another component than the one its configuration names is a choice the model can make (they
+    shared the own candidate's names, and no ``KEY~...`` was ever drawn: a table's scatter, a series' table)."""
+    inst = page()
+    M = Z.Model(inst, Z.settings_of(None))
+    others = [p["id"] for p in M.P if "~" in p["id"]]
+    assert others, [p["id"] for p in M.P]
+    for pid in others:
+        assert M.check([M.V[pid]["included"]], 30) == z3.sat, pid

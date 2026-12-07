@@ -145,7 +145,10 @@ def column_drops(c: dict) -> list[list[str]]:
     have = {str(x["name"]): x for x in cols if not x.get("blank")}
     ident = sorted((n for n in ("name", "title", "id") if n in have),
                    key=lambda n: ((have[n].get("chars") or {}).get("max") or 0))[:1]
-    keys = ident + [n for n in ("state", "status", "value") if n in have]
+    # (a column the engine marks a measure is the row's value however it is named: "count by state"'s narrowest kept
+    # its state alone, the counts it was asked for left out)
+    keys = ident + [n for n in ("state", "status", "value") if n in have] + \
+        [n for n, x in have.items() if x.get("role") == "measure" and n not in ident + ["state", "status", "value"]]
     rest = [str(x["name"]) for x in cols if str(x["name"]) not in keys]
     if keys and rest and len(cols) > 2 and (not out or set(out[-1]) != set(rest)):
         out.append(list(dict.fromkeys(names + rest)))

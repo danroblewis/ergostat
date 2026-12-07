@@ -336,3 +336,16 @@ def test_a_column_of_no_state_says_nothing():
          "columns": [{"name": "id"}, {"name": "state"}, {"name": "first", "type": "time"}]}
     got = T.takeaways_for({"id": "p", "query": "all | projection routed-ticket | items | as table", "answer": a}, {})
     assert not [t for t in got if t["kind"] == "state"]
+
+
+def test_an_item_the_engine_status_calls_off_is_named_off_whatever_its_state_word():
+    """An open engine fault's row says "open", an ordinary item's word; the engine's status (the header's engine
+    faults) is the fact that it is off: given as context ``status``, the row is named off, once."""
+    cols = [{"name": "id", "type": "text", "role": "link"}, {"name": "state", "type": "text", "role": "dim"},
+            {"name": "first", "type": "time"}, {"name": "last", "type": "time"}]
+    a = {"shape": "table", "columns": cols, "rows": [["ergostat.fault/accept-all/x", "open", 1000.0, 2000.0]], "total": 1}
+    q = "all | projection ergostat.fault | items | where state = 'open' | as table"
+    assert not [t for t in tk(a, q) if t.get("level") == "off"]
+    off = [t for t in tk(a, q, status={"ergostat.fault/accept-all/x": "off"}) if t.get("level") == "off"]
+    assert [t["says"] for t in off] == ["ergostat.fault/accept-all/x is open"]
+    assert off[0]["importance"] >= 6

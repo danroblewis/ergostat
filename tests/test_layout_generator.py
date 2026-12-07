@@ -18,9 +18,9 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 544, "aws-goal": 183, "aws-goals": 337, "aws-overview": 449, "aws-projection": 93,
-          "aws-q-goal": 69, "aws-q-projection": 26, "aws-q-system": 186, "aws-tickets": 234, "farm-goals": 382,
-          "farm-overview": 334, "farm-projection": 332, "farm-q-projection": 83, "farm-q-system": 196}
+COUNTS = {"aws-agents": 550, "aws-goal": 185, "aws-goals": 346, "aws-overview": 449, "aws-projection": 96,
+          "aws-q-goal": 69, "aws-q-projection": 26, "aws-q-system": 186, "aws-tickets": 234, "farm-goals": 391,
+          "farm-overview": 334, "farm-projection": 341, "farm-q-projection": 83, "farm-q-system": 196}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
 #  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07;
@@ -30,7 +30,8 @@ COUNTS = {"aws-agents": 544, "aws-goal": 183, "aws-goals": 337, "aws-overview": 
 #  which columns a table shows a choice (generator.column_drops: a blank column, a repeat of another, one value for
 #  every row, long text, up to four left out in turn besides the blank; and one naming column with its state and value
 #  alone; a narrow table keeps its rows' state column; a key column that repeats another qualified, or one word for
-#  every row, may go too; a log with no page draws all its events, its height steps up to all of them): 2026-12-07)
+#  every row, may go too; a log with no page draws all its events, its height steps up to all of them): 2026-12-07;
+#  the narrowest set keeps a column the engine marks a measure (count by state kept its state alone): more, 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -200,3 +201,14 @@ def test_a_rows_quantity_column_may_go_and_is_not_said_twice():
     keys = [t["key"] for t in T.takeaways_for({"id": "p", "query": "$system | stocks | forecast | as table",
                                                "answer": a}, {"graph": {"nodes": {"stock.routed-tickets": "stock"}}})]
     assert "value:stock.routed-tickets" in keys and "value:stock.routed-tickets:level" not in keys
+
+
+def test_the_narrowest_column_set_keeps_a_measure_as_the_rows_value():
+    """``count by state``: the narrowest set keeps the state and the count (the engine's measure), never the state
+    alone with the counts it was asked for left out (the demo, 2026-12-07)."""
+    from ergostat.layout.characteristics import characteristics
+    cols = [{"name": "state", "type": "text", "role": "dim"}, {"name": "projection", "type": "text", "role": "dim"},
+            {"name": "count", "type": "number", "role": "measure"}]
+    rows = [["closed", "ticket", 2741], ["new", "ticket", 8], ["open", "ticket", 19], ["none", "routed-ticket", 2303]]
+    drops = g.column_drops(characteristics({"shape": "table", "columns": cols, "rows": rows, "total": 4}))
+    assert drops and not any("count" in d for d in drops), drops

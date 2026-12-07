@@ -41,6 +41,11 @@ class Rows:
         return [c["name"] for c in self.columns]
 
 
+# each kind of rows whose step's word is not the noun of what a row is: what a count of them is named by ("compared |
+# count by time" draws a line of comparisons, not one called "compared"); a kind not here is named by its own word
+NOUNS = {"compared": "comparisons", "moved": "moves", "refused": "refusals"}
+
+
 def col(name: str, type_: str = "text", role: str | None = None, cls: str = COMPILED, unit: str = "") -> dict:
     return {"name": name, "type": type_, **({"role": role} if role else {}), "class": cls, **({"unit": unit} if unit else {})}
 

@@ -45,7 +45,12 @@ BOXES = r"""() => {
   if (over > 1) out.push(`the page scrolls ${over} px sideways`);
   return out;
 }"""
-STILL = "[...document.querySelectorAll('svg.canvas .viewport')].map((v) => v.getAttribute('transform')).join('|') + '#' + document.querySelectorAll('#main article.panel').length"
+# (and each panel's size, and nothing still loading: under load an answer that came after the drawings were still for a
+# second and a half grew its panel after the page was judged, a 7 px overflow on /query?q=all measured mid-layout)
+STILL = ("[...document.querySelectorAll('svg.canvas .viewport')].map((v) => v.getAttribute('transform')).join('|') + '#' + "
+         "[...document.querySelectorAll('#main article.panel')].map((p) => p.scrollWidth + 'x' + p.scrollHeight + "
+         "'/' + p.clientWidth + 'x' + p.clientHeight).join(',') + "
+         "(document.querySelector('#main [aria-busy=\"true\"]') ? '#busy' + Date.now() : '')")
 
 
 def _settled(pg) -> None:
