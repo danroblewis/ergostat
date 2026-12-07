@@ -13,13 +13,14 @@ model query's steps, readings and shapes, with a cookbook).
 - **A page is a dashboard of panels.** Every page, ergostat's own and the owner's, is a dashboard: a title, optional
   `variables:`, and a list of panels. Never hand-build a page, a header or a section outside the panel system.
 - **A panel is a query, a component and its options:** `{panel: COMPONENT, query: ..., draw: {...}}`, plus how it
-  sits (`title`, `note`, `says`, `size`, `fit`, `quiet`, `views`: drawn only beside these diagram views, dynamics, blocks or
+  sits (`title`, `note`, `says`, `size`, `fit`, `quiet`, `none_is_answer`, `views`: drawn only beside these diagram views, dynamics, blocks or
   process, on a page that switches between them) and what it does when used (`on`, `axis`, `repeat`, `live`).
   These are every key a panel takes (`spec/dashboards.py` `PANEL_KEYS`, and a kind's own: a diagram's `system`,
   `controls`, `compact`). The query makes a data set of one of the Bible's shapes; the component draws that shape;
   `draw:` configures it ([Bible 4.3](DESIGN-BIBLE.md#43-a-use-case-is-a-configuration)). `size` is `s`, `m`, `l` or
   `full` (a third, half, two thirds, the row); `fit: true` makes it as tall as what it shows; `quiet: true` leaves it
-  out while it has nothing to say.
+  out while it has nothing to say; `none_is_answer: true` says its empty words answer its question ("Nothing waits for
+  you."), so an empty answer stays on the page (without it the solver leaves an empty panel off: SOLVER-RULES.md).
 - **`says:` is a panel's words filled from its answer**, under its title in its `note:`'s place (when nothing can be
   said, the `note:` is shown). Any panel takes it; `check` reads it (`spec/dashboards.py` `_says`); the page fills it
   (`web/ui/src/lib/says.ts`). It is a template, never code:

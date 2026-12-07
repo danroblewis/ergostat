@@ -22,17 +22,19 @@ dashboards:
   watch:
     title: Watch board
     panels:
-      - {panel: table, title: Asks for me, query: {model: "all | attention | as table"}, size: m,
+      - {panel: table, title: Asks for me, query: {model: "all | attention | as table"}, size: m, none_is_answer: true,
          draw: {group: [group], group_head: "{heading}", columns: [word, {name: link, title: what, format: link, to: path,
                 text: "{what}"}, says, {name: stops at link, title: where it stops, format: link, to: path,
                 text: "{stops at}"}]}}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, draw: {legend: true}, size: m}
-      - {panel: table, title: Feedback, query: {model: "all | loops | show loop, name, polarity, closes, drawn | as table"}, size: s}
+      - {panel: table, title: Feedback, query: {model: "all | loops | show loop, name, polarity, closes, drawn | as table"}, size: s,
+         none_is_answer: true}
       - {panel: table, title: Control, query: {model: "all | where kind = goal | show name, state, keeps, r, value | as table"},
          draw: {columns: [{name: name, format: link, to: goal}, state, keeps, r, value]}, size: s}
       - {panel: document, title: Runbook, query: {model: "all | goal inbox-short | where kind = goal | show state, keeps, why, remedy | as document"}, draw: {format: fields}, size: m}
       - {panel: table, title: Parts, query: {model: "all | goal inbox-short | parts | as table"}, size: m}
-      - {panel: table, title: Proposed, query: {model: "all | goal inbox-short | proposals | as table"}, draw: {answer: control, columns: [kind, title, {name: actions, format: actions}], empty: "Nothing proposed."}, size: full, fit: true}
+      - {panel: table, title: Proposed, query: {model: "all | goal inbox-short | proposals | as table"}, draw: {answer: control, columns: [kind, title, {name: actions, format: actions}], empty: "Nothing proposed."}, size: full, fit: true,
+         none_is_answer: true}
 """
 KINDS = ("table", "document")
 

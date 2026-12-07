@@ -35,9 +35,11 @@ def test_the_header_and_the_diagram_say_the_sensor_is_failing(site, browser):
     node = pg.locator('.node.unmeasured[data-id="stock:mission"]')
     node.wait_for(timeout=WAIT)
     node.click()
-    pg.wait_for_selector(".unmeasured-note", timeout=WAIT)
-    note = pg.locator(".unmeasured-note").inner_text()
-    assert "Unmeasured." in note and "its last 3 reads failed" in note and "Never read." in note
+    # its side panel (a part's detail, a dashboard of its kind's panels: its Unmeasured panel) says why
+    unmeasured = pg.locator("#detail article.panel[data-panel='unmeasured']")
+    unmeasured.locator("tbody tr").first.wait_for(timeout=WAIT)
+    note = unmeasured.inner_text()
+    assert "Unmeasured" in note and "mission.main" in note and "it printed nothing" in note and "never" in note, note
     assert "around=stock%2Fmission" in pg.locator("#sensors-failing").get_attribute("href")   # the diagram around it
     assert pg.locator("#waits").count() == 0                                   # a fault, not a decision: not "for you"
     assert settled(pg) == []

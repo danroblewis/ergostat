@@ -904,6 +904,7 @@
       "flex": "says",
       "empty": "Nothing needs attention."
      },
+     "none_is_answer": true,
      "why": "a union: everything in this system that needs attention (its agents' faults too), beside its goals"
     },
     {
@@ -1892,6 +1893,7 @@
      "name": "Waiting for you",
      "size": "full",
      "fit": true,
+     "none_is_answer": true,
      "query": {
       "model": "($slice; all) | inbox | where state = waiting | sort asked | as decisions"
      },

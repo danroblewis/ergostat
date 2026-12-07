@@ -7,13 +7,14 @@ import { splitPipes } from "./solve";
 import { layeredOf } from "./split";
 import { elementCharsOf } from "./elements/chars";
 import { saysOf, templateChars } from "../says";
+import { notADiagram } from "../../components/diagram/model";
 import type { Accept, Emit, PanelFacts, Scope } from "./description";
 import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
 /** The kinds the vocabulary describes (forms, sizes and skeletons by arithmetic): the rest are estimates. */
 export const VOCAB_KINDS = new Set<string>(["table", "stat", "time-chart", "spans", "document", "diagram", "graph", "log", "bars", "decisions"]);
 
-type Def = { id?: string; panel: string; title?: string; inRow?: string; quiet?: boolean; size?: string; query?: unknown; fit?: boolean;
+type Def = { id?: string; panel: string; title?: string; inRow?: string; quiet?: boolean; none_is_answer?: boolean; size?: string; query?: unknown; fit?: boolean;
   tall?: boolean; note?: unknown; says?: unknown; axis?: string;
   draw?: Record<string, unknown>; on?: Record<string, unknown>; [k: string]: unknown };
 
@@ -149,7 +150,13 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     for (const x of dims.values()) accepts.push({ dim: x.dim, at: "rows", columns: x.cols });
     if (partsLevel(text, kind) && !dims.has("system")) accepts.push({ dim: "system", at: "parts", columns: ["system"] });
   }
-  const told = informationOf(def, kind, result, rows, cols);
+  const told0 = informationOf(def, kind, result, rows, cols);
+  // (its answer is none, said in its words: the Inbox's "Nothing waits for you." answers the page's question; a
+  // placeholder ("no readings in the window yet") is the panel with nothing to draw. Declared by the panel
+  // (`none_is_answer`), read only when its answer is empty now)
+  const noneSaid = !!def.none_is_answer && !silent && !!result && !result.error && !Array.isArray(def.query)
+    && ((!rows.length && !series && !countOf((result as { nodes?: unknown }).nodes) && !countOf((result as { events?: unknown }).events)) || told0.info === 0);
+  const told = noneSaid ? { info: 1, said: "its answer is none, said in its words", prose: false } : told0;
   const textLen = kind === "document" ? rows.slice(0, 3).reduce((a, r) => a + Object.values(r).reduce<number>((b, v) => b + String(v ?? "").length, 0), 0) : 0;
   const ns0 = (result as { nodes?: unknown } | undefined)?.nodes;
   const loop = kind === "diagram" && Array.isArray(ns0) && (ns0 as { role?: string; kind?: string }[]).some((n) => n.role === "comparator" || n.kind === "sum");
@@ -170,13 +177,21 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     nodes: countOf((result as { nodes?: unknown } | undefined)?.nodes),
     rows: rows.length, columns: cols.length, lanes, series, text: textLen, tiles: kind === "stat" ? Math.max(rows.length, series) : 0, silent,
     origin, view: typeof (def as { solverView?: unknown }).solverView === "string" ? String((def as { solverView?: unknown }).solverView) : viewOf(text, kind, entity),
-    // (a panel of several queries is probed by its first alone: never judged empty from it)
-    empty: (!Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !countOf((result as { nodes?: unknown }).nodes) && !countOf((result as { events?: unknown }).events) && kind !== "document")
-      || (!silent && told.info === 0),
+    // (a panel of several queries is probed by its first alone: never judged empty from it; a panel whose empty words
+    // are its question's answer, `none_is_answer`, says "none" as its answer: information, never nothing to draw)
+    // (a process map with no move in the window draws its known moves, from all its record, faint: something to draw)
+    // (an answer of a shape its component cannot draw, a diagram of a series, is not empty: the panel says what it
+    // needs, a fault its author must see)
+    empty: !noneSaid && !(kind === "diagram" && !!result && !result.error && !!notADiagram(def.query, [result as { shape?: unknown }])) && ((!Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !countOf((result as { nodes?: unknown }).nodes) && !countOf((result as { events?: unknown }).events) && !countOf((result as { known?: unknown }).known) && kind !== "document")
+      || (!silent && told.info === 0)),
+    ...(noneSaid ? { none: true } : {}),
     info: told.info, ...(told.said ? { infoSaid: told.said } : {}), ...(told.prose ? { prose: true } : {}),
     // (the page's head: a document with crumbs or the page's top heading, or the page's query bar, pinned first, full
     // width, never folded)
     head: (kind === "document" && (!!draw.crumbs || draw.heading === top)) || ["page-query"].includes(kind),
+    // (the page's query bar: first of the heads, above the page's summary document: the page's query is first on every
+    // page, lib/pageQuery.ts)
+    ...(kind === "page-query" ? { query: true } : {}),
     ...((def as { solverLead?: unknown }).solverLead ? { lead: true } : {}), splits, emits, accepts, importance, why, sig: (text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`) + (typeof draw.part === "number" ? ` #part ${draw.part}` : ""),
     ...queriesOf(def.query), ...elementsOf(kind, result),
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,

@@ -317,7 +317,7 @@ OWN = {
     "ergostat.inbox": [
         Q("waiting", "What waits for me to decide?", "($slice; all) | inbox | where state = waiting | sort asked "
           "| as decisions", "decisions", {"answer": "inbox", "why": "root", "link": "entry",
-                                          "empty": "Nothing waits for you."}, of="none"),
+                                          "empty": "Nothing waits for you."}, of="none", none_is_answer=True),
     ],
 }
 PERSPECTIVES = ("since", "progress", "forecast", "focus")

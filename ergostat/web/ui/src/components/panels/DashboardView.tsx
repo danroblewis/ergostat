@@ -279,13 +279,20 @@ function writtenOf(panels: PanelDef[], viewport: number): Written {
   const ps = panels.filter((d) => !isRow(d));
   const SPAN: Record<string, number> = { s: 4, m: 6, l: 8, full: 12 };
   const span = (d: PanelDef) => { const n = SPAN[String(d.size || "m")] ?? 6; return viewport <= 640 ? 12 : viewport <= 900 ? (n <= 6 ? 6 : 12) : n; };
-  const reads = (t: string, n: string) => t.includes(`$${n} `) || t.includes(`$${n})`) || t.endsWith(`$${n}`);
+  // (a name a query reads, in any of its sources: a model query's or the record's `$name`, SQL's `:name`)
+  const textsOf = (q: unknown): string[] => (Array.isArray(q) ? q : [q]).flatMap((e) => (e && typeof e === "object"
+    ? ["model", "sql", "promql", "events"].map((k) => (e as Record<string, unknown>)[k]).filter((x): x is string => typeof x === "string") : []));
+  const word = /[A-Za-z0-9_-]/;
+  const reads = (q: unknown, n: string) => textsOf(q).some((t) => ["$", ":"].some((p) => {
+    for (let i = t.indexOf(p + n); i >= 0; i = t.indexOf(p + n, i + 1)) if (!word.test(t[i + 1 + n.length] ?? "")) return true;
+    return false;
+  }));
   const links: Written["links"] = [];
   for (const d of ps) for (const [k, v] of Object.entries(d.on || {})) {
     const set = v && typeof v === "object" ? (v as { set?: unknown }).set : undefined;
     if (!set) continue;
     const names = (Array.isArray(set) ? set : [set]).map(String);
-    const readers = ps.filter((r) => r !== d && names.some((n) => reads(modelText(r.query) || "", n))).map((r) => String(r.id));
+    const readers = ps.filter((r) => r !== d && names.some((n) => reads(r.query, n))).map((r) => String(r.id));
     if (readers.length) links.push({ names, writer: String(d.id), gesture: k === "drag" ? "drag" : "click", readers });
   }
   const height = (d: PanelDef) => Number((d.draw as Record<string, unknown> | undefined)?.height);
@@ -370,7 +377,7 @@ type PlanSection = { section: string; query: string; ask: string; projection?: s
 /** A question the base query's kind offers (modelquery/candidates.py): its query, component and options, the line it
  *  answers, the purposes it serves, and the names it sets by a gesture (`on`, `sets`) or reads (`reads`). */
 type Offered = { id: string; says: string; query: string; panel: string; draw?: Record<string, unknown>; purpose?: string[];
-  head?: boolean; quiet?: boolean; fit?: boolean; on?: PanelDef["on"]; sets?: Record<string, string>; reads?: string[]; importance?: number; lead?: boolean;
+  head?: boolean; quiet?: boolean; none_is_answer?: boolean; fit?: boolean; on?: PanelDef["on"]; sets?: Record<string, string>; reads?: string[]; importance?: number; lead?: boolean;
   /** the scope graph's (candidates.py `scoped`): the part it is about, and the question it is a scoped version of */
   scope?: { id: string; view: string; elements: string[]; parts: string[] }; question?: string };
 type Plan = { sections: PlanSection[]; candidates: Offered[]; kind?: string };
@@ -404,7 +411,8 @@ function candidatesOf(first: Map<string, Result>, base: string | undefined, word
     // (a scoped question counts as the question it is a version of: a drawing as its view, the rest as the whole's)
     const view = c.scope ? (["dynamics", "control", "process"].includes(String(c.question)) ? String(c.question) : `${whole?.kind || "q"}:${c.question || c.id}`) : `${whole?.kind || "q"}:${c.id}`;
     out.push({ panel: c.panel, id: `q-${c.id}`, title: c.says, size: "full", solverView: view, ...(c.scope ? { solverScope: c.scope } : {}),
-      ...(c.fit ? { fit: true } : {}), ...(c.quiet ? { quiet: true } : {}), ...(c.draw && Object.keys(c.draw).length ? { draw: c.draw } : {}),
+      ...(c.fit ? { fit: true } : {}), ...(c.quiet ? { quiet: true } : {}),
+      ...(c.none_is_answer ? { none_is_answer: true } : {}), ...(c.draw && Object.keys(c.draw).length ? { draw: c.draw } : {}),
       ...(c.on ? { on: c.on } : {}), ...(c.sets ? { solverSets: c.sets } : {}), ...(c.reads ? { solverReads: c.reads } : {}),
       ...(typeof c.importance === "number" ? { solverImportance: c.importance } : {}), ...(c.lead ? { solverLead: true } : {}),
       query: { ...words, model: c.query } } as PanelDef);
@@ -495,8 +503,11 @@ type Drawable = Pick<Layout, "band" | "order" | "links" | "folded" | "gap"> & {
 
 /** A remembered layout as one to draw, when it can be drawn as it was: its links whole, and every panel it placed
  *  still the page's (a given one) or remembered with it (a candidate). */
-function drawable(r: Remembered | null, given: PanelDef[]): Drawable | null {
+function drawable(r: Remembered | null, given: PanelDef[], asked: string[]): Drawable | null {
   if (!r || !r.full || !r.gap || !r.band) return null;
+  // (laid out for the panels the page gives now, no more and no fewer: a panel added since (the editor's), or taken
+  // away, is a new page, solved afresh; a layout remembered before this was said is taken for none of them)
+  if (!r.given || r.given.length !== asked.length || !asked.every((id) => r.given!.includes(id))) return null;
   const cands = (r.cands || []) as PanelDef[];
   const ids = new Set([...given, ...cands].map((d) => String(d.id)));
   if (!r.order.every((id) => ids.has(id))) return null;
@@ -559,6 +570,13 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     // (base query alone: no panel the YAML gives, only the pinned ones: the page's query bar, when it has one)
     return bare ? { ...b, panels: b.panels.filter((d) => !isRow(d) && PINNED.has(String(d.panel ?? d.kind))), planFrom: b.panels } : { ...b, planFrom: b.panels };
   }, [JSON.stringify(panels), JSON.stringify(variables || {}), bare]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (the panels the page gives, each by its id and what it asks and draws: a layout remembered for others is not this
+  // page's: the Query page's one panel asks a new query under the same id)
+  const askedIds = useMemo(() => base.panels.filter((d) => !isRow(d))
+    // (what it asks is its query's text, never the words the page binds into it: a choice in the address is the same
+    // page)
+    .map((d) => `${d.id}#${hash(JSON.stringify([d.panel ?? d.kind, (Array.isArray(d.query) ? d.query : [d.query]).map((q) => (q && typeof q === "object"
+      ? ["model", "sql", "promql", "events", "preset"].map((k) => (q as Record<string, unknown>)[k] ?? null) : q ?? null))]))}`).sort(), [base]);
   const [firstBase, setFirst] = useState<Map<string, Result> | null>(null);
   // (a repeated row's panels, probed in its first copy's scope: each row's answers, by its id)
   const repeated = useMemo(() => repeatedOf(base.panels), [base]);
@@ -671,7 +689,10 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const fixed = writtenOf([...P, ...C], 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
     // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
     const yamlRead = new Set(fixed.flatMap((f) => f.readers));
-    for (const f of facts) if (yamlRead.has(f.id)) f.accepts = [];
+    // (and its answer waits on that choice: empty before the choice is made says nothing of what it will show, so it
+    // is not a panel with nothing to draw (the page is laid out once, the choice made after): its empty words say
+    // what to choose)
+    for (const f of facts) if (yamlRead.has(f.id)) { f.accepts = []; if (f.empty) { f.empty = false; f.waits = true; } }
     const page: Page = { panels: facts, width: band.width, fold, last, fixed };
     // (for the experiment: what it is given, before it is solved, so a page that fails can be solved again outside it)
     window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { width: band.width, fixed,
@@ -703,13 +724,13 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
         seenBy.searched = got.layout;
         seenBy.workerMs = got.ms;
         seenBy.roundTripMs = performance.now() - t1;
-        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+        layoutSeen(pageKey, band.band, { ...remember(got.layout), given: askedIds, key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
       });
     } else {
       seenBy.searched = "known";
       if (solverBackend() && SEARCHED.has(cacheKey)) queueMicrotask(() => setLive({ key: cacheKey, layout: SEARCHED.get(cacheKey)! }));
       // (the layout drawn is the remembered one: kept as seen, written only if it changed)
-      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), given: askedIds, key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
     }
     (layout as Layout & { key?: string }).key = cacheKey;
     return layout;
@@ -751,8 +772,15 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   const rememberedHere = memory?.[band?.band ?? "wide"];
   const remembered = !solverBackend() && band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === layoutVersion()
     && sameScoring(rememberedHere, scoringSetting())
-    ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels) : null;
+    ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels, askedIds) : null;
   if (remembered && !painted.current) painted.current = remembered;
+  // (a page of one thing remembers one layout for every thing of its kind: drawn at once, it is another thing's
+  // answers' layout. Once this one's answers are known, a remembered layout that leaves off a panel this page has
+  // something to show in gives way to the one solved for them: one move, never a panel with an answer hidden)
+  if (painted.current && solved) {
+    const kept = new Set([...painted.current.order, ...painted.current.folded]);
+    if ([...solved.order, ...solved.folded].some((id) => !kept.has(id))) painted.current = null;
+  }
   const shown = (solverBackend() && live && solved && live.key === (solved as Layout & { key?: string }).key && live.layout) || (painted.current ?? solved);
   if (!shown) {
     return (
@@ -864,7 +892,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   const style = { ["--solved-row-gap" as string]: `${shown.gap.row}px`, ["--solved-col-gap" as string]: `${shown.gap.column}px`, ["--solved-group-gap" as string]: `${shown.gap.group}px` };
   return (
     <div ref={box} className={explaining ? "explain-host" : undefined}>{probing}<DashboardScope variables={vars} scope={scope} read={[...new Set([...(read0 || []), ...read])]}>
-      <div className="dash-arrange dash-solved" data-band={shown.band} data-from={painted.current ? "remembered" : "solved"} style={style as CSSProperties}>
+      <div className="dash-arrange dash-solved" data-band={shown.band} data-laid={painted.current ? "remembered" : "solved"}
+        style={style as CSSProperties}>
         <DashboardView panels={ordered} every={every} refreshKey={refreshKey} tools={tools ? (def) => tools(def) : undefined}
           lead={lead} />
       </div>

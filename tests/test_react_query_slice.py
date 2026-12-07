@@ -20,7 +20,7 @@ import pytest
 from ergostat import model as mdl
 from ergostat import web
 from ergostat.store import Project
-from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+from tests.test_react_pages import EXAMPLE, WAIT, browser, open_slice_more, opened, project_with_items, settled  # noqa: F401
 
 pytestmark = pytest.mark.slow
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,14 +48,20 @@ def sections(pg) -> list[str]:
 def test_a_bare_slice_draws_its_sections_and_says_their_counts(browser, site):
     pg = opened(browser, site + "/query?q=all")
     pg.locator("[data-testid='slice-view']").wait_for(timeout=WAIT)
+    open_slice_more(pg)                                # (each section: laid out, or folded under "More in this slice")
     pg.locator(".slice-section[data-section='parts'] [data-testid='slice-count']", has_text="parts").wait_for(timeout=WAIT)
     pg.wait_for_function("() => !!document.querySelector(\"[data-testid='slice-times']\")?.dataset.allMs",
                          timeout=WAIT)
     got = sections(pg)
     order = ["dynamics", "control", "process", "parts", "items", "readings", "events", "runs"]
     assert {"dynamics", "control", "parts", "events"} <= set(got), got
-    assert [order.index(s) for s in got] == sorted(order.index(s) for s in got), "12.2's order, the diagrams first"
+    # (where each is drawn is the solver's; the index names them in 12.2's order, the diagrams first)
+    named = pg.locator("[data-testid='slice-index'] [data-index]").evaluate_all("xs => xs.map(x => x.dataset.index)")
+    assert [order.index(s) for s in named] == sorted(order.index(s) for s in named), named
     # each drawn section says its count in the engine's words, and is drawn by its panel
+    # (a section folded under "More in this slice" asks its count once opened: each answered)
+    pg.wait_for_function("() => [...document.querySelectorAll(\".slice-section:not([hidden]) [data-testid='slice-count']\")]"
+                         ".every(c => c.innerText.trim() && c.innerText.trim() !== 'Asking…')", timeout=WAIT)
     counts = pg.locator(".slice-section:not([hidden]) [data-testid='slice-count']").all_inner_texts()
     assert all(c.strip() and c.strip() != "Asking…" for c in counts), counts
     assert "first" in pg.locator(".slice-section[data-section='events'] [data-testid='slice-count']").inner_text() \
@@ -81,6 +87,7 @@ def test_a_bare_slice_draws_its_sections_and_says_their_counts(browser, site):
 
 def test_a_narrowing_step_is_query_text_that_edits_the_box_and_runs(browser, site):
     pg = opened(browser, site + "/query?q=all")
+    open_slice_more(pg)
     step = pg.locator(".slice-section[data-section='parts'] .slice-step-add", has_text="| goals")
     step.wait_for(timeout=WAIT)
     assert "add to the query" in (step.get_attribute("title") or "").lower()
@@ -88,22 +95,29 @@ def test_a_narrowing_step_is_query_text_that_edits_the_box_and_runs(browser, sit
     step.click()
     pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all | goals'", timeout=WAIT)
     pg.locator(".query-box .cm-content", has_text="all | goals").wait_for(timeout=WAIT)
-    pg.locator(".slice-section[data-section='parts'] [data-testid='slice-count']", has_text=re.compile(r"^\d+ parts?\.$")).wait_for(timeout=WAIT)
+    count = pg.locator(".slice-section[data-section='parts'] [data-testid='slice-count']", has_text=re.compile(r"^\d+ parts?\.$"))
+    count.wait_for(state="attached", timeout=WAIT)     # (the new slice's: laid out, or under "More in this slice")
+    open_slice_more(pg)
+    count.wait_for(timeout=WAIT)
     pg.go_back()                                       # Back: the slice before the step
     pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all'", timeout=WAIT)
-    pg.locator(".slice-section[data-section='dynamics']").wait_for(timeout=WAIT)
+    dynamics = pg.locator(".slice-section[data-section='dynamics']")
+    dynamics.wait_for(state="attached", timeout=WAIT)
+    open_slice_more(pg)                                # (laid out, or under "More in this slice")
+    dynamics.wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
 
 def test_a_headings_as_keeps_that_section_alone_and_runs(browser, site):
     pg = opened(browser, site + "/query?q=all")
+    open_slice_more(pg)
     head = pg.locator(".slice-section[data-section='control'] [data-testid='slice-heading']")
     head.wait_for(timeout=WAIT)
     assert "| as control" in head.inner_text()
     head.click()
     pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all | as control'", timeout=WAIT)
-    pg.locator(".query-drawn .panel-form-diagram").wait_for(timeout=WAIT)
+    pg.locator(".query-drawn .panel-form-diagram").first.wait_for(timeout=WAIT)   # (a part a panel, when not connected)
     assert pg.locator("[data-testid='slice-view']").count() == 0
     assert pg.get_by_role("button", name="Add to a dashboard…").is_enabled()
     assert settled(pg) == []
@@ -115,7 +129,9 @@ def test_a_fork_draws_its_members_in_the_order_written(browser, site):
     pg.locator("[data-testid='slice-view']").wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelectorAll('.slice-section').length === 2", timeout=WAIT)
     names = pg.locator(".slice-section").evaluate_all("ss => ss.map(s => s.dataset.section)")
-    assert names == ["runs | table", "control"], names
+    assert sorted(names) == ["control", "runs | table"], names                  # (where each is drawn: the solver's)
+    named = pg.locator("[data-testid='slice-index'] [data-index]").evaluate_all("xs => xs.map(x => x.dataset.index)")
+    assert named == ["runs | table", "control"], named                          # named in the order written
     assert pg.get_by_role("button", name="Add to a dashboard…").is_disabled()
     assert settled(pg) == []
     pg.close()
@@ -142,7 +158,8 @@ def test_a_goals_loop_row_on_the_query_page_shows_its_values_live(browser, site)
 
 
 def _values_shown(pg, scope: str) -> bool:
-    return pg.locator(f"{scope} .canvas-wrap").evaluate("w => !w.classList.contains('values-off')")
+    """Whether every drawing (each part, where its parts are not connected) shows its values."""
+    return all(pg.locator(f"{scope} .canvas-wrap").evaluate_all("ws => ws.map(w => !w.classList.contains('values-off'))"))
 
 
 def test_values_off_means_the_symbols_alone_on_dynamics_and_control_alike(browser, site):
@@ -151,17 +168,20 @@ def test_values_off_means_the_symbols_alone_on_dynamics_and_control_alike(browse
     pg = opened(browser, site + "/query?q=" + quote("all | as dynamics"))
     pg.locator(".query-drawn .canvas-wrap .sd-value.live").first.wait_for(timeout=WAIT)
     assert _values_shown(pg, ".query-drawn")
-    pg.locator(".query-drawn .diagram-values").click()
-    pg.wait_for_function("() => document.querySelector('.query-drawn .canvas-wrap').classList.contains('values-off')",
+    for b in pg.locator(".query-drawn .diagram-values").all():
+        b.click()
+    pg.wait_for_function("() => [...document.querySelectorAll('.query-drawn .canvas-wrap')].every(w => w.classList.contains('values-off'))",
                          timeout=WAIT)
     assert not pg.locator(".query-drawn .sd-value.live").first.is_visible()
     pg.goto(site + "/query?q=" + quote("all | as control"))
-    pg.locator(".query-drawn .canvas-wrap .bd-node").first.wait_for(timeout=WAIT)
+    # (each part drawn: a goal's loop as its row, the rest as blocks)
+    pg.locator(".query-drawn .canvas-wrap .bd-node, .query-drawn .canvas-wrap .lr-loop").first.wait_for(timeout=WAIT)
     vals = pg.locator(".query-drawn .diagram-values")
-    assert vals.get_attribute("aria-pressed") == "true"
-    vals.click()
-    pg.wait_for_function("() => document.querySelector('.query-drawn .diagram-values')?.getAttribute('aria-pressed') "
-                         "=== 'false'", timeout=WAIT)
+    assert {v.get_attribute("aria-pressed") for v in vals.all()} == {"true"}
+    for v in vals.all():
+        v.click()
+    pg.wait_for_function("() => [...document.querySelectorAll('.query-drawn .diagram-values')].every(v => v.getAttribute('aria-pressed') "
+                         "=== 'false')", timeout=WAIT)
     assert not _values_shown(pg, ".query-drawn")
     assert settled(pg) == []
     pg.close()
@@ -242,12 +262,12 @@ def test_several_stuck_loops_show_where_each_stops_and_the_failing_block(browser
     notes.first.wait_for(timeout=WAIT)
     goals = notes.evaluate_all("ns => ns.map(n => n.dataset.goal)")
     assert set(goals) == {"model-fits", "tasks-running-held"}, goals
-    assert "no slot free" in notes.filter(has_text="tasks-running-held").inner_text()
+    assert "no slot free" in notes.filter(has_text="tasks-running-held").first.inner_text()
     # one goal's loop row: its stop in red with its word, and its note
     pg.goto(story1 + "/query?q=" + quote("all | goal tasks-running-held | as control"))
     word = pg.locator(".query-drawn .lr-loop .lr-word.lr-off")
     word.wait_for(timeout=WAIT)
     assert word.text_content() == "stops here: failed"
-    assert "Stuck" in pg.locator(".query-drawn .lr-loop .lr-note").inner_text()
+    assert "Stuck" in pg.locator(".query-drawn .lr-loop .lr-note").first.inner_text()
     assert settled(pg) == []
     pg.close()

@@ -11,7 +11,7 @@ from ergostat.inbox import entries
 from ergostat.web import server as ws
 
 from tests.test_inbox import MODEL, project, seed
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401  (browser: the module's fixture)
+from tests.test_react_pages import WAIT, at_width, browser, opened, settled  # noqa: F401  (browser: the module's fixture)
 
 pytestmark = pytest.mark.skipif(not (ws.STATIC / "app" / "index.html").is_file(), reason="the React page is not built")
 
@@ -129,6 +129,7 @@ def test_a_past_decision_is_listed_below_with_its_answer(site, browser):
     pg.locator(".panel-kind-graph[data-panel=states] .stbox").first.wait_for(
         timeout=WAIT)                                                             # its graph of states: a panel above
     hist = pg.locator(".panel-kind-table:has(input[type=search])")
+    at_width(hist, 1200)                               # (drawn whole: every column, at whatever width the page gave it)
     row = hist.locator("tr", has_text="not this week")
     row.wait_for(timeout=WAIT)
     assert "denied" in row.inner_text() and "owner" in row.inner_text()

@@ -94,9 +94,9 @@ def browser():
         b.close()
 
 
-def opened(browser, url: str):
+def opened(browser, url: str, width: int = 1400, height: int = 900):
     """A new page at ``url``, with its page errors and the API's server errors kept in ``pg.errs``."""
-    pg = browser.new_page(viewport={"width": 1400, "height": 900})
+    pg = browser.new_page(viewport={"width": width, "height": height})
     errs: list[str] = []
     pg.on("pageerror", lambda e: errs.append(f"page error: {e}"))
     pg.on("response", lambda r: errs.append(f"{r.status} {r.url}") if r.status >= 500 else None)
@@ -118,6 +118,50 @@ def unfolded(pg) -> None:
     pg.locator(".dash-solved article.panel, .dash-solved .dash-row-fold").first.wait_for(timeout=WAIT)
     for fold in pg.locator(".dash-solved .dash-row-fold[aria-expanded=false]").all():
         fold.click()
+
+
+def laid(pg, timeout: int = WAIT):
+    """Wait for the solver's layout to be drawn: a laid-out page (``[data-laid]``) and nothing still "Laying out…"
+    (``[data-solving]``). Never read a solved page's panels before it."""
+    pg.wait_for_function("() => !!document.querySelector('[data-laid]') && !document.querySelector('[data-solving]')",
+                         timeout=timeout)
+
+
+def unfold_more(pg) -> None:
+    """Open "More on this page", the row of the panels the solver folded (one gesture away), when the page has one."""
+    laid(pg)
+    fold = pg.locator("section.dash-row[data-row='solver-more'] .dash-row-fold[aria-expanded='false']")
+    if fold.count():
+        fold.first.click()
+        pg.locator("section.dash-row[data-row='solver-more'] .dash-row-fold[aria-expanded='true']").wait_for(timeout=WAIT)
+
+
+def folded(pg) -> list[str]:
+    """The panels the solver folded into "More on this page" (their data-panel ids), as the page draws them."""
+    laid(pg)
+    return pg.evaluate("() => (window.__ergostatLayout?.drawn ?? []).filter(d => d.inRow === 'solver-more').map(d => String(d.id))")
+
+
+def open_slice_more(pg) -> None:
+    """On the Query page's slice view, once the solver has laid it out: open "More in this slice", the sections it
+    folded (one gesture away), when it folded any."""
+    laid(pg)
+    more = pg.locator("[data-testid='slice-more']")
+    if more.count() and not more.first.evaluate("d => d.open"):
+        more.locator("summary").first.click()
+
+
+def at_width(panel, px: int | None) -> None:
+    """A panel's frame held at ``px`` wide (None: its own again): what its component sees as its width, whatever the
+    solver gave it on the page. For a test of what a component draws at a width (Design Bible 5.7), or of a column a
+    table draws whole, apart from where the page put it."""
+    panel.evaluate("(e, px) => { e.style.width = px == null ? '' : px + 'px'; e.style.maxWidth = px == null ? '' : 'none'; }", px)
+
+
+def titled(pg, title: str):
+    """A panel by its title: the panel, or each of its parts, where the page draws a drawing whose parts are not
+    connected as a panel a part ("TITLE: its part", found by graph analysis: invariant 8)."""
+    return pg.locator(f"article.panel[aria-label='{title}'], article.panel[aria-label^='{title}: ']")
 
 
 def settled(pg, ms: int = 1500) -> list[str]:
@@ -566,28 +610,29 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
 
 def test_a_panel_draws_itself_by_its_width(browser, declared):
     """Design Bible 5.7 (owner, 2026-12-05): narrow, a time chart is a sparkline a series with its last value and a
-    table its key columns (tiny: its count); wide again, the chart is drawn whole and the table as its width there
-    draws it (the page solver may lay it out under 420 px wide even on a wide page: then its key columns)."""
+    table its key columns (tiny: its count); wide again, each is drawn whole. The component's own rule, at a width
+    given to its frame directly (the page's solver chooses each panel's width, so the YAML's size says nothing)."""
     _, url = declared
     pg = opened(browser, url + "/ops")
+    unfold_more(pg)                                                      # (each drawn, on the page or folded)
     states = pg.locator(".panel-kind-time-chart[aria-label='Ticket states']")
     tickets = pg.locator(".panel-kind-table[aria-label='Open tickets']")
-    # (wide, each as wide as the page solver lays it out: the table's fit there, whole or its key columns, by its width)
-    states.locator(".time-chart").first.wait_for(timeout=WAIT)
-    tickets.locator("table tbody tr").first.wait_for(timeout=WAIT)
-    wide = tickets.evaluate("(a) => [a.getBoundingClientRect().width, [...a.querySelectorAll('[data-fit]')].map((x) => x.dataset.fit)]")
-    assert (wide[1] == []) == (wide[0] >= 420), wide            # (whole from 420 px, the page's own breakpoint)
-    pg.set_viewport_size({"width": 400, "height": 900})
+    states.wait_for(timeout=WAIT)
+    tickets.wait_for(timeout=WAIT)
+    at_width(states, 360)
     states.locator(".spark-rows[data-fit=narrow] .spark-row").first.wait_for(timeout=WAIT)
     assert states.locator(".time-chart").count() == 0
-    tickets.locator("[data-fit=narrow], [data-fit=tiny]").first.wait_for(timeout=WAIT)   # (its key columns, or tiny: its count)
+    at_width(tickets, 360)                                                 # (its key columns, or tiny: its count)
+    tickets.locator("[data-fit=narrow], [data-fit=tiny]").first.wait_for(timeout=WAIT)
     assert "when wider" in tickets.locator("[data-fit]").first.inner_text() or \
         tickets.locator("[data-fit=tiny] .panel-stat-num").inner_text() == "3"
-    pg.set_viewport_size({"width": 1280, "height": 900})
+    at_width(tickets, 200)                                                 # tiny: its count
+    tickets.locator("[data-fit=tiny]").first.wait_for(timeout=WAIT)
+    at_width(states, 1000)
+    at_width(tickets, 1000)
     states.locator(".time-chart").first.wait_for(timeout=WAIT)
-    assert states.locator(".spark-rows").count() == 0 and tickets.locator("[data-fit=tiny]").count() == 0
-    again = tickets.evaluate("(a) => [a.getBoundingClientRect().width, [...a.querySelectorAll('[data-fit]')].map((x) => x.dataset.fit)]")
-    assert (again[1] == []) == (again[0] >= 420), again
+    tickets.locator("table tbody tr").first.wait_for(timeout=WAIT)
+    assert states.locator(".spark-rows").count() == 0 and tickets.locator("[data-fit=narrow], [data-fit=tiny]").count() == 0
     assert settled(pg) == []
     pg.close()
 

@@ -1,7 +1,7 @@
 """The Design Bible's general components on one dashboard (docs/roadmap/panels-consolidation.md, phase 3): a table
 (its cell formats, a caption from its head query), stat tiles, bars, spans, a document, a log of the record, the
 Inbox's decisions and a chart of a preset, each drawn from its query's answer with no page error; and a panel's words
-bound from the address."""
+bound from the address. Laid out by the page's solver: each found by what it is, on the page or folded."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from ergostat import model as mdl
 from ergostat import web
 from ergostat.spec import read
 from ergostat.store import Project
-from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled, unfold_more  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -36,7 +36,7 @@ dashboards:
       - {panel: spans, query: {preset: item-state-timeline, item: ticket/1}}
       - {panel: document, query: {preset: projection-definition, projection: ticket}}
       - {panel: log, title: Its events, query: {events: "type.startswith('ticket')", n: 20}, draw: {fold: true}}
-      - {panel: decisions, query: {preset: inbox-decisions}, repeat: row}
+      - {panel: decisions, query: {preset: inbox-decisions}, repeat: row, none_is_answer: true}
       - {panel: time-chart, query: {preset: projection-events, projection: ticket}}
 """
 
@@ -57,10 +57,11 @@ def board(tmp_path_factory):
 
 def test_every_component_draws_its_query_s_answer(browser, board):
     pg = opened(browser, board + "/parts")
-    schema = pg.locator(".panel-kind-table").first
+    unfold_more(pg)
+    schema = pg.locator(".panel-kind-table", has=pg.locator("[data-caption]"))
     schema.locator("tr[data-row=state] .mini-hist").wait_for(timeout=WAIT)        # a histogram cell
     assert schema.locator("[data-key]").count() == 1 and "objects" in schema.locator("[data-caption]").inner_text()
-    tickets = pg.locator(".panel-kind-table").nth(1)
+    tickets = pg.locator(".panel-kind-table[aria-label='Tickets']")
     tickets.locator("td[data-col=id] a").first.wait_for(timeout=WAIT)              # a link cell, to the item's page
     assert tickets.locator("td[data-col=state]").count() >= 3 and tickets.locator(".cell-bar").count() >= 3
     pg.locator(".panel-kind-stat .panel-stat-num").first.wait_for(timeout=WAIT)

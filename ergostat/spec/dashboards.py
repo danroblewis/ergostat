@@ -60,8 +60,8 @@ PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox"
               **{f"part-{k}": () for k in PART_KINDS}}
 OWN_KEYS = {"title", "description", "window", "panels", "variables", "density"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
-PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views",
-              "why"}   # fit: as tall
+PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "none_is_answer", "on", "axis", "repeat", "live",
+              "says", "views", "why"}   # fit: as tall
 #                                                  as what it shows (a page made of panels); quiet: not drawn while it has
 #                                                  nothing to say (an item's part, quiet systems); on, axis, repeat, live:
 #                                                  what it does when used (the behaviours: ON_EVENTS below); views: drawn
@@ -971,6 +971,9 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "size": ("choice", "its width: a third, half, two thirds or the whole row"),
     "fit": ("flag", "as tall as what it shows, not the grid's fixed height"),
     "quiet": ("flag", "not drawn while it has nothing to say"),
+    "none_is_answer": ("flag", "its empty words are its question's answer (nothing waits for you): an answer of none, "
+                               "kept on the page; without it an empty panel has nothing to draw and the page leaves it "
+                               "off (docs/SOLVER-RULES.md, the facts)"),
     "system": ("name", "the system it is about, and its subsystems ($system: the page's)"),
     "refs": ("list", "the stocks and flows charted, as stock.NAME or flow.NAME"),
     "points": ("number", "how many buckets the window is cut into"),
@@ -1843,7 +1846,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
     # (in a repeated row, its copy's words too: own)
     mine = (*variables, *own, *(("row",) if rep is not None and rep != "row" else ()))
     ok = True
-    for flag in ("fit", "quiet"):
+    for flag in ("fit", "quiet", "none_is_answer"):
         if flag not in x:
             continue
         if not isinstance(x[flag], bool):

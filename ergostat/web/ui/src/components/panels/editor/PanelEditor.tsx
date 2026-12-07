@@ -600,7 +600,7 @@ export type Held = { top: Record<string, unknown>; draw: Record<string, unknown>
  *  declares under the same name; what it drops is held, so changing back gives it back. */
 export function kindChanged(d: PanelDef, k: string, kinds: Kinds | undefined, held: Held): { d: PanelDef; held: Held } {
   const next = kinds?.[k];
-  const takes = new Set(["id", "title", "note", "size", "tall", "fit", "quiet", ...Object.keys(next?.params || {}), ...Object.keys(next?.shared || {})]);
+  const takes = new Set(["id", "title", "note", "size", "tall", "fit", "quiet", "none_is_answer", ...Object.keys(next?.params || {}), ...Object.keys(next?.shared || {})]);
   const drawn = new Set(Object.keys(next?.draw || {}));
   const all = { ...held.top, ...d } as Record<string, unknown>;
   // (a query the kind only started with, untouched, gives way to one held)

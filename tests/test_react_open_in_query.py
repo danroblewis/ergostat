@@ -14,7 +14,7 @@ import pytest
 from ergostat import model as mdl
 from ergostat import web
 from ergostat.store import Project
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
+from tests.test_react_pages import WAIT, at_width, browser, opened, settled, unfold_more  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -64,12 +64,17 @@ def body(pg, sel: str) -> str:
 
 def test_a_goal_page_panel_opens_on_the_query_page_with_its_slice_written_out(browser, site):
     pg = opened(browser, site + "/chirp/goals/pending-short")
-    title = "3  Likely cause"
+    # (its items: its likely cause, every field blank on this record, says nothing and is left off the page)
+    title = "4  Look closer: its items"
+    unfold_more(pg)                                    # (on the page, or folded by the solver: one gesture away)
+    at_width(pg.locator(f'article.panel[aria-label="{title}"]'), 1200)   # (drawn whole, as the Query page draws it)
+    pg.locator(f'article.panel[aria-label="{title}"] [data-fit]').first.wait_for(state="detached", timeout=WAIT)
     here = body(pg, f'article.panel[aria-label="{title}"]')
     q = opened_in_query(pg, title)
-    assert q.startswith("chirp | goal pending-short | show root"), q      # (its page's slice, written out)
+    assert q.startswith("chirp | goal pending-short | goals | items"), q   # (its page's slice, written out)
     there = body(pg, 'article.panel[data-panel="query"]')
-    assert there == here
+    rows = lambda t: t.split("\n", 1)[1]                     # noqa: E731  (under the table's own line, its name or kind)
+    assert rows(there) == rows(here)
     assert not [e for e in settled(pg) if "page error" in e]
 
 
@@ -77,6 +82,9 @@ def test_a_table_panel_opens_with_its_kind_and_options_and_draws_the_same_rows(b
     pg = opened(browser, site + "/chirp/goals")
     title = "Every goal"
     sel = f'article.panel[aria-label="{title}"]'
+    unfold_more(pg)
+    at_width(pg.locator(sel), 1200)                    # (drawn whole, as the Query page draws it, whatever width it got)
+    pg.locator(f"{sel} [data-fit]").first.wait_for(state="detached", timeout=WAIT)   # (its narrow form gone)
     pg.locator(f"{sel} tbody tr").first.wait_for(timeout=WAIT)
     rows = pg.locator(f"{sel} tbody tr").all_inner_texts()
     q = opened_in_query(pg, title)

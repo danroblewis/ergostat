@@ -12,7 +12,7 @@ import pytest
 from ergostat import model as mdl
 from ergostat import web
 from ergostat.store import Project
-from tests.test_react_pages import EXAMPLE, WAIT, browser, heading, opened, project_with_items, settled  # noqa: F401
+from tests.test_react_pages import EXAMPLE, WAIT, browser, heading, opened, project_with_items, settled, unfold_more  # noqa: F401
 
 pytestmark = pytest.mark.slow
 
@@ -83,7 +83,11 @@ def test_a_page_declared_in_place_is_drawn_and_builtin_shows_ergostats_own(brows
     pg.wait_for_url("**/goals?builtin=1", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('Goals')", timeout=WAIT)
     pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
-    assert pg.locator("[data-panel='goals'] table.general-table thead th").count() > 2       # every column
+    # every column of ergostat's own: drawn, or (at the width the solver gave it) said as more when wider
+    own = pg.locator("[data-panel='goals']")
+    more = own.locator(".table-narrow")
+    hidden = int(more.inner_text().split()[0]) if more.count() else 0
+    assert own.locator("table.general-table thead th").count() + hidden > 2
     assert settled(pg) == []
     pg.close()
 
@@ -177,9 +181,10 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
     text = p.model.path.read_text()
     block = text.split("  ticket:\n")[1]
     assert "    dashboards:\n      list:\n" in block and "\n        panels:\n" in block and "Each ticket is a request." in block
-    assert "projection $projection |" in block and "ticket |" not in block   # its model queries, as written for any projection
+    assert "$slice |" in block and "ticket |" not in block   # its model queries, as written for any projection (its $slice)
     pg.reload()
     pg.wait_for_function("() => !!document.querySelector('#main')?.innerText.includes('Each ticket is a request.')", timeout=WAIT)   # (none yet while it reloads)
+    unfold_more(pg)                                    # (on the page, or folded by the solver)
     pg.locator(".panel-kind-table:has(input[type=search]) table tbody tr").first.wait_for(timeout=WAIT)   # bound to ticket
     _edit(pg)
     pg.get_by_role("button", name="Reset to ergostat's").click()

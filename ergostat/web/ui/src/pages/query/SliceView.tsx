@@ -140,7 +140,9 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const host = useRef<HTMLDivElement>(null);
   // (the solver is also offered each drawing cut by the scope graph, a section a part: the slice as written is not)
   const plan = useMemo<Plan>(() => (plan0.scoped?.length ? { ...plan0, sections: [...plan0.sections, ...plan0.scoped] } : plan0), [plan0]);
-  const [answers, setAnswers] = useState<Record<string, Result>>({});
+  // (each section's answer, for the plan it was asked for: a new query's sections are named as the last one's were, so
+  // its answers are never taken for theirs: the solver waits for the new ones)
+  const [got, setGot] = useState<{ for: string; by: Record<string, Result> }>({ for: "", by: {} });
   const outer = useRef<HTMLDivElement>(null);
   const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
   useEffect(() => {
@@ -161,7 +163,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const arrived = (i: number) => setCame((c) => (i in c ? c : { ...c, [i]: Math.round(performance.now() - t0.current) }));
   const [empty, setEmpty] = useState<Record<number, string>>({});
   const [measures, setMeasures] = useState<Record<string, Measure>>({});
-  useEffect(() => { setEmpty({}); setMeasures({}); setAnswers({}); }, [key]);
+  useEffect(() => { setEmpty({}); setMeasures({}); }, [key]);
+  const answers = got.for === key ? got.by : {};
+  // (an answer is the plan's on the page now: a section asked again from the cache answers at once, its callback kept)
+  const keyNow = useRef(key);
+  keyNow.current = key;
   const times = Object.values(came);
   const items = plan.sections.filter((s) => s.section === "items");
   const shownIndex = plan.sections.flatMap((s, i) => (s.section === "items" && s !== items[0] ? [] : [[s, i] as const]));
@@ -312,19 +318,21 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       {solved && <span hidden data-testid="slice-solved" data-drawn={solved.order.length} data-sections={keys.length} data-filters={solved.links.length}
         data-ms={solved.ms.toFixed(0)} data-work={solved.search.work} data-ended={solved.search.ended}
         data-backend={!solverBackend() ? "search" : bySolver?.of === quick ? solverBackend()! : "search"} />}
-      <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band}
+      <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band} data-laid={solved ? "" : undefined}
         style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
       <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>
       <div className="panel-grid slice-grid" data-testid="slice-grid" hidden={!solved}>
-        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k))].map((k) => {
+        {/* (each section once: those laid out in order, then those not yet laid out, asked here so the solver has their
+            answers; a section folded under "More in this slice" is drawn there alone, never twice) */}
+        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !solved?.folded.includes(k))].map((k) => {
           const i = byKey.get(k)!;
           const s = plan.sections[i];
           const p = solved?.placed[k];
           return (
-            <SectionFrame key={`${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
+            <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
               span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
               tools={p ? handleOf(k, s) : null}
-              onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setAnswers((x) => ({ ...x, [k]: r })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
+              onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
       </div>

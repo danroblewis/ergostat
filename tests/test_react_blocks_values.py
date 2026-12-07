@@ -18,7 +18,7 @@ from ergostat.modelquery.answer import answer
 from ergostat.spec import read
 from ergostat.store import Project
 from ergostat.web.server import Live
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401  (browser: the module's fixture)
+from tests.test_react_pages import WAIT, browser, opened, settled, titled  # noqa: F401  (browser: the module's fixture)
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -77,7 +77,8 @@ def test_the_answer_carries_each_signal_s_value_now(site):
 
 
 def panel(pg, title: str):
-    return pg.locator(f"article.panel[aria-label='{title}']")
+    """The drawing's part that holds the goal's loop (a drawing of parts not connected is drawn a panel a part)."""
+    return titled(pg, title).filter(has=pg.locator("g.node[data-id='ref:inbox-short']"))
 
 
 def test_values_are_drawn_by_default_and_the_toggle_turns_them_off(browser, site):

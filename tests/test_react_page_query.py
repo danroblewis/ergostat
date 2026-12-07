@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from tests.test_react_pages import ITEM, WAIT, browser, opened, settled, site  # noqa: F401
+from tests.test_react_pages import ITEM, WAIT, browser, laid, opened, settled, site  # noqa: F401
 
 pytestmark = pytest.mark.slow
 BOX = ".page-query .cm-content"
@@ -35,7 +35,9 @@ def test_each_page_shows_its_query_first(browser, site):  # noqa: F811
                        (f"/item/{ITEM}", f"all | item {ITEM}")):
         pg = opened(browser, site + path)
         assert shown(pg) == want, path
-        # the first thing on the page, before every other panel
+        # the first thing on the page, before every other panel, the page's other heads too (a hard rule the solver
+        # keeps: the query bar is the first of the page's heads)
+        laid(pg)
         first = pg.evaluate("() => document.querySelector('.panel-grid > *')?.getAttribute('data-testid')")
         assert first == "page-query", (path, first)
         assert settled(pg) == []

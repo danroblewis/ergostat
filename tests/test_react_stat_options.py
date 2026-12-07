@@ -43,6 +43,7 @@ dashboards:
         title: Fine
         query: {model: "all | where kind = block and alarm | as table"}
         draw: {count: true, hide_zero: true, empty: "No alarm raised."}
+        none_is_answer: true
 """
 
 

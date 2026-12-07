@@ -183,7 +183,9 @@ function firstOrder(page: Page, links: Link[]): string[][] {
   const silent = new Set(page.panels.filter((p) => p.silent).map((p) => p.id));
   const writes = (a: string, b: string) => links.some((l) => l.writer === a && l.readers.includes(b));
   const isUnit = (k: string, f: (p: PanelFacts) => boolean | undefined) => units.find((u) => u.key === k)!.ids.some((i) => !!f(page.panels.find((p) => p.id === i)!));
-  const headFirst = (a: string, b: string) => before(a, b) || (a !== b && (isUnit(a, (p) => p.head) || (isUnit(a, (p) => p.lead) && !isUnit(b, (p) => p.head))));
+  // (the query bar before any other head; a head before the rest; what the page is for before all but a head)
+  const rankOf = (k: string) => (isUnit(k, (p) => p.query) ? 3 : isUnit(k, (p) => p.head) ? 2 : isUnit(k, (p) => p.lead) ? 1 : 0);
+  const headFirst = (a: string, b: string) => before(a, b) || (a !== b && rankOf(a) > 0 && (rankOf(a) > rankOf(b) || (rankOf(a) < 3 && rankOf(a) === rankOf(b))));
   // (one figure in parts ranks as one: its parts' importance summed, each part at it, so they stand together)
   const famOf = new Map(page.panels.map((p) => [p.id, p.family]));
   const famImp = (i: string) => { const f = famOf.get(i); return f ? page.panels.filter((p) => p.family === f).reduce((a, p) => a + (imp.get(p.id) ?? 0), 0) : imp.get(i)!; };
@@ -501,7 +503,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   type Presence = { folded: Set<string>; dropped: Set<string>; added: Set<string> };
   // (prose with no figure starts folded, one gesture away: words alone go unread (the owner, 2026-12-06); the search
   // may still unfold it when the page is better for it)
-  const proseFolded = () => new Set(page.panels.filter((p) => p.prose && !p.head && p.origin !== "candidate" && !p.folded).map((p) => p.id));
+  const proseFolded = () => new Set(page.panels.filter((p) => p.prose && !p.head && !p.repeated && p.origin !== "candidate" && !p.folded).map((p) => p.id));
   let presence: Presence = { folded: proseFolded(), dropped: new Set(), added: new Set() };
   // (a candidate added and folded is in "More on this page", one gesture away: not on the page's grid)
   // (a panel with nothing to draw is never on the page: "nothing to draw", "not measurable yet", "has no states" are the
@@ -518,9 +520,15 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const isShown = (p: PanelFacts, pr: Presence = presence) => !gone.has(p.id) && (p.origin === "candidate" ? pr.added.has(p.id) && !pr.folded.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
   let shown: Page = { ...page, panels: page.panels.filter((p) => isShown(p)) };
   // (the page's head: the first of the heads on the page; a candidate head not on it yet asks nothing of the order)
-  let heads = new Set([...heads0].filter((h) => shown.panels.some((p) => p.id === h)));
+  // (the query bar, when it is on the page, is that first head: above any other head)
+  const headsOf = (ps: PanelFacts[]): Set<string> => {
+    const on = [...heads0].filter((h) => ps.some((p) => p.id === h));
+    const q = on.filter((h) => byId.get(h)?.query);
+    return new Set(q.length ? q : on);
+  };
+  let heads = headsOf(shown.panels);
   const leadsShown = () => new Set(shown.panels.filter((p) => p.lead).map((p) => p.id).slice(0, 1));
-  const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; heads = new Set([...heads0].filter((h) => shown.panels.some((p) => p.id === h))); };
+  const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; heads = headsOf(shown.panels); };
   /** A link as this presence allows it: its writer shown, its readers those shown (none left: no link). */
   const fitLinks = (ls: Link[]): Link[] => ls.flatMap((l) => {
     if (!shown.panels.some((p) => p.id === l.writer)) return [];
@@ -783,7 +791,9 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       .sort((a, b) => a.importance - b.importance || a.yaml - b.yaml);
     for (const p of givens) {
       const dup = page.panels.some((q) => q !== p && q.sig === p.sig && q.origin !== "candidate");
-      moves.push({ said: `fold ${p.id}`, pr: { ...presence, folded: new Set([...presence.folded, p.id]) } });
+      // (a repeated row's panel stands for each of its copies, drawn by its row: folded alone into "More on this
+      // page" it would be one panel bound to none of them, so it is never folded on its own)
+      if (!p.repeated) moves.push({ said: `fold ${p.id}`, pr: { ...presence, folded: new Set([...presence.folded, p.id]) } });
       if (p.empty || dup) moves.push({ said: `leave out ${p.id}`, pr: { ...presence, dropped: new Set([...presence.dropped, p.id]) } });
     }
     for (const p of page.panels.filter((x) => x.origin === "candidate")) {

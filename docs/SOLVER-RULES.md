@@ -1,5 +1,40 @@
 # The page solver's rules
 
+## Facts and hard rules every page keeps
+
+Facts are measured on each panel's answer at load (`lib/layout/facts.ts`); the hard rules below hold on every layout
+the search may return (`lib/layout/solve.ts` `legal`, the presence rules). A test of a solved page checks these, never
+a position the solver chooses.
+
+| fact | where it comes from | the hard rule |
+|---|---|---|
+| `head` | a document with crumbs or the page's top heading; the page's query bar | the page starts with a head, full width, never folded |
+| `query` | the panel is the page's query bar (kind `page-query`) | of the page's heads, the query bar is first, above any other head (the page's summary document after it): the page's query is first on every page (the owner's standing decision, `lib/pageQuery.ts`) |
+| `lead` | what the page is for (a system's work done) | read first after the head |
+| `empty` | its answer has nothing to draw (no rows, series, nodes or events; or no information: every shown cell blank, no reading) | never on the grid; a page whose every question is empty keeps its most important one to say why |
+| `none` | the panel declares `none_is_answer: true` and its answer is empty now | not `empty`: its empty words are its question's answer, information like any other, on the page |
+| `waits` | its query reads a name a panel of the page sets (a click's `set:`, read as `$name` or SQL's `:name`) | not `empty` at load: its answer waits on a choice made after the page is laid out |
+| a diagram of another shape | a diagram panel whose model query answers as a table or series | not `empty`: it says what it needs (a fault its author must see) |
+| writer before reader | a filter and the panels it narrows | the writer is read first |
+
+**An answer of none is not nothing to draw.** "Nothing to draw", "not measurable yet", "no readings in the window yet"
+are placeholders: the panel has nothing to say, and the solver leaves it off (the owner, 2026-12-06: an empty state is
+"the opposite of information"). But some panels ask a question whose answer can be none, and their empty words say that
+answer: the Inbox asks "what waits for me to decide?", and "Nothing waits for you." answers it. A panel says which it is
+with `none_is_answer: true` (spec/dashboards.py `OPTIONS`): a fact about its answer, declared where the question is
+written, never a special case in the solver. Today it covers:
+
+- the Inbox page's `decisions` panel ("Waiting for you", `lib/designs/current.json`): "Nothing waits for you.";
+- the Inbox projection's own question `waiting` (modelquery/candidates.py `OWN["ergostat.inbox"]`), the same;
+- the Goals page's `attention` panel: "Nothing needs attention: no goal is stuck or correcting, nothing to tidy."
+
+Not covered, on purpose: "No readings in the window yet", "Not measurable yet", "Nothing chosen" and the like, which say
+the panel has nothing yet, not an answer. The system's `decisions` question on other pages is `quiet` instead (a page
+about a system says nothing of decisions while none waits).
+
+A panel that would say nothing when empty is `quiet: true` instead (not drawn at all); one that is neither has a
+placeholder and is left off while empty. The critic (`ergostat/layout/critic.py`) reads the flag alike.
+
 ## Proposed rules (reader models)
 
 Each is a term in the registry (`ergostat/web/ui/src/lib/layout/registry.ts`), listed in `lib/layout/readers/index.ts`,

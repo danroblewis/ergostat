@@ -16,7 +16,7 @@ import yaml
 from ergostat import model as mdl
 from ergostat import web
 from ergostat.store import Project
-from tests.test_react_pages import WAIT, browser, opened  # noqa: F401  (browser: the module's fixture)
+from tests.test_react_pages import WAIT, browser, open_slice_more, opened, unfold_more  # noqa: F401  (browser: the module's fixture)
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -74,6 +74,7 @@ def typed(editor, text: str):
 def saved(pg, p):
     pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
+    unfold_more(pg)                                    # (the page solved again: each panel on it, or folded)
     return {x.get("title"): x for x in yaml.safe_load(p.model.path.read_text())["dashboards"]["pics"]["panels"]}
 
 
@@ -422,6 +423,7 @@ def test_a_bare_slice_is_previewed_whole_and_save_needs_its_as(browser, site):
     pg.wait_for_function("() => [...document.querySelectorAll('button')].find(b => b.textContent === 'Save panel')?.disabled",
                          timeout=WAIT)
     assert "one rendering" in (save.get_attribute("title") or "")
+    open_slice_more(pg)                                # (the parts: laid out, or under "More in this slice")
     head = preview.locator(".slice-section[data-section='parts'] [data-testid='slice-heading']")
     head.wait_for(timeout=WAIT)
     head.click()

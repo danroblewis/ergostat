@@ -15,7 +15,7 @@ from urllib.parse import quote
 import pytest
 
 from ergostat import web
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
+from tests.test_react_pages import WAIT, at_width, browser, laid, opened, settled, unfold_more  # noqa: F401
 from tests.test_traces import driven
 
 pytest.importorskip("playwright.sync_api")
@@ -37,6 +37,13 @@ def panel(pg, id: str):
 
 
 def did_cells(pg, id: str):
+    """The table's did cells. A table drawn narrow keeps its key columns alone (Design Bible 5.7), and the solver may
+    lay this one out narrow (as remembered for the page by an earlier visit): then its frame is held wide, the
+    component's own rule at a width, so the cell this test opens is drawn."""
+    unfold_more(pg)                                    # (on the page, or folded by the solver)
+    panel(pg, id).locator("tbody tr").first.wait_for(timeout=WAIT)
+    if panel(pg, id).locator("[data-fit]").count():
+        at_width(panel(pg, id), 1000)
     cells = panel(pg, id).locator('a[data-beside="did"]')
     cells.first.wait_for(timeout=WAIT)
     return cells
@@ -73,7 +80,8 @@ def test_rule_3_a_runs_did_cell_opens_what_it_did_beside_while_the_row_goes_to_i
         <= sheet.bounding_box()["x"] + 1                             # beside, never over
     sheet.locator("button[aria-label='Close']").click()
     sheet.wait_for(state="hidden", timeout=WAIT)
-    assert pg.evaluate("document.activeElement?.dataset.beside === 'did'")         # focus back on the cell
+    # focus back on the cell (the page laid out again as the dialog gave its width back: the same cell, drawn afresh)
+    pg.wait_for_function("() => document.activeElement?.dataset.beside === 'did'", timeout=WAIT)
     panel(pg, "its-runs").locator("tbody tr").first.locator("td").nth(4).click()   # the row (its took): its page
     pg.wait_for_url("**/ergostat.run/**", timeout=WAIT)
     assert "dialog=" not in pg.url
@@ -96,8 +104,10 @@ def test_rule_1_cmd_click_on_the_cell_goes_to_the_page(browser, site):  # noqa: 
 
 def test_the_address_back_closes_refresh_reopens_a_link_opens_it_and_a_second_replaces(browser, site):  # noqa: F811
     """The address (section 4): the first open adds one history entry and a second replaces it, so Back closes it in
-    one step; a refresh, and a link shared, open it over the page; × on such a link stays on the page."""
-    pg = opened(browser, site + "/agents/relay")
+    one step; a refresh, and a link shared, open it over the page; × on such a link stays on the page. (A window wide
+    enough that the page beside the dialog keeps its wide layout, its history's did cells drawn: at 1400 the page
+    beside it is laid out for a medium width, where the solver may draw the table narrow, its key columns alone.)"""
+    pg = opened(browser, site + "/agents/relay", width=2600)
     cells = did_cells(pg, "episodes")
     before = pg.evaluate("history.length")
     cells.nth(0).click()
@@ -116,7 +126,7 @@ def test_the_address_back_closes_refresh_reopens_a_link_opens_it_and_a_second_re
     pg.go_back()                                                # Back: closed in one step, on the same page
     sheet.wait_for(state="hidden", timeout=WAIT)
     assert pg.url.endswith("/agents/relay") and "dialog=" not in pg.url
-    other = opened(browser, shared)                             # a link shared: the page with it open over it
+    other = opened(browser, shared, width=2600)                 # a link shared: the page with it open over it
     sheet_says(other)
     assert shown(other) == second
     panel(other, "episodes").wait_for(timeout=WAIT)
@@ -137,7 +147,8 @@ def test_a_dialog_that_does_not_resolve_opens_nothing_and_says_so_in_grey(browse
         line.wait_for(timeout=WAIT)
         assert says in line.inner_text() and "muted" in line.get_attribute("class")
         assert pg.locator("#dialog [data-dialog-panel]").count() == 0
-        panel(pg, "episodes").wait_for(timeout=WAIT)              # the page under it, whole
+        unfold_more(pg)                                           # the page under it, whole (each panel, or folded)
+        panel(pg, "episodes").wait_for(timeout=WAIT)
         assert settled(pg) == []
         pg.close()
 

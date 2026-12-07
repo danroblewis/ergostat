@@ -23,7 +23,8 @@ from tests.test_react_pages import WAIT, browser, opened  # noqa: F401  (browser
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(not web.server.STATIC.joinpath("app", "index.html").is_file(),
                                                    reason="the React page is not built")]
 
-DYNAMICS = ".panel[aria-label='Stocks and flows']"
+# (the drawing, or each of its parts: a drawing whose parts are not connected is drawn a panel a part)
+DYNAMICS = ":is(.panel[aria-label='Stocks and flows'], .panel[aria-label^='Stocks and flows: '])"
 
 
 @pytest.fixture

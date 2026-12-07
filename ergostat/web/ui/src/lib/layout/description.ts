@@ -33,6 +33,12 @@ export interface PanelFacts extends AnswerFacts {
   /** its answer at load had nothing to draw (not quiet: it would say "nothing"): never on the page's grid (the owner,
    *  2026-12-06: "nothing to draw", "not measurable yet", "has no states" are "the opposite of information") */
   empty: boolean;
+  /** its answer is none, and its empty words say so as the answer to its question (the panel's `none_is_answer`: the
+   *  Inbox's "Nothing waits for you."): information, on the page like any answer, never left off as empty */
+  none?: boolean;
+  /** its query reads a name a panel of the page sets (the YAML's gesture): its answer waits on that choice, so an
+   *  empty answer at load is not "nothing to draw" (DashboardView sets it with the YAML's links) */
+  waits?: boolean;
   /** how much its answer says, 0 to 1 (facts.ts `informationOf`): 1 every cell filled, every series moving, every
    *  part of a drawing wired; a flat line, a table of blanks, parts wired to nothing say less. Scales its importance. */
   info?: number;
@@ -49,6 +55,9 @@ export interface PanelFacts extends AnswerFacts {
   lead?: boolean;
   /** the page's head (a Document with crumbs): first, alone, the full width (a hard rule) */
   head?: boolean;
+  /** the page's query bar (kind page-query): of the page's heads, the first, above any other (a hard rule: the
+   *  page's query is first on every page, the owner's standing decision, lib/pageQuery.ts) */
+  query?: boolean;
   /** quiet and empty at load: drawn as nothing */
   silent: boolean;
   /** what its answer looks like to the element predictor (lib/layout/elements/chars.ts) */
@@ -137,7 +146,10 @@ export interface LayoutDescription {
 export interface Remembered { band?: Band; shown?: string[]; folded?: string[]; order: string[]; row: Record<string, number>; span: Record<string, number>; fit: Record<string, Fit>; links: string[];
   /** enough to draw it again before the answers come (the first paint of a page seen before): each panel's height,
    *  the links whole (their narrowing steps), the gaps, the candidates' panels, and the answers' bucketed shape */
-  height?: Record<string, string>; full?: Link[]; gap?: Gap; cands?: unknown[]; key?: string; section?: Record<string, string> }
+  height?: Record<string, string>; full?: Link[]; gap?: Gap; cands?: unknown[]; key?: string; section?: Record<string, string>;
+  /** the ids of the panels the page gave when it was laid out (its YAML's, before any is cut into parts): drawn again
+   *  only for the same panels */
+  given?: string[] }
 
 export interface Page {
   panels: PanelFacts[];

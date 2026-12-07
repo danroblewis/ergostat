@@ -411,8 +411,9 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
         p["_kind"], p["_cfg"], p["_stats"], p["_answered"] = k, cfg, st, answered
         p["_errors"] = [r.get("error") for r in res if r.get("error")]
         p["_info"] = information_of(p, res)
-        p["_empty"] = answered and not isinstance(p.get("query"), list) and k not in ("document",) and not any(
-            any(isinstance(r.get(f), list) and r.get(f) for f in ("rows", "series", "nodes", "events"))
+        # (a panel whose empty words are its question's answer, none_is_answer: "Nothing waits for you." is an answer)
+        p["_empty"] = answered and not p.get("none_is_answer") and not isinstance(p.get("query"), list) and k not in ("document",) and not any(
+            any(isinstance(r.get(f), list) and r.get(f) for f in ("rows", "series", "nodes", "events", "known"))
             or (isinstance(r.get("nodes"), dict) and (r["nodes"].get("id") or []))
             for r in res if not r.get("error"))
         if p.get("quiet") and answered and not any(r.get("rows") or r.get("series") for r in res if not r.get("error")):
@@ -508,6 +509,8 @@ def information_of(p: dict, results: list) -> tuple[float, str, bool]:
     ok = [r for r in results if not r.get("error")]
     if not ok or isinstance(p.get("query"), list):
         return 1.0, "", False
+    if p.get("none_is_answer") and not any(r.get("rows") or r.get("series") for r in ok):
+        return 1.0, "", False                                     # (its empty words are its answer: never "nothing")
     r, k, d = ok[0], p.get("_kind"), p.get("draw") or {}
     cols = [c["name"] if isinstance(c, dict) else str(c) for c in r.get("columns") or []]
     rows = [dict(zip(cols, x)) if isinstance(x, list) else dict(x) for x in r.get("rows") or []]

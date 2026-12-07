@@ -31,7 +31,7 @@ def test_the_schema_table_is_one_line_a_row_and_as_wide_as_its_content(browser, 
     table = panel.locator("table.general-table")
     table.locator("tr[data-row=state] .mini-hist rect").first.wait_for(timeout=WAIT)
     heads = [t.strip() for t in table.locator("thead th").all_inner_texts()]
-    assert "distributions" in heads and "how they spread" not in heads
+    assert "spread" in heads and "how they spread" not in heads          # (its column headed in a word)
     # no column wraps: every row is one line high (the strip of bars at the text's height)
     line = pg.evaluate("parseFloat(getComputedStyle(document.querySelector('table.general-table td')).lineHeight)"
                        " || parseFloat(getComputedStyle(document.querySelector('table.general-table td')).fontSize) * 1.5")

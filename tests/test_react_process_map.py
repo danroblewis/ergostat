@@ -16,7 +16,7 @@ from ergostat import model as mdl
 from ergostat import web
 from ergostat.spec import read
 from ergostat.store import Project
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
+from tests.test_react_pages import WAIT, browser, opened, settled, unfold_more  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -108,7 +108,8 @@ def test_the_process_map_s_options_draw_and_a_state_sets_the_variable(browser, b
     compact.locator(f"a[data-token='{UX}/feed-2']").wait_for(timeout=WAIT)          # an item, a link to its page
     assert compact.locator(".pm-grid-state.finished[data-state=explained] rect").count() == 2   # double-ruled
     assert compact.locator(".pm-grid-return").count() >= 1                           # sent-back → judging, below the row
-    tasks = pg.locator(".pm-grid[aria-label*='task']").first
+    tasks = pg.locator("article.panel[aria-label='How tasks move'] .pm-grid[aria-label*='task']").first   # (by its panel:
+    #                                                                       where each sits is the solver's)
     running = tasks.locator(".pm-grid-state[data-state=running]")
     running.wait_for(timeout=WAIT)
     assert "now 1" in running.text_content()
@@ -130,10 +131,11 @@ def test_the_process_map_s_options_draw_and_a_state_sets_the_variable(browser, b
     assert "task" in vs.locator("[data-vs-end=written]").text_content()           # the projection it wrote
     assert "from feed-" in vs.locator("[data-ladder-label]").first.text_content()   # a rung's words, its fields
     assert vs.locator(".pm-vs-rung[data-open] [data-ahead]").count() >= 1          # an open item's steps ahead
-    common = pg.locator(".pm-grid[aria-label*='task']").nth(1)
+    common = pg.locator("article.panel[aria-label='How tasks move, only the common moves'] .pm-grid[aria-label*='task']").first
     assert "pending → stopped" in tasks.locator(".pm-grid-bypass").text_content()  # a common exception, in words
     assert common.locator(".pm-grid-bypass").count() == 0
     assert "and 1 rarer move, 1 item" in common.locator("[data-rarer]").text_content()
+    unfold_more(pg)                                                           # (on the page, or folded by the solver)
     faults = pg.locator(".pm-grid[aria-label*='ergostat.fault']").first      # (no move in the window: its known one,
     faults.locator(".pm-grid-state[data-state=cleared]").wait_for(timeout=WAIT)   # faint, never boxes unconnected)
     known = faults.locator(".pm-grid-known[data-move='open>cleared']")

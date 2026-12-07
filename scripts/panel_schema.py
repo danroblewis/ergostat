@@ -20,7 +20,7 @@ OLD = ("kind", "kinds", "per_kind",   # the names a projection was written under
 PARAMS = {
     "why": TEXT,                                                          # why its query is written so, never drawn (12.8)
     "name": TEXT,                                                         # its heading (model-algebra.md 13.1, D16; title: the old word)
-    "fit": FLAG, "quiet": FLAG, "counts": FLAG,
+    "fit": FLAG, "quiet": FLAG, "none_is_answer": FLAG, "counts": FLAG,
     "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}},   # the line under its heading, from its answer
                        {"type": "object"}]},                                        # (7059b8d79: {column}, a list tried in order, or {text, query, from, row})
     "agent": {"anyOf": [{"$ref": "#/$defs/name"}, {"const": "$agent"}]},     # $agent: the page's address's (page: agent)

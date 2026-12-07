@@ -134,7 +134,7 @@ def as_component(x: dict) -> dict:
     display = x.get("display") if isinstance(x.get("display"), dict) else {}
     unit = display.get("unit") if isinstance(display.get("unit"), str) and display.get("unit") else None
     out: dict = {"panel": kind}
-    for k in ("title", "note", "size", "fit", "quiet", "tall", "on", "axis", "repeat"):
+    for k in ("title", "note", "size", "fit", "quiet", "none_is_answer", "tall", "on", "axis", "repeat"):
         if x.get(k) not in (None, "", False):
             out[k] = x[k]
     entries = [_entry(q, unit, kind) for q in queries]

@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from ergostat import web
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401
+from tests.test_react_pages import WAIT, browser, laid, opened, settled  # noqa: F401
 from tests.test_traces import driven
 
 pytest.importorskip("playwright.sync_api")
@@ -105,7 +105,8 @@ def test_a_controllers_page_lists_its_episodes_and_one_opens_to_its_trace(browse
     pg = opened(browser, site + "/agents/relay")
     eps = panel(pg, "episodes")
     assert "switched on" in says(pg, "episodes", "switched off")
-    says(pg, "its-runs", "No run of it")                            # (a relay has episodes, not runs)
+    laid(pg)                                                        # (a relay has episodes, not runs: its runs, with
+    assert panel(pg, "its-runs").count() == 0                       # nothing to draw, are left off the page)
     eps.locator("tbody tr").last.locator("td").first.locator("a").click()   # its first: switched on (its time)
     pg.wait_for_url("**/ergostat.episode/**", timeout=WAIT)
     says(pg, "did", "on while low is off")                          # its law; its state before and after

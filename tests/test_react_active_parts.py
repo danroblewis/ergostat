@@ -20,7 +20,7 @@ from ergostat.modelquery.answer import answer
 from ergostat.spec import read
 from ergostat.store import Project
 from ergostat.web.server import Live
-from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401  (browser: the module's fixture)
+from tests.test_react_pages import WAIT, browser, opened, settled, titled  # noqa: F401  (browser: the module's fixture)
 
 pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=["STATIC"]).STATIC.joinpath(
     "app", "index.html").is_file(), reason="the React page is not built")
@@ -89,7 +89,7 @@ def test_the_answers_mark_each_part_active_or_not(site):
 
 
 def panel(pg, title: str):
-    return pg.locator(f"article.panel[aria-label='{title}']")
+    return titled(pg, title)                         # (the drawing, or its parts: one panel a part)
 
 
 GREY = """() => { const s = document.querySelector('svg.canvas'); const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -114,7 +114,8 @@ def test_blocks_grey_what_did_not_move_with_values_on_and_nothing_without(browse
     off = panel(pg, "Blocks without")
     off.locator(".bd-signal").first.wait_for(timeout=WAIT)
     assert off.locator(".idle").count() == 0                                       # no values: the textbook drawing
-    on.locator("button.diagram-values").click()                                    # Values off: nothing greyed
+    for b in on.locator("button.diagram-values").all():                            # Values off: nothing greyed
+        b.click()
     on.locator(".bd-val").first.wait_for(state="detached", timeout=WAIT)
     assert on.locator(".idle").count() == 0
     assert settled(pg) == []

@@ -111,10 +111,28 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       opts.current = {};
       // its opener, else the part it was about, else the diagram's canvas: the first that takes focus
       const part = o.reveal ? document.querySelector<HTMLElement>(`#main [data-id="${CSS.escape(o.reveal)}"]`) : null;
-      const opener = o.opener && (o.opener as HTMLElement).isConnected ? o.opener as HTMLElement : null;
-      for (const el of [opener, part, document.querySelector<HTMLElement>("#main svg.canvas")]) {
-        el?.focus?.({ preventScroll: true });
-        if (el && document.activeElement === el) break;
+      // (the page under it may be laid out again as its width changes, the dialog taking half of it and giving it
+      // back: the opener drawn afresh is the link to the same address, found again while focus has gone nowhere)
+      const href = o.opener instanceof HTMLAnchorElement ? o.opener.getAttribute("href") : null;
+      const openerNow = (): HTMLElement | null => (o.opener && (o.opener as HTMLElement).isConnected ? o.opener as HTMLElement
+        : href ? document.querySelector<HTMLElement>(`#main a[href="${CSS.escape(href)}"]`) : null);
+      const back = () => {
+        for (const el of [openerNow(), part, document.querySelector<HTMLElement>("#main svg.canvas")]) {
+          el?.focus?.({ preventScroll: true });
+          if (el && document.activeElement === el) return true;
+        }
+        return false;
+      };
+      back();
+      if (href) {
+        let tries = 0;
+        const t = window.setInterval(() => {
+          const lost = !document.activeElement || document.activeElement === document.body;
+          const el = openerNow();
+          if (lost && el) el.focus({ preventScroll: true });
+          if (++tries > 20) window.clearInterval(t);
+        }, 100);
+        return () => window.clearInterval(t);
       }
     }
     return undefined;

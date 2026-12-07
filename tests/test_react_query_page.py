@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import pytest
 
 from ergostat import web
-from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+from tests.test_react_pages import EXAMPLE, WAIT, browser, open_slice_more, opened, project_with_items, settled  # noqa: F401
 
 pytestmark = pytest.mark.slow
 
@@ -227,6 +227,7 @@ def test_a_sorted_slice_with_no_as_is_the_whole_slice_its_parts_a_table(browser,
     url, _ = site
     pg = opened(browser, url + "/query?kind=table&q=" + quote("all | where kind = goal | sort name"))
     pg.get_by_test_id("slice-view").wait_for(timeout=WAIT)
+    open_slice_more(pg)                                # (its parts: laid out, or under "More in this slice")
     pg.locator(".slice-section[data-section='parts'] .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
     assert pg.locator("[data-testid='query-drawn-by']").count() == 0
     assert settled(pg) == []

@@ -14,7 +14,7 @@ import pytest
 
 from ergostat import web
 from ergostat.web import server as ws
-from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+from tests.test_react_pages import EXAMPLE, WAIT, browser, folded, laid, opened, project_with_items, settled, unfold_more  # noqa: F401
 
 pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.skipif(not (ws.STATIC / "app" / "index.html").is_file(), reason="the React page is not built")
@@ -40,10 +40,14 @@ def overview(tmp_path_factory):
 def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
     pg.locator("[data-panel='goals'] table.general-table tbody tr").first.wait_for(timeout=WAIT)
-    # the example's modelling has ai: false: that said first, in words (C10 AI-off note), then the goals
+    # the example's modelling has ai: false: that said in words (C10 AI-off note); prose with no figure, so the solver
+    # starts it folded, one gesture away (the owner, 2026-12-06: words alone go unread), or on the page
+    unfold_more(pg)
     pg.locator("[data-panel='ai-off']", has_text="drafting is off (ai: false)").wait_for(timeout=WAIT)
     ids = pg.locator("#main .panel").evaluate_all("els => els.map(e => e.dataset.panel)")
-    assert ids[:2] == ["ai-off", "goals"], ids
+    first = pg.evaluate("() => document.querySelector('.panel-grid > *')?.getAttribute('data-testid')")
+    assert first == "page-query", first                                # the page's query first (a hard rule)
+    assert "goals" in ids and "ai-off" in ids, ids
     kinds = pg.locator("#main .panel").evaluate_all("els => els.map(e => [...e.classList].find(c => c.startsWith('panel-kind-') || c === 'panel-form-diagram'))")
     for gone in ("What needs attention", "Nothing waits for you", "Model housekeeping", "Suggestions", "In projections"):
         assert pg.get_by_text(gone).count() == 0, gone
@@ -62,15 +66,24 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     # what it costs, right after the goals: a row of AI spend, CPU and memory over the window, each its own chart (the
     # model query's costs, a line its own and one each internal subsystem), and what consumed the most
     # (after Inside: a row a subsystem, modelling's here; hierarchical views phase 2)
-    assert ids[2:6] == ["inside", "costs-spend", "costs-cpu", "costs-memory"], ids
-    for x in ("costs-spend", "costs-cpu", "costs-memory"):
-        pg.locator(f"[data-panel='{x}'] .time-chart, [data-panel='{x}'] .panel-body p").first.wait_for(timeout=WAIT)
-    pg.locator("[data-panel='costs-top'] table, [data-panel='costs-top'] .panel-body p").first.wait_for(timeout=WAIT)
+    # (where is the solver's; one figure in parts, AI spend, CPU and memory, stays together, side by side in order)
+    costs = ["costs-spend", "costs-cpu", "costs-memory"]
+    assert "inside" in ids and ids[ids.index("costs-spend"):ids.index("costs-spend") + 3] == costs, ids
+    for x in costs:
+        # (a chart, or narrow its sparkline rows: Design Bible 5.7, at the width the solver gave it)
+        pg.locator(f"[data-panel='{x}'] .time-chart, [data-panel='{x}'] .spark-rows, [data-panel='{x}'] .panel-body p").first.wait_for(timeout=WAIT)
+    # what consumed the most: drawn, or left off while nothing consumed anything (an empty table: nothing to draw)
+    if "costs-top" in ids:
+        pg.locator("[data-panel='costs-top'] table").first.wait_for(timeout=WAIT)
+    else:
+        assert "costs-top" in pg.evaluate("() => window.__ergostatLayout.layout.dropped"), ids
     # the three diagrams reduced: each the real drawing, each with a way into the whole one
-    pg.locator("[data-panel='dynamics'] .diagram-reduced svg.canvas .node[data-id='stock:inbox']").wait_for(timeout=WAIT)
-    pg.locator("[data-panel='blocks'] .diagram-reduced svg.canvas .bd-node").first.wait_for(timeout=WAIT)
-    pg.locator("[data-panel='process'] .diagram-reduced svg.canvas .pm-node").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-diagram-compact a.diagram-open").count() == 3
+    # (each, or each of its parts where they are not connected: a panel a part)
+    pg.locator("[data-panel^='dynamics'] .diagram-reduced svg.canvas .node[data-id='stock:inbox']").wait_for(timeout=WAIT)
+    pg.locator("[data-panel^='blocks'] .diagram-reduced svg.canvas .bd-node").first.wait_for(timeout=WAIT)
+    pg.locator("[data-panel^='process'] .diagram-reduced svg.canvas .pm-node").first.wait_for(timeout=WAIT)
+    for v in ("dynamics", "blocks", "process"):
+        assert pg.locator(f"[data-panel^='{v}'].panel-diagram-compact a.diagram-open, [data-panel^='{v}'] .panel-diagram-compact a.diagram-open").count() >= 1, v
     # the stocks as steps, held between readings; the flows a chart of their own
     # (Time charts of the model query's series: levels a pane of their own, rates another)
     pg.locator("[data-panel='stocks'] .time-chart .tc-pane[data-kind='level']").first.wait_for(timeout=WAIT)
@@ -96,18 +109,20 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
 
 def test_the_reduced_diagrams_are_the_real_drawings_with_less_on_them(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
-    sd = "[data-panel='dynamics'] .diagram-reduced"
+    # (each drawing, or each of its parts: a drawing whose parts are not connected is drawn a panel a part)
+    sd = "[data-panel^='dynamics'] .diagram-reduced"
     pg.locator(f"{sd} .node.k-stock").first.wait_for(timeout=WAIT)
     assert pg.locator(f"{sd} .edge.pipe").count() > 0                          # its flows, as pipes
     assert pg.locator(f"{sd} .node.k-auxiliary, {sd} .sd-connector").count() == 0   # no auxiliaries, no information links
-    bd = "[data-panel='blocks'] .diagram-reduced"
+    bd = "[data-panel^='blocks'] .diagram-reduced"
     pg.locator(f"{bd} .bd-node").first.wait_for(timeout=WAIT)
     assert pg.locator(f"{bd} .bd-signal").count() == 0                         # no signals' names on the wires
-    pm = "[data-panel='process'] .diagram-reduced"
+    pm = "[data-panel^='process'] .diagram-reduced"
     pg.locator(f"{pm} .pm-node").first.wait_for(timeout=WAIT)
     assert pg.locator(f"{pm} .elabel").count() == 0                            # no numbers on the moves
     for p in ("dynamics", "blocks", "process"):                                # panned and zoomed like the whole one
-        assert pg.locator(f"[data-panel='{p}'] .diagram-reduced .zoom button").count() == 3, p
+        for part in pg.locator(f"[data-panel^='{p}'] .diagram-reduced").all():
+            assert part.locator(".zoom button").count() == 3, p
     assert settled(pg) == []
     pg.close()
 
@@ -125,7 +140,7 @@ def test_every_overview_panels_editor_says_what_it_is_and_previews_the_page(brow
         assert dlg.locator(".pe-kind-name").inner_text() == kind, name               # its kind's name
         assert dlg.get_by_label("Kind of panel").input_value() == kind, name         # the kinds, to change it
         dlg.locator(".pe-kind-about span").filter(has_text=".").wait_for(timeout=WAIT)   # what it shows, a sentence
-        if kind != "query":
+        if kind not in ("query", "page-query"):                                    # (the page's query: no options, no data shape)
             assert dlg.locator(".pe-fields input, .pe-fields select").count() >= 3, name   # its options, editable
             dlg.locator(".pe-kind-preview .panel").first.wait_for(timeout=WAIT)     # drawn as the page draws it
             assert dlg.get_by_role("button", name="Save panel").is_enabled(), name   # as it stands, it can be saved
@@ -151,6 +166,7 @@ def test_the_goals_say_what_they_keep_in_words(browser, overview):  # noqa: F811
 
 def test_a_projections_graph_stays_within_its_panel_and_its_chart_says_what_it_plots(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
+    unfold_more(pg)                                    # (on the page, or folded by the solver)
     panel = pg.locator("[data-panel='moves:projection.ticket']")
     panel.locator(".state-graph [data-state]").first.wait_for(timeout=WAIT)
     box = panel.bounding_box()

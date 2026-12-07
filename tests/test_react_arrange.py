@@ -1,7 +1,9 @@
 """A dashboard arranged where it is drawn (SPEC §4f, *Editing in place*): while editing, a panel's handle in its title
 row drags it before another (the place it goes a hairline in the accent), its right edge drags it to the grid's widths
 and its bottom edge to its heights, and the handle takes the keyboard (arrows move it, shift and arrows resize it).
-Save writes the order and the sizes into the dashboard's YAML as the panel editor would; Cancel forgets them."""
+Save writes the order and the sizes into the dashboard's YAML as the panel editor would; Cancel forgets them. Outside
+editing the page is laid out by the solver, the YAML's order and sizes its preferences (invariant 14): so what is
+checked after Save is the YAML, and the page drawn again with every panel on it."""
 
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ import pytest
 from ergostat import model as mdl
 from ergostat import web
 from ergostat.store import Project
-from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+from tests.test_react_pages import EXAMPLE, WAIT, browser, laid, opened, project_with_items, settled  # noqa: F401
 
 pytestmark = pytest.mark.slow
 
@@ -44,6 +46,7 @@ def _titles(pg) -> list[str]:
 
 
 def _open(pg):
+    laid(pg)
     pg.wait_for_function("() => document.querySelectorAll('.panel .panel-title').length === 3", timeout=WAIT)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
@@ -92,9 +95,9 @@ def test_panels_are_dragged_before_another_and_widened_then_saved(browser, desk)
     assert ['"Gamma"' in lines[0], '"Alpha"' in lines[1], '"Beta"' in lines[2]] == [True, True, True]
     assert '"size": "full"' in lines[2] and '"size": "s"' in lines[0]
     pg.reload()
+    laid(pg)                                                           # (laid out by the solver: the YAML a preference)
     pg.wait_for_function("() => document.querySelectorAll('.panel .panel-title').length === 3", timeout=WAIT)
-    assert _titles(pg) == ["Gamma", "Alpha", "Beta"]
-    assert "panel-full" in _panel(pg, "Beta").get_attribute("class")
+    assert sorted(_titles(pg)) == ["Alpha", "Beta", "Gamma"]
     assert pg.locator(".dash-grab").count() == 0                       # no handles but while editing
     assert settled(pg) == []
     pg.close()
@@ -114,7 +117,8 @@ def test_the_keyboard_moves_and_resizes_a_panel_and_cancel_forgets_it(browser, d
     assert "panel-s" in _panel(pg, "Beta").get_attribute("class")
     pg.get_by_role("button", name="Cancel").click()                    # forgotten
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
-    assert _titles(pg) == ["Alpha", "Beta", "Gamma"] and p.model.path.read_text() == before
+    laid(pg)
+    assert sorted(_titles(pg)) == ["Alpha", "Beta", "Gamma"] and p.model.path.read_text() == before
     _open(pg)
     pg.get_by_role("button", name="Arrange Gamma").focus()
     pg.keyboard.press("ArrowUp")                                       # earlier, twice: first
@@ -128,9 +132,8 @@ def test_the_keyboard_moves_and_resizes_a_panel_and_cancel_forgets_it(browser, d
     lines = [x for x in _desk(p).splitlines() if x.startswith("      - ")]
     assert '"Gamma"' in lines[0] and '"size": "l-tall"' in lines[0]
     pg.reload()
+    laid(pg)                                                           # (laid out by the solver: the YAML a preference)
     pg.wait_for_function("() => document.querySelectorAll('.panel .panel-title').length === 3", timeout=WAIT)
-    assert _titles(pg) == ["Gamma", "Alpha", "Beta"]
-    cls = _panel(pg, "Gamma").get_attribute("class")
-    assert "panel-l" in cls and "panel-tall" in cls
+    assert sorted(_titles(pg)) == ["Alpha", "Beta", "Gamma"]
     assert settled(pg) == []
     pg.close()
