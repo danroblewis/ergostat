@@ -605,10 +605,14 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         if len(have) >= 2 and len(set(have)) > 1:
             top = max(range(len(vals)), key=lambda i: vals[i] if vals[i] is not None else -math.inf)
             out = _outlier(vals)
-            o.add("comparison", f"most {mc}: {rows[top][ki]} ({_fmt(vals[top])})",
-                  [f"row:{top}:{mc}", f"row:{top}:{key}"], [row_parts[top][0]], row_parts[top][1] or row_role,
-                  f"comparison:{over}:{mc}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
-            if out is not None and out != top:
+            # (a row whose naming cell is empty names nothing: "most events: None (200)" was a takeaway of 3.5 the
+            # goal page was held to, c36)
+            named = lambda i: rows[i][ki] not in (None, "", "–", [], {})          # noqa: E731
+            if named(top):
+                o.add("comparison", f"most {mc}: {rows[top][ki]} ({_fmt(vals[top])})",
+                      [f"row:{top}:{mc}", f"row:{top}:{key}"], [row_parts[top][0]], row_parts[top][1] or row_role,
+                      f"comparison:{over}:{mc}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
+            if out is not None and out != top and named(out):
                 o.add("comparison", f"{rows[out][ki]} stands apart in {mc} ({_fmt(vals[out])})",
                       [f"row:{out}:{mc}", f"row:{out}:{key}"], [row_parts[out][0]], row_parts[out][1] or row_role,
                       f"comparison:{over}:{mc}:outlier", {"outlier": SURPRISE["outlier"]})

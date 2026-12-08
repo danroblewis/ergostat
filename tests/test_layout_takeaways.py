@@ -399,3 +399,11 @@ def test_a_tables_tile_conveys_only_the_number_it_draws():
     tile = next(r for r in G.renderings(ch, "stat") if r["component"] == "stat" and r["form"] == "whole")
     assert not T.conveys(got["events taken: 66"], tile, 6, None, ch)
     assert T.conveys(got["open: 0"], tile, 6, None, ch)
+
+
+def test_a_row_with_no_name_is_never_said_most():
+    """A comparison names its row: a row whose naming cell is empty says nothing ("most events: None (200)", c36)."""
+    a = {"shape": "table", "columns": [{"name": "name", "type": "text"}, {"name": "events", "type": "number"}],
+         "rows": [[None, 200], ["route-ticket", 12], ["router-gate", 3]], "total": 3}
+    says = [t["says"] for t in tk(a, "$system | made | as table")]
+    assert not any("None" in s for s in says), says
