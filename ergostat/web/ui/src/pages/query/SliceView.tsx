@@ -543,7 +543,9 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
       window.clearTimeout(t);
       t = window.setTimeout(() => {          // (settled: a drawing still being laid out is empty a moment)
         const body = el.querySelector<HTMLElement>("article.panel > .panel-body");
-        if (!body) return;
+        // (an answer or a drawing still coming (Loading…, aria-busy) has drawn nothing YET: looked at again when it
+        // changes size, never told back meanwhile)
+        if (!body || body.querySelector("[aria-busy=true]")) return;
         const said = !!body.querySelector(".canvas-wrap > .empty") && !body.querySelector("svg.canvas .viewport .node");
         // (drawn: some mark at least 8 px tall, a drawing's, a table's, an image's, or words of its own)
         const drew = [...body.querySelectorAll<HTMLElement>("*")].some((e) => e.getBoundingClientRect().height >= 8

@@ -224,7 +224,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
           </>
         )}
       </div>}
-      {!g && waiting && <div className="empty">{waiting}</div>}
+      {!g && waiting && <div className="empty" aria-busy={waiting === "Loading…" || undefined}>{waiting}</div>}
       {empty && <div className="empty">{empty}</div>}
       {error && <div className="empty">The layout failed: {error}</div>}
     </div>

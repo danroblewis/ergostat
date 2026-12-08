@@ -335,3 +335,18 @@ def test_the_preferences_page_is_never_worse_than_the_first_satisfying_one_and_n
     assert p["rounds"] > 1 and p.get("proved"), p          # (not all at once: the search ran, and ended proved)
     assert p["cost"] <= p["first"] and p["cost"] <= got["cores"]["cost"], got
     assert 0 < p["kept"] < p["of"], p
+
+
+def test_a_waiting_solve_cuts_the_why_nots_never_the_page(solved):
+    """The server solves one page at a time; a page's why-nots (explanation, after the page is given) stop while
+    another page's solve waits, said so, and the page itself is the same (c32: looks waited 95-239 s behind them)."""
+    given = []
+    got = Z.solve(page(), Z.settings_of({"thresholds": {"solve_seconds": 60}}), on_page=given.append,
+                  yields=lambda: True)
+    assert got["ok"] and given and given[0]["placed"].keys() == got["placed"].keys()
+    assert {k: (p["x"], p["w"]) for k, p in got["placed"].items()} == \
+        {k: (p["x"], p["w"]) for k, p in solved["placed"].items()}
+    # (what needs no search stays: an empty answer's why is a fact)
+    assert any(c["panel"] == "nothing" and c["constraints"] for c in got["conflicts"])
+    asked = [c for c in got["conflicts"] if c["panel"] != "nothing"]
+    assert all(c["what"] == "not asked: another page's solve was waiting" for c in asked), asked

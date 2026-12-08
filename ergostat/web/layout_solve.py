@@ -29,6 +29,7 @@ BODY_MOST = 32 * 1024 * 1024                 # (the page sends its sections' ans
 KEEP = 64
 _lock = threading.Lock()
 _z3 = threading.Lock()                       # (the solves, one at a time: libz3's shared context)
+_waiting = [0]                               # (solves waiting for _z3 now: the one holding it stops its why-nots for them)
 _latest: dict[tuple, str] = {}               # (page, band, layout) -> the newest job asked for it: an older one waiting is dropped
 _solved: dict[str, dict] = {}                # key -> the result
 _previous: dict[tuple, dict] = {}            # (page, band, layout) -> the last result
@@ -198,7 +199,14 @@ def post(live, body: bytes) -> tuple[int, dict]:
                     _jobs[job].update(status="solved", result={**early, "why_not": "pending"})
                     _previous[(page, band, lay)] = _jobs[job]["result"]    # (the next visit draws it at once)
 
-            with _z3:                                # (one solve at a time: Z3's context is shared, and two threads in it
+            tw = time.perf_counter()
+            with _lock:
+                _waiting[0] += 1
+            _z3.acquire()
+            with _lock:
+                _waiting[0] -= 1
+            waited = round(time.perf_counter() - tw, 3)
+            try:                                     # (one solve at a time: Z3's context is shared, and two threads in it
                 # (a live page's data moves every few seconds, and each look at it asks a solve of its own facts:
                 # one still waiting its turn when a newer one for the same page is asked is dropped, never queued
                 # behind the others; its page asks again and gets the newer)
@@ -208,8 +216,12 @@ def post(live, body: bytes) -> tuple[int, dict]:
                         _jobs[job].update(status="superseded")
                 if stale:
                     return
-                res = z3page.solve(inst, settings, prev, header=header, on_page=page_first)   # crash it, SIGSEGV)
+                res = z3page.solve(inst, settings, prev, header=header, on_page=page_first,   # crash it, SIGSEGV)
+                                   yields=lambda: _waiting[0] > 0)
+            finally:
+                _z3.release()
             res["profile"]["asked"] = asked_s
+            res["profile"]["waited"] = waited        # (behind other solves, for the lock: not the solve's own time)
             res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
             res["drawn"] = drawn                     # (the diagrams' sizes as the page measured them: facts, kept to check)
             log.info("ergostat: layout/solve %s: %s, %d placed, %.1f s (%d candidates)", page, "solved" if res.get("ok")

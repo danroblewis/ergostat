@@ -59,7 +59,7 @@ export function Diagram(props: DiagramProps) {
     return (
       <figure className={`diagram-embed diagram-grid${reduced ? " diagram-reduced" : ""}${className ? ` ${className}` : ""}`}>
         {props.title && <figcaption className="caption">{props.title}</figcaption>}
-        {!g ? <p className="pm-grid-empty">{error || "Loading…"}</p>
+        {!g ? <p className="pm-grid-empty" aria-busy={!error || undefined}>{error || "Loading…"}</p>
           : (draw as ProcessDraw).value_stream ? <ValueStreamDrawing g={g} draw={draw as ProcessDraw} acts={props.gridActs} />
           : <ProcessGridDrawing g={g} draw={draw as ProcessDraw} compact={reduced} acts={props.gridActs} />}
         {g && (data?.notes || []).length > 0 && <p className="muted small diagram-said">{data.notes.join(" · ")}</p>}

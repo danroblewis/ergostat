@@ -117,10 +117,19 @@ def main(argv: list[str]) -> int:
                                 % json.dumps(opt["--layout"]))
         pg = ctx.new_page()
         pg.goto(base + path)
-        pg.wait_for_function("() => window.__ergostatLayout && window.__ergostatLayout.model", timeout=600_000)
-        # (the model's own layout, not the quick one meanwhile; then the panels drawn and placed)
+        # (this page's own solve landed (SliceView's slice-model: model.result), not the layout last solved here that
+        # is drawn meanwhile, which __ergostatLayout.model also holds and which no solving marker covers)
+        pg.wait_for_function("() => window.__ergostatLayout && window.__ergostatLayout.model"
+                             " && document.querySelector('[data-testid=slice-model]')", timeout=600_000)
         pg.wait_for_function("() => !document.querySelector('[data-model-solving],[data-solving],.slice-asking')",
                              timeout=600_000)
+        # (then every panel's answer and drawing in: one still loading (aria-busy) measured is a size of nothing;
+        # bounded, and what still loads after it is said "still loading" by the drawn check)
+        try:
+            pg.wait_for_function("() => !document.querySelector('[data-testid=slice-grid] [aria-busy=true]')",
+                                 timeout=120_000)
+        except Exception:
+            pass
         pg.wait_for_timeout(5000)
         got = json.loads(pg.evaluate("() => JSON.stringify(window.__ergostatLayout.model)"))
         drawn = json.loads(pg.evaluate("() => JSON.stringify(window.__ergostatLayout.drawnFindings || [])"))

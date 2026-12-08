@@ -101,7 +101,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
               onClick={rowToggle} title={rowValues ? "Hide each signal's value now: the symbols alone" : "Show each signal's value now under its symbol"}>Values</button></div>}
             <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system} />
           </>
-          : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
+          : <p className={got.error ? "note lvl-error" : "muted small"} aria-busy={!got.error || undefined}>{got.error || "Loading…"}</p>)
         : <div ref={lit} className="diagram-lit-box"><Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact || !roomy} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
             onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} onEnlarge={() => setLarge(true)} />}</Roomy></div>}

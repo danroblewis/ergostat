@@ -258,7 +258,12 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
         g.__ergostatLayout.residuals = residuals;
         // (the page review's drawn checks: a panel drawn far from its height fact, or drawn with almost nothing in it,
         // is a fact that does not match its drawing: ergostat/layout/review.py's h, said here where it is measured)
-        g.__ergostatLayout.drawnFindings = keys.filter((k) => k in residuals && drawnH[k] > 0).flatMap((k) => {
+        // (a section whose answer or drawing is still coming (its panel says Loading…, aria-busy; its section Asking…)
+        // is not yet drawn: its height says nothing of its rendering, so neither a finding nor told back. On a busy
+        // engine an answer takes longer than the 5 s below: c32 told the model two loading panels "drew nothing")
+        const loading = new Set(keys.filter((k) => { const s = child(k); return !!s && !!s.querySelector("[aria-busy=true], .slice-asking"); }));
+        g.__ergostatLayout.loading = [...loading];
+        g.__ergostatLayout.drawnFindings = keys.filter((k) => k in residuals && drawnH[k] > 0 && !loading.has(k)).flatMap((k) => {
           const p = placed[k], r = residuals[k], d = drawnH[k];
           const out: { check: string; severity: string; panel: string; finding: string }[] = [];
           if (Math.abs(r) > Math.max(80, 0.4 * p.h)) out.push({ check: "h", severity: "medium", panel: k,
@@ -270,7 +275,7 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
         // (a rendering drawn with almost nothing in it is a fact the model must have: told back, `KEY|RID`, and the
         // page solved again without it: the review's check c blocks it, it does not only say it)
         // (a section not drawn at all, 0 px (hidden, or not yet there), is not one drawn with nothing in it)
-        const none = keys.filter((k) => k in residuals && drawnH[k] > 0 && drawnH[k] < 0.5 * placed[k].h && drawnH[k] < 120);
+        const none = keys.filter((k) => k in residuals && drawnH[k] > 0 && !loading.has(k) && drawnH[k] < 0.5 * placed[k].h && drawnH[k] < 120);
         // (only once the page has settled: a drawing still being laid out is short for a moment)
         if (none.length && drewNothing && performance.now() - t0 > 5000) drewNothing(none.map((k) => `${k}|${placed[k].rid}`));
       }

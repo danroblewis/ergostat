@@ -1190,7 +1190,7 @@ def _n(x: float) -> str:
 # ================================================================= solving
 
 def solve(inst: dict, settings: dict | None = None, previous: dict | None = None, why_not: bool = True,
-          log=lambda *a: None, header: dict | None = None, on_page=None) -> dict:
+          log=lambda *a: None, header: dict | None = None, on_page=None, yields=None) -> dict:
     """Solve one page: the families as hard rules (given up in RELAX_ORDER, said, only when the whole set is
     unsatisfiable), the coverage aspirations raised, the preferences as MaxSMT, the why-not cores for each section left
     out or kept off the first screen. Returns the placement, the conflicts and the profile (where the time went).
@@ -1198,7 +1198,11 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     Each solve in a Z3 context of its own: Z3's search depends on what its context already holds (its terms' ids, its
     caches), so in a process that had solved pages before (the server, all day) the same facts got another page:
     $system's first screen 95.7 solved first, 77.8 solved again in the same process. A caller never runs two solves
-    at once, nor other Z3 work beside one (the server's lock, web/layout_solve.py)."""
+    at once, nor other Z3 work beside one (the server's lock, web/layout_solve.py).
+
+    ``yields() -> bool``: another solve waits for this one (the server's lock). The page is placed and given
+    (``on_page``) whatever; its why-nots after it are only explanation, so they stop and say so while another page
+    waits, never holding a reader's page behind them (c32: a look's pages waited 95-239 s behind each other's why-nots)."""
     import z3
     z3.z3._main_ctx = None                              # (a fresh main context: the next term made creates it)
     S = settings or settings_of(None)
@@ -1555,6 +1559,8 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     # 4. why not: each section left out, and each kept off the first screen, a minimal core of families
     conflicts = []
     tw = time.perf_counter()
+    waits = (lambda: bool(yields())) if yields is not None else (lambda: False)          # noqa: E731
+    left_why = lambda: 0.0 if waits() else left()                                       # noqa: E731
     if why_not:
         groups: dict = {}
         for p in M.P:
@@ -1587,20 +1593,21 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             elif not placed["top"] and any(t["imp"] >= th["imp_page"] for p in ps for t in p["takeaways"]):
                 asks[g] = ("on the first screen", z3.Or([M.V[p["id"]]["top"] for p in ps]))
         M.centre = model
-        _witness_together(M, base, [q for _, q in asks.values()], left)
+        _witness_together(M, base, [q for _, q in asks.values()], left_why)
         for g, ps in groups.items():
-            if left() < 5:
-                conflicts.append({"panel": g, "what": "not asked: the budget ran out", "constraints": []})
+            if left_why() < 5:
+                conflicts.append({"panel": g, "what": "not asked: another page's solve was waiting" if waits()
+                                  else "not asked: the budget ran out", "constraints": []})
                 continue
             placed = lay["placed"].get(g)
             if not placed:
                 q = asks[g][1]
-                c = _family_core(M, base, q, min(10.0, left()), {g})
+                c = _family_core(M, base, q, min(10.0, left_why()), {g})
                 if c:
                     conflicts.append({"panel": g, "what": "on the page", **_explained(M, c, ps)})
             elif g in asks:
                 q = asks[g][1]
-                c = _family_core(M, base, q, min(10.0, left()), {g})
+                c = _family_core(M, base, q, min(10.0, left_why()), {g})
                 if c:
                     conflicts.append({"panel": g, "what": "on the first screen", **_explained(M, c, ps)})
     prof["why_not"] = round(time.perf_counter() - tw, 3)
