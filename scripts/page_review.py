@@ -75,8 +75,18 @@ DRAWN = r"""([rows, titles]) => {
         const col = (m[3] || "").toLowerCase();
         // (a column drawn under the title its section's configuration gives it: the items' id is headed "item")
         const words = [col, ...((titles || {})[col] || [])];
-        if (col && m[1] === "row" && heads.length && !heads.some((h) => words.some((w) => h === w || h.startsWith(w))))
-          { why.push(`column ${m[3]} left out`); continue; }
+        if (col && m[1] === "row" && heads.length && !heads.some((h) => words.some((w) => h === w || h.startsWith(w)))) {
+          // (a column of one value said once in the caption, "every row: agent at once 1, no system, not resident"
+          // (generator.said_once_stated): drawn there)
+          const cap = s.querySelector(".panel-caption");
+          const once = cap && /every row: (.*)$/.exec(cap.textContent || "");
+          const stated = once ? once[1].split(", ").map((x) => x.trim().toLowerCase()) : [];
+          if (stated.some((x) => x === col || x === `no ${col}` || x === `not ${col}` || x.startsWith(`${col} `))) {
+            boxes.push(cap.getBoundingClientRect());
+            continue;
+          }
+          why.push(`column ${m[3]} left out`); continue;
+        }
         const tb = tr.getBoundingClientRect();
         if (tb.bottom > sb.bottom + 1) { why.push(`row ${+m[2] + 1} below the panel's edge`); continue; }
         boxes.push(tb);
