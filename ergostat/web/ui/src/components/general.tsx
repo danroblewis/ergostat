@@ -862,9 +862,15 @@ export function SpansView({ rows, start, end, label, lane: laneAsked, laneLink, 
   const lit = emphasis ? (s: (typeof spans)[number]) => !!s.r[emphasis] && s.r[emphasis] !== "0" && s.r[emphasis] !== "false" : null;
   const labels = [...new Set(spans.map(words))].filter(Boolean);
   const spent = Object.fromEntries(labels.map((k) => [k, spans.filter((s) => words(s) === k).reduce((a, s) => a + s.to - s.from, 0)]));
-  const stamps = strip ? [t0, t1] : [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
   const tick = whole < 600 ? clockSec : clock;     // (under ten minutes: its seconds too, or 13:28 said four times)
   const nowIn = showNow && now >= t0 && now <= t1 + 1;
+  const stampOf = (ts: number[]) => (t: number, i: number) => nowIn && i === ts.length - 1 ? `now, ${tick(now)}`
+    : range || (i > 0 && whole < 86400) ? tick(t) : stamp(t);
+  // (the axis's words on one line: four stamps where they fit the band, else its two ends, as a strip's; a narrow
+  // band's four wrapped its first date to four lines and cut its last time (c34, $system's runs at a third of 1440))
+  const four = [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
+  const fits = (ts: number[]) => ts.map(stampOf(ts)).reduce((a, w) => a + LETTER * w.length + 8, 0) <= bandW;
+  const stamps = strip || !fits(four) ? [t0, t1] : four;
   return (
     <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}${strip ? " spans-strip" : ""}`}
       style={{ ...(shared ? { paddingRight: AXIS.right } : {}), ...(strip ? { ["--strip" as string]: `${Math.max(16, strip - 20)}px` } : {}) }}>
@@ -914,8 +920,7 @@ export function SpansView({ rows, start, end, label, lane: laneAsked, laneLink, 
         </div>
       ))}
       <div className="item-timeline-axis muted small" style={lane || shared ? { marginLeft: gutter } : undefined}>
-        {stamps.map((t, i) => <span key={i}>{nowIn && i === stamps.length - 1 ? `now, ${tick(now)}`
-          : range || (i > 0 && whole < 86400) ? tick(t) : stamp(t)}</span>)}
+        {stamps.map((t, i) => <span key={i}>{stampOf(stamps)(t, i)}</span>)}
       </div>
       {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said">{says(spans[on])}</p>}
       {!lane && !strip && labels.length > 0 && (
