@@ -120,6 +120,9 @@ def _tidier(d: str, stop, out) -> None:
     out.put(n)
 
 
+# (an 8 s window and seven spawned interpreters: 8.5 s alone, past 10 s in a loaded run. Started first, on a fresh
+# worker, its children's 1.1 GB stays under the watchdog's 2 GB a worker; late in a worker's run it crossed it, killed)
+@pytest.mark.slow
 def test_two_processes_one_tidying_never_corrupt_an_index_another_has_open(tmp_path):
     """The reproduction: processes holding the index open and writing while another tidies the directory (as a
     process with other kinds does). Before the locks, the tidy unlinked the file, its WAL and its shared memory
