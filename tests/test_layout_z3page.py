@@ -350,3 +350,29 @@ def test_a_waiting_solve_cuts_the_why_nots_never_the_page(solved):
     assert any(c["panel"] == "nothing" and c["constraints"] for c in got["conflicts"])
     asked = [c for c in got["conflicts"] if c["panel"] != "nothing"]
     assert all(c["what"] == "not asked: another page's solve was waiting" for c in asked), asked
+
+
+def test_the_placement_searches_that_decide_nothing_spend_a_budget_of_work(monkeypatch):
+    """Model.placeable: nodes walked by a search that decided nothing are charged (never a proof, a placement, or a
+    cached answer); once PLACE_NODES is spent each search walks PLACE_NODES_AFTER at most (c33: 23 undecided searches
+    of 200,000 nodes, 193 s of a goal page's packing)."""
+    import functools
+    from types import SimpleNamespace
+    asked, answer = [], {"r": None}
+
+    @functools.lru_cache(maxsize=None)
+    def search(its, F, gap, nodes):
+        asked.append(nodes)
+        return answer["r"], (), nodes if answer["r"] is None else 7
+    monkeypatch.setattr(Z, "_search", search)
+    M = SimpleNamespace(F=700, gap=16, place_left=Z.PLACE_NODES)
+    item = lambda w: {"g": f"p{w}", "w": w, "h": 100}               # noqa: E731
+    answer["r"] = False                                              # (a proof: free)
+    assert Z.Model.placeable(M, [item(5)]) is False and M.place_left == Z.PLACE_NODES
+    answer["r"] = None
+    for w in range(1, 7):                                            # (undecided: charged, then the small bound)
+        Z.Model.placeable(M, [item(w), item(12)])
+    assert M.place_left <= 0 and asked[-1] == Z.PLACE_NODES_AFTER
+    left = M.place_left
+    Z.Model.placeable(M, [item(6), item(12)])                        # (asked before, at that bound: cached, free)
+    assert M.place_left == left

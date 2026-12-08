@@ -140,6 +140,11 @@ CORE_REFINE = True                               # (why-not's deletion shrinks b
 NEARBY_SECONDS = 0.5                             # (a search for a witness near the page solved: Model.nearby)
 HOLE_SECONDS = 5.0                               # s: a master check while the holes' level is still an aspiration
 HOLE_ROUNDS = 6                                  # first screens packed over a holes' level before it is loosened
+PLACE_NODES = 1_000_000                          # the exact placement searches' work a solve may spend on searches that
+                                                 # decide nothing (``placeable``'s nodes, 200,000 each); past it each search
+                                                 # gets PLACE_NODES_AFTER: the quick proofs still found (they generalise),
+                                                 # the long undecided ones not walked (c33: 23 undecided searches, 193 s)
+PLACE_NODES_AFTER = 20_000
 HOLE_UNIT = 16                                   # px: the holes' area in the master in columns x this (a row gap)
 PACKING_BOUNDS = True                            # (the master's packing-aware relaxation, row_weights: a switch only
 #                                                   to measure it against the area alone; it cuts off no placeable page)
@@ -539,6 +544,7 @@ class Model:
         #                                                  against, the solver's version (pops)]: witnesses, Model.witness)
         self.sel = {f: z3.Bool(f"family:{f}") for f in FAMILIES}
         self.packing_bounds, self.nogoods = [], []      # (the packing's valid inequalities; the proved no-goods)
+        self.place_left = PLACE_NODES                    # (the undecided placement searches' work left: Model.placeable)
         # ("no holes" as an aspiration: holes at most holes_step %, loosened a step at a time (before any family is
         # given up) down to fill_page % covered; each level a selector, so a core names the level that cannot hold)
         st = max(1, int(settings["thresholds"]["holes_step"]))
@@ -1060,6 +1066,19 @@ class Model:
         wall = (self.deadline - time.perf_counter()) if self.deadline is not None else timeout_s * WALL_FACTOR
         s.set("timeout", max(1000, int(wall * 1000)))
 
+    def placeable(self, items: list[dict], placement: bool = False):
+        """``placeable`` on this page's first screen within the solve's search work: the nodes walked by searches
+        that decided nothing are counted (``place_left``, PLACE_NODES; one answered from the cache walks none); once
+        it is spent each search walks PLACE_NODES_AFTER at most. A proof or a placement is never charged: it is what
+        the packing converges by. Work, never the clock: the same facts, the same page."""
+        n = 200_000 if self.place_left > 0 else PLACE_NODES_AFTER
+        its = tuple(sorted(((int(i["w"]), int(i["h"]) + self.gap) for i in items), reverse=True))
+        hits = _search.cache_info().hits
+        r, _, used = _search(its, int(self.F), int(self.gap), int(n))
+        if r is None and _search.cache_info().hits == hits:
+            self.place_left -= used
+        return placeable(items, self.F, self.gap, nodes=n, placement=placement)
+
     def check(self, assumptions, timeout_s: float, aside: bool = False):
         """A check with a budget of ``timeout_s`` seconds of WORK (Z3's resource count, ``WORK_PER_SECOND`` a second),
         not of the clock: the same facts get the same answer however busy the machine is. A clock limit stays only as
@@ -1465,11 +1484,11 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 # each at its span or wider and its height or taller, with any others on the first screen beside them:
                 # no such first screen can be placed either. When the search is not decided, the first screen as
                 # chosen, exactly (its sections, renderings, and no other on it): what the packer failed to place)
-                why = placeable(cut, M.F, M.gap) if M.S.get("layout") != "bands" else None
+                why = M.placeable(cut) if M.S.get("layout") != "bands" else None
                 if why is False:
                     for i in list(cut):
                         trial = [x for x in cut if x is not i]
-                        if trial and placeable(trial, M.F, M.gap) is False:
+                        if trial and M.placeable(trial) is False:
                             cut = trial
                     gone = _lifted(M, cut)
                     M.s.add(z3.Not(gone))
@@ -1693,7 +1712,7 @@ def pack(M: Model, m, spill: bool = False) -> tuple[dict | None, list, dict]:
         lay = lambda its: bands.place(its, M.F, M.gap, M.inst.get("spans") or SPANS["wide"],   # noqa: E731
                                       int(M.th["page_screens"] * M.F) if BANDS_LENGTH else None)
     else:
-        lay = lambda its: _skyline(its, M.F, M.gap)                                             # noqa: E731
+        lay = lambda its: _skyline(its, M.F, M.gap, place=lambda t: M.placeable(t, placement=True))  # noqa: E731
     got = lay(items)
     if got is not None:
         return got["pos"], [i for i in items if i["top"]], got
@@ -1707,14 +1726,15 @@ def pack(M: Model, m, spill: bool = False) -> tuple[dict | None, list, dict]:
     return None, [i for i in items if i["top"]], {}
 
 
-def _skyline(items: list[dict], F: int, gap: int) -> dict | None:
+def _skyline(items: list[dict], F: int, gap: int, place=None) -> dict | None:
     """Masonry: the first screen's panels first (each on the lowest skyline under it), grown into the space under
     them, then the rest. The first screen's holes: of each column, down to ``H1`` (the fold when the page goes on past
     it, else the first screen panels' bottom), what no first-screen panel covers (a panel covers its height and the
     row gap under it). ``{pos, grown, holes (columns x px), share (% of 12 x H1), H1}`` of the order with the least
     holes. When none of the three orders places the first screen, the exact search's placement (``placeable``: each
     panel on the skyline under it, in an order and at columns it finds) when one exists, else None: what cannot be
-    placed is only what no placement can place."""
+    placed is only what no placement can place. ``place(tops) -> (answer, positions)``: that search (a solve's, within
+    its work: Model.placeable)."""
     orders = [lambda i: (-i["imp"], -i["h"]), lambda i: (-i["h"], -i["w"]), lambda i: (-i["w"], -i["h"])]
     tops = [i for i in items if i["top"]]
     best = None
@@ -1734,7 +1754,7 @@ def _skyline(items: list[dict], F: int, gap: int) -> dict | None:
         if best is None or got["share"] < best["share"]:
             best = got
     if best is None and tops:
-        ok, pos = placeable(tops, F, gap, placement=True)
+        ok, pos = place(tops) if place is not None else placeable(tops, F, gap, placement=True)
         if ok:
             best = {**_measured(items, pos, F, gap, orders[0]), "searched": True}
     return best
@@ -1865,7 +1885,7 @@ def placeable(items: list[dict], F: int, gap: int, nodes: int = 200_000, placeme
     packer cannot place, nor any with more panels on it, or any of them wider or taller: the generalising no-good's
     proof. ``placement``: ``(answer, {g: (x, y)})``, the placement found (by the items' ``g``) when there is one."""
     its = tuple(sorted(((int(i["w"]), int(i["h"]) + gap) for i in items), reverse=True))
-    r, found = _search(its, int(F), int(gap), int(nodes))
+    r, found, _ = _search(its, int(F), int(gap), int(nodes))
     if not placement:
         return r
     if not r:
@@ -1880,8 +1900,8 @@ def placeable(items: list[dict], F: int, gap: int, nodes: int = 200_000, placeme
 
 @functools.lru_cache(maxsize=4096)
 def _search(its: tuple, F: int, gap: int, nodes: int) -> tuple:
-    """``placeable``'s search over the panels' sizes ``(span, height + gap)``: ``(answer, the places found)``; the same
-    sizes, the same answer (kept)."""
+    """``placeable``'s search over the panels' sizes ``(span, height + gap)``: ``(answer, the places found, the nodes it
+    searched)``; the same sizes, the same answer (kept)."""
     top = F + gap
     found: list = []
     spans = sorted({w for w, _ in its} | {COLS})
@@ -1890,7 +1910,7 @@ def _search(its: tuple, F: int, gap: int, nodes: int) -> tuple:
     cliques = stacks(spans)
     if any(w > COLS or h > top for w, h in its) or sum(w * h for w, h in its) > COLS * top \
             or _bounded_out(its, top, weights, cliques):
-        return False, ()
+        return False, (), 0
     seen: set = set()
     count = [0]
 
@@ -1932,7 +1952,7 @@ def _search(its: tuple, F: int, gap: int, nodes: int) -> tuple:
         return False
 
     r = go((0,) * COLS, its)
-    return r, tuple(found)
+    return r, tuple(found), count[0]
 
 
 def _lowest(sky: list, w: int) -> tuple[int, int]:

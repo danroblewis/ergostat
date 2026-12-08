@@ -14,7 +14,7 @@ behaviour changed. An inconsistency found while reviewing the top-level `$system
 - *More filters never mean more content* (the owner's narrowing rule): a page shows its query's slice.
 
 The page solver's candidates hold to this since e8c255364 (the top level's base is its view, never `all`; a test holds
-each page's candidates to its slice). The rest of the top-level page does not, in four places.
+each page's candidates to its slice). The rest of the top-level page does not, in five places.
 
 ## Where the top-level page reaches inside a child box today
 
@@ -31,7 +31,12 @@ Measured on the demo (aws-sim "chirp", main at e8c255364; `tickets` and `modelli
    (answer.py `_plan`), so the top level lists `ticket` items, the projection of the `tickets` child.
    (The faults section, `all | projection ergostat.fault`, is ergostat's own and on every page by decision: not in
    question here.)
-4. **The header and the review.** The header counts every stuck goal (`unsolved-held`, `structure-searched`, both
+4. **The engine's `readers` step.** `$system | drop internal | readers | as table`, a generated candidate inside the
+   slice by its text, answers the parts that read what the slice covers, and those include the child's inside:
+   `stock.unsolved-tickets`, `flow.tickets-opened`, `goal.unsolved-held` (state "stuck"). Cycle 33's phone led with it:
+   the only legible place the stuck goal is named, but by its state alone, not its value. A query that stays in the
+   slice by its words answers past it: the narrowing rule is held by the generator's text, not by every step's answer.
+5. **The header and the review.** The header counts every stuck goal (`unsolved-held`, `structure-searched`, both
    inside children), and the page review's `[d]` check asks a first-screen panel to convey each. The phone's top
    takeaway, "unsolved-held is 89, holds <= 40" (importance 8.5), is then wanted on a page whose candidates cannot hold
    it; it is conveyed only by the drawings of 1 and 2, which at 390 px are not legible (cycles 29-32: phone 20.7).
@@ -62,5 +67,5 @@ cannot show. Cost: the top-level page no longer shows where the stuck goal is be
 Cost: the narrowing rule then has an exception the generator does not share.
 
 The reviewer's suggestion: A for the box's reading (it uses the words the drawing already writes, and it is a reading
-of the box, so the narrowing rule holds), with B's change to the items sections (3), which is a plain widening. Either
+of the box, so the narrowing rule holds), with B's change to the items sections (3) and the `readers` step (4), which are plain widenings. Either
 is a language or rule change: the owner's.
