@@ -1,7 +1,7 @@
 """An item's page draws its related items and its states over time from the model query (``item $item | items |
 associations`` and ``spans``): its one Related section a group an association (story 9 and the proposal's section 6:
 it replaced What it touched, Each neighbour and the folded Related of the preset item-relations), each related item a
-link with what it is and its state; and each span saying what moved it there."""
+link with what it is and its state; and what changed, each change saying who made it."""
 
 from __future__ import annotations
 
@@ -46,8 +46,13 @@ def test_an_items_relations_and_states_over_time(browser, site):  # noqa: F811
     row = rel.locator("tbody tr:has(td[data-col=item] a)").first.inner_text()
     assert "first" in row and "todo" in row
     assert pg.locator(".panel[data-panel=relations]").count() == 0                     # (the folded Related: gone)
-    span = pg.locator(".panel-kind-spans .item-timeline-span[data-state=doing]")
-    span.wait_for(timeout=WAIT)
-    assert "moved here by ticket-started (from alice): it is next" in (span.get_attribute("title") or "")
+    # what changed, a lane a field (story 20's Explore it row, in place of the states' timeline): its move to doing
+    # says who moved it, and the reason it gave is the change beside it
+    changed = pg.locator("[data-panel=changed]")
+    moved = changed.locator(".item-timeline-band[aria-label^='state:'] .item-timeline-span").last
+    moved.wait_for(timeout=WAIT)
+    assert (moved.get_attribute("title") or "").endswith("todo → doing, by alice"), moved.get_attribute("title")
+    why = changed.locator(".item-timeline-band[aria-label^='because:'] .item-timeline-span")
+    assert why.count() == 1 and (why.get_attribute("title") or "").endswith("→ it is next, by alice"), why.get_attribute("title")
     assert settled(pg) == []
     pg.close()
