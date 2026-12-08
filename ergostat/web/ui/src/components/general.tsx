@@ -895,6 +895,7 @@ export function SpansView({ rows, start, end, label, lane: laneAsked, laneLink, 
                 lit ? (lit(s) ? "span-lit" : "span-quiet") : "", on === i ? "on" : "", pickedClass(pick, s.r)].filter(Boolean).join(" ");
               return (
                 <span key={i} className={cls} data-state={words(s)} data-open={s.open ? "" : undefined} data-tick={tick ? "" : undefined}
+                  data-row={rows.indexOf(s.r)}
                   title={says(s)} onClick={() => (pick ? pick.pick(s.r) : setOn(on === i ? null : i))}
                   style={tick ? { left: pct(s.from) } : { left: pct(s.from), width: `max(2px, calc(${pct(s.to)} - ${pct(s.from)}))` }}>
                   {!tick && w === "inside" && words(s) ? <span className="span-words">{words(s)}</span> : null}

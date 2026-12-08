@@ -60,6 +60,15 @@ DRAWN = r"""([rows, titles]) => {
       const m = /^(row|event):(\d+)(?::(.+))?$/.exec(ref);
       if (m) {
         const rows = body.querySelectorAll("tbody tr, .log-row, li");
+        // (a row drawn as a span (the spans component's data-row: its row's index in the answer): drawn when its span
+        // is in the panel; a span has no columns to leave out)
+        const span = !rows.length && m[1] === "row" ? body.querySelector(`.item-timeline-span[data-row="${+m[2]}"]`) : null;
+        if (span) {
+          const b = span.getBoundingClientRect();
+          if (b.bottom > sb.bottom + 1) { why.push(`row ${+m[2] + 1} below the panel's edge`); continue; }
+          boxes.push(b);
+          continue;
+        }
         const tr = rows[+m[2]];
         if (!tr) { why.push(`${m[1]} ${+m[2] + 1} not drawn`); continue; }
         const heads = [...body.querySelectorAll("thead th")].map((t) => t.textContent.trim().toLowerCase());
