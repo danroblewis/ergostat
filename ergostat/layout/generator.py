@@ -97,7 +97,7 @@ MAX_DROPS = 4                                    # a table's column sets: up to 
                                                  # (besides its blank ones)
 
 
-SAID_ONCE_ROWS = 3                               # a table of this many rows or more says a column of one value once
+SAID_ONCE_ROWS = 2                               # a table of this many rows or more says a column of one value once
 
 
 def said_once(c: dict) -> dict:
@@ -105,7 +105,8 @@ def said_once(c: dict) -> dict:
     value): a fact of its answer. Such a column says nothing a row tells apart; drawn in every row it is the same word
     N times. The table says it once, in its caption ("every row: kind block, no system"), and draws the rest: every
     column set of the table leaves it out (column_drops). Never the column that names the rows (name, title, id), nor a
-    sparkline column; and only for SAID_ONCE_ROWS rows or more (two rows of one value read as two rows)."""
+    sparkline column; and only for SAID_ONCE_ROWS rows or more (a row alone is no repeat: its cells are its values).
+    The goal page's loops table of two rows said "?", "router-budget", "minor", "router-budget" twice each."""
     rows = int(c.get("rows") or 0)
     if rows < SAID_ONCE_ROWS:
         return {}
@@ -138,15 +139,30 @@ def said_once_stated(c: dict, options: dict, px: float) -> list[list]:
     out = set(cols.removeprefix("-").split("+"))
     room = min(CAPTION_CHARS, px / (v.TEXT_SM * _char_w()))
     said, used = [], len("every row: ")
-    for n, x in said_once(c).items():
-        if n not in out:
-            continue
-        words = len(f"no {n}" if x is None else f"{n} {x}") + (2 if said else 0)
+    # (the most worth first: the importance of the takeaways resting on each column alone, ``once_worth``, which the
+    # page's instance gives; then the answer's order. The blocks' table stated "runs today 0, spend today 0" and left
+    # "agent at once: 1 for all" (3) unsaid)
+    worth = c.get("once_worth") or {}
+    once = said_once(c)
+    order = sorted((n for n in once if n in out), key=lambda n: -float(worth.get(n, 0)))
+    for n in order:
+        x = once[n]
+        words = len(once_words(n, x)) + (2 if said else 0)
         if used + words > room:
-            break
+            continue
         said.append([n, x])
         used += words
     return said
+
+
+def once_words(n: str, x) -> str:
+    """How a caption states one column of one value (SliceView captionOf writes the same): "kind block", "no
+    system" (no value), "resident" or "not resident" (a yes or no)."""
+    if x is None:
+        return f"no {n}"
+    if isinstance(x, bool):
+        return n if x else f"not {n}"
+    return f"{n} {x}"
 
 
 def _char_w() -> float:

@@ -170,11 +170,13 @@ def test_which_columns_a_table_shows_is_a_choice():
 
 
 def test_a_column_of_one_value_is_said_once_only_over_enough_rows():
-    """Two rows of one value read as two rows: the column stays a choice; a column of one value and a gap is not one
+    """A row alone is no repeat: its cells stay; two rows of one value are; a column of one value and a gap is not one
     value in every row; a sparkline column and the naming column are never said once; one column always stays."""
     from ergostat.layout.characteristics import characteristics
+    one = characteristics({"shape": "table", "rows": [["a", "x"]], "columns": [{"name": "id"}, {"name": "kind"}]})
+    assert g.said_once(one) == {}
     two = characteristics({"shape": "table", "rows": [["a", "x"], ["b", "x"]], "columns": [{"name": "id"}, {"name": "kind"}]})
-    assert g.said_once(two) == {}
+    assert g.said_once(two) == {"kind": "x"}
     gap = characteristics({"shape": "table", "rows": [["a", "x"], ["b", None], ["c", "x"]],
                            "columns": [{"name": "id"}, {"name": "system"}]})
     assert g.said_once(gap) == {}
@@ -272,7 +274,8 @@ def test_a_name_two_rows_share_does_not_name_them():
 
 def test_a_caption_states_the_columns_of_one_value_its_line_holds():
     """The caption states the columns of one value a column set leaves out as far as one line holds at the panel's
-    width (80 characters at most); the rest go unsaid, and a narrower panel states fewer."""
+    width (80 characters at most), the most worth first (the takeaways resting on each alone); the rest go unsaid,
+    and a narrower panel states fewer."""
     from ergostat.layout.characteristics import characteristics
     cols = [{"name": "id"}] + [{"name": f"column{i}"} for i in range(20)]
     c = characteristics({"shape": "table", "columns": cols, "rows": [[f"r{j}"] + ["value"] * 20 for j in range(5)]})
@@ -281,3 +284,6 @@ def test_a_caption_states_the_columns_of_one_value_its_line_holds():
     assert 0 < len(narrow) < len(wide) < 20 and wide[0] == ["column0", "value"]
     assert len("every row: " + ", ".join(f"{n} {x}" for n, x in wide)) <= g.CAPTION_CHARS
     assert g.said_once_stated(c, {}, 1200) == []
+    assert [g.once_words("system", None), g.once_words("resident", False), g.once_words("ran", True),
+            g.once_words("kind", "block")] == ["no system", "not resident", "ran", "kind block"]
+    assert g.said_once_stated({**c, "once_worth": {"column7": 3.0}}, opts, 300)[0] == ["column7", "value"]

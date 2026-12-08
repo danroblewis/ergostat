@@ -336,6 +336,11 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
             c = {"id": cid, "group": s["key"], "component": comp, "own": comp == own, "title": s.get("title") or s["key"],
                  "section": s.get("section"), "distance": distance, "chars": ch, "empty": bool(ch.get("empty"))}
             c["takeaways"] = tks
+            # (what each column of one value is worth: its takeaways resting on it alone; the caption states the most
+            # worth first, generator.said_once_stated)
+            ch["once_worth"] = {n: max((t["imp"] for t in tks if t.get("rests_on") and all(
+                str(r).startswith("row:") and str(r).split(":", 2)[-1] == n for r in t["rests_on"])), default=0)
+                for n in G.said_once(ch)}
             dz = [t["distance"] for t in tks if isinstance(t.get("distance"), int | float)]
             c["distance"] = distance if distance == UNREACHED else min(dz) if dz else distance
             c["internal"] = bool(s.get("internal"))
