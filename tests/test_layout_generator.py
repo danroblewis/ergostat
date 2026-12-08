@@ -154,19 +154,32 @@ def test_what_each_shape_is_offered_as():
 
 def test_which_columns_a_table_shows_is_a_choice():
     from ergostat.layout.characteristics import characteristics
-    """A column of dashes may be left out (a key column too: it may be the answer, so it is a choice, never forced), a
-    column repeating another and one of a single value next; the key columns otherwise stay; the sets are nested."""
+    """A column of one value in every row (dashes too) is said once, never drawn: every set leaves it out first; a
+    column repeating another next; the key columns otherwise stay; the sets are nested."""
     rows = [[f"t{i}", "ticket", "–", 100 + i, 100 + i, "tickets", i % 3] for i in range(6)]
     c = characteristics({"shape": "table", "rows": rows, "columns": [
         {"name": "id"}, {"name": "kind"}, {"name": "state"}, {"name": "first", "type": "time"},
         {"name": "last", "type": "time"}, {"name": "system"}, {"name": "n", "type": "number"}]})
     by = {x["name"]: x for x in c["column"]}
     assert by["state"].get("blank") and by["last"].get("same_as") == "first" and not by["n"].get("blank")
-    assert g.column_drops(c) == [["state"], ["state", "last"], ["state", "last", "kind"],
-                                 ["state", "last", "kind", "system"],
-                                 ["state", "last", "kind", "system", "first", "n"]]   # (its naming column alone, last)
+    assert g.said_once(c) == {"kind": "ticket", "state": None, "system": "tickets"}
+    assert g.column_drops(c) == [["kind", "state", "system"], ["kind", "state", "system", "last"],
+                                 ["kind", "state", "system", "last", "first", "n"]]   # (its naming column alone, last)
     doms = {r["options"].get("columns") for r in g.renderings(c) if r["component"] == "table"}
-    assert {None, "-state", "-state+last", "-state+last+kind"} <= doms
+    assert None not in doms and {"-kind+state+system", "-kind+state+system+last"} <= doms
+
+
+def test_a_column_of_one_value_is_said_once_only_over_enough_rows():
+    """Two rows of one value read as two rows: the column stays a choice; a column of one value and a gap is not one
+    value in every row; a sparkline column and the naming column are never said once; one column always stays."""
+    from ergostat.layout.characteristics import characteristics
+    two = characteristics({"shape": "table", "rows": [["a", "x"], ["b", "x"]], "columns": [{"name": "id"}, {"name": "kind"}]})
+    assert g.said_once(two) == {}
+    gap = characteristics({"shape": "table", "rows": [["a", "x"], ["b", None], ["c", "x"]],
+                           "columns": [{"name": "id"}, {"name": "system"}]})
+    assert g.said_once(gap) == {}
+    same = characteristics({"shape": "table", "rows": [["x", "y"]] * 4, "columns": [{"name": "kind"}, {"name": "unit"}]})
+    assert list(g.said_once(same)) == ["kind"]
 
 
 def test_a_drawing_that_writes_values_conveys_them():
@@ -187,7 +200,8 @@ def test_a_qualified_id_beside_its_name_and_one_kind_for_all_may_go():
     rows = [[f"block.f{i}", "block", f"f{i}", None] for i in range(10)]
     c = characteristics({"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"},
                                                                        {"name": "system"}]})
-    assert g.column_drops(c) == [["system"], ["system", "id"], ["system", "id", "kind"]]
+    assert g.said_once(c) == {"kind": "block", "system": None}
+    assert g.column_drops(c) == [["kind", "system"], ["kind", "system", "id"]]
 
 
 def test_a_rows_quantity_column_may_go_and_is_not_said_twice():
@@ -254,3 +268,16 @@ def test_a_name_two_rows_share_does_not_name_them():
     c = characteristics({"shape": "table", "columns": cols, "rows": rows, "total": 3})
     assert not next(x for x in c["column"] if x["name"] == "scope").get("same_as")
     assert not any("scope" in d for d in g.column_drops(c))
+
+
+def test_a_caption_states_the_columns_of_one_value_its_line_holds():
+    """The caption states the columns of one value a column set leaves out as far as one line holds at the panel's
+    width (80 characters at most); the rest go unsaid, and a narrower panel states fewer."""
+    from ergostat.layout.characteristics import characteristics
+    cols = [{"name": "id"}] + [{"name": f"column{i}"} for i in range(20)]
+    c = characteristics({"shape": "table", "columns": cols, "rows": [[f"r{j}"] + ["value"] * 20 for j in range(5)]})
+    opts = {"columns": "-" + "+".join(f"column{i}" for i in range(20))}
+    wide, narrow = g.said_once_stated(c, opts, 1200), g.said_once_stated(c, opts, 300)
+    assert 0 < len(narrow) < len(wide) < 20 and wide[0] == ["column0", "value"]
+    assert len("every row: " + ", ".join(f"{n} {x}" for n, x in wide)) <= g.CAPTION_CHARS
+    assert g.said_once_stated(c, {}, 1200) == []

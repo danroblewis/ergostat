@@ -347,6 +347,14 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                     c["options"].append(_option(c, r, w, grid, fold, chrome))
             if c["options"]:
                 cands.append(c)
+    # (the candidates in an order of what they are worth, never the plan's: the most important takeaway each holds,
+    # then its most data ink, then its id. The solver's search follows the order its variables are declared in, so
+    # among pages of equal worth the one it finds first was the plan's order's: the same answers listed in another
+    # order drew another page (review9: the program page's widths and lead panel moved with the sections' order)
+    def worth(c):
+        return (-max((float(t["imp"]) for t in c["takeaways"]), default=0.0),
+                -max((int(o["data_ink"]) for o in c["options"]), default=0), str(c["id"]))
+    cands.sort(key=worth)
     tks: dict = {}
     for c in cands:
         for t in c["takeaways"]:
@@ -378,7 +386,9 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
     # that a caption may say (takeaways.captionable: "2 items", "4 parts in 3 stages", "approval is 0" are not
     # statements, they are ink the data does not need); a drawing's caption always: its subject, as a figure is labelled
     said = any(t["imp"] >= THRESHOLDS["imp_page"] and TK.captionable(t) for t in c["takeaways"] if t["id"] in conveys)
-    h = hr + (int(chrome) if said or r["component"] in ("diagram", "graph") else 0)
+    # (and a line more when it says its columns of one value once: "every row: kind block", generator.said_once)
+    once = bool(G.said_once_stated(ch, r["options"], px))
+    h = hr + (int(chrome) if said or r["component"] in ("diagram", "graph") else 0) + (int(chrome) if once else 0)
     eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
     return {"rid": r["id"], "w": w, "h": h, "form": r["form"], "options": r["options"],
             "legible": bool(r["legible"].get(w)), "why": r["why"].get(w, ""),
@@ -387,6 +397,19 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
             "answer_top": int(eye["answer_top"]) if eye["answer_top"] is not None else None,
             "numbers": int(eye["numbers"]),
             "conveys": conveys}
+
+
+def _once(chars: dict, options: dict, w: int, grid: str) -> list[list]:
+    """The columns of one value in every row a table's column set leaves out that its caption states once
+    (generator.said_once_stated, at its width): ``[[name, value], ...]``, in the answer's order."""
+    return G.said_once_stated(chars, options, cat.grid_px(w, grid))
+
+
+def _on_once(t: dict, once: list) -> bool:
+    """Whether a takeaway rests on cells of the columns a table says once alone (``once``: _once's)."""
+    cols = {str(n) for n, _ in once}
+    refs = [str(r) for r in t.get("rests_on") or []]
+    return bool(cols) and bool(refs) and all(r.startswith("row:") and r.split(":", 2)[-1] in cols for r in refs)
 
 
 def _drawn_in(c: dict, tid: str, nodes: set | None) -> bool:
@@ -1991,6 +2014,8 @@ def read(M: Model, m, pos: dict | None = None, grown: dict | None = None) -> dic
         placed[p["group"]] = {"candidate": p["id"], "component": p["component"], "rid": o["rid"], "form": o["form"],
                               "options": full,      # (every option of its component: none where it is at its default)
                               "height": height, "x": x, "y": y, "w": o["w"], "h": h, "grew": h - o["h"],
+                              # (its columns of one value in every row, said once in its caption)
+                              "once": _once(p["chars"], o["options"], o["w"], M.inst.get("grid") or "wide"),
                               "grows_to": max(h, int(o.get("grow") or o["h"])),
                               "span": o["w"], "top": y + h <= M.F, "visible": y < M.F,
                               "data_ink": round(o["data_ink"] / max(1, o["data_ink"] + o["template_ink"]), 3),
@@ -2012,8 +2037,11 @@ def read(M: Model, m, pos: dict | None = None, grown: dict | None = None) -> dic
                                                    if any(tid in o["conveys"] for _, tid in x["holders"])),
                                                   key=lambda z: -z[1]),
                               # (its caption under it: the most important takeaway it conveys worth one, none else)
+                              # (never one its columns said once say: "every row: rung n 4" is said, not again)
                               "caption": next((x["says"] for x in sorted(M.TK.values(), key=lambda z: -z["imp"])
                                                if x.get("caption") and x["imp"] >= M.th["imp_page"]
+                                               and not _on_once(x, _once(p["chars"], o["options"], o["w"],
+                                                                         M.inst.get("grid") or "wide"))
                                                and any(tid in o["conveys"] for _, tid in x["holders"])), None),
                               # (what it is worth: the importance of the takeaways it conveys, from takeaways.py alone)
                               "importance": round(sum(x["imp"] for x in M.TK.values()

@@ -97,6 +97,63 @@ MAX_DROPS = 4                                    # a table's column sets: up to 
                                                  # (besides its blank ones)
 
 
+SAID_ONCE_ROWS = 3                               # a table of this many rows or more says a column of one value once
+
+
+def said_once(c: dict) -> dict:
+    """The columns of a table that hold one value in every row (or none in any), by name, with that value (None: no
+    value): a fact of its answer. Such a column says nothing a row tells apart; drawn in every row it is the same word
+    N times. The table says it once, in its caption ("every row: kind block, no system"), and draws the rest: every
+    column set of the table leaves it out (column_drops). Never the column that names the rows (name, title, id), nor a
+    sparkline column; and only for SAID_ONCE_ROWS rows or more (two rows of one value read as two rows)."""
+    rows = int(c.get("rows") or 0)
+    if rows < SAID_ONCE_ROWS:
+        return {}
+    cols = [x for x in c.get("column") or [] if x.get("name") is not None]
+    out = {}
+    for x in cols:
+        n = str(x["name"])
+        if n in ("name", "title", "id") or str(x.get("type") or "") == "series":
+            continue
+        if x.get("blank"):
+            out[n] = None
+        elif "one" in x:
+            out[n] = x["one"]
+    if len(out) >= len(cols):                     # (at least one column stays: the table draws its rows)
+        out = dict(list(out.items())[:len(cols) - 1])
+    return out
+
+
+CAPTION_CHARS = 80                               # a caption's line at most (panels.css .panel-caption max-width 80ch)
+
+
+def said_once_stated(c: dict, options: dict, px: float) -> list[list]:
+    """Of the columns of one value a table's column set leaves out (said_once), those its caption states, each with
+    its value (None: no value), ``[[name, value], ...]`` in the answer's order: as many as one caption line holds at
+    the panel's width ("every row: kind block, no system"); the rest are dropped unsaid. The page writes the same
+    line (SliceView captionOf), and only a column stated conveys what rests on it."""
+    cols = options.get("columns")
+    if not isinstance(cols, str):
+        return []
+    out = set(cols.removeprefix("-").split("+"))
+    room = min(CAPTION_CHARS, px / (v.TEXT_SM * _char_w()))
+    said, used = [], len("every row: ")
+    for n, x in said_once(c).items():
+        if n not in out:
+            continue
+        words = len(f"no {n}" if x is None else f"{n} {x}") + (2 if said else 0)
+        if used + words > room:
+            break
+        said.append([n, x])
+        used += words
+    return said
+
+
+def _char_w() -> float:
+    from . import elements as E
+    return E.CHAR_W
+
+
 def column_drops(c: dict) -> list[list[str]]:
     """The column sets a table may be drawn with, as the columns each leaves out: the columns ranked by how little
     they hold, and each set leaving out the first 1, 2, ... MAX_DROPS of them (nested: a set never leaves out a
@@ -107,14 +164,19 @@ def column_drops(c: dict) -> list[list[str]]:
     then a column of the rows' quantity (QUANTITY_COLUMNS: a stock's level, a reading's latest), which is each row's
     part's value, said as well by any line or sparkline of that part on the page.
     The key columns (KEEP_COLUMNS) are never left out unless blank. What each set costs is what the model weighs: the
-    takeaways that rest on a left-out column are not conveyed, and its ink goes."""
+    takeaways that rest on a left-out column are not conveyed, and its ink goes.
+    A column of one value in every row (said_once) is not a choice: every set leaves it out, first, and the table says
+    it once in its caption (option_sets offers no set that keeps it)."""
     rows = int(c.get("rows") or 0)
     cols = [x for x in c.get("column") or [] if x.get("name") is not None]
     if len(cols) < 2:
         return []
+    once = said_once(c)
 
     def rank(x: dict):
         n = str(x.get("name"))
+        if n in once:
+            return (-1, 0)
         if x.get("blank"):
             return (0, 0)
         if n in KEEP_COLUMNS and not (x.get("same_as") or rows >= 3 and int(x.get("distinct") or 0) <= 1
@@ -135,9 +197,9 @@ def column_drops(c: dict) -> list[list[str]]:
     ranked = sorted(((rank(x), i, str(x["name"])) for i, x in enumerate(cols) if rank(x) is not None))
     # (the blank ones count for nothing against the bound: a forecast's four blank columns used up its four drops and
     # its 145-character method column was never left out, the table illegible at every width)
-    blank = sum(1 for r, _, _ in ranked if r == (0, 0))
+    blank = sum(1 for r, _, _ in ranked if r in ((0, 0), (-1, 0)))
     names = [n for _, _, n in ranked][:min(MAX_DROPS + blank, len(cols) - 1)]     # (at least one column stays)
-    out = [names[:k] for k in range(1, len(names) + 1)]
+    out = [names[:k] for k in range(max(1, len(once)), len(names) + 1)]
     # (and the narrowest: the key columns alone, every other left out, so a narrow box can still show a row's name
     # beside its state: a phone's table that kept its first columns lost "stuck" in the state column)
     # (one column that names the row, its shortest of name, title and id, and the columns that say its state or value:
@@ -151,8 +213,9 @@ def column_drops(c: dict) -> list[list[str]]:
         [n for n, x in have.items() if str(x.get("type") or "") in cat.TEXTUAL and apart(n)][:1]
     # (a column the engine marks a measure is the row's value however it is named: "count by state"'s narrowest kept
     # its state alone, the counts it was asked for left out)
-    keys = ident + [n for n in ("state", "status", "value") if n in have] + \
-        [n for n, x in have.items() if x.get("role") == "measure" and n not in ident + ["state", "status", "value"]]
+    keys = ident + [n for n in ("state", "status", "value") if n in have and n not in once] + \
+        [n for n, x in have.items() if x.get("role") == "measure" and n not in ident + ["state", "status", "value"]
+         and n not in once]
     rest = [str(x["name"]) for x in cols if str(x["name"]) not in keys]
     if keys and rest and len(cols) > 2 and (not out or set(out[-1]) != set(rest)):
         # (the key columns alone: never one of them left out, though another set may leave it out (an id that repeats
@@ -180,7 +243,7 @@ def option_sets(name: str, c: dict) -> list[dict]:
                                cat.grid_px(12))["box"][3]
             dom = ["fit"] + (["box"] if whole > v.PANEL_H + 1 else []) + (["tall"] if whole > v.PANEL_TALL + 1 else [])
         elif opt == "columns":                    # (which columns it shows: a choice, by what each column holds)
-            dom = [None] + ["-" + "+".join(d) for d in column_drops(c)]
+            dom = ([] if said_once(c) else [None]) + ["-" + "+".join(d) for d in column_drops(c)]
         elif opt == "form" and name == "xy":
             ordered = c.get("order") == "time" or set(c.get("roles") or []) >= {"input", "output"}
             dom = [f for f in dom if f != "phase" or ordered]

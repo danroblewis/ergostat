@@ -105,8 +105,16 @@ const anchor = (i: number) => `slice-section-${i}`;
 /** A figure's caption, as a textbook labels one: its subject in data terms (the parts what it conveys is about, else its
  *  own name), then its most important takeaway when that is worth saying; a drawing always says its subject (it does
  *  not name itself), other panels only with a takeaway (their columns and series name them). */
-function captionOf(p: { component?: string; about?: string[]; takeaways?: [string, number][]; caption?: string | null } | undefined, name: string, worth: number): string | null {
+function captionOf(p: { component?: string; about?: string[]; takeaways?: [string, number][]; caption?: string | null; once?: [string, unknown][] } | undefined, name: string, worth: number): string | null {
   if (!p) return null;
+  // (a table's columns of one value in every row, left out of it, said once: "every row: kind block, no system"
+  //  (ergostat/layout/generator.py said_once))
+  const once = (p.once || []).length ? `every row: ${(p.once || []).map(([c, v]) => v === null || v === undefined ? `no ${c}` : `${c} ${String(v)}`).join(", ")}` : null;
+  const own = takeawayCaption(p, name, worth);
+  return own && once ? `${own}; ${once}` : own || once;
+}
+
+function takeawayCaption(p: { component?: string; about?: string[]; takeaways?: [string, number][]; caption?: string | null }, name: string, worth: number): string | null {
   const parts = [...new Set((p.about || []).map((a) => a.replace(/^[a-z]+\./, "")))].slice(0, 3);
   const subject = parts.length ? parts.join(", ") : name;
   // (the model's caption-worthy takeaway when it says one, takeaways.captionable: never the figure's own number again,

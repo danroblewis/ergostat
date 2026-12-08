@@ -1127,7 +1127,11 @@ def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: d
         shown = [c["name"] for c in cfg["columns"]] if form == "whole" else [
             c["name"] for c in v._key_cols(v._table_cols(cfg, st))]
         if r[2] not in shown:
-            return None
+            # (a column of one value in every row, left out of every column set: the caption says it once, "every
+            # row: kind block" (generator.said_once); a takeaway resting on its cells rests on that line)
+            from . import generator as _G
+            stated = {n for n, _ in _G.said_once_stated(chars, rendering.get("options") or {}, px)}
+            return (f"once:{r[2]}", True) if str(r[2]) in stated else None
         j = shown.index(r[2])
         row, col = parts.get(f"row{r[1]}"), parts.get(f"col:{r[2]}")
         ok = inside(row) and col is not None and col[0] + min(col[2], 40) <= px + 0.5

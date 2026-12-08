@@ -322,6 +322,8 @@ def _table(a: dict) -> dict:
                         or (isinstance(v, str) and v.strip() in BLANK) for v in vals):
             info["blank"] = True              # (no value in any row: a column of dashes)
         elif rows:
+            if distinct == 1 and not info["nulls"] and isinstance(present[0], (str, int, float, bool)):
+                info["one"] = present[0]      # (one value in every row: said once, generator.said_once)
             same = next((o["name"] for o, ov in zip(out_cols, seen) if ov == vals), None)
             if same is not None:
                 info["same_as"] = same        # (every row's value the same as an earlier column's: first == last)

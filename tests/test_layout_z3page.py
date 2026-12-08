@@ -376,3 +376,40 @@ def test_the_placement_searches_that_decide_nothing_spend_a_budget_of_work(monke
     left = M.place_left
     Z.Model.placeable(M, [item(6), item(12)])                        # (asked before, at that bound: cached, free)
     assert M.place_left == left
+
+
+def test_the_plans_order_never_decides_the_page():
+    """The candidates are declared to the solver by what they are worth (the most important takeaway each holds, then
+    data ink, then id), never in the plan's order: the same answers listed in any order solve to the same page."""
+    sections = [
+        {"key": "goals", "title": "Goals", "kind": "table", "query": GOALS_Q, "section": "candidate"},
+        {"key": "items", "title": "Items", "kind": "table", "section": "items",
+         "query": "all | projection instance | items | first 20 | as table"},
+        {"key": "readings", "title": "Readings", "kind": "time-chart", "section": "readings",
+         "query": "$system | as series"},
+    ]
+    answers = {"goals": goals_answer(), "items": ids_answer(), "readings": series_answer()}
+    pages, declared = [], []
+    for order in itertools.permutations(sections):
+        inst = Z.instance(list(order), answers, "wide", None, 760, 1230, "$system")
+        declared.append([c["id"] for c in inst["candidates"]])
+        r = Z.solve(inst, Z.settings_of({"thresholds": {"solve_seconds": 60}}), why_not=False)
+        pages.append({g: (p["candidate"], p["rid"], p["x"], p["y"], p["w"]) for g, p in r["placed"].items()})
+    assert all(d == declared[0] for d in declared) and all(p == pages[0] for p in pages)
+
+
+def test_a_column_of_one_value_is_said_once_in_the_caption_and_not_drawn():
+    """A table of ten blocks whose kind is "block" in every row and whose system is empty in every row draws neither
+    column: its placement names them as said once, which the page writes in its caption ("every row: kind block, no
+    system"), and its height counts that caption line."""
+    rows = [[f"block.f{i}", "block", f"f{i}", None] for i in range(10)]
+    answer = {"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"},
+                                                           {"name": "system"}]}
+    inst = Z.instance([{"key": "parts", "title": "parts", "kind": "table", "section": "parts",
+                        "query": "$system | blocks program"}], {"parts": answer}, "wide", None, 760, 1230, "$system",
+                      chrome=20)
+    opts = [o for c in inst["candidates"] if c["component"] == "table" for o in c["options"]]
+    assert opts and all(set(str(o["options"].get("columns") or "").removeprefix("-").split("+")) >= {"kind", "system"}
+                        for o in opts)
+    r = Z.solve(inst, Z.settings_of({"thresholds": {"solve_seconds": 60}}), why_not=False)
+    assert r["placed"]["parts"]["once"] == [["kind", "block"], ["system", None]]
