@@ -386,3 +386,16 @@ def test_the_progress_table_says_a_goal_s_value_against_its_setpoint_of_the_goal
     r = next(r for r in G.renderings(characteristics(progress_answer()), "table", "narrow@358")
              if r["id"] == "table[height=fit]:narrow")
     assert T.conveys(v, r, 12, None, characteristics(progress_answer()), "narrow@358")
+
+
+def test_a_tables_tile_conveys_only_the_number_it_draws():
+    """A table drawn as stat tiles draws each row's LAST column (general.tsx tableTiles): its other values are not
+    conveyed (c34: the projection's readings as tiles, "events taken: 66" counted, the tiles drawing 0)."""
+    a = {"shape": "table", "columns": [{"name": "id", "type": "text"}, {"name": "events taken", "type": "number"},
+                                       {"name": "open", "type": "number"}],
+         "rows": [["projection.routed-ticket", 66, 0]], "total": 1}
+    ch = characteristics(a)
+    got = {t["says"]: t for t in tk(a, "$system | projection x | readings | as table")}
+    tile = next(r for r in G.renderings(ch, "stat") if r["component"] == "stat" and r["form"] == "whole")
+    assert not T.conveys(got["events taken: 66"], tile, 6, None, ch)
+    assert T.conveys(got["open: 0"], tile, 6, None, ch)

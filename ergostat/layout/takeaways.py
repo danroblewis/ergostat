@@ -1141,6 +1141,14 @@ def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: d
             return None
         if r[0] == "row" and r[2] == (_key_of(chars)):
             return (f"tile{i}/label", inside(parts.get(f"label{i}")))
+        # (a table's tile draws one number, its row's LAST column or the one its options name (general.tsx
+        # tableTiles, pivot statOf): another column's value is not drawn. c34's projection page: its readings table
+        # as tiles, "events taken: 66" counted conveyed, the tiles drawing the last column, 0 and "–")
+        if r[0] == "row" and len(r) > 2 and r[2] and chars.get("shape") in ("table", "pivot"):
+            opts = rendering.get("options") or {}
+            names = [str(c.get("name")) for c in chars.get("column") or []]
+            if str(r[2]) != str(opts.get("value") or (names[-1] if names else "")):
+                return None
         return (f"tile{i}/number", inside(parts.get(f"num{i}")))
     if kind == "time-chart":
         if r[0] != "series":
