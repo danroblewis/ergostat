@@ -110,6 +110,8 @@ class Supervisor(Hands):
     def __init__(self, eng):
         self.e = eng
         self.lock = threading.RLock()
+        self.writing = threading.Lock()              # (daemons.json written by one thread at a time: its loop's tick
+        self.closed = False                          #  and close's last; once that is written, it stands)
         self.slots: dict[str, Slot] = {}
         self.draining: list[tuple[Slot, Process]] = []
         self.dying: list[Process] = []               # (warm) restarted, its group being killed: counted until it ends
@@ -459,17 +461,21 @@ class Supervisor(Hands):
         return out
 
     def write(self, final: bool = False) -> None:
-        self.written = time.monotonic()
-        got = self.status()
-        if final:
-            for x in got.values():
-                if x["state"] != "outliving":        # (a kept one goes on, its pid its own)
-                    x["state"], x["pid"] = "stopped", None
-        shard = getattr(self.e, "shard", None)       # (a shard's own file and temporary file: SPEC §9.8)
-        f = self.e.p.dir / ("daemons.json" if shard is None else f"daemons.{shard}.json")
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"at": time.time(), "pid": os.getpid(), "daemons": got}))
-        os.replace(tmp, f)
+        with self.writing:                           # (the loop's tick and close's last, never through one temporary
+            if self.closed:                          #  file at once: the other's replace found it gone)
+                return
+            self.closed = final
+            self.written = time.monotonic()
+            got = self.status()
+            if final:
+                for x in got.values():
+                    if x["state"] != "outliving":    # (a kept one goes on, its pid its own)
+                        x["state"], x["pid"] = "stopped", None
+            shard = getattr(self.e, "shard", None)   # (a shard's own file and temporary file: SPEC §9.8)
+            f = self.e.p.dir / ("daemons.json" if shard is None else f"daemons.{shard}.json")
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"at": time.time(), "pid": os.getpid(), "daemons": got}))
+            os.replace(tmp, f)
         self.measure(got, final)
 
     def measure(self, got: dict, final: bool = False) -> None:
