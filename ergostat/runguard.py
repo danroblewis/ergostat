@@ -33,6 +33,8 @@ import json
 import threading
 import time
 
+from . import oldwords
+
 FAILS = 3                 # runs in a row ending in an error that hold an AI-spending block
 FIRST, MOST = 5.0, 900.0  # the back-off between failed runs: the first wait, doubled each error, at most this
 COOL = 900.0              # under accept: all, the first cool-down before a resume by policy, doubled for each
@@ -66,7 +68,7 @@ def definition(spec, b) -> str:
         text = prompt
     agent = getattr(spec, "agents", {}).get(b.agent or "")
     data = [_plain(b), _plain(agent), text]
-    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    return hashlib.sha256(oldwords.hashed_json(data).encode()).hexdigest()[:12]
 
 
 def error_of(data: dict, failed: bool) -> str | None:

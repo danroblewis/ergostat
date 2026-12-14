@@ -8,6 +8,7 @@ import json
 import re
 from dataclasses import dataclass, replace
 
+from .. import oldwords
 from ..durations import parse_duration
 from ..spec.item_sets import BadSet
 
@@ -414,7 +415,7 @@ def parse(d: dict) -> Asked:
             got.append(Refused(id_, f"query {id_}: two queries have the same id"))
         else:
             try:
-                got.append(_query(x, i))
+                got.append(_query(oldwords.asked(x), i))
             except BadQuery as e:
                 got.append(Refused(id_, str(e)))
         seen.add(id_)

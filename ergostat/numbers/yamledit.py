@@ -9,6 +9,8 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from ..oldwords import KEYS
+
 
 class EditError(Exception):
     pass
@@ -141,7 +143,7 @@ def add_entries(path: Path, section: str, entries: list[list[str]]) -> Edit:
     """Entries (each its lines, indented as children of the section) added at the end of a
     top-level section, or a new section at the end of the file."""
     ls = lines_of(path)
-    start = next((i for i, s in enumerate(ls) if re.match(rf"^{re.escape(section)}\s*:\s*(#.*)?$", s)), None)
+    start = next((i for i, s in enumerate(ls) if opens(s) == section), None)
     if start is None:
         at = len(ls) if ls and ls[-1] == "" else len(ls) + 1      # before the newline the file ends with
         before = [""] if any(x.strip() for x in ls) else []
@@ -163,6 +165,12 @@ def add_entries(path: Path, section: str, entries: list[list[str]]) -> Edit:
 _HEADER = re.compile(r"^([A-Za-z_][\w-]*)\s*:\s*(#.*)?$")
 
 
+def opens(line: str) -> str | None:
+    """The top-level section this line opens (``projections:``, the old word, opens ``materializations:``), or None."""
+    m = _HEADER.match(line)
+    return KEYS.get(m.group(1), m.group(1)) if m else None
+
+
 def placed(edit: Edit) -> Edit:
     """The edit with each new top-level section it adds that the file now has (an earlier change wrote it since this
     one was made) added to that section instead: its entries at the section's end, never a second ``goals:``."""
@@ -171,7 +179,7 @@ def placed(edit: Edit) -> Edit:
         ls = lines_of(path)
     except OSError:
         return edit
-    have = {m.group(1) for s in ls if (m := _HEADER.match(s))}
+    have = {x for s in ls if (x := opens(s))}
     hunks: list[Hunk] = []
     for h in edit.hunks:
         heads = [i for i, s in enumerate(h.new) if (m := _HEADER.match(s)) and m.group(1) in have]

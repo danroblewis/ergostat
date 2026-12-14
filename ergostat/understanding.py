@@ -40,6 +40,8 @@ import threading
 import time
 from datetime import datetime
 
+from . import oldwords
+
 VISIT_KIND = "ergostat.visit"
 ASK_KIND = "ergostat.ask"
 VIEWED = "ergostat.page.viewed"
@@ -101,7 +103,7 @@ def normal(source: str, text: str) -> str:
 
 def signature(source: str, text: str) -> str:
     """The question's signature: 16 hex characters of the hash of its source and its normal form."""
-    return hashlib.sha1(f"{source}\n{normal(source, text)}".encode()).hexdigest()[:16]
+    return hashlib.sha1(f"{source}\n{oldwords.hashed(normal(source, text))}".encode()).hexdigest()[:16]
 
 
 def words(text: str) -> set[str]:

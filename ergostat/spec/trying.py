@@ -25,6 +25,8 @@ from pathlib import Path
 
 import yaml
 
+from .. import oldwords
+
 MOST = 200_000            # the most events one try reads from the record (the newest)
 GROUPS = 10               # the most groups any list holds
 SAMPLES = 2
@@ -83,7 +85,9 @@ def body_of(name: str | None, text: str) -> tuple[str, str]:
     """The materialization's name and its body's text from what was given: a body (``match:``, ``events:``...), or a file
     of ``materializations: {NAME: {...}}`` (its one materialization, or ``name``'s)."""
     try:
-        data = yaml.safe_load(text) if text and text.strip() else {}
+        data = oldwords.model(yaml.safe_load(text)) if text and text.strip() else {}
+    except oldwords.Both as e:
+        raise TryError(str(e)) from None
     except yaml.YAMLError:
         return str(name or ""), text or ""              # said by check, with its line
     if isinstance(data, dict) and isinstance(data.get("materializations"), dict):

@@ -37,6 +37,7 @@ import hashlib
 import time
 from pathlib import Path
 
+from .. import oldwords
 from ..spec.ir import MODELLING_REQUEST, Spec, template_made
 from . import findingobjects as fo
 from . import proposals as pr
@@ -108,7 +109,7 @@ class RequestError(ValueError):
 
 
 def rid(source: str, code: str, about: str) -> str:
-    return hashlib.sha256(f"{source}|{code}|{about}".encode()).hexdigest()[:10]
+    return hashlib.sha256(oldwords.hashed(f"{source}|{code}|{about}").encode()).hexdigest()[:10]
 
 
 def item_of(x: str) -> str:

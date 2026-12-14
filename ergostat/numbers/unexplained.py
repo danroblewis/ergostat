@@ -54,6 +54,8 @@ import re
 import time
 from pathlib import Path
 
+from .. import oldwords
+
 CODE = "events-unexplained"
 SOURCE = "events"
 TIER = "events"
@@ -261,7 +263,7 @@ def _kept(p):
     with open(d / "unexplained.lock", "a") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         try:
-            data = json.loads(path.read_text()) if path.is_file() else {}
+            data = oldwords.stored(path.read_text()) if path.is_file() else {}
         except ValueError:
             data = {}
         if data.get("version") != VERSION:

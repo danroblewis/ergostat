@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 
+from ... import oldwords
+
 
 def main(argv: list[str]) -> int:
     from . import collect, each, modelling, modelling2, modelling_annealing, modelling_least_squares, modelling_active, modelling_crossentropy, modelling_halving, modelling_genetic, ping, report, standin, todo, upkeep
@@ -23,6 +25,7 @@ def main(argv: list[str]) -> int:
     progs.update({n: (lambda n: lambda a: __import__(f"{__package__}.{n}", fromlist=["main"]).main(a))(n) for n in ("modelling_naive_bayes", "modelling_lda")})
     progs["modelling3"] = lambda a: __import__(f"{__package__}.modelling3", fromlist=["main"]).main(a)
     from .relaxed import PROGRAMS as relaxed; progs.update(relaxed)    # modelling_gradient, modelling_spsa, modelling_kiefer_wolfowitz
+    argv = argv[:1] + oldwords.flags(argv[1:])
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
         return 2

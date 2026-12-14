@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .. import oldwords
+
 AGENT = "ergostat-remote/1"
 BODY_MOST = 16 * 2**20                  # an answer longer than this fails the call
 
@@ -32,7 +34,7 @@ def get(url: str, path: str, token: str | None, params: dict | None = None, etag
         timeout: float = 5.0, tls: dict | None = None) -> tuple[int, object, str | None, str]:
     """``tls`` (a remote's ``tls:``): read with that certificate and CA; a context that can't be made fails the read
     before anything is sent, never retried without it."""
-    q = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v is not None}, doseq=True)
+    q = urllib.parse.urlencode({k: v for k, v in oldwords.both(params or {}).items() if v is not None}, doseq=True)
     full = f"{url.rstrip('/')}/api/remote/v1/{path.lstrip('/')}" + (f"?{q}" if q else "")
     ctx = None
     if tls:
@@ -52,7 +54,7 @@ def get(url: str, path: str, token: str | None, params: dict | None = None, etag
             body = r.read(BODY_MOST + 1)
             if len(body) > BODY_MOST:
                 return 0, None, None, f"answer too large (more than {BODY_MOST // 2**20} MB)"
-            return r.status, json.loads(body.decode() or "null"), (r.headers.get("ETag") or "").strip('"') or None, ""
+            return r.status, oldwords.stored(body.decode() or "null"), (r.headers.get("ETag") or "").strip('"') or None, ""
     except urllib.error.HTTPError as e:
         if e.code == 304:
             return 304, None, etag, ""

@@ -103,7 +103,7 @@ from . import episodeitems
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 25                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 26                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -119,7 +119,8 @@ VERSION = 25                # of the index's layout: a different one is rebuilt 
 #                             22: ladder.* kept in marks, each role's ladder events read from there; 23: links from
 #                             events (from:) with their facts, and each association's counts, link_ends and link_counts;
 #                             24: moves.back, the state a move out of a lease's hold was taken from;
-#                             25: shared_events, each minute's events by source and the materializations that folded them)
+#                             25: shared_events, each minute's events by source and the materializations that folded them;
+#                             26: its tables and what it holds of ergostat's own events under the new word, materialization)
 REMAINDER = 0               # kind_events' ev of a materialization's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)

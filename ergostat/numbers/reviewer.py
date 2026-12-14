@@ -21,6 +21,7 @@ import json
 import time
 from pathlib import Path
 
+from .. import oldwords
 from ..spec.ir import MODEL_CHANGE, Spec
 from . import proposals as pr
 from .modeller_spend import Capped
@@ -45,7 +46,7 @@ def seen(x: dict) -> str:
     v = x.get("verdict") or {}
     v = v.get("judged", v)                  # its own reject (``failed``) keeps the judge's verdict it read
     got = {"verdict": v or None, "edit": x.get("edit"), "redesign": x.get("redesign"), "version": x.get("version")}
-    return hashlib.sha256(json.dumps(got, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    return hashlib.sha256(oldwords.hashed_json(got).encode()).hexdigest()[:16]
 
 
 def review_of(x: dict) -> dict | None:

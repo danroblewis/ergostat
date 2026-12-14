@@ -300,7 +300,7 @@ def materialization_drafts(props: dict, spec) -> list[dict]:
         if name in (spec.items or {}):
             name = m2._version(spec, name)
         sup = x.get("supersedes")
-        key = dd.key_of("materialization", *x.get("families") or [], *x.get("key") or [], x.get("state_field") or "")
+        key = dd.key_of("projection", *x.get("families") or [], *x.get("key") or [], x.get("state_field") or "")   # (its id is hashed from the old word: kept, as recorded)
         saved = x.get("saved")
         says = (f"a materialization {name} keyed by {' + '.join(x.get('key') or [])} on {', '.join(x.get('families') or [])}"
                 f" ({x.get('move')}): the joint structure search found it saves "

@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .. import __version__
+from .. import __version__, oldwords
 from ..durations import DurationError
 from .agents import cmd_agent
 from .claims import cmd_claims
@@ -514,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
         i += 2 if argv[i] in flags_with_value else 1
     if i < len(argv) and argv[i] == "status":           # `ergostat status` is the status, as bare `ergostat`
         del argv[i]
+    argv[i:] = oldwords.flags(argv[i:])
     args = ap.parse_args(argv)
     if args.version:
         print(f"ergostat {__version__}")

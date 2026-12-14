@@ -13,6 +13,7 @@ import os
 import time
 from pathlib import Path
 
+from .. import oldwords
 from ..spec import files
 from . import client
 
@@ -30,7 +31,7 @@ def folder(project: str, root: Path, remote: str) -> Path:
 
 def _read(f: Path) -> dict | None:
     try:
-        got = json.loads(files.read_text(f))
+        got = oldwords.stored(files.read_text(f))
         return got if isinstance(got, dict) else None
     except (OSError, ValueError):
         return None

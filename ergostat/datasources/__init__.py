@@ -22,6 +22,7 @@ import time
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
+from .. import oldwords
 from . import _frames, _lint
 
 MOST_TEXT = 4000            # characters of a query's text
@@ -241,7 +242,7 @@ def query(spec, name: str, text: str, g, seconds: float = MOST_SECONDS, given: d
     while it answers (``ASKING``); ``public``: asked for a public reader; ``params``: the page's words (query/parse.py
     PARAMS), bound as SQL parameters (``:materialization``), written into PromQL by its rules (``promql_words``)."""
     src, mod = _source(name, store)
-    params = params or {}
+    params, text = params or {}, oldwords.query(src.name, text)
     chosen = {k: list(v) for k, v in (given or {}).items()}   # the variables as chosen (SQL binds them: sql.py _bound)
     if src.name == PROMQL and params:
         given = {**promql_words(spec, params, g.until - g.since), **(given or {})}

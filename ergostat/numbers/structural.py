@@ -42,6 +42,7 @@ import json
 import math
 from pathlib import Path
 
+from .. import oldwords
 from ..spec import equation as eq
 from ..spec.findings import base_unit, unit_of
 from ..spec.ir import MODEL_CHANGE, Ref, Spec
@@ -88,7 +89,7 @@ CANNOT = [
 
 
 def _id(*parts) -> str:
-    return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:8]
+    return hashlib.sha256(oldwords.hashed(json.dumps(parts, default=str)).encode()).hexdigest()[:8]
 
 
 def _free(name: str, taken: set[str]) -> str:

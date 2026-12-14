@@ -36,6 +36,7 @@ import shlex
 import sys
 from dataclasses import dataclass
 
+from .. import oldwords
 from ..spec.ir import NAME, SETPOINT
 from ..spec.load import Problem, Where
 from .templates import Param, Template, trusted
@@ -482,6 +483,10 @@ def params(t: Template, given: dict, scope: Scope, writers: dict | None = None):
     metas: dict = {}
     tw = author(t)
     wrong: list[tuple[str, str | None]] = []
+    was = {k: oldwords.new(k) for k in given if k not in t.params and oldwords.new(str(k)) in t.params}
+    if was:                                   # (a parameter's old name: with: {projection: ...})
+        given = {was.get(k, k): v for k, v in given.items()}
+        writers = None if writers is None else {was.get(k, k): v for k, v in writers.items()}
     for k in given:
         if k not in t.params:
             near = [n for n in t.params if n[:3] == str(k)[:3]]

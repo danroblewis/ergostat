@@ -43,6 +43,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
+from ... import oldwords
 from . import flat
 from . import profile as pf
 from . import templates as tp
@@ -114,7 +115,7 @@ def opened(p, path: Path | None = None):
 
 def meta(c, k: str, default=None):
     r = c.execute("select v from meta where k = ?", (k,)).fetchone()
-    return json.loads(r[0]) if r else default
+    return oldwords.stored(r[0]) if r else default
 
 
 def set_meta(c, k: str, v) -> None:

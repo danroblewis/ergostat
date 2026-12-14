@@ -17,6 +17,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import oldwords
 from .notify import key_of, written
 
 EVENTS = """
@@ -393,11 +394,13 @@ class Events:
     @staticmethod
     def _row(r) -> dict:
         d = dict(r)
+        old = "projection" in (d["data"] or "") or str(d["source"] or "").startswith(oldwords.SOURCE)
         d["data"] = json.loads(d["data"] or "{}")
         change = d.pop("change", None)
         if change:
             d.update(json.loads(change))           # "patch": [...] or "set": {...}
-        return d
+            old = old or "projection" in change
+        return oldwords.event(d) if old else d
 
     def query(self, *, n: int | None = 100, type: str | None = None, item: str | None = None, source: str | None = None,
               since: float | None = None, after_seq: int | None = None, until: float | None = None,
@@ -427,8 +430,9 @@ class Events:
             args += [machine, machine + "/%"]
         for col, v in (("item", item), ("source", source)):
             if v is not None:
-                where.append(f"{col} = ?")
-                args.append(v)
+                was = oldwords.olds(v) if col == "source" else (v,)
+                where.append(f"{col} in ({','.join('?' * len(was))})" if len(was) > 1 else f"{col} = ?")
+                args += was
         if since is not None:
             where.append("time >= ?")
             args.append(since)

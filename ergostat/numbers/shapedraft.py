@@ -530,7 +530,8 @@ def engine(found: dict, spec, span_s: float) -> list[dict]:
                 text = _yaml.safe_dump(pmap[n]["yaml"], sort_keys=False, width=200, allow_unicode=True)
                 says = (f"a materialization {n} for the {d['decides']} loop the shapes found ({BY}): "
                         f"{str(pmap[n]['yaml'].get('description') or '')}").strip()
-                out.append({"key": f"shape:materialization:{n}", "what": "materialization", "says": says[:600], "materialization": n,
+                out.append({"key": f"shape:projection:{n}",   # (the old word: the id as recorded)
+                            "what": "materialization", "says": says[:600], "materialization": n,
                             "supersedes": None, "proj": {"name": n, "yaml": text, "supersedes": None, "saved": None},
                             "raw": {"several": True}, "unexpressed": None})
             out.append({**d, "raw": None, "waits": [f"materialization {n}" for n in missing]})

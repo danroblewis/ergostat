@@ -4,6 +4,7 @@ import { AppLink, ErrorNote, Loading, Page } from "./components";
 import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, materializationHref, scopeHref } from "./lib/hrefs";
 import { kindOf } from "./lib/designs";
 import { AGENT, GOAL, type PageName } from "./lib/pages";
+import { newAddress } from "./lib/oldWords";
 import { idOf, isMaterialization, keyOf, materializationsOfId } from "./lib/routes";
 import { PAGED, resolve, type RouteTable } from "./lib/systemRoutes";
 import { keptDrop, keptGet, keptSet, newMaterializationKey } from "./lib/kept";
@@ -68,6 +69,8 @@ export default function Resolve() {
   const go = (to: string, keep = search) => <Navigate replace to={joined(to, keep) + hash} />;
 
   if (!table || !list) return failed ? <Page title="ergostat"><ErrorNote error="The server does not answer the page's addresses (GET /api/route-table)." /></Page> : <Loading />;
+  const now = newAddress(pathname, search, isMaterialization("projections"));
+  if (now) return <Navigate replace to={now + hash} state={state} />;
   const at = resolve(table, pathname);
   if (q.get("workbench") && q.get("proposal")) {               // a drafted materialization, opened in the workbench
     return <Proposed key={`${q.get("workbench")}:${q.get("proposal")}`} name={q.get("workbench")!} proposal={q.get("proposal")!} />;

@@ -44,6 +44,8 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import oldwords
+
 SEAL = 32768              # events per sealed segment
 SYNC_FRESH = 0.2          # seconds: a page's read takes the files as followed this recently (``Segments._sync``)
 ID_MAPS = 4               # sealed segments whose ids are kept in memory, each its rows by id (Segments._rows_of_ids)
@@ -150,9 +152,12 @@ def _row(e: dict, shared: bool = False) -> dict:
         if e.get(k) is not None:
             out[k] = e[k]
     if shared:
+        old = str(out["source"] or "").startswith(oldwords.SOURCE)
         for k in ("data", "patch", "set"):
             if k in out and out[k]:
-                out[k] = json.loads(json.dumps(out[k], default=str))
+                s = json.dumps(out[k], default=str)
+                out[k], old = json.loads(s), old or "projection" in s
+        return oldwords.event(out) if old else out       # (the head is kept as recorded: it is what is sealed)
     return out
 
 
@@ -551,7 +556,7 @@ class Segments:
     def _event(self, s: Segment, row: int) -> dict:
         p = self._cols(s)["pos"][row]
         self.reads["rows"] += 1
-        return json.loads(self._block(s, p // BLOCK)[p % BLOCK])
+        return oldwords.read(self._block(s, p // BLOCK)[p % BLOCK])
 
     def _keys(self, s: Segment, field: str) -> Keys:
         """The segment's index of ``field``: from the file beside it, else (a segment sealed before it had one, or its
@@ -835,6 +840,9 @@ class Segments:
             tests.append(mine)
         if machine:
             tests.append(lambda e: (e.get("source") or "") == machine or (e.get("source") or "").startswith(machine + "/"))
+        if source is not None and len(was := oldwords.olds(source)) > 1:
+            tests.append(lambda e: e.get("source") in was)
+            source = None
         if unvoided:
             void = {v for f in self._scan(type="ergostat.forgotten") for v in (f["data"].get("voids") or [])}
             if void:

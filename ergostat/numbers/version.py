@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 
+from .. import oldwords
 from ..spec.ir import Spec
 
 
@@ -33,7 +34,7 @@ def _structure(spec: Spec) -> dict:
 
 
 def _hash(data) -> str:
-    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:10]
+    return hashlib.sha256(oldwords.hashed_json(data).encode()).hexdigest()[:10]
 
 
 def structure(spec: Spec) -> str:

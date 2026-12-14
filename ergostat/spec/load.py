@@ -177,7 +177,32 @@ class Document:
     goal_made: dict[str, dict] = field(default_factory=dict)   # each goal with a goal type's section: its type, values, parts
 
 
+def current(data, path: Path, problems: list[Problem]):
+    """A file's data with its old words as the new (``projections:`` as ``materializations:``, oldwords.py), and a note
+    saying so."""
+    from .. import oldwords
+    found: list = []
+    try:
+        data = oldwords.model(data, found)
+    except oldwords.Both as e:
+        problems.append(Problem("error", str(e), e.map.at(e.old), "both-words"))
+        return None
+    if found:
+        at, n = sorted((w.line, k) for w, k in found), len(found)
+        words = " and ".join(f"{k}: is the old word for {oldwords.KEYS[k]}:" for k in dict.fromkeys(k for _, k in at))
+        note = Problem("note", f"{words} ({n} key{'s' if n != 1 else ''} in this file, read as the new); `ergostat check "
+                               "--migrate-queries --write` rewrites the file", Where(path, at[0][0]), "old-word")
+        note.renamed = at                    # (each key's line: oldwords.migrate)
+        problems.append(note)
+    return data
+
+
 def read_file(path: Path, problems: list[Problem]):
+    data = _read(path, problems)
+    return data if data is None else current(data, path, problems)
+
+
+def _read(path: Path, problems: list[Problem]):
     try:
         over = TEXTS.get()
         text = over[path.resolve()] if over and path.resolve() in over else files.read_text(path)

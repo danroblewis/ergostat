@@ -18,6 +18,7 @@ from pathlib import Path
 
 import yaml
 
+from .. import oldwords
 from ..spec import files
 from . import untrusted as ut
 
@@ -117,7 +118,7 @@ def trusted(t: Template) -> bool:
 
 @functools.lru_cache(maxsize=512)
 def _parsed(text: str):
-    return yaml.load(text, Loader=_Loader)  # noqa: S506 (SafeLoader)
+    return oldwords.model(yaml.load(text, Loader=_Loader))  # noqa: S506 (SafeLoader)
 
 
 def read(path: Path, builtin: bool, trust: str = "untrusted", text: str | None = None) -> Template:
@@ -126,7 +127,7 @@ def read(path: Path, builtin: bool, trust: str = "untrusted", text: str | None =
     since every model load reads every template and YAML's own parser is most of a load's time (a copy given out)."""
     try:
         data = copy.deepcopy(_parsed(files.read_text(path) if text is None else text))
-    except (OSError, yaml.YAMLError) as e:
+    except (OSError, yaml.YAMLError, oldwords.Both) as e:
         raise TemplateError(f"template {path}: {e}") from e
     if not isinstance(data, dict) or not isinstance(data.get("template"), str):
         raise TemplateError(f"template {path}: a map starting template: NAME")

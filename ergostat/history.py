@@ -8,6 +8,8 @@ import dataclasses
 import hashlib
 import json
 
+from . import oldwords
+
 
 def _declared(obj) -> dict:
     """What an object declares: its fields that differ from their defaults (so a field added to
@@ -27,7 +29,7 @@ def _declared(obj) -> dict:
 
 
 def _hash(obj) -> str:
-    return hashlib.sha256(json.dumps(_declared(obj), sort_keys=True, default=str).encode()).hexdigest()[:10]
+    return hashlib.sha256(oldwords.hashed_json(_declared(obj)).encode()).hexdigest()[:10]
 
 
 def fingerprints(model) -> dict[str, str]:

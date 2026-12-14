@@ -12,6 +12,8 @@ from pathlib import Path
 
 import yaml
 
+from ... import oldwords
+
 
 def root() -> Path:
     return Path.cwd()
@@ -48,7 +50,7 @@ def kept(instance: str, what: str):
     with open(d / f"{what}.lock", "a") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         try:
-            data = json.loads(path.read_text()) if path.is_file() else {}
+            data = oldwords.stored(path.read_text()) if path.is_file() else {}
         except ValueError:
             data = {}
         yield data

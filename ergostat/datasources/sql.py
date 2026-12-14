@@ -23,6 +23,7 @@ import re
 import sqlite3
 import time
 
+from .. import oldwords
 from . import ASKING, SourceError, _frames, _itemviews
 
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -156,7 +157,7 @@ def rows(p, spec, text: str, params: dict, seconds: float, transcript: bool = Fa
     (spec/items.py ``asks_transcript``); ``most``: the rows it may answer (a generated query's own bound, past the
     panel's ``_frames.MOST_ROWS``)."""
     deadline = time.monotonic() + seconds
-    text = uncommented(text)
+    text = oldwords.sql(uncommented(text))
     from ..spec.itemindex import index_for
     ix = index_for(p.events, spec, transcript)
     if ix is None:

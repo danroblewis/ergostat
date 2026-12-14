@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .. import aihold, graph, history, series
+from .. import aihold, graph, history, oldwords, series
 from .. import model as mdl
 from .. import state as st
 from ..eventquery import QueryError
@@ -1792,7 +1792,7 @@ def handler(project):
             header), from its own origin (Origin, Sec-Fetch-Site), and carrying the token this run of the
             server wrote into the page it served, which no other page can read. Events pushed (``/api/events``,
             ``/api/hooks/NAME``) carry the state directory's token instead (``intake/``)."""
-            u = urlsplit(self.path)
+            u = urlsplit(oldwords.url(self.path))
             if u.path == "/api/events" or u.path.startswith("/api/hooks/"):
                 from .push_api import post as push
                 n = int(self.headers.get("Content-Length") or 0)
@@ -1977,7 +1977,7 @@ def handler(project):
                                                      f"{self.sent // 1024} KB")
 
         def _get(self):
-            u = urlsplit(self.path)
+            u = urlsplit(oldwords.url(self.path))
             if u.path.startswith("/api/remote/"):                # read only, behind its token: from any machine (SPEC §4c)
                 return self._remote(u)
             if not self._local():                         # another machine may only push (intake: bind:) or read /api/remote/

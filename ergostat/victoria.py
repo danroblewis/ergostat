@@ -29,6 +29,7 @@ import urllib.request
 import weakref
 from pathlib import Path
 
+from . import oldwords
 from .promnames import Names, item_labels, names_for
 
 OLD_METRIC = "ergostat_reading"   # every series' one name before its labels (still read: ``_sel``)
@@ -58,6 +59,11 @@ def _ms(t: float | None) -> float | None:
     """A time as the server keeps it, to the nearest millisecond (``_import``): a span's bounds are read this way, so a
     reading written at exactly a bound is in the span."""
     return None if t is None else round(float(t) * 1000) / 1000
+
+
+def _now(m: dict) -> dict:
+    """A series' labels, its ``series`` under the part's name now (oldwords.py)."""
+    return {**m, "series": oldwords.series(m["series"])} if "projection" in m.get("series", "") else m
 
 
 def _q(s: str) -> str:
@@ -224,7 +230,11 @@ class Victoria:
     def _sel(self, series: str | None = None, name: str = ".+") -> str:
         """Every name of this project's (or one series'): a record written under an earlier name (OLD_METRIC, the old
         generic ``ergostat_sensor``, a part renamed in the model) is read too."""
-        return "{" + f'__name__=~"{name}",project={_q(self.project)}' + (f",series={_q(series)}" if series else "") + "}"
+        of = ""
+        if series:                                          # (and a template part's readings from before it was renamed)
+            was = oldwords.olds(series)
+            of = f",series={_q(series)}" if len(was) == 1 else f",series=~{_q('|'.join(map(re.escape, was)))}"
+        return "{" + f'__name__=~"{name}",project={_q(self.project)}' + of + "}"
 
     def _own(self) -> str:
         """This project's series (with a ``series`` label): not the item metrics written under labels of their own."""
@@ -292,7 +302,7 @@ class Victoria:
             params["start"] = f"{start:.3f}"
         # (an end unsaid is the server's a moment ago, which leaves out what was just written)
         params["end"] = f"{end if end is not None else time.time() + 2 * 86400:.3f}"
-        return [(r["metric"], [(t / 1000, float(v)) for t, v in zip(r["timestamps"], r["values"], strict=True)])
+        return [(_now(r["metric"]), [(t / 1000, float(v)) for t, v in zip(r["timestamps"], r["values"], strict=True)])
                 for line in self._req("/api/v1/export", params).decode().splitlines() if line.strip()
                 for r in [json.loads(line)]]
 
@@ -310,7 +320,7 @@ class Victoria:
         d = json.loads(self._req("/api/v1/query", {"query": q, "time": f"{at:.3f}", "nocache": "1", "latency_offset": "1ms"}))
         if d.get("status") != "success":
             raise VictoriaError(d.get("error", "query failed"))
-        return [(r["metric"], float(r["value"][1])) for r in d["data"]["result"]]
+        return [(_now(r["metric"]), float(r["value"][1])) for r in d["data"]["result"]]
 
     def _range(self, q: str, start: float, end: float, step: float) -> dict[float, float]:
         """``q`` at ``start`` and each ``step`` after it to ``end``: the step is sent in whole milliseconds, so the end is
@@ -514,7 +524,7 @@ class Victoria:
         out: dict[str, list] = {s: [] for s in series}
         names = sorted(out)
         for i in range(0, len(names), 100):
-            group = "|".join(re.escape(s) for s in names[i:i + 100])
+            group = "|".join(re.escape(x) for s in names[i:i + 100] for x in oldwords.olds(s))
             sel = "{" + f'__name__=~".+",project={_q(self.project)},series=~{_q(group)}' + "}"
             for s, pts in self._export(None, since, until, sel=sel).items():
                 if s in out:

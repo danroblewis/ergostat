@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__
+from . import __version__, oldwords
 from . import model as mdl
 from .library.untrusted import SAYS, Shown
 
@@ -323,6 +323,7 @@ class Server:
         return Project(m)
 
     def call(self, name: str, a: dict) -> dict:
+        name, a = oldwords.tool(name, a)
         if name == "check":
             from .spec import read
             path = mdl.find(self.root)

@@ -286,12 +286,14 @@ def migrate_queries(args) -> int:
     (modelquery/migrate.py): the model's own files (its dashboards), or with ``--shipped`` ergostat's designs, presets
     and templates. A dry run unless ``--write``; a rewrite is written only once this ergostat's engine speaks the new
     words. The model's own files also have their old block forms rewritten: ``type: program`` with ``emit:`` and no
-    ``run:`` as ``type: emit``, ``type: budget`` as ``type: error-budget`` (spec/emitblock.py)."""
+    ``run:`` as ``type: emit``, ``type: budget`` as ``type: error-budget`` (spec/emitblock.py); and the old word ``projections:`` as
+    ``materializations:`` (oldwords.py)."""
     from ..modelquery import migrate as mg
     if not args.migrate_queries:
         print("--shipped and --write go with --migrate-queries", file=sys.stderr)
         return 2
     olds: list = []
+    words: list = []
     if args.shipped:
         root = Path(__file__).resolve().parents[2]
         files = mg.shipped_files(root)
@@ -308,7 +310,9 @@ def migrate_queries(args) -> int:
         spec, problems = read(path, extremes=False)
         root = path.parent
         files = list(dict.fromkeys(getattr(spec, "files", None) or [path]))
+        from .. import oldwords
         from ..spec import emitblock
+        words = oldwords.migrate(problems, files, write=args.write)
         olds = emitblock.migrate(emitblock.old_forms(problems), files, write=args.write)   # (before the queries' read)
     found = mg.plan(files, write=args.write)
     panels = mg.plan_panels(files, write=args.write)      # (named panels, 13.3: after the queries, read again)
@@ -320,7 +324,12 @@ def migrate_queries(args) -> int:
                 {"path": list(r.path[1:]), "name": r.title, "rules": r.rules, "left": r.why, "query": r.query}
                 for r in x.rewrites]} for x in panels], "blocks": [
             {"block": x.block, "file": str(x.file), "line": x.line, "old": f"type: {x.old}", "new": f"type: {x.new}",
-             "written": x.written, "why_not": x.why_not or None} for x in olds]}) or 0
+             "written": x.written, "why_not": x.why_not or None} for x in olds],
+            **({"words": [{**x, "file": str(x["file"])} for x in words]} if words else {})}) or 0
+    for x in words:                                       # the old word, projection: materialization (oldwords.py)
+        print(f"{x['file'].name}:{x['line']}", f"  - {x['old']}", f"  + {x['new']}", sep="\n")
+    if words:
+        print(f"{len(words)} key{'' if len(words) == 1 else 's'} {'rewritten' if args.write else 'to rewrite (--write writes them)'}")
     for x in olds:                                        # the old block forms (type: emit, type: error-budget)
         try:
             at = Path(x.file).resolve().relative_to(root.resolve())

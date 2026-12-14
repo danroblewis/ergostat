@@ -53,6 +53,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .. import oldwords
 from .graph import EDGE_KINDS, NODE_KINDS
 
 # the model algebra's revision this parser and its evaluator speak (docs/proposals/model-algebra.md): migrate.py
@@ -211,7 +212,7 @@ def tokens(text: str) -> list[Tok]:
                 j += 1
             if j == i + 1:
                 raise QueryError("a variable is $ and a name, like $system", (i, i + 1))
-            out.append(Tok("var", text[i + 1:j], i, j, nl))
+            out.append(Tok("var", oldwords.word(text[i + 1:j]), i, j, nl))
             i = j
         elif c in "'\"":
             j = text.find(c, i + 1)
@@ -229,7 +230,9 @@ def tokens(text: str) -> list[Tok]:
             j = i
             while j < n and text[j] in _WORD:
                 j += 1
-            out.append(Tok("word", text[i:j], i, j, nl))
+            # (a name follows a singular noun: never a word of the language)
+            named = out and out[-1].kind == "word" and oldwords.word(out[-1].text) in SINGULAR
+            out.append(Tok("word", text[i:j] if named else oldwords.word(text[i:j]), i, j, nl))
             i = j
         else:
             raise QueryError(f"{c!r} is not part of a model query", (i, i + 1))

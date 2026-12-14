@@ -7,6 +7,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
+from .. import oldwords
 from ..spec.ir import CONTEXT  # noqa: F401  (the built-in materialization: one use of a recipe, and its outcome)
 from ..spec.load import Where
 
@@ -62,7 +63,7 @@ class Recipe:
         """A hash of what the recipe says: a change made without a new version is still told apart."""
         body = {"parts": [[p.kind, p.budget, p.params] for p in self.parts], "budget": self.budget,
                 "outcome": self.outcome}
-        return hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:12]
+        return hashlib.sha1(oldwords.hashed_json(body).encode()).hexdigest()[:12]
 
     def total(self) -> int:
         return sum(p.budget for p in self.parts)

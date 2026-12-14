@@ -206,7 +206,7 @@ def _section_edits(path: Path, sections: dict[str, list[list[str]]], quote: bool
     ls = ye.lines_of(path)
     if quote:
         sections = {s: [[_quoted(x) for x in e] for e in es] for s, es in sections.items()}
-    have = {s for s in sections if any(re.match(rf"^{re.escape(s)}\s*:\s*(#.*)?$", x) for x in ls)}
+    have = set(sections) & {ye.opens(x) for x in ls}
     at = len(ls) if ls and ls[-1] == "" else len(ls) + 1
     out, last = [], []
     for s, es in sections.items():

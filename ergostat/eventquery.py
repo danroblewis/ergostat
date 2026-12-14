@@ -35,9 +35,11 @@ import time
 import weakref
 from pathlib import Path
 
+from . import oldwords
+
 log = logging.getLogger(__name__)
 INDEX = "eventquery.db"
-VERSION = 2
+VERSION = 3                # (3: ergostat's own events under the new word, materialization)
 POSTINGS = 64              # the most postings one event writes (its paths beyond are not indexed)
 DEPTH = 3                  # data paths indexed: data.a, data.a.b, data.a.b.c
 TEXT_MOST = 100            # text longer than this is indexed by its first TEXT_MOST characters (as a prefix)
@@ -453,7 +455,7 @@ def compile_query(text: str, given: dict | None = None):
     from .spec.handlers import BadExpr, compile_value
     if not isinstance(text, str) or not text.strip():
         raise QueryError("query: an expression of the event (type == 'x', data.a.b == 'y', ...)")
-    text, consts = bind(text, given)
+    text, consts = bind(oldwords.events(text), given)
     try:
         return compile_value(text, QUERY_FUNCTIONS, ("data", "time", "type", "key", "source"), consts)
     except BadExpr as e:
