@@ -70,19 +70,21 @@ def waited(eng, req: dict) -> None:
 
 
 def item(eng, req: dict) -> dict:
+    from .. import oldwords
     from ..spec import items as its
     waited(eng, req)
     d = its.detail(eng.p.events, eng.spec, str(req.get("id") or ""), history=its.HISTORY_SHOWN,
-                   kind=req.get("materialization") or None)
+                   kind=oldwords.named(req))
     if d is None:
         raise Refused(f"no item {req.get('id')!r}")
     return {"item": d}
 
 
 def items(eng, req: dict) -> dict:
+    from .. import oldwords
     from ..spec import items as its
     waited(eng, req)
-    return its.listing(eng.p.events, eng.spec, kind=req.get("materialization") or None, state=req.get("state") or None,
+    return its.listing(eng.p.events, eng.spec, kind=oldwords.named(req), state=req.get("state") or None,
                        offset=max(0, int(req.get("offset") or 0)))
 
 

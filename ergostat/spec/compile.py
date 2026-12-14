@@ -190,13 +190,14 @@ def sql_columns(spec: Spec, text: str) -> str | None:
     import sqlite3
     import time as _time
 
+    from .. import oldwords
     from ..datasources import _itemviews
     from ..datasources.sql import uncommented
     from ..query.parse import PARAMS
     from .modelvalues import sql_binds_for
     why: list = []
     try:
-        _itemviews.check(spec, _time.monotonic() + 2.0, uncommented(text),
+        _itemviews.check(spec, _time.monotonic() + 2.0, oldwords.sql(uncommented(text)),
                          {**sql_binds_for(spec), **dict.fromkeys(PARAMS), "since": 0.0, "until": 0.0, "step": 60.0}, why)
     except sqlite3.Error:
         return next((w for k, w in why if w.startswith("no column ")), None)
@@ -697,7 +698,7 @@ class Compiler:
         """A goal on a query (``query:``, PromQL, read through ``source:``, the built-in ``ergostat`` by default; or
         ``source: sql``, one SELECT over this project's item views answering one number: SPEC §8): its process variable
         made a part of the model, an auxiliary named for the goal, read every ``every:`` (15s; a SQL query's 1m), so it
-        is drawn and can be read by blocks and projections like any other. Promote it to its own auxiliary when another
+        is drawn and can be read by blocks and materializations like any other. Promote it to its own auxiliary when another
         part reads it too."""
         if name in spec.auxiliaries or name in spec.stocks or name in spec.flows:
             self.err(f"{what}.query: its variable is named for the goal, and {name!r} is already a part of the model",

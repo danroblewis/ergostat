@@ -173,6 +173,18 @@ def test_old_sql_names_still_answer(tmp_path):
     assert [tuple(r) for r in rows] == [("ticket", 1)]
 
 
+def test_a_models_sql_in_the_old_words_passes_the_check_of_its_columns(tmp_path):
+    """A SQL sensor's and a goal's columns are checked when the model is read, before any source translates them."""
+    sql = "SELECT count(*) FROM item_fields WHERE %s = 'gap' AND field = 'size'"
+    body = ("name: t\nstocks:\n  sizes:\n    sensor: {query: {source: sql, sql: \"%s\"}, every: 5s}\n"
+            "goals:\n  few: {query: \"%s\", source: sql, hold: '<= 4'}\n")
+    f = tmp_path / "ergostat.yaml"
+    for col, bad in (("projection", False), ("materialization", False), ("no_such", True)):
+        f.write_text(body % (sql % col, sql % col))
+        errors = [p for p in read(f)[1] if p.level == "error"]
+        assert bool(errors) == bad, (col, [str(p) for p in errors])
+
+
 def spec_file(tmp_path):
     f = tmp_path / "ergostat.yaml"
     f.write_text(NEW)
@@ -209,6 +221,19 @@ def test_an_old_api_address_and_an_old_flag():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="no node")
+def test_an_old_call_to_the_engines_socket_names_its_materialization(tmp_path):
+    from types import SimpleNamespace
+
+    from ergostat.calls import ops
+    p = Project(mdl.load(spec_file(tmp_path)))
+    p.events.add("ticket.opened", item="ticket/1", source="desk", data={})
+    p.events.add("made", item="projection/1", source="desk", data={})
+    eng = SimpleNamespace(p=p, spec=p.model.spec)
+    for key in ("projection", "materialization"):
+        assert [x["id"] for x in ops.items(eng, {key: "ticket"})["items"]] == ["ticket/1"], key
+        assert ops.item(eng, {"id": "ticket/1", key: "ticket"})["item"]["id"] == "ticket/1"
+
+
 def test_an_old_page_address_is_sent_to_the_new(tmp_path):
     f = Path(__file__).resolve().parents[1] / "ergostat/web/ui/src/lib/oldWords.ts"
     js = f.read_text().replace("export ", "")

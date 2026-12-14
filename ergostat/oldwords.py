@@ -6,7 +6,7 @@ writes or shows uses the old one. A forward run of the model is still a projecti
 
 - ``model``: a model file's (or a template's) keys; ``migrate``: the same, in its text (``check --migrate-queries``);
 - ``sql``, ``promql``, ``events``, ``word``: a query's words; ``asked``: a query as the page asks it;
-- ``url``: an API request's address; ``flags``: a command's; ``tool``: an MCP tool's; ``both``: what a remote ergostat is asked;
+- ``url``: an API request's address; ``flags``: a command's; ``tool``: an MCP tool's; ``named``: a socket call's; ``both``: what a remote ergostat is asked;
 - ``event``, ``data``: a recorded event of ergostat's own, or a remote ergostat's answer; ``series``, ``olds``: a
   measurement series named for a part of the modelling templates that had the word in its name;
 - ``hashed``: text as it was hashed into an id that is recorded, so a thing keeps its id."""
@@ -288,6 +288,11 @@ def flags(argv: list[str]) -> list[str]:
 def tool(name: str, a: dict) -> tuple[str, dict]:
     """A tool's old name (``projection_try``) and arguments (``projection``)."""
     return re.sub("^projection_", "materialization_", name), {KEYS.get(k, k): v for k, v in (a or {}).items()}
+
+
+def named(req: dict) -> str | None:
+    """The materialization a call to the engine's socket names, by its old key too (a block's program written before)."""
+    return req.get("materialization") or req.get("projection") or None
 
 
 # ---- what is recorded
