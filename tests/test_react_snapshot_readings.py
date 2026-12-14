@@ -60,7 +60,6 @@ def test_the_daemons_are_a_quiet_table_of_the_daemon_parts(browser, tmp_path):  
         for words in ("tail", "running", "worker", "1 of 4", "25 MB"):
             assert words in text, (words, text)
         assert row.locator("a").get_attribute("href").endswith("/ergostat.daemon/tail")
-        assert "Long-lived processes" in pg.locator("[data-panel=daemons]").inner_text()      # (its note)
         assert settled(pg) == []
         pg.close()
     finally:

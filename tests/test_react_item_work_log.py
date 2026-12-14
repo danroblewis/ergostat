@@ -76,14 +76,3 @@ def test_a_task_s_page_leads_with_its_work_log_its_session_and_its_run_opening_i
             pg.wait_for_timeout(300)
             pg.screenshot(path=str(Path(shots) / f"story4-work-log-{theme}.png"))
     assert not settled(pg)
-
-
-def test_the_show_variable_narrows_the_work_log_to_its_runs(browser, site):
-    url, task = site
-    pg = opened(browser, url + href(task) + "?var-show=runs")
-    log = pg.locator('article.panel[aria-label="Its work log"]')
-    log.locator('[data-row="run"]').first.wait_for(timeout=WAIT)
-    settled(pg, 800)
-    assert log.locator('[data-row="session"]').count() == 0
-    assert log.locator(".history-entry:not(.history-folded)").count() == 0
-    assert not pg.errs

@@ -298,7 +298,6 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-chat .transcript-scroll { scroll-behavior: auto; padding: 0 var(--sp-3); }
 .transcript-chat .transcript-new { position: sticky; }
 .transcript-with-send:has(.transcript-chat) > .transcript-send { max-width: calc(var(--measure, 68ch) + 120px + var(--sp-6)); align-self: center; }
-.transcript-chat .transcript-controls { justify-content: flex-end; }
 @media (max-width: 640px) { .transcript-chat .transcript-turn { grid-template-columns: minmax(0, 1fr); } }
 .transcript-batch { display: flex; flex-direction: column; gap: var(--sp-1); }
 .transcript-with-send .transcript-send { margin-top: var(--sp-2); }

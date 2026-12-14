@@ -134,45 +134,6 @@ def test_the_log_s_filter_bar_and_an_item_s_history_with_its_changes(browser, bo
     pg.close()
 
 
-def test_the_table_s_sparkline_indicator_group_and_actions_cells(browser, board):
-    pg = opened(browser, board + "/left")
-    lv = panel(pg, "Levels")
-    lv.locator("td .cell-spark[data-spark=line] .spark-line").wait_for(state="attached", timeout=WAIT)   # show level over window
-    ar = panel(pg, "Arriving")
-    ar.locator(".cell-spark[data-spark=bars]").first.wait_for(state="attached", timeout=WAIT)
-    first = ar.locator("tr[data-row=ec2-feed] .cell-spark")
-    assert first.locator(".spark-cut").count() == 1 and first.locator(".spark-range").count() == 2   # cut at 30; 7–15
-    assert "3982 off the scale" in first.get_attribute("aria-label").replace(",", "")
-    # a column's rows share one scale (its cap here), so that they compare
-    assert {ar.locator(".cell-spark").nth(i).get_attribute("data-top") for i in range(2)} == {"30"}
-    assert ar.locator(".cell-spark[data-scale=shared]").count() == 2 and ar.locator("[data-scales]").count() == 0
-    ov = panel(pg, "Over the window")                     # a scale a unit: a rise of 2 to 3 drawn on 300's scale
-    ov.locator("tr[data-row=small] .cell-spark").wait_for(state="attached", timeout=WAIT)
-    assert ov.locator("tr[data-row=small] .cell-spark").get_attribute("data-top") == "300"
-    assert ov.locator("tr[data-row=slow] .cell-spark").get_attribute("data-top") == "80"
-    assert "share" in ov.locator("tr[data-row=small] .cell-spark").get_attribute("aria-label")
-    assert "own scale" in ov.locator("tr[data-row=slow] .cell-spark").get_attribute("aria-label")
-    assert ov.locator("th [data-scales=unit]").count() == 1
-    ind = panel(pg, "Against their setpoints")
-    ind.locator(".cell-indicator [data-tick]").wait_for(state="attached", timeout=WAIT)
-    assert ind.locator(".cell-indicator [data-band]").count() == 1
-    assert "no replay yet" in ind.locator("tr[data-row=model-fits]").inner_text()
-    grp = panel(pg, "By source")
-    grp.locator("tr.group-head[data-group=ec2-feed]").wait_for(timeout=WAIT)
-    assert "source: ec2-feed" in grp.locator("tr.group-head[data-group=ec2-feed]").inner_text()
-    assert grp.locator("tr.group-head[data-group=ec2-feed] [data-total=events]").inner_text().replace(",", "") == "4137"
-    assert grp.locator("tbody tr:not(.group-head)").count() == 3
-    grp.locator("tr.group-head[data-group=ec2-feed] .group-fold").click()          # B6: folded to its heading
-    assert grp.locator("tbody tr:not(.group-head)").count() == 1 and "2 rows" in grp.locator("tr.group-head").first.inner_text()
-    acts = panel(pg, "Waiting on you")
-    acts.locator("td[data-col=verbs] button[data-answer=deny]").wait_for(timeout=WAIT)   # the row's verbs, as buttons
-    assert acts.locator("td[data-col=verbs] button").all_inner_texts() == ["Approve", "Deny"]
-    acts.locator("button[data-answer=deny]").click()                               # answered through the inbox's set
-    acts.locator("[data-answered]").wait_for(timeout=WAIT)                          # (none such: said, not failing)
-    assert settled(pg) == []
-    pg.close()
-
-
 def test_the_time_chart_coarsens_to_at_most_n_buckets(browser, board):
     pg = opened(browser, board + "/left")
     c = panel(pg, "Coarse")

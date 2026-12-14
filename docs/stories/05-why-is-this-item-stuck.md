@@ -5,7 +5,7 @@ answered its questions (*The owner's decisions*, below); its gaps G1 to G3 and i
 configuration: `current`'s `item` page (every design's item page: v1 to v5 draw it), seen on the Story 1 fixture with
 its goal stuck (held=True) and on a copy of examples/aws-sim.
 
-Tests: tests/test_item_stuck.py, tests/test_react_item_stuck.py, tests/test_model_query_item_spans_relations.py
+Tests: tests/test_item_stuck.py, tests/test_model_query_item_spans_relations.py
 
 **Who:** the owner, at work, with a goal stuck.
 **When:** they open one item from a stuck goal (its Inbox entry, the goal's page, a table of items) to see where and why
