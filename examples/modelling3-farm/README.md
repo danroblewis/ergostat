@@ -1,7 +1,7 @@
 # modelling3 on a render farm, live
 
 A render farm simulated second by second (`farm_stream.py`), and nothing in the model but `use: modelling3`
-(docs/MODELLING3.md): watch it find the projection, then the stocks and flows, then the dispatcher's control loop, and
+(docs/MODELLING3.md): watch it find the materialization, then the stocks and flows, then the dispatcher's control loop, and
 draft each into the model through ergostat's judge. Programs only: no AI, no money.
 
 ```sh
@@ -16,7 +16,7 @@ starts afresh (with a fresh home).
 Or replayed, without waiting: `python3 farm_stream.py --record 60 > /tmp/farm.jsonl`, then `ergostat run --replay
 /tmp/farm.jsonl` on a copy of this folder, with its own home and VictoriaMetrics (docs/DEVELOPMENT.md, *Replaying a
 recording*). The hour replays in about six minutes and writes the same model a live hour does: replayed from a live
-hour's own recording (2026-12-03), it wrote the projection at 5 minutes, both stocks at 16, the dispatcher's loop at 41
+hour's own recording (2026-12-03), it wrote the materialization at 5 minutes, both stocks at 16, the dispatcher's loop at 41
 and the electricity price's records at 50, against 5, 16, 41 and 48 live.
 
 ## The system
@@ -32,7 +32,7 @@ moves in a cycle and causes nothing.
 
 The truth is `truth.json` beside this file. In words:
 
-- **one projection**, the job (keyed by its id): submitted, started, then rendered, failed or cancelled;
+- **one materialization**, the job (keyed by its id): submitted, started, then rendered, failed or cancelled;
 - **two stocks**: the backlog (jobs submitted) and rendering (jobs started); rendered, failed and cancelled are clouds;
 - **five flows**: submitted (in, a disturbance), admitted (backlog to rendering: the dispatcher's valve), rendered and
   failed (out of rendering), cancelled (out of the backlog);
@@ -49,7 +49,7 @@ loop fitted on the decisions the backlog did not cap:
 
 | what | speed 1 before | speed 1 after | speed 4 before | speed 4 after | speed 10 before | speed 10 after |
 |---|---:|---:|---:|---:|---:|---:|
-| the job projection written | 5 | 5 | 1.4 | 1.4 | 0.5 | 0.6 |
+| the job materialization written | 5 | 5 | 1.4 | 1.4 | 0.5 | 0.6 |
 | the first stock written | 16 (rendering) | 16 (both) | 15 (rendering) | 12 (both) | none in the hour | 11 (both) |
 | both stocks written | none in the hour | 16 | 29 | 12 | none in the hour | 11 |
 | the dispatcher's loop proposed | 17 | 17 | none in the hour | 13 | none in the hour | 12 |
@@ -60,7 +60,7 @@ out that the backlog did not cap followed rendering with a skill of 0.97 (the tr
 it waits for 12 it did not). That run wrote its goal `<= 20`: the direction was read off the action dyninfer
 chose (the level the dispatcher's records carry, read before 20 of them make it a reading); it is now read off the
 fitted line, and a loop waits until 8 of its decisions were not capped (`>= 20`). At speeds 4 and 10 it is fitted as well (a held-out skill of 0.99 on the farm's record)
-but turned down live: the job projection modelling2 drafts never takes `job.failed` (one job in fifty fails, none
+but turned down live: the job materialization modelling2 drafts never takes `job.failed` (one job in fifty fails, none
 before it is drafted), so every failed job stays rendering, the stock creeps above what the dispatcher sees (23 to 28
 against its 15 to 20 at speed 10), and held out its decisions follow the stock badly. Under `accept: owner` (leave
 `accept: all` out) each change waits for you in the Inbox instead.
@@ -79,6 +79,6 @@ expected here.
   (external, program), the admit flow, the rendering stock, its sensor fed back;
 - **the Inbox** (`/inbox`) and the model changes (`/ergostat.model-change`): each change, its diff, and the judge's
   verdict;
-- **`/ergostat.candidate`**: the projections modelling2's steps drafted.
+- **`/ergostat.candidate`**: the materializations modelling2's steps drafted.
 
 `ergostat.yaml` itself shows each part modelling3 wrote, marked `inferred: ergostat.model-change/ID`.

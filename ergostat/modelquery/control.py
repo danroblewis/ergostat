@@ -114,7 +114,7 @@ def _sensor(spec, what) -> dict | None:
     elif x.items:                        # what it measures of the items: an age (oldest), a mean... or a count
         m = str(x.items.get("measure") or "count")
         fn = {"oldest": "age", "count": "count"}.get(m, m)
-        rung, how = "projection", every
+        rung, how = "materialization", every
     elif x.builtin:
         fn, rung, how = "measure", "built-in measure", every
     elif x.changes:

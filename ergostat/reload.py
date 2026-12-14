@@ -118,7 +118,7 @@ def write_state(state_dir: Path, errors: list[str] | None, version: str | None =
 
 
 REFUSED, MODEL_TAKEN = "model.refused", "model.taken"    # (not the lease's TAKEN)
-RELOAD = "ergostat.reload"      # the built-in projection: each time the files were refused, open until taken (SPEC §9.1)
+RELOAD = "ergostat.reload"      # the built-in materialization: each time the files were refused, open until taken (SPEC §9.1)
 
 
 def kind():

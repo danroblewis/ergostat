@@ -28,7 +28,7 @@ def _open(p, spec, b) -> list[tuple[dict, dict]]:
         if shared and (d.get("block") or b.name) != b.name:
             continue
         item = d.get("item")
-        if item and r.projection and r.states:
+        if item and r.materialization and r.states:
             it = its.one(p.events, spec, item)
             if it is not None and it.state not in r.states:
                 continue                                     # the work went on without it

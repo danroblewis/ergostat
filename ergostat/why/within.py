@@ -20,13 +20,13 @@ def relating(spec, kind: str | None) -> list[tuple[str, str]]:
 
 
 def said(spec, h) -> dict:
-    """One holder: its id, projection, state, and the first SHOWN of its projection's `show:` fields that hold a value."""
+    """One holder: its id, materialization, state, and the first SHOWN of its materialization's `show:` fields that hold a value."""
     shown = {}
     for f in spec.items[h.kind].show:
         v = h.fields.get(f)
         if len(shown) < SHOWN and isinstance(v, str | int | float) and not isinstance(v, bool) and v != "":
             shown[f] = v if not isinstance(v, str) else v[:60]
-    return {"item": h.id, "projection": h.kind, "state": h.state, "shown": shown}
+    return {"item": h.id, "materialization": h.kind, "state": h.state, "shown": shown}
 
 
 def unfinished(ctx, kind: str) -> list:
@@ -45,7 +45,7 @@ def waits_in(ctx, its: list) -> tuple[dict, dict]:
     then queued) is still ahead of one waiting there. Never taken, or back since: none. Moves unread: none."""
     ids = [i.id for i in its]
     with ctx.ix.snapshot():
-        want = {(i.kind, i.id) for i in its}                 # (each its own projection's moves)
+        want = {(i.kind, i.id) for i in its}                 # (each its own materialization's moves)
         moved = {i.id: i.moves or [] for i in ctx.ix.items(None, ids=ids) if (i.kind, i.id) in want} if ids else {}
     out, taken = {i.id: i.state for i in its}, {}
     for iid, moves in moved.items():

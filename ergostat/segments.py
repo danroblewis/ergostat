@@ -824,7 +824,7 @@ class Segments:
 
             def item_test(it, globs=globs):
                 return it is not None and any(fnmatch.fnmatchcase(it, g) for g in globs)
-        elif scoped is not None:                   # a system's: its projections' items, its blocks' and agents' own
+        elif scoped is not None:                   # a system's: its materializations' items, its blocks' and agents' own
             import fnmatch
             globs, sources = scoped
 

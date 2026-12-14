@@ -3,7 +3,7 @@ for the owner to confirm, with the event it came from as its source:
 
 - **a dismissal with a reason**: the owner dismissing a proposed change to the model, a decision or a
   correction (``*.dismissed`` from the owner, with its reason): the reason corrects what made the proposal;
-- **an item reopened**: an item moved back to an earlier state of its projection, or by an event named
+- **an item reopened**: an item moved back to an earlier state of its materialization, or by an event named
   ``*.reopened``, with the reason its event gives (``reason``, ``why``, ``note``); one with no reason is not
   a correction anyone can learn from, and is passed by;
 - **a message classed as a correction**: an ``ergostat.message`` (the owner's words, SPEC §5a) whose data
@@ -54,7 +54,7 @@ def found(p, spec=None) -> list[dict]:
                 back = m["from"] in k.states and m["to"] in k.states and k.states.index(m["to"]) < k.states.index(m["from"])
                 if not (back or m["type"].endswith(".reopened")):
                     continue
-                if m["event"] in moved:             # (a move two projections of one id both make: one correction)
+                if m["event"] in moved:             # (a move two materializations of one id both make: one correction)
                     continue
                 e = p.events.get(m["event"]) or {}
                 r = _reason(e.get("data") or {})

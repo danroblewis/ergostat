@@ -39,7 +39,7 @@ def _titles() -> dict:
 DRAWN = r"""([rows, titles]) => {
   const fold = innerHeight;
   const out = {}, panels = {};
-  const name = (id) => String(id).split(":").pop().replace(/^(stock|flow|goal|block|auxiliary|projection|sensor|controller|valve|budget|parameter|system|loop)\./, "");
+  const name = (id) => String(id).split(":").pop().replace(/^(stock|flow|goal|block|auxiliary|materialization|sensor|controller|valve|budget|parameter|system|loop)\./, "");
   // (direct children on masonry; in bands each in its band's side: lib/layout/modelSolve.ts, SliceView)
   for (const s of document.querySelectorAll("[data-testid=slice-grid] section.slice-section[data-key]")) {
     const b = s.getBoundingClientRect();

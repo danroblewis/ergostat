@@ -19,7 +19,7 @@ agents:
       gap: 5s             # at least this between two turns (what comes meanwhile is one batch)
       turns-an-hour: 60
 
-projections:
+materializations:
   issue:
     description: a bug report, triaged, then fixed or declined
     query: key.startswith('issue/')
@@ -39,30 +39,30 @@ stocks:
   untriaged:
     unit: issues
     description: reports nobody has looked at yet
-    sensor: {projection: issue, state: new, every: 30s}
+    sensor: {materialization: issue, state: new, every: 30s}
   unfixed:
     unit: issues
     description: bugs triage let through, not yet fixed
-    sensor: {projection: issue, state: triaged, every: 30s}
+    sensor: {materialization: issue, state: triaged, every: 30s}
 
 flows:
   reports:
     to: untriaged
     description: "a disturbance: users' bug reports, which no valve of ours controls (measured by its sensor)"
-    sensor: {projection: issue, entering: new}
+    sensor: {materialization: issue, entering: new}
   triaging:
     from: untriaged
     to: unfixed
     description: triage's valve, a report let through as a bug
-    sensor: {projection: issue, entering: triaged}
+    sensor: {materialization: issue, entering: triaged}
   declines:
     from: untriaged
     description: triage's other valve, a report declined (not a bug, or a duplicate)
-    sensor: {projection: issue, entering: declined}
+    sensor: {materialization: issue, entering: declined}
   fixes:
     from: unfixed
     description: the fixer's valve
-    sensor: {projection: issue, entering: fixed}
+    sensor: {materialization: issue, entering: fixed}
 
 goals:
   reports-triaged:
@@ -109,7 +109,7 @@ blocks:
     description: decides which reports are bugs to fix, and how bad
     prompt: prompts/triage.md
     resident:
-      items: {projection: issue, states: [new]}
+      items: {materialization: issue, states: [new]}
     on: {event: [issue.reported], emits: []}
     actions: [triage, decline]
     tools: []
@@ -124,7 +124,7 @@ blocks:
     description: fixes the bugs triage let through
     prompt: prompts/fixer.md
     resident:
-      items: {projection: issue, states: [triaged]}
+      items: {materialization: issue, states: [triaged]}
     on: {event: [issue.triaged], emits: []}
     actions: [fix]
     tools: []
@@ -178,7 +178,7 @@ dashboards:
         size: full
         fit: true
       - name: Issues
-        query: {model: "all | projection issue | items | show id, state, title, severity, result | sort id | as table"}
+        query: {model: "all | materialization issue | items | show id, state, title, severity, result | sort id | as table"}
         on: {click: link}
         draw:
           columns:

@@ -1,5 +1,5 @@
 """The change pipeline of the modelling templates (SPEC §12e3): a change to the structure the judge passed goes into
-shadow (the live events folded beside the projections as they are, window by window, each simulated), through the
+shadow (the live events folded beside the materializations as they are, window by window, each simulated), through the
 dry run to ready, is written by the judge within the churn budget, verified later, and reverted when it regressed:
 by policy under accept: all when what it touched was inferred, else its undoing waits for the owner."""
 
@@ -25,7 +25,7 @@ uses:
   modelling:
     use: modelling2
     with: {WITH}
-projections:
+materializations:
   deploy:
 {STAMP}    query: type.startswith('deploy.')
     key: [service]
@@ -99,7 +99,7 @@ def deploys(p: Project, since: float, until: float, svc: bool = True, cancel: bo
 
 def submit(p: Project, made: float, edit, title: str, by: str = "drift-checker") -> str:
     raw = {"kind": "structure", "parts": [], "title": title, "edit": edit,
-           "reasons": [{"says": "the projection read again", "evidence": "https://example.org/projection-note"}]}
+           "reasons": [{"says": "the materialization read again", "evidence": "https://example.org/materialization-note"}]}
     got = im.submit(p, by, raw, at=made)
     assert got["status"] == "proposed", got
     return got["id"]
@@ -217,7 +217,7 @@ def _regressed(tmp_path, stamp: bool):
     return again(p), pid
 
 
-def test_a_regressed_change_to_an_inferred_projection_is_reverted_by_policy(tmp_path):
+def test_a_regressed_change_to_an_inferred_materialization_is_reverted_by_policy(tmp_path):
     p, pid = _regressed(tmp_path, stamp=True)
     st, led = stage(p, pid)
     assert st == "reverted", led
@@ -234,10 +234,10 @@ def made_at(led):
     return float(led["at"])
 
 
-def test_a_regressed_change_to_a_declared_projection_waits_for_the_owner(tmp_path):
+def test_a_regressed_change_to_a_declared_materialization_waits_for_the_owner(tmp_path):
     p, pid = _regressed(tmp_path, stamp=False)
     st, led = stage(p, pid)
-    assert st == "held" and "waits for you in the Inbox" in led["why"] and "projection deploy" in led["why"], led
+    assert st == "held" and "waits for you in the Inbox" in led["why"] and "materialization deploy" in led["why"], led
     assert "key: [svc]" in (tmp_path / "ergostat.yaml").read_text()      # nothing undone by policy
     undo = pr.stored(p)[led["revert"].rsplit("/", 1)[-1]]
     assert undo["status"] == "pending" and undo["reverts"]["owner"]
@@ -256,7 +256,7 @@ def test_the_owners_own_changes_and_models_without_modelling2_are_not_piped(tmp_
 
 
 def test_a_kind_of_event_added_is_additive_and_a_kinds_key_changed_a_rekey(tmp_path):
-    """A projection taking one more kind of event (a healer's rare kind: job.failed) keeps its objects' ids: additive,
+    """A materialization taking one more kind of event (a healer's rare kind: job.failed) keeps its objects' ids: additive,
     no window in shadow; a kind it had keyed by another field is a re-key."""
     p = project(tmp_path)
     text = (tmp_path / "ergostat.yaml").read_text()

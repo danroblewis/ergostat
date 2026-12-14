@@ -36,7 +36,7 @@ systems:
   intake: {within: factory, description: takes work in}
   qa: {within: factory, description: checks the work}
   delivery: {within: factory, description: ships it}
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -65,23 +65,23 @@ stocks:
   arrived:
     system: intake
     unit: tickets
-    sensor: {projection: ticket, state: new}
+    sensor: {materialization: ticket, state: new}
   checking:
     system: qa
     unit: tickets
-    sensor: {projection: ticket, state: checking}
+    sensor: {materialization: ticket, state: checking}
   notes-open:
     system: qa
     unit: notes
-    sensor: {projection: qa-note, state: open}
+    sensor: {materialization: qa-note, state: open}
   refs-in:
     system: intake
     unit: refs
-    sensor: {projection: shared-ref, state: open}
+    sensor: {materialization: shared-ref, state: open}
   refs-out:
     system: delivery
     unit: refs
-    sensor: {projection: shared-ref, state: open}
+    sensor: {materialization: shared-ref, state: open}
   shipped:
     system: delivery
     unit: tickets
@@ -100,13 +100,13 @@ flows:
 """
 
 
-def test_a_subsystem_s_own_projection_is_in_it_and_not_in_its_parent(tmp_path):
+def test_a_subsystem_s_own_materialization_is_in_it_and_not_in_its_parent(tmp_path):
     sc = scope(spec_of(tmp_path, FACTORY))
-    assert has(sc, "qa", "projections", "qa-note") == "defined"
+    assert has(sc, "qa", "materializations", "qa-note") == "defined"
     assert has(sc, "qa", "stocks", "notes-open") == "defined"
     assert has(sc, "qa", "flows", "notes-closed") == "defined"
     for other in ("factory", "intake", "delivery", TOP):
-        assert has(sc, other, "projections", "qa-note") is None
+        assert has(sc, other, "materializations", "qa-note") is None
         assert has(sc, other, "stocks", "notes-open") is None
 
 
@@ -126,31 +126,31 @@ def test_a_flow_between_two_siblings_is_in_both_and_in_their_parent(tmp_path):
     assert has(sc, "intake", "sensors", "stock.checking.main") == "ancillary"
 
 
-def test_a_parent_s_projection_is_given_only_to_the_child_that_uses_it(tmp_path):
+def test_a_parent_s_materialization_is_given_only_to_the_child_that_uses_it(tmp_path):
     sc = scope(spec_of(tmp_path, FACTORY + """
   done-notes:
     system: delivery
     to: shipped
 """))
-    assert has(sc, "factory", "projections", "ticket") == "defined"
-    assert has(sc, "intake", "projections", "ticket") == "ancillary"
-    assert "sensor stock.arrived.main on stock arrived (intake) counts projection ticket (factory)" in \
-        why(sc, "intake", "projections", "ticket")
-    # the parent's projection that nothing in a child uses stays the parent's alone
-    assert has(sc, "factory", "projections", "unused-parent") == "defined"
+    assert has(sc, "factory", "materializations", "ticket") == "defined"
+    assert has(sc, "intake", "materializations", "ticket") == "ancillary"
+    assert "sensor stock.arrived.main on stock arrived (intake) counts materialization ticket (factory)" in \
+        why(sc, "intake", "materializations", "ticket")
+    # the parent's materialization that nothing in a child uses stays the parent's alone
+    assert has(sc, "factory", "materializations", "unused-parent") == "defined"
     for child in ("intake", "qa", "delivery"):
-        assert has(sc, child, "projections", "unused-parent") is None
+        assert has(sc, child, "materializations", "unused-parent") is None
     # and the child's stock counting it is the parent's business too (the edge is in both)
     assert has(sc, "factory", "stocks", "arrived") == "ancillary"
 
 
-def test_a_projection_is_not_given_to_a_child_that_does_not_use_it(tmp_path):
+def test_a_materialization_is_not_given_to_a_child_that_does_not_use_it(tmp_path):
     sc = scope(spec_of(tmp_path, """
 systems:
   plant: {}
   a: {within: plant}
   b: {within: plant}
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -161,14 +161,14 @@ stocks:
   queue:
     system: a
     unit: jobs
-    sensor: {projection: job, state: open}
+    sensor: {materialization: job, state: open}
   other:
     system: b
     unit: jobs
     sensor: {manual: true}
 """))
-    assert has(sc, "a", "projections", "job") == "ancillary"
-    assert has(sc, "b", "projections", "job") is None
+    assert has(sc, "a", "materializations", "job") == "ancillary"
+    assert has(sc, "b", "materializations", "job") is None
 
 
 def test_the_items_a_crossing_flow_carries_come_with_it(tmp_path):
@@ -177,12 +177,12 @@ def test_the_items_a_crossing_flow_carries_come_with_it(tmp_path):
     sc = scope(spec_of(tmp_path, FACTORY))
     assert has(sc, "delivery", "stocks", "checking") == "ancillary"
     assert has(sc, "delivery", "sensors", "stock.checking.main") == "ancillary"
-    assert why(sc, "delivery", "projections", "ticket") == [
-        "sensor stock.checking.main on stock checking (qa) counts projection ticket (factory)"]
-    assert has(sc, "delivery", "projections", "qa-note") is None
+    assert why(sc, "delivery", "materializations", "ticket") == [
+        "sensor stock.checking.main on stock checking (qa) counts materialization ticket (factory)"]
+    assert has(sc, "delivery", "materializations", "qa-note") is None
 
 
-def test_a_subsystem_s_projection_leaves_it_only_with_a_part_used_outside(tmp_path):
+def test_a_subsystem_s_materialization_leaves_it_only_with_a_part_used_outside(tmp_path):
     sc = scope(spec_of(tmp_path, FACTORY + """
 blocks:
   foreman:
@@ -193,26 +193,26 @@ blocks:
 """))
     assert has(sc, "factory", "stocks", "notes-open") == "ancillary"
     assert why(sc, "factory", "stocks", "notes-open") == ["block foreman (factory) reads stock notes-open (qa)"]
-    assert has(sc, "factory", "projections", "qa-note") == "ancillary"
+    assert has(sc, "factory", "materializations", "qa-note") == "ancillary"
     assert has(sc, "qa", "blocks", "foreman") == "ancillary"
     assert has(sc, "factory", "flows", "notes-closed") is None           # what drains it stays inside qa
-    assert has(sc, "intake", "projections", "qa-note") is None
+    assert has(sc, "intake", "materializations", "qa-note") is None
 
 
-def test_siblings_share_a_projection_through_the_parent(tmp_path):
+def test_siblings_share_a_materialization_through_the_parent(tmp_path):
     sc = scope(spec_of(tmp_path, FACTORY))
-    assert has(sc, "intake", "projections", "shared-ref") == "ancillary"
-    assert has(sc, "delivery", "projections", "shared-ref") == "ancillary"
-    assert has(sc, "qa", "projections", "shared-ref") is None
+    assert has(sc, "intake", "materializations", "shared-ref") == "ancillary"
+    assert has(sc, "delivery", "materializations", "shared-ref") == "ancillary"
+    assert has(sc, "qa", "materializations", "shared-ref") is None
 
 
-def test_siblings_share_a_projection_one_of_them_defines(tmp_path):
+def test_siblings_share_a_materialization_one_of_them_defines(tmp_path):
     sc = scope(spec_of(tmp_path, """
 systems:
   plant: {}
   a: {within: plant}
   b: {within: plant}
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -223,17 +223,17 @@ stocks:
   queue:
     system: a
     unit: jobs
-    sensor: {projection: job, state: open}
+    sensor: {materialization: job, state: open}
   mirror:
     system: b
     unit: jobs
-    sensor: {projection: job, state: open}
+    sensor: {materialization: job, state: open}
 """))
-    assert has(sc, "a", "projections", "job") == "defined"
-    assert has(sc, "b", "projections", "job") == "ancillary"
-    assert has(sc, "plant", "projections", "job") == "ancillary"       # between two of its parts: the parent's too
+    assert has(sc, "a", "materializations", "job") == "defined"
+    assert has(sc, "b", "materializations", "job") == "ancillary"
+    assert has(sc, "plant", "materializations", "job") == "ancillary"       # between two of its parts: the parent's too
     assert has(sc, "plant", "stocks", "mirror") == "ancillary"
-    assert has(sc, "plant", "stocks", "queue") is None                  # a's own use of a's projection stays in a
+    assert has(sc, "plant", "stocks", "queue") is None                  # a's own use of a's materialization stays in a
 
 
 GOAL_ACROSS = """
@@ -397,12 +397,12 @@ flows:
     assert has(sc, TOP, "flows", "plan") is None
 
 
-def test_relations_between_projections_are_edges(tmp_path):
+def test_relations_between_materializations_are_edges(tmp_path):
     sc = scope(spec_of(tmp_path, """
 systems:
   plan: {}
   build: {}
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:
@@ -417,14 +417,14 @@ projections:
     system: build
     relations: {parent: epic}
 """))
-    assert has(sc, "build", "projections", "epic") == "ancillary"
-    assert has(sc, "plan", "projections", "ticket") == "ancillary"
-    assert has(sc, TOP, "projections", "epic") == "ancillary"
+    assert has(sc, "build", "materializations", "epic") == "ancillary"
+    assert has(sc, "plan", "materializations", "ticket") == "ancillary"
+    assert has(sc, TOP, "materializations", "epic") == "ancillary"
 
 
-def test_ergostat_s_own_projections_are_in_no_system_until_one_is_used(tmp_path):
+def test_ergostat_s_own_materializations_are_in_no_system_until_one_is_used(tmp_path):
     sc = scope(spec_of(tmp_path, FACTORY))
-    every = {r["name"] for s in sc.values() for r in s["contains"].get("projections", [])}
+    every = {r["name"] for s in sc.values() for r in s["contains"].get("materializations", [])}
     assert not any(n.startswith("ergostat.") for n in every)
 
 

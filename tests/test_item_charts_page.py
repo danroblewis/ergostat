@@ -13,7 +13,7 @@ import urllib.request
 import pytest
 
 from ergostat import web
-from tests.test_projection_workbench_page import ec2_project
+from tests.test_materialization_workbench_page import ec2_project
 from tests.test_react_pages import WAIT, browser, opened, settled  # noqa: F401  (the browser fixture)
 from tests.test_react_pages import pytestmark  # noqa: F401  (skipped when the page is not built)
 
@@ -21,7 +21,7 @@ pytest.importorskip("playwright.sync_api")
 
 MODEL = """\
 name: wb
-projections:
+materializations:
   instance:
     query: data.source == 'aws.ec2'
     key: [account, region, instance_id]
@@ -64,11 +64,11 @@ def api(url: str, path: str) -> dict:
 
 def test_an_items_show_page_charts_its_states_numbers_and_events(browser, served):
     _, url = served
-    items = api(url, "items?projection=instance&n=200")["items"]
+    items = api(url, "items?materialization=instance&n=200")["items"]
     rebooted = [i for i in items if isinstance(i["fields"].get("reboots"), int) and i["fields"]["reboots"] >= 2]
     assert rebooted, "the simulator's fleet has an instance rebooted twice"
     it = rebooted[0]["id"]
-    d = api(url, f"items/{urllib.parse.quote(it, safe='')}?projection=instance")
+    d = api(url, f"items/{urllib.parse.quote(it, safe='')}?materialization=instance")
     states = list(dict.fromkeys(m["to"] for m in d["moves"]))
     assert len(states) >= 2
 
@@ -106,7 +106,7 @@ def test_an_items_show_page_charts_its_states_numbers_and_events(browser, served
 def test_hovering_a_chart_names_its_lines_and_values(browser, served):
     """A chart hovered says, under the cursor, the time and each line's name and value."""
     p, url = served
-    its = api(url, "items?projection=instance&n=50")
+    its = api(url, "items?materialization=instance&n=50")
     rows = its.get("items") or its.get("rows") or []
     it = next(r["id"] for r in rows if isinstance((r.get("fields") or r).get("reboots"), int)
               and (r.get("fields") or r)["reboots"] >= 2)

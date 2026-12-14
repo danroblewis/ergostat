@@ -57,6 +57,6 @@ ERGOSTAT_CLAUDE="python3 /path/to/ergostat/tests/resident_fake_claude.py" FAKE_R
 **With AI**: the same without `ERGOSTAT_CLAUDE`, `FAKE_RULES` and `CLAUDE_CONFIG_DIR`, with Claude Code signed in.
 `budget: {daily: 1, max-cost: 0.3}` bounds it to a dollar a day.
 
-Open http://127.0.0.1:18791/query, run a query (`all | projection order | items | show id, size, state | as table`)
+Open http://127.0.0.1:18791/query, run a query (`all | materialization order | items | show id, size, state | as table`)
 and leave it on screen for 20 seconds. Within a minute the nav bar shows it by name and **proposed 1** appears beside
 it. Click **Say…** and write what matters to you; the companion reads it at its next turn.

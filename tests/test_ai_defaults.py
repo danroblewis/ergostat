@@ -108,8 +108,8 @@ def test_a_usage_limit_said_as_success_holds_the_ai_till_its_reset(tmp_path, mon
 
 
 def test_an_ai_block_that_takes_items_is_held_while_the_hold_stands_and_takes_again_after(tmp_path, monkeypatch):
-    text = PROJECT.replace("    out: flow.did\n", "    out: flow.did\n    takes: {projection: thing, at: open, to: [done]}\n") \
-        .replace("blocks:", "projections:\n  thing:\n    query: key.startswith('thing/')\n    fields:\n      state:\n"
+    text = PROJECT.replace("    out: flow.did\n", "    out: flow.did\n    takes: {materialization: thing, at: open, to: [done]}\n") \
+        .replace("blocks:", "materializations:\n  thing:\n    query: key.startswith('thing/')\n    fields:\n      state:\n"
                             "        values: [open, done]\nblocks:")
     p, _ = setup(tmp_path, monkeypatch, {"type": "result", "result": "ok", "total_cost_usd": 0.01}, text)
     e = Engine(p, say=lambda s: None)

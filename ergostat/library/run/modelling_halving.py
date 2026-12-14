@@ -1,4 +1,4 @@
-"""The modelling_halving template's programs: modelling2's (projections inferred from the raw event record by programs,
+"""The modelling_halving template's programs: modelling2's (materializations inferred from the raw event record by programs,
 no AI, in small frequent steps), with the inference's choices searched by successive halving
 (``numbers/projhalving.py``, docs/MODELLING_HALVING.md). Its state is its own (``<state>/modelling_halving/infer.db``).
 
@@ -9,12 +9,12 @@ no AI, in small frequent steps), with the inference's choices searched by succes
         settings scored on the same slice of the sample, 1/eta promoted; until it is crowned or the budget's seconds
         pass. Crowned: the inference run on the whole sample with the winning setting (the incumbent unless a challenger
         beat it on the last rung's slice by margin bits an event), each class's key written, drafts made candidates,
-        validated, proposed and judged at once (modelling2's onward pass); a written projection a new draft of the same
+        validated, proposed and judged at once (modelling2's onward pass); a written materialization a new draft of the same
         kind beats on the same events challenged through the judge
     modelling_halving validate [--fitness F] [--eta 3] [--slice 250]
         the validator: modelling2's, each candidate's variants halved on its newest events first
     modelling_halving drift [--fitness F] [--trials 27]
-        modelling2's drift checker; a projection drifting restores the bracket's size
+        modelling2's drift checker; a materialization drifting restores the bracket's size
     modelling_halving challengers | trials-open | lead
         the sensors of the stock challengers (the next bracket's size), the stock trials-open (the open bracket's
         trials not yet stopped or crowned) and the auxiliary incumbent-lead (bits an event the last crown's winner
@@ -136,7 +136,7 @@ def bracket(p, a, path=None, deadline: float | None = None, curve=None, log=note
     if fresh and state.get("brackets"):
         ph.wake(state, a.trials, f"new kinds of event ({len(fresh)})")
     if any(x.get("state") == "drifting" for x in cands.values()):
-        ph.wake(state, a.trials, "a projection drifting")
+        ph.wake(state, a.trials, "a materialization drifting")
     br = state.get("open")
     if br is None:
         if not due and state.get("brackets"):
@@ -187,7 +187,7 @@ def keys(argv: list[str]) -> int:
 
 def onward(p, a, path=None) -> dict:
     """modelling2's onward pass (candidates drafted, validated, proposed and judged at once), its validator halving
-    the variants; then the written projections challenged by the new drafts of their own kind."""
+    the variants; then the written materializations challenged by the new drafts of their own kind."""
     with halved_validation(p, a.eta, a.slice):
         said = m2.onward(p, a.fitness, path)
     try:
@@ -198,7 +198,7 @@ def onward(p, a, path=None) -> dict:
 
 
 def challenge_all(p, a, path=None) -> dict:
-    """Each written projection against the newest draft of its own kind (the same family and key: the same objects)
+    """Each written materialization against the newest draft of its own kind (the same family and key: the same objects)
     when the draft says it otherwise (its states, kinds of event, fields): both held against the same events of the
     sample (draft.validate, scored on held-out time); the challenger, passing fitness with no violation and no broken
     constraint, replaces the incumbent in place, through the judge, only when it saves ``margin`` bits an event or more.
@@ -293,7 +293,7 @@ def drift(argv: list[str]) -> int:
         st, ph = _store(), _ph()
         with st.opened(p) as c:
             state = st.meta(c, STATE, {}) or {}
-            ph.wake(state, a.trials, "a projection drifting")
+            ph.wake(state, a.trials, "a materialization drifting")
             st.set_meta(c, STATE, state)
     return 0
 

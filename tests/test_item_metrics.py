@@ -23,7 +23,7 @@ from ergostat.victoria import Victoria, VictoriaError
 T0 = 1_699_999_980.0          # a whole minute
 MODEL = """
 name: t
-projections:
+materializations:
   gap:
     query: key.startswith('gap/')
     fields:
@@ -51,7 +51,7 @@ projections:
         '...': data
         milestone: "data.milestone if 'milestone' in data else current"
     relations:
-      milestone: {projection: milestone, group: true}
+      milestone: {materialization: milestone, group: true}
   milestone:
     query: key.startswith('milestone/')
     fields:

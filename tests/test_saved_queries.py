@@ -1,5 +1,5 @@
 """Saved queries and remarks (the owner, 2026-12-05; savedqueries.py): a query looked at is an object of the built-in
-projection ergostat.query, folded from its events; the nav bar's are the pinned and the most used; a remark is an
+materialization ergostat.query, folded from its events; the nav bar's are the pinned and the most used; a remark is an
 event no agent is asked, which a block may be started by."""
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def test_names_the_owners_and_a_blocks_and_the_words_when_none(tmp_path):
     assert r["name"] == "Stuck goals" and r["named_by"] == "query-namer"
     code, got = post(p, "queries/name", {"id": iid, "name": "  What is stuck  "})
     assert code == 200 and sq.one(p, iid)["name"] == "What is stuck"
-    assert sq.words_name("model", "all | projection ticket | items | where state = open | show id | as table") \
+    assert sq.words_name("model", "all | materialization ticket | items | where state = open | show id | as table") \
         == "ticket · items · where state = open"
 
 
@@ -162,11 +162,11 @@ def test_the_companion_example_names_and_proposes_through_its_actions(tmp_path):
     assert sq.one(p, iid)["name"] == "Goals and their state" and sq.one(p, iid)["named_by"] == "namer"
     assert act("propose", "Broken", "why", "all | | as").returncode == 1
     got = act("propose", "Orders beside goals", "you looked at goals", "all | goals | as table",
-              "all | projection order | items | as table")
+              "all | materialization order | items | as table")
     assert got.returncode == 0, got.stderr
     p = Project(mdl.load(d))
     (prop,) = sq.listing(p)["proposals"]
     assert prop["name"] == "Orders beside goals" and len(prop["panels"]) == 2 and prop["by"] == "companion"
     sq.dismissed(p, prop["id"])
     assert act("propose", "Orders beside goals", "again", "all | goals | as table",
-               "all | projection order | items | as table").returncode == 1
+               "all | materialization order | items | as table").returncode == 1

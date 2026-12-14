@@ -24,7 +24,7 @@ BIN = str(Path(__file__).resolve().parent.parent / "dev" / "bin")
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -58,13 +58,13 @@ projections:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     pool: 4
     run: "true"
     lease: {lease}
   other:
     type: program
-    takes: {projection: note, at: new}
+    takes: {materialization: note, at: new}
     pool: 1
     run: "true"
     lease: {ttl: 1m}

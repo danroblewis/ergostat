@@ -233,7 +233,7 @@ class Hands:
     def _own_event(self, daemon: str, obj: dict, now: float | None) -> bool:
         """A daemon's event line tagged with no run or sensor: what a collector that runs forever saw, recorded as a
         block's printed event is, from the daemon (its name the source), every one: a collector's events are the record,
-        so none is dropped for coming fast (a sensor's observations are capped; these are not). Its item is optional (an event about no item, as a raw stream's is, until a projection keys it)."""
+        so none is dropped for coming fast (a sensor's observations are capped; these are not). Its item is optional (an event about no item, as a raw stream's is, until a materialization keys it)."""
         from .. import runner as old
         obj, why = old.keyed(obj)
         t = obj.get("event")

@@ -77,7 +77,7 @@ def _fresh(p, transcript: bool, until=None) -> dict:
     for e in p.events.of_items(None, until=until, skip=() if transcript else (its.TRANSCRIPT_TYPES,)):
         by.setdefault(e["item"], []).append(e)
     return {(k.name if k else None, id): _seen(its.fold(id, evs, k, transcript=transcript))
-            for id, evs in by.items() for k in its.projections_of(spec, id) or [None]}
+            for id, evs in by.items() for k in its.materializations_of(spec, id) or [None]}
 
 
 def _seen(it) -> dict:
@@ -122,7 +122,7 @@ def test_folding_the_snapshot_and_what_came_after_is_folding_the_originals(tmp_p
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_snapshot_is_a_set_with_its_history_summarised_and_the_full_history_archived(tmp_path, backend):
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(f"""
-        projections:
+        materializations:
           ticket:
             match:
               key: ticket/*
@@ -136,7 +136,7 @@ def test_snapshot_is_a_set_with_its_history_summarised_and_the_full_history_arch
             otherwise: rest
         storage:
           events: {backend}
-          rollup: {{after: 1h, projections: {{ticket: 2h}}}}
+          rollup: {{after: 1h, materializations: {{ticket: 2h}}}}
         """))
     p = Project(mdl.load(tmp_path))
     for i in range(10):
@@ -161,7 +161,7 @@ def test_snapshot_is_a_set_with_its_history_summarised_and_the_full_history_arch
 
 
 def test_the_kept_fold_follows_new_events_and_a_past_moment(tmp_path):
-    (tmp_path / "ergostat.yaml").write_text("projections:\n  t:\n    query: key.startswith('t/')\n    fields:\n      state:\n        values: [a, b]\n    events:\n      t-b:\n        when: type == 't.b'\n        '...': data\n        state: set('b')\n      other:\n        when: true\n        '...': data\n")
+    (tmp_path / "ergostat.yaml").write_text("materializations:\n  t:\n    query: key.startswith('t/')\n    fields:\n      state:\n        values: [a, b]\n    events:\n      t-b:\n        when: type == 't.b'\n        '...': data\n        state: set('b')\n      other:\n        when: true\n        '...': data\n")
     p = Project(mdl.load(tmp_path))
     spec = p.model.spec
     for i in range(30):
@@ -178,7 +178,7 @@ def test_the_kept_fold_follows_new_events_and_a_past_moment(tmp_path):
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_keep_forgets_an_item_whole_and_rolls_up_a_live_one(tmp_path, backend):
-    (tmp_path / "ergostat.yaml").write_text(f"keep: 1d\nprojections:\n  t:\n    match: {{key: t/*}}\nstorage:\n  events: {backend}\n"
+    (tmp_path / "ergostat.yaml").write_text(f"keep: 1d\nmaterializations:\n  t:\n    match: {{key: t/*}}\nstorage:\n  events: {backend}\n"
                                             "  rollup: never\n")
     p = Project(mdl.load(tmp_path))
     now = T0 + 10 * 86400
@@ -200,7 +200,7 @@ def test_a_transcript_read_again_records_none_of_its_rolled_up_lines(tmp_path):
 
     from ergostat.transcripts import Ingester as Transcripts
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
-        projections:
+        materializations:
           session:
             query: key.startswith('session/')
             formats: {transcript: claude-session}

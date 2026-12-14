@@ -31,7 +31,7 @@ from .ir import (
     MODELLING_REQUEST,
     NAME,
     NAMED_ONLY,
-    PROJECTION_NAME,
+    MATERIALIZATION_NAME,
     STATE,
     SESSION,
     VERDICT,
@@ -74,7 +74,7 @@ from .load import SINGULAR, Document, Map, Problem, Where
 
 COMMON = {"system", "description"}
 SQL_SOURCE = "sql"          # a sensor's query of this project's own item views (SPEC §4e), never declared: one number
-SENSOR_KEYS = {"run", "query", "manual", "projection", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
+SENSOR_KEYS = {"run", "query", "manual", "materialization", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
                "unit", "description", "averages", "runs-on", "metrics"}
 ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum", "leased"}
 EVENT_SENSOR_KEYS = {"value", "sum", "over"}          # a field of raw events read as a level or summed as a flow (SPEC §6)
@@ -106,7 +106,7 @@ AGENT_KINDS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
 SOURCE_TYPES = {"prometheus": {"type", "url"}, "command": {"type"}, "ergostat": {"type", "url", "token-file", "tls"}}
 DASHBOARD_SOURCES = ("sql", "model", "analysis", "promql")   # once declared for panels: now ergostat's own, never declared
 NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exactly two, promql (every metric, in "
-                "VictoriaMetrics) and sql (all item data, projected into SQLite), always there, and a panel asks them by "
+                "VictoriaMetrics) and sql (all item data, materialized into SQLite), always there, and a panel asks them by "
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
 BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving", "drafted", "affects", "inferred"}
@@ -133,7 +133,7 @@ TYPE_KEYS = {
     "emit": MACHINE_COMMON | {"emit", "goal", "until"},                    # an event rule: says one event (SPEC §9.3)
     "external": {"agent", "identify", "law"},
     "judge": {"every", "accept", "threshold", "hold-out", "windows", "warm-up", "reviewed",              # judge: model (SPEC §12e)
-              "judge", "projections", "model", "max-cost", "held", "within"},                      # judge: intent (SPEC §12i)
+              "judge", "materializations", "model", "max-cost", "held", "within"},                      # judge: intent (SPEC §12i)
     "onoff": {"goal", "until", "min-on", "min-off", "when"},
     "compare": {"above", "below", "back-above", "back-below"},
     "proportional": {"goal", "gain", "min", "max"},
@@ -395,18 +395,18 @@ class Compiler:
         return str(v)
 
     def intent_policy(self, m: Map, what: str) -> IntentPolicy:
-        """An intent judge's policy (SPEC §12i): ``projections`` (each projection it judges: ``at``, the state it is judged in;
+        """An intent judge's policy (SPEC §12i): ``materializations`` (each materialization it judges: ``at``, the state it is judged in;
         ``accepted``, where it counts as done; ``scope``, ``work``, ``repo``, ``base``, ``reopen-to``), ``model`` (an AI
         judge on it, else the stand-in), ``max-cost`` (dollars a verdict), ``held`` (attention or reopen), ``within``."""
         out = IntentPolicy()
-        kinds = m.get("projections")
+        kinds = m.get("materializations")
         if not isinstance(kinds, Map) or not kinds:
-            self.err(f"{what}.projections: the projections it judges, each with at: (the state the work says it is done "
-                     f"in): projections: {{ticket: {{at: review}}}}", m.at("projections") or m.where, "missing-key")
+            self.err(f"{what}.materializations: the materializations it judges, each with at: (the state the work says it is done "
+                     f"in): materializations: {{ticket: {{at: review}}}}", m.at("materializations") or m.where, "missing-key")
             kinds = {}
         for kn, km in kinds.items():
-            w = f"{what}.projections.{kn}"
-            if isinstance(km, str):                      # projections: {ticket: review}
+            w = f"{what}.materializations.{kn}"
+            if isinstance(km, str):                      # materializations: {ticket: review}
                 km = {"at": km}
             if not isinstance(km, dict) or not km.get("at"):
                 self.err(f"{w}: at: (the state the work is judged in)", kinds.at(kn), "missing-key")
@@ -721,18 +721,18 @@ class Compiler:
     def goal_items(self, name: str, m: Map, how: str, what: str, spec) -> Ref | None:
         """A goal measuring items itself (SPEC §8, *Measured from items*): ``share: P.FIELD`` (the share of the items
         whose field is true), ``mean: P.FIELD`` or ``variance: P.FIELD`` (of a number), over ``over: {last: N, within:
-        DURATION}``: the N items of projection P that moved most recently, of those that moved within the time (both
+        DURATION}``: the N items of materialization P that moved most recently, of those that moved within the time (both
         optional: every item). Made the goal's query, SQL over the item views, so it is an auxiliary named for the goal
         as a goal's ``query:`` is."""
         raw = str(m.get(how))
         proj, _, fld = raw.partition(".")
         if not fld or not re.fullmatch(r"[a-z][a-z0-9_-]*", proj) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", fld):
-            self.err(f"{what}.{how}: PROJECTION.FIELD, the field of a projection's items it is the {how} of "
+            self.err(f"{what}.{how}: MATERIALIZATION.FIELD, the field of a materialization's items it is the {how} of "
                      f"({how}: trial.better)", m.at(how), "bad-measure")
             return None
         if proj not in spec.items:
-            self.err(f"{what}.{how}: {proj!r} is not a projection" + self.suggest(proj, spec.items), m.at(how),
-                     "unknown-ref", f"projection.{proj}")
+            self.err(f"{what}.{how}: {proj!r} is not a materialization" + self.suggest(proj, spec.items), m.at(how),
+                     "unknown-ref", f"materialization.{proj}")
             return None
         over = m.get("over") or {}
         if not isinstance(over, dict) or set(over) - {"last", "within"}:
@@ -753,7 +753,7 @@ class Compiler:
         agg = {"share": f"avg(case when {v} in (1, 'true', 'True') then 1.0 else 0.0 end)",
                "mean": f"avg({v})", "variance": f"avg({v} * {v}) - avg({v}) * avg({v})"}[how]
         sql = (f"select {agg} as value from (select f.value as value from item_fields f join item_list l "
-               f"on l.id = f.id and l.projection = f.projection where f.projection = '{proj}' and f.field = '{fld}' "
+               f"on l.id = f.id and l.materialization = f.materialization where f.materialization = '{proj}' and f.field = '{fld}' "
                f"and f.value is not null" + (f" and l.last >= unixepoch('now') - {within:g}" if within else "") +
                " order by l.last desc, l.id" + (f" limit {last}" if last else "") + ") as f")
         q = Map({"query": sql, "source": SQL_SOURCE, "every": m.get("every"), "unit": m.get("unit")})
@@ -789,7 +789,7 @@ class Compiler:
                 continue
             if not NAME.match(str(name)):
                 self.err(f"{sw}: a name is lowercase letters, digits and -, starting with a letter", s.where, "bad-name")
-            counted = s.get("projection") is not None
+            counted = s.get("materialization") is not None
             changes = s.get("changes")
             raw_events = s.get("events") is not None
             self.keys(s, SENSOR_KEYS | (ITEM_SENSOR_KEYS if counted else set()) | ({"changes", "over"} if changes is not None
@@ -798,10 +798,10 @@ class Compiler:
             if "runs-on" in s:                                # a sensor runs here, beside what reads it (§12k)
                 self.err(f"{sw}.runs-on: a sensor runs here; only a program block runs on a pool", s.at("runs-on"),
                          "runs-on-sensor")
-            kinds = [k for k in ("run", "query", "manual", "projection", "changes", "builtin", "daemon", "journal", "events")
+            kinds = [k for k in ("run", "query", "manual", "materialization", "changes", "builtin", "daemon", "journal", "events")
                      if s.get(k) not in (None, False)]
             if len(kinds) != 1:
-                self.err(f"{sw}: exactly one of run:, query:, manual:, projection:, changes:, builtin:, daemon:, journal: or "
+                self.err(f"{sw}: exactly one of run:, query:, manual:, materialization:, changes:, builtin:, daemon:, journal: or "
                          f"events: (it has {', '.join(kinds) or 'none'})", s.where, "sensor-kind")
             evs = self.event_sensor(s, of, sw) if raw_events else None
             journal = s.get("journal")
@@ -821,8 +821,8 @@ class Compiler:
                              f"@rung:KIND or @model:MODEL when about one, or ergostat.messages.unrouted (or awaiting, "
                              f"received, routed, delivered, answered, missed, reached), or ergostat.intent.false-done (or "
                              f"false-done-tests, accepted, reopened, judged, met, unmet, contradicted, held, unjudged, "
-                             f"overruled, cost), with @PROJECTION when about one, or ergostat.leases.held (or expired, dead, "
-                             f"overdue), with @PROJECTION or @BLOCK when about one, or ergostat.actions.held (or approved, auto, "
+                             f"overruled, cost), with @MATERIALIZATION when about one, or ergostat.leases.held (or expired, dead, "
+                             f"overdue), with @MATERIALIZATION or @BLOCK when about one, or ergostat.actions.held (or approved, auto, "
                              f"denied, ran, failed), with @CLASS, or ergostat.workspaces.free (or in-use, held, quarantined), "
                              f"with @POOL, or ergostat.cost.usd (or tokens, cpu, memory, runs), over the last day or with "
                              f"-hour the last hour, with @BLOCK or @model:MODEL when about one, or ergostat.inbox.waiting (or "
@@ -857,7 +857,7 @@ class Compiler:
             if s.get("averages") is not None:
                 if of.kind != "flow" or counted or changes is not None:
                     self.err(f"{sw}.averages: on a flow's run:, query: or manual: sensor, the window its reading is an average "
-                             f"over (a count of the last ten minutes, per hour: averages: 10m); projection: and changes: say theirs "
+                             f"over (a count of the last ten minutes, per hour: averages: 10m); materialization: and changes: say theirs "
                              f"with over:", s.at("averages"), "bad-averages")
                 else:
                     averages = self.duration(s, "averages", sw, 0.0)
@@ -886,19 +886,19 @@ class Compiler:
         return out
 
     def stock_items(self, m: Map, what: str, spec: Spec) -> dict | None:
-        """``items: {projection: K, state: [S...]}``: the items a stock holds, listed on its page, when its sensor counts
+        """``items: {materialization: K, state: [S...]}``: the items a stock holds, listed on its page, when its sensor counts
         them some other way (a program's sum of their counts)."""
         x = m.get("items")
         if x is None:
             return None
-        if not isinstance(x, dict) or not x.get("projection"):
-            self.err(f"{what}.items: a map of projection: and (optional) state:", m.at("items") or m.where, "not-a-map")
+        if not isinstance(x, dict) or not x.get("materialization"):
+            self.err(f"{what}.items: a map of materialization: and (optional) state:", m.at("items") or m.where, "not-a-map")
             return None
-        k = spec.items.get(str(x["projection"]))
+        k = spec.items.get(str(x["materialization"]))
         st = x.get("state")
         states = [str(v) for v in st] if isinstance(st, list) else [str(st)] if st is not None else []
         if k is None:
-            self.err(f"{what}.items.projection: {x['projection']!r} is not a projection", m.at("items") or m.where,
+            self.err(f"{what}.items.materialization: {x['materialization']!r} is not a materialization", m.at("items") or m.where,
                      "unknown-ref")
             return None
         bad = [v for v in states if v not in k.states]
@@ -909,7 +909,7 @@ class Compiler:
         return {"kind": k.name, "state": states}
 
     def event_sensor(self, s: Map, of: Ref, sw: str) -> dict | None:
-        """``events: {source: S, type: T}``: a field of the record's own events, no projection's (SPEC §6, *A field of
+        """``events: {source: S, type: T}``: a field of the record's own events, no materialization's (SPEC §6, *A field of
         raw events*). On a stock or an auxiliary, ``value: PATH``: the newest such event's number there (a gauge's
         reading: units on hand); on a flow, the rate per hour of them over the last ``over:`` (1h), each counted once,
         or with ``sum: PATH`` the sum of that field (the units shipped). ``source:`` may be left out (any source)."""
@@ -946,11 +946,11 @@ class Compiler:
         return q
 
     def item_sensor(self, s: Map, of: Ref, sw: str) -> dict | None:
-        """``projection: ticket`` and how to count them: on a stock, how many are in ``state:`` (or the
+        """``materialization: ticket`` and how to count them: on a stock, how many are in ``state:`` (or the
         hours the ``oldest`` has been in its state, or the ``age`` of the oldest since it was first seen); on a
-        flow, the rate per hour ``entering:`` or ``leaving:`` a state, over the last ``over:``. Projections and states are
+        flow, the rate per hour ``entering:`` or ``leaving:`` a state, over the last ``over:``. Materializations and states are
         checked once all are read."""
-        q: dict = {"kind": str(s["projection"]), "where": {}}
+        q: dict = {"kind": str(s["materialization"]), "where": {}}
         st = s.get("state")
         if st is not None:
             q["state"] = [str(x) for x in st] if isinstance(st, list) else [str(st)]
@@ -1052,7 +1052,7 @@ class Compiler:
     def pipeline(self, m: Map, what: str, rules: dict) -> dict | None:
         """``pipeline:`` (SPEC §5a, *Stages*): its items record stages, folded into ``stages`` by merge; ``title``,
         the stage names its histograms label (at most STAGES_MOST), and ``waiting``: the line of work it takes from
-        (a projection, a state, the fields it is taken in order of)."""
+        (a materialization, a state, the fields it is taken in order of)."""
         p = m.get("pipeline")
         if p is None:
             return None
@@ -1062,22 +1062,22 @@ class Compiler:
               and isinstance(names, list) and 0 < len(names) <= STAGES_MOST
               and all(isinstance(s, str) and NAME.match(s) for s in names)
               and rules.get("stages", "merge") == "merge"
-              and (w is None or (isinstance(w, dict) and set(w) <= {"projection", "state", "order"}
-                                 and isinstance(w.get("projection"), str) and PROJECTION_NAME.match(w["projection"])
+              and (w is None or (isinstance(w, dict) and set(w) <= {"materialization", "state", "order"}
+                                 and isinstance(w.get("materialization"), str) and MATERIALIZATION_NAME.match(w["materialization"])
                                  and isinstance(w.get("state"), str) and STATE.match(w["state"])
                                  and all(isinstance(f, str) and WORD.match(f) for f in w.get("order") or []))))
         if not ok:
             self.err(f"{what}.pipeline: {{title: TEXT, stages: [its stage names, at most {STAGES_MOST}], waiting: "
-                     f"{{projection: PROJECTION, state: STATE, order: [FIELD, ...]}}}}; its items' stages field folds by merge",
+                     f"{{materialization: MATERIALIZATION, state: STATE, order: [FIELD, ...]}}}}; its items' stages field folds by merge",
                      m.at("pipeline") or m.where, "bad-pipeline")
             return None
         rules["stages"] = "merge"
         return {"title": p.get("title") or "", "stages": list(names),
-                "waiting": {"kind": w["projection"], "state": w["state"], "order": list(w.get("order") or [])} if w else None}
+                "waiting": {"kind": w["materialization"], "state": w["state"], "order": list(w.get("order") or [])} if w else None}
 
     def functions(self, spec: Spec) -> None:
         """``functions: [file.py, ...]`` (SPEC §5a): the model's own fold functions, each top-level ``def`` of the
-        files (relative to the model's folder), called by name from a projection's handlers."""
+        files (relative to the model's folder), called by name from a materialization's handlers."""
         raw, w = self.doc.functions, self.doc.functions_at
         if raw is None:
             return
@@ -1090,10 +1090,10 @@ class Compiler:
         spec.functions, spec.functions_hash = load_functions(self.doc.root, raw, lambda msg: self.err(msg, w, "bad-functions"))
 
     def handlers(self, name: str, m: Map, what: str, spec: Spec):
-        """``query:``, ``key:``, ``time:``, ``fields:`` and ``events:`` (SPEC §5a): which events the projection reads,
+        """``query:``, ``key:``, ``time:``, ``fields:`` and ``events:`` (SPEC §5a): which events the materialization reads,
         the object each belongs to, what an object is (each field's type and fold), and the kinds of event it reads
         and what each tells (field → an expression, ``handlers.py``). Also the states (the ``values:`` of the field named
-        ``state``), and the moves its kinds make with a constant state (``on``, as ergostat's own projections say
+        ``state``), and the moves its kinds make with a constant state (``on``, as ergostat's own materializations say
         them)."""
         from . import fields as fl
         from .handlers import SPREAD, VALUE_NAMES, BadExpr, Value, compile_value
@@ -1238,7 +1238,7 @@ class Compiler:
                 if defaults:                         # the defaults first, a kind's own value for a field instead
                     h = _Defaulted(h, defaults)
                 if "key" in h:
-                    self.err(f"{what}.events.{kn}.key: a kind of event has no key of its own: the projection's key: names "
+                    self.err(f"{what}.events.{kn}.key: a kind of event has no key of its own: the materialization's key: names "
                              f"its fields, and each kind maps them like any other field", h.at("key") if hasattr(h, "at")
                              else w, "bad-key")
                 for f, raw_v in h.items():
@@ -1301,7 +1301,7 @@ class Compiler:
                 handlers[kn] = got
         if defaults:                                 # a default's error is said once, where the default is
             whs, seen, kept = [x[1] for x in defaults.values()], [], []
-            for pr in self.problems[said_from:]:      # (``id`` is the projection's here: by identity, with ``is``)
+            for pr in self.problems[said_from:]:      # (``id`` is the materialization's here: by identity, with ``is``)
                 at = next((i for i, w_ in enumerate(whs) if pr.where is w_), None)
                 if at is not None and (pr.code, at) in seen:
                     continue
@@ -1431,17 +1431,17 @@ class Compiler:
         return [(f, made[f].computed) for f in order if f not in late]
 
     def implied_id(self, name: str, m: Map, what: str, spec: Spec) -> str:
-        """A projection's id when it writes none (SPEC §5a): its defined-in system's chain from the top level, its
+        """A materialization's id when it writes none (SPEC §5a): its defined-in system's chain from the top level, its
         name, then ``*``: ``ticket`` in ``intake``, within ``factory``, is ``factory/intake/ticket/*``; one in no
         system ``ticket/*``. A template's or a remote's part is named by its short name in its system."""
-        system = self.system("projections", name, m)
+        system = self.system("materializations", name, m)
         chain = list(reversed(spec.chain(str(system)))) if system else []
         bad = [s for s in chain if not NAME.match(s)]
         if bad:
             self.err(f"{what}: its system {bad[0]!r} is not a name (lowercase letters, digits and -), so it cannot be "
                      f"part of an id: write id:", m.at("system") or m.where, "bad-id")
             return f"{name}/*"
-        b = belongs_of(self.doc.defined.get(("projections", name)))
+        b = belongs_of(self.doc.defined.get(("materializations", name)))
         short = b.short if b is not None and b.system == system else name
         return implied_id(chain, short)
 
@@ -1536,7 +1536,7 @@ class Compiler:
                         query=query, query_open=query_open, key=key, handlers=handlers, kinds=kinds, declared=declared,
                         own_time=own_time, ignore=ignore, functions=spec.functions,
                         risk=risk,
-                        system=self.system("projections", name, m), description=self.text(m, "description"), where=m.where,
+                        system=self.system("materializations", name, m), description=self.text(m, "description"), where=m.where,
                         fold=rules, bounds=bounds, lease=leases.terms(self, m, "lease", what), relations=relations,
                         join=joins.compile_join(self, m, what), about=about, final={s: {} for s in final},
                         finished=list(done), lost=list(lost), moves_from={e: tuple(s) for e, s in only.items()},
@@ -1578,7 +1578,7 @@ class Compiler:
         return v
 
     def counted(self, spec: Spec) -> None:
-        """Sensors that count items name a projection and its states."""
+        """Sensors that count items name a materialization and its states."""
         for s in spec.sensors():
             q = s.items
             if q is None:
@@ -1586,7 +1586,7 @@ class Compiler:
             sw, w = f"sensor {s.of.name}.{s.name}", q.pop("at", None) or s.where
             k = spec.items.get(q["kind"])
             if k is None:
-                self.err(f"{sw}.projection: {q['kind']!r} is not a projection" + self.suggest(q["kind"], spec.items), w,
+                self.err(f"{sw}.materialization: {q['kind']!r} is not a materialization" + self.suggest(q["kind"], spec.items), w,
                          "unknown-ref")
                 continue
             if "from" in q and "outside" in k.states:
@@ -1679,8 +1679,8 @@ class Compiler:
         fu = m.get("follow-up")
         if fu is not None:
             if str(fu) not in spec.items or str(fu).startswith("ergostat."):
-                self.err(f"messages.follow-up: the projection a follow-up is made as; {fu!r} is not one of the model's "
-                         f"projections" + self.suggest(str(fu), spec.items), m.at("follow-up"), "unknown-ref")
+                self.err(f"messages.follow-up: the materialization a follow-up is made as; {fu!r} is not one of the model's "
+                         f"materializations" + self.suggest(str(fu), spec.items), m.at("follow-up"), "unknown-ref")
             else:
                 got.follow_up = str(fu)
         for key, attr in (("reopen-to", "reopen_to"), ("done", "done"), ("paused", "paused")):
@@ -1688,14 +1688,14 @@ class Compiler:
             if raw is None:
                 continue
             if not isinstance(raw, dict):
-                self.err(f"messages.{key}: a map of projection to {'a state' if key == 'reopen-to' else 'its states'}",
+                self.err(f"messages.{key}: a map of materialization to {'a state' if key == 'reopen-to' else 'its states'}",
                          m.at(key), "not-a-map")
                 continue
             for kind, v in raw.items():
                 k = spec.items.get(str(kind))
                 vals = [str(x) for x in (v if isinstance(v, list) else [v])]
                 if k is None:
-                    self.err(f"messages.{key}: {kind!r} is not a projection" + self.suggest(str(kind), spec.items),
+                    self.err(f"messages.{key}: {kind!r} is not a materialization" + self.suggest(str(kind), spec.items),
                              raw.at(kind) if hasattr(raw, "at") else m.at(key), "unknown-ref")
                     continue
                 bad = [x for x in vals if x not in k.states]
@@ -1743,13 +1743,13 @@ class Compiler:
                 spec.budget = b
 
     def named(self, section: str):
-        pat = PROJECTION_NAME if section == "projections" else NAME     # a projection's may hold _ (an outside log's)
+        pat = MATERIALIZATION_NAME if section == "materializations" else NAME     # a materialization's may hold _ (an outside log's)
         for name, m in self.doc.sections[section].items():
             what = f"{SINGULAR.get(section, section[:-1])} {name}"
             w = self.doc.defined[(section, name)]
             if not isinstance(name, str) or not pat.match(name):
                 self.err(f"{what}: a name is lowercase letters, digits and -"
-                         + (" (and _)" if section == "projections" else "") + ", starting with a letter", w, "bad-name")
+                         + (" (and _)" if section == "materializations" else "") + ", starting with a letter", w, "bad-name")
                 continue
             if not isinstance(m, dict):
                 self.err(f"{what}: a map of its keys (block style: one key per line)", w, "not-a-map")
@@ -1759,7 +1759,7 @@ class Compiler:
             yield name, m, what
 
     def group(self, m: Map, what: str) -> str | None:
-        """A projection's ``group:``: the nav bar's menu it is in (its name the menu's label); none, its own link."""
+        """A materialization's ``group:``: the nav bar's menu it is in (its name the menu's label); none, its own link."""
         g = m.get("group")
         if g is None:
             return None
@@ -1774,7 +1774,7 @@ class Compiler:
 
     def run(self) -> Spec:
         """The model compiled, with the declared numbers (``param.NAME``, ``goal.NAME.setpoint``) bound into its
-        projections' expressions (spec/modelvalues.py), and what they read kept for the item index's key."""
+        materializations' expressions (spec/modelvalues.py), and what they read kept for the item index's key."""
         from .modelvalues import BINDING, Binding, declared_from_doc
         binding = Binding(declared_from_doc(self.doc.sections))
         token = BINDING.set(binding)
@@ -1784,7 +1784,7 @@ class Compiler:
             BINDING.reset(token)
         spec.model_reads = dict(binding.reads)
         spec.model_reads_hash = binding.digest()
-        if spec.model_reads_hash:                    # an emitting projection's version: of the numbers it read too
+        if spec.model_reads_hash:                    # an emitting materialization's version: of the numbers it read too
             from . import emit as em
             for k in spec.items.values():
                 if getattr(k, "emit", None):
@@ -1793,7 +1793,7 @@ class Compiler:
         return spec
 
     def model_refs(self, spec: Spec) -> None:
-        """Every place the model writes one of its own numbers outside a projection (spec/modelvalues.py): ``${REF}`` in
+        """Every place the model writes one of its own numbers outside a materialization (spec/modelvalues.py): ``${REF}`` in
         a block's ``run:``, ``prompt:`` and ``expr:``, a sensor's command, a ``where:`` value; ``:param_NAME``... in a
         SQL query. Each must name what there is (``unknown-ref``); each is kept in ``spec.model_refs`` (a parameter read
         so is used)."""
@@ -1925,10 +1925,10 @@ class Compiler:
             spec.sources[name] = Source(name, t, self.text(m, "url"), m.where, self.text(m, "token-file"),
                                         dict(m["tls"]) if isinstance(m.get("tls"), dict) else None)
         self.functions(spec)
-        for name, m, _ in self.named("projections"):
-            k = self.item_kind(name, m, f"projection {name}", spec)
+        for name, m, _ in self.named("materializations"):
+            k = self.item_kind(name, m, f"materialization {name}", spec)
             if k.id.startswith("ergostat."):
-                self.err(f"projection {name}.query: ids starting ergostat. are ergostat's own ({MODEL_CHANGE}/*)", m.at("query") or m.where,
+                self.err(f"materialization {name}.query: ids starting ergostat. are ergostat's own ({MODEL_CHANGE}/*)", m.at("query") or m.where,
                          "reserved-id")
                 continue
             spec.items[name] = k
@@ -1944,7 +1944,7 @@ class Compiler:
         from .ir import QUESTION, question_kind
         spec.items[QUESTION] = question_kind()               # built in: each question the owner asked for a page
         if "page-answers" in self.doc.sections.get("blocks", {}):
-            from ..query.assistant import PROJECTION as QUERY_ASK, kind as query_ask_kind
+            from ..query.assistant import MATERIALIZATION as QUERY_ASK, kind as query_ask_kind
             spec.items[QUERY_ASK] = query_ask_kind()          # built in, with modelling's assistant: ask: each ask of it
         from ..savedqueries import QUERY as SAVED_QUERY, REMARK, query_kind, remark_kind
         spec.items[SAVED_QUERY] = query_kind()               # built in: each query the owner looked at, named or kept
@@ -1995,7 +1995,7 @@ class Compiler:
                              unexplained_kind)
             spec.items[UNEXPLAINED] = unexplained_kind()      # built in, under use: modelling2 too: the same groups
             spec.items[FIELD] = field_kind()                  # built in, under use: modelling2: its fields, keys and
-            spec.items[KEY] = key_kind()                      # candidate projections, inferred by programs (§12e2)
+            spec.items[KEY] = key_kind()                      # candidate materializations, inferred by programs (§12e2)
             spec.items[CANDIDATE] = candidate_kind()
             from .ir import PIPELINE_CHANGE, pipeline_change_kind
             spec.items[PIPELINE_CHANGE] = pipeline_change_kind()   # each change's way through the pipeline (§12e3)
@@ -2021,7 +2021,7 @@ class Compiler:
         from ..reports.kind import builtin as report_kinds
         spec.items.update(report_kinds())                    # built in: reports upstream, for the owner (SPEC §12m)
         from .steps import processes
-        processes(self, spec)                                # a projection's steps declared beside it (spec/steps.py)
+        processes(self, spec)                                # a materialization's steps declared beside it (spec/steps.py)
         self.parameters(spec)
         for name, m, what in self.named("stocks"):
             self.keys(m, STOCK_KEYS, what)
@@ -2192,7 +2192,7 @@ class Compiler:
         if spec.daemons:
             from ..daemons.objects import DAEMON, kind as daemon_kind
             spec.items[DAEMON] = daemon_kind()               # built in, when there are any: each daemon (SPEC §9.7)
-        leases.check(self, spec)                             # what each block takes: its projection gains leased and dead
+        leases.check(self, spec)                             # what each block takes: its materialization gains leased and dead
         from ..operating import compile as operating
         operating.section(self, spec)                        # operating: the states, their pools and trips (SPEC §9.5)
         gated.state_maps(self, spec)                         # gates by those states, and the bypass kind (SPEC §12k)
@@ -2212,10 +2212,10 @@ class Compiler:
         for b in intents:
             for kn, ik in b.params["intent"].kinds.items():
                 k = spec.items.get(kn)
-                where = f"block {b.name}.projections.{kn}"
+                where = f"block {b.name}.materializations.{kn}"
                 if k is None or kn.startswith("ergostat."):
                     own = ", ".join(x for x in spec.items if not x.startswith("ergostat."))
-                    self.err(f"{where}: a projection of the model's own ({own})", b.where, "bad-ref")
+                    self.err(f"{where}: a materialization of the model's own ({own})", b.where, "bad-ref")
                     continue
                 for st in [ik.at, *ik.accepted, *([ik.reopen_to] if ik.reopen_to else [])]:
                     if st not in k.states:
@@ -2470,7 +2470,7 @@ class Compiler:
         if not isinstance(per, str) or not per:
             self.err(f"{what}.per: item, or the name of a field of its items", m.at("per"), "goal-per")
         elif s is None:
-            self.err(f"{what}.per: held per item or group only on a stock counted from items (a projection: sensor)",
+            self.err(f"{what}.per: held per item or group only on a stock counted from items (a materialization: sensor)",
                      m.at("per"), "goal-per")
         elif per == "item" and (s.items.get("measure") or "count") == "count":
             self.err(f"{what}.per: item: each item counts one; hold each by its age with measure: oldest or age on "
@@ -2484,7 +2484,7 @@ class Compiler:
             known = {*k.relations, *k.show, *k.fold, *k.formats, *(s.items.get("where") or {})} if k else set()
             if per != "item" and per.split(".")[0] not in known:
                 self.problems.append(Problem("finding", f"{what}.per: {per!r} is neither a relation of {k.name if k else '?'} "
-                                             "nor a field its projection shows, folds or matches: an item without it is in no group",
+                                             "nor a field its materialization shows, folds or matches: an item without it is in no group",
                                              m.at("per"), "goal-per-field", f"goal.{name}"))
             return per
         return None
@@ -2677,7 +2677,7 @@ class Compiler:
                     self.err(f"{what}.out.{port}: an intent judge reports what it moved on its ports, {', '.join(INTENT_PORTS)}, "
                              f"each a flow (out: {{held: flow.work-held}})", m.at("out"), "bad-ref")
         elif t == "judge":
-            for k in ("projections", "model", "max-cost", "held", "within"):
+            for k in ("materializations", "model", "max-cost", "held", "within"):
                 if m.get(k) is not None:
                     self.err(f"{what}.{k}: only an intent judge (judge: intent) takes {k}:", m.at(k), "unknown-key")
             params["policy"] = self.judge_policy(m, what)
@@ -2982,7 +2982,7 @@ class Compiler:
 
 
 class _Defaulted(dict):
-    """A kind of event's entry with the projection's defaults in it (its own values win); ``at``: the line of its
+    """A kind of event's entry with the materialization's defaults in it (its own values win); ``at``: the line of its
     own value, else the default's."""
 
     def __init__(self, own, defaults: dict):
@@ -3002,7 +3002,7 @@ def _one(m: Map, k) -> Map:
 
 
 def implied_id(chain: list[str], name: str) -> str:
-    """The id pattern a projection named ``name`` matches when it writes no ``id:`` (SPEC §5a): the systems it is
+    """The id pattern a materialization named ``name`` matches when it writes no ``id:`` (SPEC §5a): the systems it is
     defined in, from the top level (``chain``), then its name, then ``*``."""
     return "/".join([*chain, name, "*"])
 

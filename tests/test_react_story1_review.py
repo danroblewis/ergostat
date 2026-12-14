@@ -1,6 +1,6 @@
 """The Story 1 review's fixes on the page, over the "Story 1 at 15 minutes" fixture (tests/fixtures/story1): a diagram
 panel sized to its drawing (never below 0.8), the window since the record began when it is younger than an hour, tables
-at the page's size with thousands separated, Edit in the head's row, and a projection's states and items (chips as wide
+at the page's size with thousands separated, Edit in the head's row, and a materialization's states and items (chips as wide
 as their names, counts apart, no wrapped rows, the key not repeated)."""
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def panel(pg, title: str):
     return pg.locator(f'article.panel[aria-label="{title}"]')
 
 
-def test_a_projection_s_states_and_items(browser, site):
+def test_a_materialization_s_states_and_items(browser, site):
     pg = opened(browser, site + "/task")
     g = pg.locator(".state-graph .sg-canvas")
     g.wait_for(timeout=WAIT)

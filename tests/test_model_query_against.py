@@ -47,7 +47,7 @@ def test_the_step_is_taken_out_with_its_pipe():
 
 
 def test_a_table_says_now_then_and_what_changed(built):
-    got = ask(built, "all | projection task | states | show arrivals | against 1d ago | as table")
+    got = ask(built, "all | materialization task | states | show arrivals | against 1d ago | as table")
     names = [c["name"] for c in got["columns"]]
     assert names == ["state", "arrivals", "arrivals then", "change"]
     rows = {r[0]: dict(zip(names, r)) for r in got["rows"]}

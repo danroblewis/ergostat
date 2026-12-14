@@ -47,7 +47,7 @@ HISTORY = 6 * 3600 + RUN          # the AWS time the simulators cover
 FEEDS = (("ec2-feed", "ec2_stream.py", 1), ("ebs-feed", "ebs_stream.py", 2),
          ("ecs-feed", "ecs_stream.py", 3), ("rds-feed", "rds_stream.py", 4))
 UX = "ergostat.unexplained/"
-DRAFT = "projections:\n  instance:\n    query: source == 'ec2-feed'\n    key: [account, region, instance_id]\n    time: data.time\n"
+DRAFT = "materializations:\n  instance:\n    query: source == 'ec2-feed'\n    key: [account, region, instance_id]\n    time: data.time\n"
 
 
 def _iso(t: float) -> str:
@@ -87,7 +87,7 @@ def _readings(p: Project, now: float, events: list[dict]) -> None:
     """Fifteen minutes of readings, every 30 s (60 s for the flows), each what its sensor reads of the record at that
     moment: every sensor counting items (the chain of task's stocks, flows and oldest-task-running; modelling's
     changes) by ergostat's own measure, and the unexplained events (a program's reading: ``modelling events``) as the
-    record's events no projection takes, ecs-feed's among them until task was written (at 8 min)."""
+    record's events no materialization takes, ecs-feed's among them until task was written (at 8 min)."""
     from ergostat.spec.items import measure
     spec = p.model.spec
     t0 = now - RUN
@@ -125,7 +125,7 @@ def _readings(p: Project, now: float, events: list[dict]) -> None:
                     v = level(q, t) if by_moves else measure(p.events, spec, s, now=t)[0]
                     if v is not None:
                         p.measurements.add(s.series, float(v), t)
-    taken = {"ecs-feed": t0 + 8 * 60}               # when a projection written took a source's events
+    taken = {"ecs-feed": t0 + 8 * 60}               # when a materialization written took a source's events
     left = sorted((e["at"], taken.get(e["source"])) for e in events if ux.why(spec, e) is None)
     never = sorted(e["at"] for e in events if ux.why(spec, e) is not None)
     for t in steps(30):
@@ -170,7 +170,7 @@ blocks:
     goal: tasks-running-held
     system: tasks
     prompt: Stop the task you are given when a free slot lets you; say so if none is free.
-    takes: {projection: task, at: [running]}
+    takes: {materialization: task, at: [running]}
     pool: 1
     out: flow.tasks-running-to-deactivating
     description: stops a task that has run long enough
@@ -317,7 +317,7 @@ def build(dest: Path, now: float | None = None, held: bool = False, pages: bool 
             used.items.append(s)
             used.add_session(ran)
             done = {"exit": 0, "seconds": round(at(end) - t, 3), "why": "schedule", "model": MODEL, "taken_up": True,
-                    "ai": used.record(), "proposed": 2}    # (the task and instance projections, drafted at 2 and 5 min)
+                    "ai": used.record(), "proposed": 2}    # (the task and instance materializations, drafted at 2 and 5 min)
             p.events.add("agent.ran", item="drafter", source="ergostat", causedby=run, at=at(end), data=done)
             costs_record.write_series(p, "drafter", done, at(end))
 
@@ -332,7 +332,7 @@ def build(dest: Path, now: float | None = None, held: bool = False, pages: bool 
                                    ("b41e07", "volume", 9, [("testing", 10), ("passed", 11), ("reviewing", 12)])):
         c = "ergostat.model-change/" + cid
         p.events.add("ergostat.model-change.made", item=c, source="drafter", at=at(made), causedby=drafted_in(made),
-                     data={"title": f"projection {proj} drafted", "kind": "structure", "made_by": "drafter",
+                     data={"title": f"materialization {proj} drafted", "kind": "structure", "made_by": "drafter",
                            "drafted": {proj: DRAFT.replace("instance", proj)}})
         for s, m in steps:
             data = {}
@@ -383,7 +383,7 @@ def _work_on_a_task(p: Project, at, line) -> None:
                  data={"role": "dev", "model": MODEL, "task": task})
     lines = [line("user", f"Why has `{task}` been running so long?", "dev-u1", t + 1),
              line("assistant", [{"type": "tool_use", "id": "toolu_dev", "name": "Bash",
-                                 "input": {"command": "ergostat item --projection task --state running"}}],
+                                 "input": {"command": "ergostat item --materialization task --state running"}}],
                   "dev-a1", t + 2, "dev-u1", FIRST_TURN, "dev-m1"),
              line("user", [{"type": "tool_result", "tool_use_id": "toolu_dev", "content": "running 1h 12m"}],
                   "dev-r1", t + 3, "dev-a1"),
@@ -456,7 +456,7 @@ def _decision(p: Project, t: float) -> None:
     edit = merged.as_dict()
     raw = {"kind": "control", "title": f"Goal tasks-pending-held: stock.tasks-pending <= {hold} (suggested from the record)",
            "parts": ["stock.tasks-pending"], "edit": {"files": [edit]}, "confidence": 0.6,
-           "goal": {"projection": "task", "name": "tasks-pending-held", "part": "stock.tasks-pending", "hold": f"<= {hold}",
+           "goal": {"materialization": "task", "name": "tasks-pending-held", "part": "stock.tasks-pending", "hold": f"<= {hold}",
                     "suggested": {"p90": p90, "max": most, "now": now_in, "over_h": round(rec["span"] / 3600.0, 3)},
                     "level": {"state": "pending", "points": cd.level_points(lv, rec["until"])}},
            "reasons": [{"says": f"a goal worth holding on task's chain: tasks waiting in pending, at most as many as the "

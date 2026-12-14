@@ -21,7 +21,7 @@ V}`` that many elements.
 
 Every name the template defines is the instance's: ``waiting`` becomes ``pings-waiting``, and every reference to it
 (``stock.waiting``, ``from: waiting``, a parameter in an equation) follows; a name that is wholly one ``${param}``
-(a projection, ``${projection}``) is taken as given; a template written ``once: true`` (used at most once a model) keeps
+(a materialization, ``${materialization}``) is taken as given; a template written ``once: true`` (used at most once a model) keeps
 every name as written. What a parameter brings in (a reference to a part outside, a
 command) is never renamed. Every part made is in the instance's system, and everything it says points at the
 ``use:`` line."""
@@ -55,7 +55,7 @@ BARE = {("flows", "from"): "stocks", ("flows", "to"): "stocks", ("goals", "stock
         ("blocks", "agent"): "agents", ("systems", "within"): "systems", ("blocks", "workspace"): "workspaces",
         ("blocks", "actions"): "actions", ("blocks", "stock"): "stocks", ("blocks", "auxiliary"): "auxiliaries"}
 # (blocks' stock: and auxiliary: are a level trigger's, on: {stock: S, rises-by: N}: SPEC §9.3)
-IN_SYSTEM = ("projections", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks")
+IN_SYSTEM = ("materializations", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks")
 FALSE = {"", "false", "no", "0", "off", "none"}
 USE_KEYS = {"use", "with", "within", "description"}
 BUILTIN_NAMES = ("name", "python", "ergostat", "lib", "here", "folder")
@@ -570,7 +570,7 @@ def rename(x, section: str, key: str | None, renames: dict):
         return {k: rename(v, section, k, renames) for k, v in x.items()}
     if not isinstance(x, str):
         return x
-    target = BARE.get((section, key)) or ("systems" if key == "system" else "projections" if key == "projection" else None)
+    target = BARE.get((section, key)) or ("systems" if key == "system" else "materializations" if key == "materialization" else None)
     if target and A not in x and x in renames.get(target, {}):
         return renames[target][x]
 

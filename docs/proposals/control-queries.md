@@ -38,9 +38,9 @@ drawing (ports included), `rows` the loop rows (`layout: row`), `parts` the part
 | `all \| goal X \| as table` | the graph's loop: missed blocks along the loop's long way round (`judge`, implied controllers) | every part of its loop | parts missing |
 | `goal X \| around stock.S within 1` | never more than `goal X` (`around` walks only the parts left) | | holds; `around` narrows |
 | `$system \| as control`, `SYSTEM \| as control` | the system's view, folded | the same | holds |
-| `as process` | unchanged by goals (it draws projections) | | not about loops |
+| `as process` | unchanged by goals (it draws materializations) | | not about loops |
 
-Monotonicity was checked by appending each of `goal`, `keep`, `where`, `drop where`, `around`, `projection` to `all`,
+Monotonicity was checked by appending each of `goal`, `keep`, `where`, `drop where`, `around`, `materialization` to `all`,
 `$system`, a system and a goal, in `as control`, `as dynamics` and `as table`. Before: `as table` held (parts never
 grew); `as control` grew in nodes, loops and rows (above); `as dynamics` held in node counts, but drew parts inside a
 folded box that `all` drew as the box.
@@ -48,7 +48,7 @@ folded box that `all` drew as the box.
 ## The semantics chosen
 
 - **Narrowing and widening.** Steps are narrowing (`goal`, `keep`, `where`, `drop`, `connecting`, `path`, `around`,
-  `loop`, `item`, `projection`, `budget`, `about`, `first`), widening (`loops` before a drawing or a select step,
+  `loop`, `item`, `materialization`, `budget`, `about`, `first`), widening (`loops` before a drawing or a select step,
   `with`, `follow`, `neighbours`), a change of shape (the expand steps, `show`, `sort`, `as`), or drawing only (`open`,
   `fold`, `drop edges`). A narrowing step never grows the answer: its parts, its rows, the loops drawn and the nodes
   drawn are each a subset of what the query without it answers. No step widens without saying so.
@@ -61,7 +61,7 @@ folded box that `all` drew as the box.
   goal page's drawing); `layout: system` draws the block diagram. This is the Design Bible's split: the query makes the
   data (the goal's loop and its row), and the answer's shape (centred on goals) chooses the default drawing; no new
   component.
-- **Any other narrowing step** (`keep`, `where`, `drop where`, `item`, `projection`) draws the blocks of the parts it
+- **Any other narrowing step** (`keep`, `where`, `drop where`, `item`, `materialization`) draws the blocks of the parts it
   left, a wire to a part left out ending at a port; a goal's loop is drawn whole only when the goal is among the parts.
 - **`loops`** (the owner's choice of name) is the explicit home of the old picture: before a drawing or a select step
   it widens the parts to every loop through them, by loop membership: each goal's control loop holding a selected

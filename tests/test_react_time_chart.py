@@ -43,7 +43,7 @@ dashboards:
           - {{id: inbox, sql: "{SERIES}select time, 'tickets open' as label, 3 + n % 4 as value from t", kind: level,
              unit: tickets}}
           - {{id: setpoint, sql: "select 5 as value"}}
-          - {{id: written, sql: "select at as time, to_state || ' written' as label, id from transitions where projection = 'ticket' and to_state = 'done'"}}
+          - {{id: written, sql: "select at as time, to_state || ' written' as label, id from transitions where materialization = 'ticket' and to_state = 'done'"}}
         draw: {{split: unit, legend: end, band: {{query: setpoint, on: inbox, style: dash}},
                 marks: {{query: written, label: label, delta: true}}}}
         on: {{click: link}}
@@ -81,7 +81,7 @@ dashboards:
         query:
           sql: >
             select id as lane, entered as start, "left" as "end", state as label, (state = 'working') as this
-            from item_spans where projection = 'ticket'
+            from item_spans where materialization = 'ticket'
             union all select 'ticket/2', :until - 600, :until - 600, 'written', 0
         draw: {{lane: {{column: lane, link: true}}, lanes: [ticket/1, ticket/2, ticket/3, nobody], still_open: outline,
                 now: true, label_at: auto, emphasis: this}}

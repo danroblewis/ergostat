@@ -10,7 +10,7 @@
 - a drawing's parts that are not connected are found by graph analysis, and what is wired to nothing and says nothing
   (a cloud, a collector) is left out and named;
 - the critic says each of these on a page, and its drawing-size estimate reads the same layers as the page's;
-- the system's purpose questions are offered from the model: its projections that reach an end."""
+- the system's purpose questions are offered from the model: its materializations that reach an end."""
 
 from __future__ import annotations
 
@@ -59,11 +59,11 @@ def panel(id_, kind, query, answer, **more):
 
 MOVING = series([1, 2, 3, 2, 4])
 GOALS = panel("goals", "table", "$slice | goals | show name, state | as table", table(["name", "state"], [["a", "met"], ["b", "off"]]))
-GLANCE = panel("glance", "stat", "$slice | projections | show name, open | as table", table(["name", "open"], [["t", 4]]))
+GLANCE = panel("glance", "stat", "$slice | materializations | show name, open | as table", table(["name", "open"], [["t", 4]]))
 CHART = panel("levels", "time-chart", "$slice | stocks | as series", MOVING)
 EMPTY_CHART = panel("runs", "time-chart", "$slice | blocks | runs | count by time, outcome | as time-chart", {"series": []})
-BLANKS = panel("quiet-ish", "table", "$slice | projections | show title, quiet | as table",
-               table(["id", "title", "quiet"], [["projection.x", None, True]]), draw={"columns": [{"name": "name"}]})
+BLANKS = panel("quiet-ish", "table", "$slice | materializations | show title, quiet | as table",
+               table(["id", "title", "quiet"], [["materialization.x", None, True]]), draw={"columns": [{"name": "name"}]})
 PROSE = panel("note", "document", "all | say says = \"x\" | as document",
               table(["says"], [["Modelling's drafting is off: events are recorded but not sorted or drafted. Set ai: true "
                                 "to turn it on, within its daily cap."]]), draw={"format": "markdown", "column": "says"})
@@ -76,7 +76,7 @@ for c in COSTS:
 WIDE = panel("wide", "table", "$slice | goals | show a, b, c, d, e, f, g, h | as table",
              table(list("abcdefgh"), [["x" * 18] * 8 for _ in range(3)]))
 PURPOSE = {"def": {"id": "q-purpose", "panel": "stat", "title": "Its work done", "solverLead": True, "solverImportance": 3.2,
-                   "solverView": "system:purpose", "query": {"model": "all | projections | where name in (t) | as table"}},
+                   "solverView": "system:purpose", "query": {"model": "all | materializations | where name in (t) | as table"}},
            "answer": table(["name", "finished"], [["t", 12]]), "origin": "candidate"}
 
 PAGES = {
@@ -217,12 +217,12 @@ def test_the_critic_says_the_owner_s_read():
     assert critic.SOURCES["empty"][2] == "owner's read"
 
 
-def test_a_system_s_purpose_is_its_projections_that_reach_an_end():
+def test_a_system_s_purpose_is_its_materializations_that_reach_an_end():
     from ergostat.modelquery.candidates import candidates
     from ergostat.modelquery.parse import parse  # noqa: F401  (the candidates parse their base)
     got = candidates(None, "$slice", "$system", within="all", work=["ticket"])
     ids = [c["id"] for c in got["candidates"]]
     assert ids[:2] == ["purpose", "purpose-rate"]
     first = got["candidates"][0]
-    assert first["query"].startswith("all | projections | where name in (ticket)") and first.get("lead") and first["importance"] > 3
+    assert first["query"].startswith("all | materializations | where name in (ticket)") and first.get("lead") and first["importance"] > 3
     assert "purpose" not in [c["id"] for c in candidates(None, "$slice", "$system", within="all", work=[])["candidates"]]

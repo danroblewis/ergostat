@@ -228,9 +228,9 @@ def get(p, rid: str) -> dict | None:
 
 
 def stored(p, until: float | None = None) -> dict[str, dict]:
-    """Every report drafted, folded, oldest first (the item index's table: ``projections.stored``)."""
-    from ..spec import projections
-    return projections.stored(p, "report", None, until)
+    """Every report drafted, folded, oldest first (the item index's table: ``materializations.stored``)."""
+    from ..spec import materializations
+    return materializations.stored(p, "report", None, until)
 
 
 def text_of(p, rid: str) -> dict:

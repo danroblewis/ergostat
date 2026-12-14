@@ -19,7 +19,7 @@ def register(sub, common) -> None:
     ib.add_argument("--approve", action="store_true", help="approve it (an action, an advised command, a step test, a "
                     "change to the model; a held modelling request: back to the modelling loop)")
     ib.add_argument("--accept", action="store_true", help="a held group of events: accept its latest drafted "
-                    "projection as written (the judge passed it; you overrule the reviewer)")
+                    "materialization as written (the judge passed it; you overrule the reviewer)")
     ib.add_argument("--deny", action="store_true", help="deny it (a change or a step test: dismissed; a held modelling "
                     "request, with --note WHY: dismissed until its part changes)")
     ib.add_argument("--done", type=float, metavar="N", help="a person's request: how much they moved")

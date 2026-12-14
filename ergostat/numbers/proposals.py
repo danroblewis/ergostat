@@ -20,7 +20,7 @@ Two kinds so far:
 A third, the owner's what-if (``propose_values``); and the structural proposals (``structural.py``) are
 kept here too, so they are accepted and dismissed the same way. All are read as one review queue
 (``review.py``). Each step of each is an event of its ``ergostat.model-change`` item (``event``), the record the only
-store: the changes are that projection's items, folded (``changes``)."""
+store: the changes are that materialization's items, folded (``changes``)."""
 
 from __future__ import annotations
 
@@ -65,9 +65,9 @@ def item_of(pid: str) -> str:
 def changes(p) -> dict[str, tuple[str, dict]]:
     """Every change to the model in the record, folded (``ergostat.model-change`` items) as every item is
     (SPEC §5a: each event's changeset in turn, by the built-in kind's rules): its id, its state and its fields.
-    The record is the only store; they are read from the item index's table (``projections.stored``)."""
-    from ..spec import projections
-    return projections.stored(p, "change")
+    The record is the only store; they are read from the item index's table (``materializations.stored``)."""
+    from ..spec import materializations
+    return materializations.stored(p, "change")
 
 
 def stored(p) -> dict[str, dict]:
@@ -80,7 +80,7 @@ def stored(p) -> dict[str, dict]:
 
 
 def batched_into(p, pid: str, folds: dict | None = None) -> str | None:
-    """The change ``pid`` was batched into (``improve._batch``: several small changes to one projection made one),
+    """The change ``pid`` was batched into (``improve._batch``: several small changes to one materialization made one),
     followed to the last; None when it was not batched."""
     folds = changes(p) if folds is None else folds
     cur, seen = pid, {pid}
@@ -298,8 +298,8 @@ def subject(spec: Spec, refs, reads=()) -> dict:
     an equation, what it connects; not where it is written, nor its words). A part it adds is absent as it is made
     (``new``): another change adding it first moves the subject. Found again for the same subject, a change is the
     same change whatever its numbers; one whose subject an edit changed, added or removed is let go, but for a
-    projection it only ``reads`` (its stocks count its states; its edit leaves it as it is): each part's own hash
-    (``parts``) and each such projection's ``shape`` are kept, so another change that only widens it (a kind of event
+    materialization it only ``reads`` (its stocks count its states; its edit leaves it as it is): each part's own hash
+    (``parts``) and each such materialization's ``shape`` are kept, so another change that only widens it (a kind of event
     or a state added by a heal, its key and every state and event it had kept) carries the change (``widened``)."""
     refs = sorted({r for r in refs if r})
     new = [r for r in refs if _part(spec, r) is None]
@@ -312,7 +312,7 @@ def subject(spec: Spec, refs, reads=()) -> dict:
 
 
 def _shape(kind) -> dict:
-    """What a change that only reads a projection holds it to: its objects (``id``, ``key``), its states, and which
+    """What a change that only reads a materialization holds it to: its objects (``id``, ``key``), its states, and which
     kind of event moves an object to which state."""
     return {"id": str(getattr(kind, "id", None)), "key": [str(k) for k in getattr(kind, "key", None) or []],
             "states": [str(s) for s in getattr(kind, "states", None) or []],
@@ -320,7 +320,7 @@ def _shape(kind) -> dict:
 
 
 def widened(spec: Spec, sub: dict) -> list[str] | None:
-    """The projections a change only reads that another change has since widened, when that is all that moved its
+    """The materializations a change only reads that another change has since widened, when that is all that moved its
     subject (``subject``): each kept its objects and key, every state, and every kind of event to the same state, and
     only gained. None when anything else moved (a part it touches edited, added or removed), or it kept no shapes."""
     parts, reads = sub.get("parts"), sub.get("reads") or {}
@@ -416,13 +416,13 @@ def fails(p, x: dict) -> str | None:
 
 def done_already(spec: Spec, x: dict) -> str | None:
     """Why a change is done already in the model as it is, or None: the chain it drafts is there (a stock counts its
-    projection's states), the part its suggested goal holds is held by a goal, or every part it adds is there."""
+    materialization's states), the part its suggested goal holds is held by a goal, or every part it adds is there."""
     ch = x.get("chain") or {}
-    if ch.get("projection") and x.get("kind") == "structure":
+    if ch.get("materialization") and x.get("kind") == "structure":
         from ..spec import chains as chn
-        c = chn._kinds(spec).get(ch["projection"])
+        c = chn._kinds(spec).get(ch["materialization"])
         if c is not None:
-            return (f"done already: the model has the chain of {ch['projection']} now "
+            return (f"done already: the model has the chain of {ch['materialization']} now "
                     f"({', '.join(sorted(set(c.stock_of.values()))[:6])})")
     g = x.get("goal") or {}
     if g.get("part") and x.get("kind") == "control":

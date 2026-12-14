@@ -1,7 +1,7 @@
 """Online linear classifiers whose mistakes are the training signal: the learning strategy of the modelling_perceptron
 and modelling_passive_aggressive templates (docs/MODELLING_PERCEPTRON.md, docs/MODELLING_PASSIVE_AGGRESSIVE.md).
 
-modelling2's validator is its expensive check: a candidate projection's variants each compiled, folded over the sample
+modelling2's validator is its expensive check: a candidate materialization's variants each compiled, folded over the sample
 and scored on held-out time (``library/run/modelling2._validate_one``). Here a cheap linear model learns, from that
 check's own verdicts, what it will say: each candidate a point ``x`` of features read from the candidate and from the
 value profiles of its key's fields (``projinfer/profile.py``: how distinct, keyable, numeric, recurring, long-lived

@@ -1,6 +1,6 @@
-"""modelling3 (docs/MODELLING3.md, SPEC §12e3a): modelling2's projections, then dyninfer's stocks, flows, loops and
+"""modelling3 (docs/MODELLING3.md, SPEC §12e3a): modelling2's materializations, then dyninfer's stocks, flows, loops and
 cascades drafted into the model through the judge. The template loads and never sits beside modelling2; inferred:
-on goals, blocks and agents is the model's, out of its version; a projection's stocks and flows are drafted (clouds,
+on goals, blocks and agents is the model's, out of its version; a materialization's stocks and flows are drafted (clouds,
 measured flows, a law only where it can be written); an observed loop waits for its stocks and flows, then is
 drafted as the existing parts (an external block on an agent of the rung its decisions show, a goal at its implied
 setpoint, its valves driven by what it senses), proposed and checked; a loop is judged on its decisions held out."""
@@ -27,7 +27,7 @@ uses:
 """
 
 JOBS = """\
-projections:
+materializations:
   job:
     query: source == 'farm' and type.startswith('job.')
     key: [job]
@@ -165,7 +165,7 @@ def test_lsqdynamics_proposal_takes_clouds_sums_and_other_stocks():
     raw = ld.proposal("po", dyn, Spec("a", Path("."), []), "x", by="modelling3", gated=False, evidence="structure:x")
     flows = {f["name"]: f["set"] for e in raw["edit"] if e["add"] == "flows" for f in [e, *e.get("more", [])]}
     out = flows["po-open-to-done"]
-    assert "to" not in out and out["sensor"] == {"projection": "po", "entering": "done", "over": "1h", "from": "open"}
+    assert "to" not in out and out["sensor"] == {"materialization": "po", "entering": "done", "over": "1h", "from": "open"}
     assert out["equation"] == "1.5 + 0.25 * stock.other-a"
     assert flows["po-new-to-open"]["sensor"]["sum"] == "qty" and "equation" not in flows["po-new-to-open"]
     assert raw["reasons"][0]["evidence"] == "structure:x" and raw["dynamics"]["by"] == "modelling3"
@@ -192,7 +192,7 @@ def test_a_farm_dispatcher_is_drafted_as_an_observed_loop_once_its_stocks_are_wr
     loop = next(d for d in got if d["what"] == "loop")
     assert loop["raw"] is None and "stock.job-started" in loop["waits"]       # it waits for its stocks and valves
     # the stocks and flows written (as the judge would): the loop is drafted, as the model's existing parts
-    lines = ["stocks:"] + [f"  {s}: {{unit: objects, sensor: {{projection: job, state: {s[4:]}}}}}"
+    lines = ["stocks:"] + [f"  {s}: {{unit: objects, sensor: {{materialization: job, state: {s[4:]}}}}}"
                            for s in stocks["stocks"]] + ["flows:"]
     for n, f in flows.items():
         lines.append(f"  {n}: {{" + ", ".join(f"{k}: {v}" for k, v in (("from", f.get("from")), ("to", f.get("to")))
@@ -257,9 +257,9 @@ def test_a_loop_held_out_reads_its_stock_and_its_valves_from_the_record(tmp_path
     assert bad["n"] == 30 and bad["skill"] < 0
 
 
-def test_a_projection_whose_states_are_its_last_event_gets_no_stocks(tmp_path):
+def test_a_materialization_whose_states_are_its_last_event_gets_no_stocks(tmp_path):
     """An attribute log (an organisation created, then updated again and again: its "state" the kind of its last
-    event) is no lifecycle: its stocks are not drafted, and why is said; ergostat's own projections are never read."""
+    event) is no lifecycle: its stocks are not drafted, and why is said; ergostat's own materializations are never read."""
     org = JOBS.replace("job", "org").replace("submitted", "created").replace("started", "updated") \
         .replace("finished", "deleted").replace("source == 'farm'", "source == 'crm'")
     p = project(tmp_path, org)
@@ -281,7 +281,7 @@ def test_a_projection_whose_states_are_its_last_event_gets_no_stocks(tmp_path):
 
 
 def test_each_waiting_state_of_a_lifecycle_from_its_event_types_is_a_stock(tmp_path):
-    """A projection whose states are the kinds of its events (submitted, started, finished), with work waiting in
+    """A materialization whose states are the kinds of its events (submitted, started, finished), with work waiting in
     each between them, gets a stock for each state its objects wait in, the flows between them, the finished state a
     cloud."""
     p = project(tmp_path, JOBS)
@@ -300,14 +300,14 @@ def test_a_state_found_later_re_points_the_flow_it_feeds_never_a_second_flow(tmp
     from ergostat.numbers import improve as im
     first = JOBS + textwrap.dedent("""\
         stocks:
-          job-started: {unit: objects, sensor: {projection: job, state: started}}
+          job-started: {unit: objects, sensor: {materialization: job, state: started}}
         flows:                              # (as the structure writer writes them)
           job-new-to-started:
             to: job-started
-            sensor: {projection: job, entering: started, over: 1h}
+            sensor: {materialization: job, entering: started, over: 1h}
           job-started-to-finished:
             from: job-started
-            sensor: {projection: job, entering: finished, over: 1h}
+            sensor: {materialization: job, entering: finished, over: 1h}
         """)
     p = project(tmp_path, first)
     m, _ = dd.infer(None, p.model.spec, evs=farm())
@@ -356,23 +356,23 @@ def test_the_structure_finder_drafts_what_the_joint_search_realised(tmp_path):
     assert m3.declared(p.model.spec) == ["job"]                       # declared: the search never changes it
 
 
-def test_a_projection_the_search_re_keys_goes_through_modelling2s_path_and_retires_the_old(tmp_path, monkeypatch):
-    """A projection the search re-keys is drafted as a new version beside the old (modelling2.several, then
+def test_a_materialization_the_search_re_keys_goes_through_modelling2s_path_and_retires_the_old(tmp_path, monkeypatch):
+    """A materialization the search re-keys is drafted as a new version beside the old (modelling2.several, then
     improve.submit, citing the structure it was found as); once its change is written the old one, when inferred, is
     left to modelling2's cleanup (superseded); the owner's declared one never is."""
     from ergostat.library.run import modelling3 as m3
     from ergostat.numbers import proposals as pr
-    from ergostat.numbers.dyninfer.search.changes import projection_draft
+    from ergostat.numbers.dyninfer.search.changes import materialization_draft
     inferred = JOBS.replace("  job:\n", "  job:\n    # inferred: ergostat.model-change/abc123 (drafted by modelling2's programs)\n", 1)
     p = project(tmp_path, inferred)
-    x = projection_draft({"name": "job", "key": {"farm/job.submitted": "data.job", "farm/job.started": "data.job",
+    x = materialization_draft({"name": "job", "key": {"farm/job.submitted": "data.job", "farm/job.started": "data.job",
                                                  "farm/job.finished": "data.job"}})
-    props = {"projections": [{**x, "supersedes": "job", "saved": 120.0, "move": "re-key job"}]}
-    (d,) = m3.projection_drafts(props, p.model.spec)
-    assert d["projection"] == "job-v2" and d["supersedes"] == "job" and d["what"] == "projection"
+    props = {"materializations": [{**x, "supersedes": "job", "saved": 120.0, "move": "re-key job"}]}
+    (d,) = m3.materialization_drafts(props, p.model.spec)
+    assert d["materialization"] == "job-v2" and d["supersedes"] == "job" and d["what"] == "materialization"
     with m3.own_state():
-        m3.put(p, d["key"], "found", {"what": "projection", "says": d["says"]})
-        m3._keep(p, {d["key"]: {"state": "found", "says": d["says"], "raw": d["raw"], "what": "projection",
+        m3.put(p, d["key"], "found", {"what": "materialization", "says": d["says"]})
+        m3._keep(p, {d["key"]: {"state": "found", "says": d["says"], "raw": d["raw"], "what": "materialization",
                                 "proj": d["proj"]}})
         out = m3.propose(p)
         assert out["proposed"] == 1, out
@@ -436,27 +436,27 @@ def test_flows_that_count_an_arrival_twice_do_not_conserve_and_are_never_passed_
         stocks:
           job-started:
             unit: objects
-            sensor: {projection: job, state: started}
+            sensor: {materialization: job, state: started}
         flows:
           job-new-to-started:
             to: job-started
-            sensor: {projection: job, entering: started, over: 1h}
+            sensor: {materialization: job, entering: started, over: 1h}
           job-started-to-finished:
             from: job-started
-            sensor: {projection: job, entering: finished, over: 1h}
+            sensor: {materialization: job, entering: finished, over: 1h}
         """)
     key = dd.key_of("stocks", "job", "started", "submitted")
-    sensor = lambda st: {"projection": "job", "entering": st, "over": "1h"}       # noqa: E731
+    sensor = lambda st: {"materialization": "job", "entering": st, "over": "1h"}       # noqa: E731
     raw = {"kind": "structure", "parts": ["stock.job-submitted", "stock.job-started"], "confidence": 0.5,
            "title": "job's stocks and flows, inferred by modelling3",
            "edit": [{"add": "stocks", "name": "job-submitted",
-                     "set": {"unit": "objects", "sensor": {"projection": "job", "state": "submitted"}}},
+                     "set": {"unit": "objects", "sensor": {"materialization": "job", "state": "submitted"}}},
                     {"add": "flows", "name": "job-new-to-submitted", "set": {"to": "job-submitted",
                                                                              "sensor": sensor("submitted")},
                      "more": [{"name": "job-submitted-to-started", "set": {
                          "from": "job-submitted", "to": "job-started", "sensor": sensor("started")}}]}],
            "reasons": [{"says": "drafted", "evidence": f"structure:ergostat.structure/{key}"}],
-           "dynamics": {"by": "modelling3", "projection": "job", "skill": None}}
+           "dynamics": {"by": "modelling3", "materialization": "job", "skill": None}}
     x = _judged(tmp_path, p, raw, made, key)
     why = (x.get("verdict") or {}).get("why") or x.get("undecided") or ""
     assert x["state"] not in ("passed", "accepted", "verified") and "conserve" not in why, (x["state"], why)
@@ -497,7 +497,7 @@ def _logs(t0=1.7e9, n=200):
 
 
 def test_records_are_counted_by_a_flow_and_metric_streams_read_as_readings(tmp_path):
-    """Events no projection reads that are not objects: an access log is records (a flow counting them an hour into
+    """Events no materialization reads that are not objects: an access log is records (a flow counting them an hour into
     their running total, sensed over ergostat_events_total for the family); a collector's metric stream is readings
     (an exogenous auxiliary for each of its metric series); one with no series is unexpressed, saying why. Both are
     proposed through ergostat's check."""
@@ -531,7 +531,7 @@ def test_records_are_counted_by_a_flow_and_metric_streams_read_as_readings(tmp_p
 
 
 def test_what_the_model_reads_as_records_or_readings_is_explained(tmp_path):
-    """The coverage measure counts an event no projection reads explained when the model counts its family (PromQL
+    """The coverage measure counts an event no materialization reads explained when the model counts its family (PromQL
     over ergostat_events_total for it: records, or a metric stream's deliveries); reading a collector's metric series
     alone explains none of its events; an integral block's setting.stepped is ergostat's own, never the world's."""
     from ergostat.numbers import unexplained as ux
@@ -596,11 +596,11 @@ def test_a_counted_family_unread_yet_is_read_from_the_record_for_the_judge(tmp_p
     assert d.counted["flow.lb-access"].between(now - 1801, now) == 200
 
 
-def test_a_projections_stocks_and_flows_are_held_to_their_own_parts_not_superseded_by_any_change(tmp_path):
-    """The owner's farm (2026-12-03): a projection's stocks-and-flows change, every part it names new, was recorded
+def test_a_materializations_stocks_and_flows_are_held_to_their_own_parts_not_superseded_by_any_change(tmp_path):
+    """The owner's farm (2026-12-03): a materialization's stocks-and-flows change, every part it names new, was recorded
     with no subject and superseded by the first unrelated change written (a counted family of records), so the loop
-    waiting on it was never judged. Its subject is the parts it adds and the projection they count: carried over a
-    change elsewhere, superseded by one to the projection it counts."""
+    waiting on it was never judged. Its subject is the parts it adds and the materialization they count: carried over a
+    change elsewhere, superseded by one to the materialization it counts."""
     from ergostat.library.run import modelling3 as m3
     from ergostat.numbers import improve as im
     from ergostat.numbers import proposals as pr
@@ -620,8 +620,8 @@ def test_a_projections_stocks_and_flows_are_held_to_their_own_parts_not_supersed
     assert x["status"] == "pending" and x["version"] == pr.ver.version(p.model.spec), x["state"]
     y.write_text(y.read_text().replace("      finished: {when", "      cancelled: {when: type == 'job.cancelled', "
                                        "job: data.job, state: set('finished')}\n      finished: {when"))
-    p = Project(mdl.load(tmp_path))                  # the projection healed above where its sections were to go:
-    assert pr.fails(p, x) is None                    # put at the file's end, never inside the projection
+    p = Project(mdl.load(tmp_path))                  # the materialization healed above where its sections were to go:
+    assert pr.fails(p, x) is None                    # put at the file's end, never inside the materialization
     assert pr.supersede(p, p.model.spec) == [] and pr.stored(p)[out["id"]]["status"] == "pending"
     y.write_text(y.read_text().replace("elsewhere: {value: 3", "elsewhere: {value: 4"))
     p = Project(mdl.load(tmp_path))                  # and the model moved since: the heal only widened what it counts
@@ -639,8 +639,8 @@ def test_a_projections_stocks_and_flows_are_held_to_their_own_parts_not_supersed
 
 def test_a_change_carried_over_a_heal_that_widens_what_it_counts_but_not_one_that_narrows_it(tmp_path):
     """The farm live at 10x (2026-12-03): the stocks drafted on job were superseded at 12 minutes, the moment their
-    hold-out could have passed, because a heal had added job.failed to the projection at 8 ("items.job edited since it
-    was made"), and the next draft needed its own 10-minute hold-out. A change that only counts a projection is carried
+    hold-out could have passed, because a heal had added job.failed to the materialization at 8 ("items.job edited since it
+    was made"), and the next draft needed its own 10-minute hold-out. A change that only counts a materialization is carried
     over a change that widens it (a new kind of event and a new state; its key and every state and kind it had kept),
     keeping when it was made; one that takes a state of it away lets it go."""
     from ergostat.library.run import modelling3 as m3
@@ -663,24 +663,24 @@ def test_a_change_carried_over_a_heal_that_widens_what_it_counts_but_not_one_tha
     assert pr.supersede(p, p.model.spec) == []
     y2 = pr.stored(p)[out["id"]]
     assert y2["status"] == "pending" and y2["made"] == x["made"] and y2["widened"] == ["items.job"]
-    assert "failed" in y2["subject"]["reads"]["items.job"]["states"]   # held to the projection as it is now
+    assert "failed" in y2["subject"]["reads"]["items.job"]["states"]   # held to the materialization as it is now
     y.write_text(y.read_text().replace("values: [submitted, started, finished, failed]", "values: [submitted, finished, failed]")
                  .replace("set('started')", "set('submitted')").replace("value: 4", "value: 5"))
     p = Project(mdl.load(tmp_path))
     assert pr.supersede(p, p.model.spec) == [out["id"]]
 
 
-def test_two_states_the_search_merged_in_the_models_projection_are_never_drafted_as_one_state(tmp_path, monkeypatch):
-    """The owner's farm (2026-12-03): the search merged two states of the model's own projection (``cancelled+
-    submitted``), a merge no projection draft can say; its stocks were drafted on the merged state, a sensor on a state
+def test_two_states_the_search_merged_in_the_models_materialization_are_never_drafted_as_one_state(tmp_path, monkeypatch):
+    """The owner's farm (2026-12-03): the search merged two states of the model's own materialization (``cancelled+
+    submitted``), a merge no materialization draft can say; its stocks were drafted on the merged state, a sensor on a state
     job does not have, refused at the check. A merge the model cannot say is left out of the model drafted from
-    (``sayable``), and a stock on a state the projection lacks is never drafted."""
+    (``sayable``), and a stock on a state the materialization lacks is never drafted."""
     from ergostat.numbers.dyninfer import search
     from ergostat.numbers.dyninfer.search import moves as mv
     from ergostat.numbers.dyninfer.search import system as sy
     p = project(tmp_path, JOBS)
     spec, evs = p.model.spec, farm(days=1.0)
-    projs = dd.projections(spec, evs, every=True)
+    projs = dd.materializations(spec, evs, every=True)
     t0, t1 = evs[0]["time"], evs[-1]["time"]
     cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
     merge = mv.MergeStates(target="job", a="submitted", b="finished")
@@ -703,16 +703,16 @@ def test_two_states_the_search_merged_in_the_models_projection_are_never_drafted
 
 def test_a_loop_is_held_out_only_since_what_it_senses_was_last_measured_anew(tmp_path, monkeypatch):
     """The owner's farm at speed 4 (2026-12-03): the loop was drafted while failed jobs still counted as rendering, and
-    the job projection was healed to take job.failed three minutes later; the decisions before the heal were read
+    the job materialization was healed to take job.failed three minutes later; the decisions before the heal were read
     against a stock 2 to 5 above what the dispatcher saw, and the loop failed held out. Its decisions are judged only
-    since the stock it senses, or the projection its sensor counts, was last changed by a change written."""
+    since the stock it senses, or the materialization its sensor counts, was last changed by a change written."""
     import time as _t
     from ergostat.numbers import proposals as pr
     from ergostat.numbers import trial as tr
-    p = project(tmp_path, JOBS + "stocks:\n  job-started: {unit: objects, sensor: {projection: job, state: started}}\n")
+    p = project(tmp_path, JOBS + "stocks:\n  job-started: {unit: objects, sensor: {materialization: job, state: started}}\n")
     assert lj.measured_since(p, p.model.spec, "job-started") is None
     healed = _t.time() - 600
-    pr.event(p, "heal1", "made", {"title": "projection job healed", "kind": "structure", "parts": ["items.job"]})
+    pr.event(p, "heal1", "made", {"title": "materialization job healed", "kind": "structure", "parts": ["items.job"]})
     pr.event(p, "heal1", "accepted", {"decided": healed})
     pr.event(p, "other", "made", {"title": "elsewhere", "kind": "structure", "parts": ["stock.elsewhere"]})
     pr.event(p, "other", "accepted", {"decided": _t.time() - 60})
@@ -728,11 +728,11 @@ def test_a_loop_is_held_out_only_since_what_it_senses_was_last_measured_anew(tmp
     assert seen["since"] == healed
 
 
-def test_a_projections_stocks_under_test_are_not_drafted_again_with_another_set_of_states(tmp_path, monkeypatch):
+def test_a_materializations_stocks_under_test_are_not_drafted_again_with_another_set_of_states(tmp_path, monkeypatch):
     """The workqueue at 60x (2026-12-03): the agents' stocks were drafted three times in four minutes as the search
     found (called, rostered), then (called, done, on, rostered, started), then (called, on, rostered, started), each a
     change of its own held out from nothing, each superseded or revised as another landed, so the staffing loop waited
-    for its flow all run. While a projection's stocks are under the judge, another set found for it waits for the
+    for its flow all run. While a materialization's stocks are under the judge, another set found for it waits for the
     verdict; a family of records a change under test takes is not drafted into a second change."""
     from ergostat.library.run import modelling3 as m3
     p = project(tmp_path, JOBS)
@@ -741,7 +741,7 @@ def test_a_projections_stocks_under_test_are_not_drafted_again_with_another_set_
 
     def drafts(m, spec_):
         st = next(sets)
-        return [{"key": dd.key_of("stocks", "job", *st), "what": "stocks", "projection": "job", "says": f"job {st}",
+        return [{"key": dd.key_of("stocks", "job", *st), "what": "stocks", "materialization": "job", "says": f"job {st}",
                  "raw": {"kind": "structure"}}]
     monkeypatch.setattr(m3, "infer", lambda *a, **k: ({"stocks": {}}, [], None))
     monkeypatch.setattr(dd, "summary", lambda m: {k: 0 for k in ("stocks", "flows", "loops", "cascades", "dormant", "bits")})
@@ -762,8 +762,8 @@ def test_a_projections_stocks_under_test_are_not_drafted_again_with_another_set_
 
 def test_a_stocks_change_carried_over_a_widening_is_redrafted_held_out_since_it_was_made(tmp_path, monkeypatch):
     """The farm at 10x (2026-12-04): its stocks change, carried over the heal that added job.failed, stayed under test
-    16 minutes and undecided: its flows, found on the projection before the heal, no longer conserve (a job now leaves
-    started for failed). Found again on the projection as it is, a stocks draft that fits nothing (flows measured, no
+    16 minutes and undecided: its flows, found on the materialization before the heal, no longer conserve (a job now leaves
+    started for failed). Found again on the materialization as it is, a stocks draft that fits nothing (flows measured, no
     law) replaces the change, held out since the one it replaces was made; one with a fitted law would start afresh."""
     import copy
     import json
@@ -777,7 +777,7 @@ def test_a_stocks_change_carried_over_a_widening_is_redrafted_held_out_since_it_
     m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
     out = im.submit(p, "structure-writer", st["raw"], at=1000.0)
     m3._keep(p, {st["key"]: {"state": "proposed", "says": st["says"], "raw": st["raw"], "what": "stocks",
-                             "projection": "job", "change": pr.item_of(out["id"])}})
+                             "materialization": "job", "change": pr.item_of(out["id"])}})
     y = tmp_path / "ergostat.yaml"
     y.write_text(y.read_text().replace("values: [submitted, started, finished]", "values: [submitted, started, finished, failed]")
                  .replace("      finished: {when", "      failed: {when: type == 'job.failed', job: data.job, "
@@ -826,11 +826,11 @@ def test_a_sensor_is_served_by_one_long_lived_process(tmp_path):
     assert "run: ${lib} modelling3 fold" not in t and "serve fold --backfill" in t
 
 
-def test_a_family_the_models_projections_read_as_several_kinds_is_told_apart(tmp_path):
+def test_a_family_the_models_materializations_read_as_several_kinds_is_told_apart(tmp_path):
     """aws-sim (2026-12-04): Kubernetes' one watch stream holds the pods, the ReplicaSets, the autoscalers and the
     controllers' Events; read as one family, no controller's decisions stood out, and the structure finder found no
-    loop at all. dyninfer reads such a family as the model's projections' kinds of event (``record.kinds_of``), a
-    family read as one kind left whole; loopjudge reads a loop's records of a kind by the model's projection."""
+    loop at all. dyninfer reads such a family as the model's materializations' kinds of event (``record.kinds_of``), a
+    family read as one kind left whole; loopjudge reads a loop's records of a kind by the model's materialization."""
     from ergostat.numbers.dyninfer.record import Record, kinds_of
     evs = [{"id": f"e{i}", "time": 1.7e9 + i, "source": "k8s", "type": "watch", "data": {"kind": k, "name": f"x{i % 3}"}}
            for i, k in enumerate(["Pod", "ReplicaSet", "Pod", "ReplicaSet"] * 5)]
@@ -853,7 +853,7 @@ def test_a_family_the_models_projections_read_as_several_kinds_is_told_apart(tmp
 
 
 def test_a_law_reading_a_stock_another_draft_adds_is_measured_not_written(tmp_path, monkeypatch):
-    """aws-sim (2026-12-04): a projection's stocks were drafted with a law reading the level of a stock that only
+    """aws-sim (2026-12-04): a materialization's stocks were drafted with a law reading the level of a stock that only
     another draft (still waiting) adds, and the change was refused: the model it leaves does not compile. Such a law is
     left out, its flow measured and said so."""
     from types import SimpleNamespace
@@ -883,7 +883,7 @@ stocks:
   waiting-jobs:
     unit: jobs
     description: jobs waiting
-    sensor: {projection: job, state: submitted, every: 1m}
+    sensor: {materialization: job, state: submitted, every: 1m}
 """)
     spec = p.model.spec
     own = [n for n in spec.stocks if n != "waiting-jobs"]
@@ -910,7 +910,7 @@ def test_a_fitted_stocks_change_carried_over_a_widening_is_redrafted_afresh(tmp_
     m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
     out = im.submit(p, "structure-writer", st["raw"], at=1000.0)
     m3._keep(p, {st["key"]: {"state": "proposed", "says": st["says"], "raw": st["raw"], "what": "stocks",
-                             "projection": "job", "change": pr.item_of(out["id"]), "fitted": True}})
+                             "materialization": "job", "change": pr.item_of(out["id"]), "fitted": True}})
     y = tmp_path / "ergostat.yaml"
     y.write_text(y.read_text().replace("values: [submitted, started, finished]", "values: [submitted, started, finished, failed]")
                  .replace("      finished: {when", "      failed: {when: type == 'job.failed', job: data.job, "
@@ -922,7 +922,7 @@ def test_a_fitted_stocks_change_carried_over_a_widening_is_redrafted_afresh(tmp_
     again = copy.deepcopy(st)
     fl = next(e for e in again["raw"]["edit"] if e.get("add") == "flows")
     fl.setdefault("more", []).append({"name": "job-started-to-failed", "set": {
-        "from": "job-started", "sensor": {"projection": "job", "entering": "failed", "over": "1h"}}})
+        "from": "job-started", "sensor": {"materialization": "job", "entering": "failed", "over": "1h"}}})
     monkeypatch.setattr(m3, "infer", lambda *a, **k: ({"stocks": {}}, [], None))
     monkeypatch.setattr(dd, "summary", lambda m: {k: 0 for k in ("stocks", "flows", "loops", "cascades", "dormant", "bits")})
     monkeypatch.setattr(dd, "record_drafts", lambda *a, **k: [])
@@ -940,13 +940,13 @@ def test_a_fitted_stocks_change_carried_over_a_widening_is_redrafted_afresh(tmp_
 def test_families_turned_away_as_readings_are_never_keyed_by_the_search(tmp_path, monkeypatch):
     """The workqueue replayed (2026-12-04): modelling2 turned the depth gauge and the staffing decisions away as
     readings, but kept no families for it (its candidate had no draft), so nothing knew; four hours in, the joint
-    search keyed a projection by the depth (the gauge's value, and the depth each decision logs beside it), the
-    controller's records went into it, and the staffing loop was never found (found offline once that projection is
+    search keyed a materialization by the depth (the gauge's value, and the depth each decision logs beside it), the
+    controller's records went into it, and the staffing loop was never found (found offline once that materialization is
     left out). A candidate turned away keeps its families (``verdicts``), and the search never keys them (``apart``)."""
     from ergostat.library.run import modelling2 as m2
     from ergostat.library.run import modelling3 as m3
     from ergostat.numbers.dyninfer import search
-    from ergostat.numbers.dyninfer.search import projections as pj_
+    from ergostat.numbers.dyninfer.search import materializations as pj_
     from ergostat.numbers.projinfer import draft as dr
     from ergostat.numbers.projinfer import flat
     from ergostat.numbers.projinfer import infer as inf
@@ -959,7 +959,7 @@ def test_families_turned_away_as_readings_are_never_keyed_by_the_search(tmp_path
             times.append(900.0 * k + 2 + rng.random())
     res = inf.infer(times, rows)
     pres, allc = dr.presence(rows, inf.cls_of_row), list(res["classes"])
-    parts = [{**x, "_group": g} for g, pj in enumerate(res["projections"]) for x in m2.split(pj, rows)]
+    parts = [{**x, "_group": g} for g, pj in enumerate(res["materializations"]) for x in m2.split(pj, rows)]
     got = [m2.draft_of(pj, n, [{"id": r["id"]} for r in rows], rows, pres, allc, res["vc"])[1]
            for n, pj in enumerate(parts)]
     assert got and all(d["why"].startswith("readings") and d["families"] == [["queue", "queue.depth"]] for d in got)
@@ -982,10 +982,10 @@ def test_families_turned_away_as_readings_are_never_keyed_by_the_search(tmp_path
     ctx = system.Context(evs, [], None, apart={"queue/queue.depth"})
     assert "queue/queue.depth" in proposers.records(ctx)
     assert not any("queue/queue.depth" in c.kw["spec"]["key"] for c in proposers.keys(ctx.system([]), ctx, [])
-                   if c.kind == "add a projection")
+                   if c.kind == "add a materialization")
 
 DESK = """\
-projections:
+materializations:
   item:
     query: source == 'desk' and type.startswith('item.')
     key: [item]
@@ -1013,7 +1013,7 @@ projections:
 
 def desk(hours: float = 30.0, seed: int = 2, t0: float = 1.7e9) -> list[dict]:
     """A help desk: items arrive and wait; agents are called in over the day, come on 10 minutes later, and serve
-    the oldest waiting item for 20 minutes at a time. The agent projection takes the item events that name them (a
+    the oldest waiting item for 20 minutes at a time. The agent materialization takes the item events that name them (a
     modelling2 draft of the workqueue: an agent's started and done)."""
     rng = random.Random(seed)
     evs, n = [], 0
@@ -1048,50 +1048,50 @@ def desk(hours: float = 30.0, seed: int = 2, t0: float = 1.7e9) -> list[dict]:
 
 
 def test_an_agents_states_borrowed_from_its_items_are_one_phase_it_is_on_in(tmp_path):
-    """The workqueue (2026-12-04): modelling2's agent projection takes the item events that name the agent, so an
+    """The workqueue (2026-12-04): modelling2's agent materialization takes the item events that name the agent, so an
     agent on shift is on, started or done, and no one of those followed the agents on shift (r < 0.9). The item
     events are steps of the items' lives (each sees one) and the agents' again and again: the states only they set
     are the agent's activity within the phase it came on in. One stock over the three, sensed by its states; the flow
     into it sensed as its agents enter ``on`` from called; the moves between them no flow."""
     p = project(tmp_path, DESK)
     m, _ = dd.infer(None, p.model.spec, evs=desk())
-    rp = next(x for x in m["record"].projections if x["name"] == "agent")
+    rp = next(x for x in m["record"].materializations if x["name"] == "agent")
     assert rp.get("phases") == {"on+done+started": ["on", "done", "started"]}, rp.get("phases")
-    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks" and d["projection"] == "agent")
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks" and d["materialization"] == "agent")
     assert st["raw"] is not None, st
     stocks = {s["name"]: s["set"] for e in st["raw"]["edit"] if e.get("add") == "stocks" for s in [e, *e.get("more", [])]}
     flows = {f["name"]: f["set"] for e in st["raw"]["edit"] if e.get("add") == "flows" for f in [e, *e.get("more", [])]}
-    assert stocks["agent-on-done-started"]["sensor"] == {"projection": "agent", "state": ["on", "done", "started"]}
+    assert stocks["agent-on-done-started"]["sensor"] == {"materialization": "agent", "state": ["on", "done", "started"]}
     assert not any(n in stocks for n in ("agent-on", "agent-started", "agent-done"))
     f = flows["agent-called-to-on-done-started"]
     assert f["from"] == "agent-called" and f["to"] == "agent-on-done-started"
-    assert f["sensor"] == {"projection": "agent", "entering": "on", "over": "1h", "from": "called"}
+    assert f["sensor"] == {"materialization": "agent", "entering": "on", "over": "1h", "from": "called"}
     assert not [n for n in flows if "started-to-done" in n or "done-to-started" in n]
     # (the item's own stocks are untouched: its started is a step of its life)
-    rp = next(x for x in m["record"].projections if x["name"] == "item")
+    rp = next(x for x in m["record"].materializations if x["name"] == "item")
     assert not rp.get("phases")
 
 
-def test_a_loop_never_waits_for_a_valve_whose_projections_stocks_cannot_be_said(tmp_path):
+def test_a_loop_never_waits_for_a_valve_whose_materializations_stocks_cannot_be_said(tmp_path):
     """aws-sim (2026-12-04): the ReplicaSet controller's loop acts through a pod's flow and two of a Deployment's, whose
-    projection's states are only the kinds of its events (no stocks of it, ever): the loop waited for those flows for
-    good. A valve of a projection whose stocks are unexpressed is left out; the loop is drafted on the rest."""
+    materialization's states are only the kinds of its events (no stocks of it, ever): the loop waited for those flows for
+    good. A valve of a materialization whose stocks are unexpressed is left out; the loop is drafted on the rest."""
     evs = farm()
     p = project(tmp_path, JOBS)
     m, _ = dd.infer(None, p.model.spec, evs=evs)
     st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
     flows = {f["name"]: f["set"] for e in st["raw"]["edit"] if e["add"] == "flows" for f in [e, *e.get("more", [])]}
-    lines = ["stocks:"] + [f"  {s}: {{unit: objects, sensor: {{projection: job, state: {s[4:]}}}}}"
+    lines = ["stocks:"] + [f"  {s}: {{unit: objects, sensor: {{materialization: job, state: {s[4:]}}}}}"
                            for s in st["stocks"]] + ["flows:"]
     for n, f in flows.items():
         lines.append(f"  {n}: {{" + ", ".join(f"{k}: {v}" for k, v in (("from", f.get("from")), ("to", f.get("to")))
                                                 if v) + "}")
     p = project(tmp_path, JOBS + "\n".join(lines) + "\n")
     lp = next(iter(m["loops"].values()))
-    m["flows"]["ghost:(new)->a"] = {"kind": "count", "projection": "ghost", "from": None, "to": "ghost:a",
+    m["flows"]["ghost:(new)->a"] = {"kind": "count", "materialization": "ghost", "from": None, "to": "ghost:a",
                                      "times": [], "qty": None, "fams": {}}
     lp["valves"] = list(lp["valves"]) + ["ghost:(new)->a"]
-    unsaid = [{"what": "stocks", "projection": "ghost", "raw": None, "unexpressed": "an attribute log"}]
+    unsaid = [{"what": "stocks", "materialization": "ghost", "raw": None, "unexpressed": "an attribute log"}]
     loop = next(d for d in dd.loop_drafts(m, p.model.spec, unsaid) if d["what"] == "loop")
     assert loop["raw"] is not None and not loop.get("waits"), loop
     assert loop["valves"] == ["job-submitted-to-started"]
@@ -1195,7 +1195,7 @@ def test_arrivals_into_a_state_others_move_into_too_are_counted_from_outside_alo
                     "data": {"ip": f"10.0.{i // 200}.{i % 200}"}})
     evs.sort(key=lambda e: e["time"])
     p = project(tmp_path, """\
-        projections:
+        materializations:
           ip:
             query: source == 'lb'
             key: [ip]
@@ -1284,7 +1284,7 @@ def test_a_loop_whose_decisions_are_the_objects_it_makes_is_judged_on_its_error_
 
 def test_the_structure_finder_is_due_on_the_worlds_events_alone_never_on_ergostats_own(tmp_path):
     """dynamics-due counts the world's events since the last pass, never ergostat's own (its block runs, readings,
-    changes, a projection's published events): when a pass runs depends on the world, not on how many blocks ran. The
+    changes, a materialization's published events): when a pass runs depends on the world, not on how many blocks ran. The
     events a pass reads are the newest of the world's, however many of ergostat's own lie between them."""
     from ergostat.library.run import modelling3 as m3
     p = project(tmp_path, JOBS)
@@ -1298,7 +1298,7 @@ def test_the_structure_finder_is_due_on_the_worlds_events_alone_never_on_ergosta
         for i in range(500):                                          # ergostat's own: many, never the world's
             p.events.add("block.ran", source="ergostat", item=f"ergostat.run/{i}", data={"i": i})
             p.events.add("ergostat.reading", source="ergostat", data={"i": i})
-            p.events.add("x.published", source="projection:job", data={"i": i})
+            p.events.add("x.published", source="materialization:job", data={"i": i})
         assert m3.due(p, 1.25) == 0
         assert len(dd.newest(p, 300)) == 300                          # the window: 300 of the world's, as before
         _recorded(p, [{**e, "id": e["id"] + "b"} for e in evs[400:474]])
@@ -1310,30 +1310,30 @@ def test_the_structure_finder_is_due_on_the_worlds_events_alone_never_on_ergosta
         assert last["world"] == 475 and m3.due(p, 1.25) == 0
 
 
-def test_what_each_projection_made_of_each_event_is_kept_across_passes_and_folds_the_same(tmp_path):
-    """The structure finder asks each projection about the events newer than it asked last pass (``read_events``, kept
-    by the projection as written and the newest event asked) and folds the objects afresh over the window: as the record
-    grows and the window slides, each pass's projections are the same as folded from nothing."""
+def test_what_each_materialization_made_of_each_event_is_kept_across_passes_and_folds_the_same(tmp_path):
+    """The structure finder asks each materialization about the events newer than it asked last pass (``read_events``, kept
+    by the materialization as written and the newest event asked) and folds the objects afresh over the window: as the record
+    grows and the window slides, each pass's materializations are the same as folded from nothing."""
     import pickle
     p = project(tmp_path, JOBS)
     evs = farm(days=1.0)
     kept: dict = {}
     asked = []
-    kind = dd.every_projection(p.model.spec)["job"]
+    kind = dd.every_materialization(p.model.spec)["job"]
     real = kind.reads
     kind.reads = lambda e: (asked.append(e["id"]), real(e))[1]
     for a, b in ((0, 300), (300, 420), (420, 700), (700, 701), (701, 1100)):
         _recorded(p, [{**e, "id": f"{e['id']}-{a}"} for e in evs[a:b]], shift_to_now=False)
         window = dd.newest(p, 400)                         # (a window that slides once the record passes 400)
         asked.clear()
-        got = dd.projections(p.model.spec, window, every=True, kept=kept)
+        got = dd.materializations(p.model.spec, window, every=True, kept=kept)
         assert len(asked) == (b - a if a else len(window))    # the new events alone asked
         kept = pickle.loads(pickle.dumps(kept))             # (kept on disk between passes)
-        assert got == dd.projections(p.model.spec, window, every=True)
+        assert got == dd.materializations(p.model.spec, window, every=True)
         assert set(kept["job"]["read"]) <= {e["id"] for e in window}
     wider = dd.newest(p, 900)                                 # (a window grown back: its older events asked now)
     asked.clear()
-    assert dd.projections(p.model.spec, wider, every=True, kept=kept) == dd.projections(p.model.spec, wider, every=True)
+    assert dd.materializations(p.model.spec, wider, every=True, kept=kept) == dd.materializations(p.model.spec, wider, every=True)
     assert 0 < len(asked) - len(wider) <= len(wider) - 400
 
 
@@ -1388,15 +1388,15 @@ def test_a_slow_worlds_dynamics_are_read_again_ten_minutes_on_once_it_has_grown_
         assert m3.due(p, 1.25) == 1
 
 
-def test_a_reading_a_controllers_records_carry_is_said_as_an_auxiliary_on_its_projection(tmp_path):
-    """What an autoscaler senses is the CPU its own records carry, read on the projection that takes its records (a
-    Deployment projection's catch-all kind): the draft adds that field to the kind of event and to the fields, and an
+def test_a_reading_a_controllers_records_carry_is_said_as_an_auxiliary_on_its_materialization(tmp_path):
+    """What an autoscaler senses is the CPU its own records carry, read on the materialization that takes its records (a
+    Deployment materialization's catch-all kind): the draft adds that field to the kind of event and to the fields, and an
     auxiliary that reads it by SQL (the mean over the objects carrying it), so a goal and a loop can be written on it
     (``dyndraft.reading_sensor``)."""
     from ergostat.numbers import improve as im
     from ergostat.numbers import trial as tr
     p = project(tmp_path, """\
-        projections:
+        materializations:
           deployment:
             query: source == 'k8s' and type == 'watch'
             key: name
@@ -1423,4 +1423,4 @@ def test_a_reading_a_controllers_records_carry_is_said_as_an_auxiliary_on_its_pr
     assert "-stock" not in str(edits) and next(iter(after.auxiliaries[aux].sensors.values())).description
     sql = after.auxiliaries[aux].sensors
     assert "SELECT AVG(average_utilization) FROM deployment" in str(next(iter(sql.values())).__dict__)
-    assert dd.reading_sensor(spec, "k8s/watch", path)[0] is None       # (its records in no projection: unsaid)
+    assert dd.reading_sensor(spec, "k8s/watch", path)[0] is None       # (its records in no materialization: unsaid)

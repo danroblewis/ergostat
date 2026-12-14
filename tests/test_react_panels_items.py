@@ -1,5 +1,5 @@
 """The items group's panels in the page (SPEC §4f): each draws on a declared dashboard with no page error, and the
-Items, Projection and Item pages, now drawn from them, still draw what they did, their filters in the address still work,
+Items, Materialization and Item pages, now drawn from them, still draw what they did, their filters in the address still work,
 and their links lead where the page reads them.
 
     uv run --with playwright==1.63.0 python -m pytest -q tests/test_react_panels_items.py
@@ -28,29 +28,29 @@ dashboards:
   tickets:
     title: Tickets board
     panels:
-      - {panel: table, query: {model: "all | projection $row | items | show id, name, state, its fields, last | as table"}, repeat: {by: {sql: "select distinct projection from item_list order by projection"}}, draw: {columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"]}, state, ..., {name: last, format: ago}], page: 25, search: true, finished: hide}, title: Every projection's items, size: full}
-      - {panel: document, query: {model: "all | where kind = projection and name = ticket | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 2, name: name, columns: [{name: name, format: link, to: projection}, {name: objects, title: items}, {name: not finished}]}}
-      - {panel: graph, query: {model: "all | projection ticket | moves | as graph"}}
-      - {panel: time-chart, query: {model: "all | projection ticket | states | show items | as series"}, draw: {style: stacked}}
-      - {panel: table, title: In the model, query: {model: "all | projection ticket | counted | as table"}}
-      - {panel: table, title: Tickets listed, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
-      - {panel: document, title: Summary, query: {model: "all | item ticket/1 | items | show notes, projection, state, entered, events, first, latest, last, on the diagrams | as document"}, draw: {format: fields, layout: row, columns: [{name: notes, title: ""}, {name: projection, format: link, to: projection}, {name: state, text: "{state}, entered {entered|ago}"}, {name: events, format: number}, {name: latest, text: "{latest}, {last|ago}"}, on the diagrams]}}
+      - {panel: table, query: {model: "all | materialization $row | items | show id, name, state, its fields, last | as table"}, repeat: {by: {sql: "select distinct materialization from item_list order by materialization"}}, draw: {columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"]}, state, ..., {name: last, format: ago}], page: 25, search: true, finished: hide}, title: Every materialization's items, size: full}
+      - {panel: document, query: {model: "all | where kind = materialization and name = ticket | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 2, name: name, columns: [{name: name, format: link, to: materialization}, {name: objects, title: items}, {name: not finished}]}}
+      - {panel: graph, query: {model: "all | materialization ticket | moves | as graph"}}
+      - {panel: time-chart, query: {model: "all | materialization ticket | states | show items | as series"}, draw: {style: stacked}}
+      - {panel: table, title: In the model, query: {model: "all | materialization ticket | counted | as table"}}
+      - {panel: table, title: Tickets listed, query: {model: "all | materialization ticket | items | show id, state, its fields | as table"}, draw: {page: 25}, size: full}
+      - {panel: document, title: Summary, query: {model: "all | item ticket/1 | items | show notes, materialization, state, entered, events, first, latest, last, on the diagrams | as document"}, draw: {format: fields, layout: row, columns: [{name: notes, title: ""}, {name: materialization, format: link, to: materialization}, {name: state, text: "{state}, entered {entered|ago}"}, {name: events, format: number}, {name: latest, text: "{latest}, {last|ago}"}, on the diagrams]}}
       - {panel: document, title: "Why isn't this done?", query: {model: "all | item ticket/1 | items | show waiting, next, why, evidence | as document"}, draw: {format: fields}}
       - {panel: table, title: Its relations, query: {preset: item-relations, item: ticket/1}, quiet: true}
       - {panel: document, title: Fields, query: {model: "all | item ticket/1 | items | fields | as document"}, draw: {format: fields}}
       - {panel: log, query: {model: "all | item ticket/1 | items | events | where not type ~ claude.* | as log"}, draw: {changes: true, page: 25}}
-      - {panel: table, title: Its fields, query: {model: "all | projection ticket | as schema"}, draw: {columns: [{name: field, format: code}, type, fold, filled, {name: spread, format: histogram}, holds, description], emphasis: key}}
+      - {panel: table, title: Its fields, query: {model: "all | materialization ticket | as schema"}, draw: {columns: [{name: field, format: code}, type, fold, filled, {name: spread, format: histogram}, holds, description], emphasis: key}}
       - {panel: bars, title: How it compares, query: {model: "all | item ticket/1 | items | compare | as table"}, draw: {category: state, range: [p50, p90], mark: took, format: duration, columns: [{name: took, title: it}, p50, p90, {name: now, title: ""}]}}
       - {panel: time-chart, title: "Its events over time, by kind", query: {model: "all | item ticket/1 | items | buckets | as series"}, draw: {stack: stacked, range: series}}
 """
-COUNTED = {"stocks:\n": "stocks:\n  open-tickets:\n    sensor: {projection: ticket, state: [opened, working]}\n",
+COUNTED = {"stocks:\n": "stocks:\n  open-tickets:\n    sensor: {materialization: ticket, state: [opened, working]}\n",
            "goals:\n": "goals:\n  few-tickets: {stock: open-tickets, hold: \"< 10\"}\n",   # a stock that counts tickets
            "        values: [opened, working, done]\n": "        values: [opened, working, done]\n    show: [title]\n"}
 
 
 def counted(text: str) -> str:
     for old, new in COUNTED.items():
-        assert old in text, old                      # (the projection's text changed: say so, not a missing column)
+        assert old in text, old                      # (the materialization's text changed: say so, not a missing column)
         text = text.replace(old, new, 1)
     return text
 
@@ -75,12 +75,12 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     for kind in KINDS:
         pg.locator(f".panel.panel-kind-{kind}").first.wait_for(timeout=WAIT)
     pg.locator(".panel[aria-label='Tickets listed'] table tbody tr").first.wait_for(timeout=WAIT)
-    # every projection's items: a table repeated by projection, each with its own columns (its fields)
-    each = pg.locator(".panel-kind-table[aria-label^=\"Every projection's items\"]", has_text="ticket/1")
+    # every materialization's items: a table repeated by materialization, each with its own columns (its fields)
+    each = pg.locator(".panel-kind-table[aria-label^=\"Every materialization's items\"]", has_text="ticket/1")
     each.locator("table tbody tr").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log .history-entry").first.wait_for(timeout=WAIT)
     pg.locator(".panel-kind-log .history-move").first.wait_for(timeout=WAIT)
-    fields = pg.locator(".panel[aria-label='Its fields'] tbody tr", has_text="title")   # (projection-fields, deleted)
+    fields = pg.locator(".panel[aria-label='Its fields'] tbody tr", has_text="title")   # (materialization-fields, deleted)
     fields.first.wait_for(timeout=WAIT)
     assert "3" in fields.first.inner_text().split("\t")                           # filled in its 3 objects
     pg.locator(".panel[aria-label='Its events over time, by kind'] rect.tc-bar").first.wait_for(timeout=WAIT)      # its events over its life
@@ -88,22 +88,22 @@ def test_every_items_kind_draws_on_a_declared_dashboard(browser, board):
     why = pg.locator(".panel[aria-label=\"Why isn't this done?\"]")                # ticket/1 is working: waiting, why
     why.locator("[data-field=waiting] dd").wait_for(timeout=WAIT)
     assert why.locator("[data-field=why] dd").inner_text()
-    pg.locator(".panel[aria-label='Summary'] [data-field=projection] a[href='/ticket']").wait_for(timeout=WAIT)
+    pg.locator(".panel[aria-label='Summary'] [data-field=materialization] a[href='/ticket']").wait_for(timeout=WAIT)
     pg.locator(".panel[aria-label='Fields'] [data-field=title]").wait_for(timeout=WAIT)
     assert "Nothing is recorded" not in pg.locator("#main").inner_text()
     assert settled(pg, 2500) == []
     pg.close()
 
 
-def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
-    for old, new in (("/items/ticket?state=opened", "**/ticket?var-state=opened"), ("/items?projection=ticket", "**/ticket"),
+def test_the_old_items_addresses_lead_to_each_materializations_own(browser, board):
+    for old, new in (("/items/ticket?state=opened", "**/ticket?var-state=opened"), ("/items?materialization=ticket", "**/ticket"),
                      ("/items", "**/overview")):
         pg = opened(browser, board + old)
         pg.wait_for_url(new, timeout=WAIT)
         assert settled(pg, 500) == []
         pg.close()
     pg = opened(browser, board + "/tickets")                         # its states, on another dashboard: drawn, and a state leads to its list
-    g = pg.locator(".panel-kind-graph .state-graph")               # (the graph of projection P | moves | as graph)
+    g = pg.locator(".panel-kind-graph .state-graph")               # (the graph of materialization P | moves | as graph)
     more = pg.locator("section.dash-row[data-row=solver-more].is-folded .dash-row-fold")   # (the page seen before: its
     pg.locator(".panel-kind-graph .state-graph .sg-edge, section.dash-row[data-row=solver-more].is-folded").first.wait_for(
         timeout=WAIT)                                               #  solved layout, remembered, may fold the graph)
@@ -127,7 +127,7 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
     pg.close()
 
 
-def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
+def test_the_materialization_page_draws_its_panels_and_keeps_its_filters_in_the_address(browser, board):
     pg = opened(browser, board + "/ticket")
     pg.locator("[data-panel=summary] .page-head h1").wait_for(timeout=WAIT)   # the page is all panels
     for kind in ("document", "graph", "table"):
@@ -142,7 +142,7 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     said = now.locator("[data-says]")
     said.wait_for(timeout=WAIT)
     assert re.fullmatch(r"1 reached done, median \S+ · process map", said.inner_text()), said.inner_text()
-    assert said.locator("a").get_attribute("href") == "/diagrams?view=process&projections=ticket"
+    assert said.locator("a").get_attribute("href") == "/diagrams?view=process&materializations=ticket"
     items = pg.locator(".panel-kind-table[data-panel=items]")                     # its items: a table of them
     over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query
     over.locator("svg path, p").first.wait_for(timeout=WAIT)
@@ -154,7 +154,7 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
         pg.locator(f".panel[data-panel={panel}] .panel-body canvas, .panel[data-panel={panel}] .panel-body svg").first.wait_for(timeout=WAIT)
     assert pg.locator(".panel[data-panel=events] .panel-title").inner_text() == "Events per minute, by type of event"
     pg.locator(".panel-kind-bars[data-panel=stays] tr[data-state]").first.wait_for(timeout=WAIT)
-    assert pg.locator(".panel-kind-projection-definition").count() == 0           # the YAML shows it: not drawn by default
+    assert pg.locator(".panel-kind-materialization-definition").count() == 0           # the YAML shows it: not drawn by default
     items.locator("table tbody tr").first.wait_for(timeout=WAIT)
     assert items.locator("table tbody tr").count() == 2                            # ticket/3 is done: hidden
     assert items.locator("th").all_inner_texts()[:3] == ["item", "state", "title"]  # its fields, as it shows them

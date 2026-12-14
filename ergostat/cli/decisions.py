@@ -1,6 +1,6 @@
 """``ergostat decisions``, ``ergostat corrections`` and ``ergostat context``: the owner's intent kept as items
 (``ergostat.decision``, ``ergostat.correction``), proposed by the extractor or a person and decided by the
-owner; and the projections that put the confirmed ones at the start of a session."""
+owner; and the materializations that put the confirmed ones at the start of a session."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The leases on items, as measures (SPEC §9.5): ``ergostat.leases.*``, each narrowed to one projection or one block by
+"""The leases on items, as measures (SPEC §9.5): ``ergostat.leases.*``, each narrowed to one materialization or one block by
 ``@NAME``. ``held``, ``dead`` and ``overdue`` are levels, now; ``expired`` counts the expiries over the last day. A
 sensor reads one (``builtin: ergostat.leases.expired``) on a stock or an auxiliary, so a goal can hold it: the
 watchdog loop, drawn."""
@@ -16,9 +16,9 @@ DAY = 86400.0
 
 
 def query(p, type: str, **kw) -> list[dict]:
-    """``projections.query`` (imported here: it imports this package's EXPIRED)."""
-    from ..spec import projections
-    return projections.query(p, type, **kw)
+    """``materializations.query`` (imported here: it imports this package's EXPIRED)."""
+    from ..spec import materializations
+    return materializations.query(p, type, **kw)
 
 
 def _kinds(spec: Spec, who: str | None) -> list[str]:
@@ -49,9 +49,9 @@ def counts(p, spec: Spec, who: str | None = None, now: float | None = None) -> d
     kinds = set(_kinds(spec, who))
     evs = [e for e in query(p, EXPIRED, n=None, since=now - DAY, until=now)
            if not (by_block and (e.get("data") or {}).get("block") != who)
-           and ((e.get("data") or {}).get("projection") in kinds if (e.get("data") or {}).get("projection")
-                else any(k.name in kinds for k in its.projections_of(spec, e.get("item") or "")))]
-    void = refused_expiries(p.events, spec, evs, items=seen)      # (the items just projected: none folded again)
+           and ((e.get("data") or {}).get("materialization") in kinds if (e.get("data") or {}).get("materialization")
+                else any(k.name in kinds for k in its.materializations_of(spec, e.get("item") or "")))]
+    void = refused_expiries(p.events, spec, evs, items=seen)      # (the items just materialized: none folded again)
     out["expired"] = sum(1 for e in evs if e["id"] not in void)
     return {k: float(v) for k, v in out.items()}
 

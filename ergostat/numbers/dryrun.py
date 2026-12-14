@@ -1,5 +1,5 @@
 """The whole-model dry run: the hard interlock before modelling writes any change to the model's files (the owner,
-2026-12-02: modelling may delete and modify projections, stocks and flows, but safely; "it must be impossible for
+2026-12-02: modelling may delete and modify materializations, stocks and flows, but safely; "it must be impossible for
 modelling to write YAML that does not compile or check").
 
 A change's new texts are put over the model's files **in memory** (``spec.load.texts``: every other file read as it is
@@ -9,9 +9,9 @@ on disk, so the whole model, every include and template use, is what is compiled
    be kept apart, things with no address);
 2. **checked** as ``ergostat check`` checks it: its errors, and a metric name the model's parts would now take from a
    sensor's free series (``metric-clash``, when there is a metrics store);
-3. its **dependents** resolved: every stock, flow and auxiliary counting a projection's items, every goal on them, and
-   every dashboard and page naming a projection still find it (a projection taken away while something still reads
-   it; a state a sensor counts taken from its projection's states).
+3. its **dependents** resolved: every stock, flow and auxiliary counting a materialization's items, every goal on them, and
+   every dashboard and page naming a materialization still find it (a materialization taken away while something still reads
+   it; a state a sensor counts taken from its materialization's states).
 
 Anything in 2 that the model as it is did not have already (an error is the same error wherever it is written:
 ``modelwrite.key``), and anything in 3, refuses the change with the reasons (``Refused``), and nothing is written. A
@@ -128,12 +128,12 @@ def _free(p) -> list[dict]:
     return m.free()
 
 
-def _projections(spec) -> set[str]:
+def _materializations(spec) -> set[str]:
     return {n for n in (getattr(spec, "items", None) or {}) if not n.startswith("ergostat.")}
 
 
 def _readers(spec):
-    """``(ref, sensor)`` for every stock, flow and auxiliary counting a projection's items."""
+    """``(ref, sensor)`` for every stock, flow and auxiliary counting a materialization's items."""
     for kind, table in (("stock", getattr(spec, "stocks", None)), ("flow", getattr(spec, "flows", None)),
                         ("auxiliary", getattr(spec, "auxiliaries", None))):
         for n, x in (table or {}).items():
@@ -147,18 +147,18 @@ def _named(text: str, name: str) -> int:
 
 
 def dependents(before_spec, after_spec) -> list[str]:
-    """What read a projection before and no longer resolves after: a part counting items of a projection taken away
-    (or of a state taken from it), a goal on such a part, a dashboard or page still naming a projection taken away.
+    """What read a materialization before and no longer resolves after: a part counting items of a materialization taken away
+    (or of a state taken from it), a goal on such a part, a dashboard or page still naming a materialization taken away.
     Each in a few words."""
     if before_spec is None or after_spec is None:
         return []
-    gone = _projections(before_spec) - _projections(after_spec)
+    gone = _materializations(before_spec) - _materializations(after_spec)
     out: list[str] = []
     hit: set[str] = set()
     for ref, s in _readers(after_spec):
         kind = s.items.get("kind")
         if kind in gone:
-            out.append(f"{ref} counts the items of projection {kind}, which this change takes away")
+            out.append(f"{ref} counts the items of materialization {kind}, which this change takes away")
             hit.add(ref)
             continue
         k_a = (after_spec.items or {}).get(kind)
@@ -170,7 +170,7 @@ def dependents(before_spec, after_spec) -> list[str]:
         lost = [w for w in want if states_a and w not in states_a and w in states_b]
         if lost:
             out.append(f"{ref} counts the {kind} items in {', '.join(map(str, lost))}, a state this change takes from "
-                       f"projection {kind}")
+                       f"materialization {kind}")
             hit.add(ref)
     for g, x in (getattr(after_spec, "goals", None) or {}).items():
         of = str(getattr(x, "of", "") or "")
@@ -183,7 +183,7 @@ def dependents(before_spec, after_spec) -> list[str]:
                 text = repr(d)
                 for name in sorted(gone):
                     if _named(text, name) and _named(text, name) >= _named(repr(was.get(n, "")), name) > 0:
-                        out.append(f"{what[:-1]} {n} names projection {name}, which this change takes away")
+                        out.append(f"{what[:-1]} {n} names materialization {name}, which this change takes away")
     return out
 
 
@@ -211,7 +211,7 @@ def said(got: dict, what: str = "the change") -> str:
         out.append(f"the model it leaves would have errors check did not have before ({len(new)}): "
                    + "; ".join(new[:4]) + (f"; and {len(new) - 4} more" if len(new) > 4 else ""))
     if deps:
-        out.append(f"what reads its projections would no longer resolve ({len(deps)}): "
+        out.append(f"what reads its materializations would no longer resolve ({len(deps)}): "
                    + "; ".join(deps[:4]) + (f"; and {len(deps) - 4} more" if len(deps) > 4 else ""))
     return f"{what}: refused by the dry run on the whole model: " + "; and ".join(out)
 

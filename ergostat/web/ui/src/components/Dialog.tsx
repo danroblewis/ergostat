@@ -4,7 +4,7 @@ import {
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ESCAPE, useEscape } from "../lib/escape";
 import { AGENT, GOAL, type PageName } from "../lib/pages";
-import { idOf, isProjection, keyOf, projectionsOfId } from "../lib/routes";
+import { idOf, isMaterialization, keyOf, materializationsOfId } from "../lib/routes";
 import { resolve } from "../lib/systemRoutes";
 import { kindOf } from "../lib/designs";
 import { ownOf, useDashboards } from "../state/dashboards";
@@ -230,7 +230,7 @@ export function targetOf(value: string): { path: string; id: string } | { proble
 
 /** The page a dialog's path names and what it binds: its page of one thing (an agent, a goal, an item), as Resolve.tsx
  *  draws it there. */
-type Place = { page: PageName; projection: string; key: string; bind: Record<string, string>; thing: string;
+type Place = { page: PageName; materialization: string; key: string; bind: Record<string, string>; thing: string;
   /** a dashboard the model declares in that page's place (its own show, or a `page:` one) */
   declared?: string };
 
@@ -244,31 +244,31 @@ function usePlace(path: string): Place | null | undefined {
   const { table, list, items, kinds } = useDashboards();
   if (!table || !list) return undefined;
   const at = resolve(table, path);
-  const item = (projection: string | undefined, id: string, system: string): Place => {
-    const key = projection ? keyOf(projection, id) : id;
-    return { page: id.startsWith("session/") ? "session" : "item", projection: projection || "", key, thing: id,
-      bind: { system, item: id, ...(projection ? { projection } : {}), ...traceAgent(id) },
-      declared: !projection || own(projection, key) ? undefined : ownOf(list, projection, "show")?.name ?? template("item") };
+  const item = (materialization: string | undefined, id: string, system: string): Place => {
+    const key = materialization ? keyOf(materialization, id) : id;
+    return { page: id.startsWith("session/") ? "session" : "item", materialization: materialization || "", key, thing: id,
+      bind: { system, item: id, ...(materialization ? { materialization } : {}), ...traceAgent(id) },
+      declared: !materialization || own(materialization, key) ? undefined : ownOf(list, materialization, "show")?.name ?? template("item") };
   };
   const template = (page: string) => list.find((d) => d.page === page)?.name;
-  const own = (projection: string, key: string) => !!items[projection]?.[key] || (!!kindOf(key) && !!kinds[projection]?.[kindOf(key)!]);
-  if (!at) {               // an item at /item/ID (one no scope holds, as a run's), or under one of ergostat's own projections
+  const own = (materialization: string, key: string) => !!items[materialization]?.[key] || (!!kindOf(key) && !!kinds[materialization]?.[kindOf(key)!]);
+  if (!at) {               // an item at /item/ID (one no scope holds, as a run's), or under one of ergostat's own materializations
     const [head = "", ...rest] = path.split("/").filter(Boolean);
     if (head === "item" && rest.length) {
-      const id = rest.join("/"), ks = projectionsOfId(id);
+      const id = rest.join("/"), ks = materializationsOfId(id);
       return item(ks.length === 1 ? ks[0].name : undefined, id, "");
     }
-    if (isProjection(head) && rest.length) return item(head, idOf(head, rest.join("/")), "");
+    if (isMaterialization(head) && rest.length) return item(head, idOf(head, rest.join("/")), "");
     return null;
   }
   if (at.redirect) return null;
   const system = at.scope ?? "";
   if (at.kind === "agent") {
-    return { page: "agent", projection: AGENT, key: at.name, thing: at.name,
+    return { page: "agent", materialization: AGENT, key: at.name, thing: at.name,
       bind: { system, agent: at.name, item: `${AGENT}/${at.name}` }, declared: own(AGENT, at.name) ? undefined : template("agent") };
   }
   if (at.kind === "goal") {
-    return { page: "goal", projection: GOAL, key: at.name, thing: at.name,
+    return { page: "goal", materialization: GOAL, key: at.name, thing: at.name,
       bind: { system, goal: at.name, item: `${GOAL}/${at.name}` }, declared: own(GOAL, at.name) ? undefined : template("goal") };
   }
   if (at.kind === "item" && at.id) return item(at.name, at.id, system);
@@ -300,7 +300,7 @@ function Target({ value, title, close, onSize }: { value: string; title: string;
 type PanelsProps = { place: Place; id: string; page: string; title: string; close: () => void; onSize: (s: string, modal?: boolean) => void };
 
 function DesignPanels(p: PanelsProps) {
-  const { def } = usePage(p.place.page, p.place.projection, p.place.key);
+  const { def } = usePage(p.place.page, p.place.materialization, p.place.key);
   return <OnePanel {...p} panels={def.panels} variables={def.variables} />;
 }
 

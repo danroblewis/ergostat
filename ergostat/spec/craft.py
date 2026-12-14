@@ -3,12 +3,12 @@ professional in its discipline would have drawn it, beyond being correct. ``chec
 ``note``): never an error, never counted with the findings, but work for the modelling subsystem like any finding
 (``numbers/requests.py``), each with the part it is about and why.
 
-- ``no-description``: a stock, flow, auxiliary, parameter, goal, block, projection or agent with no description (the
+- ``no-description``: a stock, flow, auxiliary, parameter, goal, block, materialization or agent with no description (the
   diagrams show nothing when a reader clicks it);
 - ``no-equation``: a flow between two stocks with no equation nor declared rate (replayed, never projected);
 - ``collector-undescribed``: a sensor that reads the outside (``run:``, ``query:``) with no description (the Blocks
   view titles the collector with its command);
-- ``event-names-mixed``: a projection whose events are not all ``PROJECTION.verb-past`` (not one with a
+- ``event-names-mixed``: a materialization whose events are not all ``MATERIALIZATION.verb-past`` (not one with a
   ``query:`` reading more than its ids: its kinds of event name an outside log's, which ergostat does not name);
 - ``queue-goal-tolerance``: a goal served by a block that takes the items its stock counts, with a tolerance (or a
   setpoint above 0) that lets items wait unseen, since the block runs only while the goal is off;
@@ -31,8 +31,8 @@ Placing agents (MODELLING-WELL.md, *Placing agents*; ``spec/placement.py``), adv
 Aggregate, not per object (a system dynamics model is not a discrete-event simulation; MODELLING-WELL.md §1): each
 suggests a refactor and never proposes removing anything (quiet is not absent: ``numbers/exercised.py``).
 
-- ``one-object-stock``: a stock that can only be 0 or 1 because it reads one object's state: a ``projection:`` sensor
-  whose ``where:`` pins the projection's whole key (or its ``id``), so one object at most matches; or, where the sensor
+- ``one-object-stock``: a stock that can only be 0 or 1 because it reads one object's state: a ``materialization:`` sensor
+  whose ``where:`` pins the materialization's whole key (or its ``id``), so one object at most matches; or, where the sensor
   is a command, a query or a daemon whose structure says nothing, a record that has read only 0 and 1. The record
   must not have read it past 1 over a meaningful span, and the extreme-conditions runs (``numbers/extremes.peaks``)
   must not push it past 1: a **dormant** stock (empty most of the time, filling when a valve fails) can, and is not
@@ -76,15 +76,15 @@ def past(verb: str) -> bool:
 
 
 def canonical(kind: str, event: str, state: str) -> str:
-    """The event type a move into ``state`` reads best as: the projection, then the state (when it reads as a past tense),
-    else the event's own verb made the projection's."""
+    """The event type a move into ``state`` reads best as: the materialization, then the state (when it reads as a past tense),
+    else the event's own verb made the materialization's."""
     tail = event.split(".")[-1]
     verb = state if past(state) else tail
     return f"{kind}.{verb}"
 
 
 def event_forms(spec: Spec, kind: str) -> list[tuple[str, str, str]]:
-    """The events of a projection not written ``PROJECTION.verb-past``: ``(event, state, the name it reads best as)``."""
+    """The events of a materialization not written ``MATERIALIZATION.verb-past``: ``(event, state, the name it reads best as)``."""
     k = spec.items[kind]
     out = []
     for ev, st in k.on.items():
@@ -102,14 +102,14 @@ def notes(spec: Spec, say) -> None:
     for _sec, kind, table in (("stocks", "stock", spec.stocks), ("flows", "flow", spec.flows),
                              ("auxiliaries", "auxiliary", spec.auxiliaries), ("parameters", "parameter", spec.parameters),
                              ("goals", "goal", spec.goals), ("blocks", "block", spec.blocks),
-                             ("projections", "projection", {n: k for n, k in spec.items.items() if not n.startswith("ergostat.")}),
+                             ("materializations", "materialization", {n: k for n, k in spec.items.items() if not n.startswith("ergostat.")}),
                              ("agents", "agent", spec.agents)):
         for n, x in table.items():
             if _made(x) or _said(x) or getattr(x, "implied", False):
                 continue
             say("no-description", f"{kind} {n}: no description, so the diagrams show nothing when a reader clicks it: "
                 f"one line a newcomer can read without the YAML, in the world's words"
-                + (" (for a flow, what decides it)" if kind == "flow" else ""), getattr(x, "where", None), f"projections.{n}" if kind == "projection" else f"{kind}.{n}")
+                + (" (for a flow, what decides it)" if kind == "flow" else ""), getattr(x, "where", None), f"materializations.{n}" if kind == "materialization" else f"{kind}.{n}")
     for n, f in spec.flows.items():
         if _made(f) or not (f.source and f.target) or f.equation is not None or f.rate is not None:
             continue
@@ -134,8 +134,8 @@ def notes(spec: Spec, say) -> None:
         odd = event_forms(spec, kind)
         if odd:
             said = ", ".join(f"{e} → {c}" for e, _, c in odd[:6]) + ("…" if len(odd) > 6 else "")
-            say("event-names-mixed", f"projection {kind}: {len(odd)} of its {len(k.on)} event types are not {kind}.verb-past "
-                f"(the projection, then what happened): {said}", k.where, f"projections.{kind}")
+            say("event-names-mixed", f"materialization {kind}: {len(odd)} of its {len(k.on)} event types are not {kind}.verb-past "
+                f"(the materialization, then what happened): {said}", k.where, f"materializations.{kind}")
     for n, b in spec.blocks.items():
         by = [c.name for c in spec.commanders_of(n) if c.implied]
         if _made(b) or not (b.every or b.cron) or not b.machine or not by or b.takes or b.on:
@@ -185,17 +185,17 @@ def notes(spec: Spec, say) -> None:
                 f"the items {st.name} counts and run{'s' if len(takers) == 1 else ''} only while the goal is off, so with "
                 f"{why} items wait unseen before anyone looks. Hold a queue at \"<= 0\" with tolerance: 0; a tolerance "
                 f"belongs on a level", g.where, f"goal.{n}")
-    alike: dict[tuple, list[str]] = {}               # two projections that may be one: the redesigner's to judge
+    alike: dict[tuple, list[str]] = {}               # two materializations that may be one: the redesigner's to judge
     for n, k in spec.items.items():
         if n.startswith("ergostat.") or _made(k) or not k.key or len(k.states) < 2:
             continue
         alike.setdefault((tuple(k.key), tuple(sorted(k.states)), tuple(sorted(k.declared or {}))), []).append(n)
     for (key, states, _), ns in alike.items():               # (the same key, states and fields: one lifecycle)
         for n in ns[1:]:
-            say("projections-alike", f"projection {n}: the same key ({', '.join(key)}) and the same states "
-                f"({', '.join(states)}) and fields as {ns[0]}: one thing's lifecycle, perhaps, seen as two projections. Merged, "
+            say("materializations-alike", f"materialization {n}: the same key ({', '.join(key)}) and the same states "
+                f"({', '.join(states)}) and fields as {ns[0]}: one thing's lifecycle, perhaps, seen as two materializations. Merged, "
                 f"its chain and its system are one (modelling does not merge them: a redesign may)",
-                spec.items[n].where, f"projections.{n}")
+                spec.items[n].where, f"materializations.{n}")
     from . import placement
     placement.notes(spec, say, _made)                # where agents go: shared context, capacity (spec/placement.py)
     per_object(spec, say)
@@ -207,8 +207,8 @@ def ours(name: str, x) -> bool:
 
 
 def pinned(spec: Spec, st) -> tuple[str, dict] | None:
-    """A stock that counts one object: its ``projection:`` sensor counts (``measure: count``) items whose ``where:`` pins
-    the projection's whole key (each field one value), or its ``id``. ``(projection, the pinned fields)``, else None."""
+    """A stock that counts one object: its ``materialization:`` sensor counts (``measure: count``) items whose ``where:`` pins
+    the materialization's whole key (each field one value), or its ``id``. ``(materialization, the pinned fields)``, else None."""
     for s in st.sensors.values():
         q = s.items or {}
         if not q.get("kind") or q.get("entering") or q.get("leaving") or (q.get("measure") or "count") != "count":
@@ -282,7 +282,7 @@ def per_object(spec: Spec, say, judged: dict | None = None) -> None:
 
 
 def _states_counted(st) -> dict[str, set[str]]:
-    """The projections and states a stock's sensors count (``projection: K, state: S``, a list of states too)."""
+    """The materializations and states a stock's sensors count (``materialization: K, state: S``, a list of states too)."""
     out: dict[str, set[str]] = {}
     for s in st.sensors.values():
         it = s.items or {}
@@ -293,7 +293,7 @@ def _states_counted(st) -> dict[str, set[str]]:
 
 
 def plural(word: str) -> str:
-    """A projection's name as the unit of what a stock of it counts: alert → alerts, inquiry → inquiries."""
+    """A materialization's name as the unit of what a stock of it counts: alert → alerts, inquiry → inquiries."""
     w = word.strip()
     if not w:
         return w

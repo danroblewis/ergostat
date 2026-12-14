@@ -19,7 +19,7 @@ Bible's components, and the Diagram). What is not a model query:
 | current | agent | Its states over time (`state-timeline`) | preset `item-state-timeline` | the preset is itself a model query: `all \| item $item \| items \| spans \| as table`, now written in place (done) |
 | current | agent | Its sessions (`sessions`) | SQL | `all \| where kind = block and name = $agent \| sessions \| as table`: `sessions` lacked only the session's `model` column, now added (done; ordered by when it started, no longer running first) |
 | current | agent | What it knows (`knows`) | SQL | `all \| where kind = block and name = $agent and resident \| show knows, unhandled, waiting on, handoffs, turn \| as document`: new readings of a resident block (from its state item), since `item` takes no id built from words and a variable (done) |
-| current | overview | No projection yet (`no-projection`) | SQL | **kept, an edge case**: the model query has no count of the window's events by source restricted to the system's own blocks (`unexplained` counts what no projection takes, not by source and system). Gap: `$slice \| blocks \| events \| count by source`, with the record's events of a block |
+| current | overview | No materialization yet (`no-materialization`) | SQL | **kept, an edge case**: the model query has no count of the window's events by source restricted to the system's own blocks (`unexplained` counts what no materialization takes, not by source and system). Gap: `$slice \| blocks \| events \| count by source`, with the record's events of a block |
 | v1 | agent, session, model-change item | sessions, daemon, head, state-timeline, draft | SQL | removed with the set |
 | v2 | goal | steps-acted | SQL | removed with the set |
 | v3 | goal | journey | SQL | removed with the set |
@@ -37,7 +37,7 @@ So `current` is 212 model queries and one SQL panel; the alternative sets are th
 2. **A denser page** (Bible 5.7): the page's and the panel head's padding, a table's cell padding and the leading
    tightened; a panel's title the body size, bold. No boxes, chips or cards added.
 3. **The non-model panels converted** as the table says: the agent page's three. The one SQL panel kept is the
-   Overview's *No projection yet* (its gap above).
+   Overview's *No materialization yet* (its gap above).
 4. **The other dashboards removed**, in their own commit, after the screenshots: the designs `v1` to `v5` (their JSON,
    their browser tests), the header's *Design* select and `?design=`. `page-design:` takes only `current`; a removed
    set's name is a finding and `current` is drawn. An owner's own dashboards (`dashboards:`, `pages:`) are untouched.
@@ -50,4 +50,4 @@ So `current` is 212 model queries and one SQL panel; the alternative sets are th
 
 - The Query page stays the place a model query is written; saved, named queries are another track's (savedq), new
   verbs (`focus`, `since`, `forecast`) another's (perspectives).
-- The projection workbench (`/new-projection`) is an editor, not a dashboard: it stays.
+- The materialization workbench (`/new-materialization`) is an editor, not a dashboard: it stays.

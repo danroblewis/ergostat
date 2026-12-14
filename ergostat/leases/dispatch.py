@@ -1,7 +1,7 @@
 """The engine's dispatcher and watchdog for blocks that take items (SPEC §9.5).
 
 - **Dispatch.** For each block that takes items: while nothing commands it, or what commands it is on, every item of
-  its projection in one of its ``at`` states, not held, not put off (``not_before``), and matching its ``where``, is leased
+  its materialization in one of its ``at`` states, not held, not put off (``not_before``), and matching its ``where``, is leased
   to a run of its own, oldest first, while the block's runs in flight (its leases held, from the fold, and the runs
   going here) are fewer than its pool now (``poolnow.py``: its ``pool:``, or its stock's level as the engine last read
   it, at most its ``most``, read in the same hold of the lock as the count and the take). An item put off
@@ -71,7 +71,7 @@ def cycled(b, it, out: dict) -> bool:
 
 
 def terminal(spec, kind: str | None, state: str | None) -> bool:
-    """Whether an item in this state is finished: a dead letter, or in its projection's last state (``dead`` aside)."""
+    """Whether an item in this state is finished: a dead letter, or in its materialization's last state (``dead`` aside)."""
     if state == DEAD:
         return True
     k = spec.items.get(kind or "")
@@ -120,10 +120,10 @@ class Dispatcher:
         return [b for b in spec.blocks.values() if b.takes and b.machine and self.e.own(f"block.{b.name}", spec)]
 
     def kinds(self) -> list[str]:
-        """The projections whose leases are watched: every projection of the model's own (a lease outlives the block that took it),
-        of the engine's shard (SPEC §9.8: a projection is in the shard of the blocks that take it, else of its system)."""
+        """The materializations whose leases are watched: every materialization of the model's own (a lease outlives the block that took it),
+        of the engine's shard (SPEC §9.8: a materialization is in the shard of the blocks that take it, else of its system)."""
         spec = self.spec
-        return [k for k in spec.items if own_kind(k) and self.e.own(f"projection.{k}", spec)]
+        return [k for k in spec.items if own_kind(k) and self.e.own(f"materialization.{k}", spec)]
 
     # ---- the clock
 
@@ -203,7 +203,7 @@ class Dispatcher:
         if pool is None or (pool > 0 and (inline or self.flying(b, it.id) < pool)):
             return False
         self.p.events.add(ENDED, item=it.id, source=SOURCE, causedby=run,
-                          data={"projection": it.kind, "run": run, "fence": fence, "how": "nack", "why": why, "count": False,
+                          data={"materialization": it.kind, "run": run, "fence": fence, "how": "nack", "why": why, "count": False,
                                 **self.after(it, lease, False)})
         self.e.say(f"{b.name}: gave {it.id} back at once: {why}")
         return True
@@ -211,8 +211,8 @@ class Dispatcher:
     # ---- dispatch
 
     def items_of(self, kind: str) -> tuple[list, object]:
-        """A projection's items a look needs, the latest first: those in a state a block takes from, and those held (every
-        item of the projection, read whole, when the record has no item index); and the index they were read from."""
+        """A materialization's items a look needs, the latest first: those in a state a block takes from, and those held (every
+        item of the materialization, read whole, when the record has no item index); and the index they were read from."""
         ix = self.kept.ix if not self.stale else self.kept.follow(self.p.events, self.spec, self.kinds, lambda: self.blocks)
         if ix is None:
             return its.project(self.p.events, self.spec, kind, transcript=False), None
@@ -421,7 +421,7 @@ class Dispatcher:
                 return None                                       # reserved here, before its lease is written (SPEC §2a)
             bounds.hold(self.e, key, b)
             self.ours.add(run)                                    # (before its write: a lease of ours is never missed)
-        data = {"item": it.id, "projection": it.kind, "run": run, "block": b.name, "fence": fence, "ttl": t["ttl"], "max": t["attempts"],
+        data = {"item": it.id, "materialization": it.kind, "run": run, "block": b.name, "fence": fence, "ttl": t["ttl"], "max": t["attempts"],
                 "back": it.state, "tier": t["tier"], "attempt": int(lease.get("attempts") or 0) + 1, "engine": self.me,
                 **({"on": list(on)} if on else {})}             # (a lane on top of these: leases/lanes.py)
         spec = self.spec
@@ -465,7 +465,7 @@ class Dispatcher:
                 self.e.running.discard(key)
             return None
         self.e.say(f"{b.name}: took {it.id} (lease {fence}, {t['ttl'] / 60:g} min)")
-        item = {"id": it.id, "projection": it.kind, "state": it.state, "fields": {k: v for k, v in it.fields.items() if k != "lease"}}
+        item = {"id": it.id, "materialization": it.kind, "state": it.state, "fields": {k: v for k, v in it.fields.items() if k != "lease"}}
         given = {"fence": fence, "ttl": t["ttl"], "expires": got.get("expires"), "attempt": int(lease.get("attempts") or 0) + 1,
                  "attempts": t["attempts"], "tier": t["tier"], "back": it.state, **({"on": list(on)} if on else {})}
         with self.e.lock:
@@ -543,12 +543,12 @@ class Dispatcher:
             self.renew(item, run, fence, "taken up", b.takes.kind if b.takes else None)
 
     def renew(self, item: str, run: str, fence: int, seen: str, kind: str | None = None) -> None:
-        """The lease on projection ``kind``'s item renewed (a block's ``takes:`` names the projection its leases are on)."""
+        """The lease on materialization ``kind``'s item renewed (a block's ``takes:`` names the materialization its leases are on)."""
         it = its.one(self.p.events, self.spec, item, kind)
         lease = held(it.fields) if it else None
         if lease and lease.get("holder") == run and lease.get("fence") == fence:
             self.p.events.add(RENEWED, item=item, source=SOURCE, data={"run": run, "fence": fence, "seen": seen,
-                                                                       **({"projection": kind} if kind else {})})
+                                                                       **({"materialization": kind} if kind else {})})
 
     def taken_up_ended(self, block: str, item: str | None, run: str) -> None:
         with self.lock:
@@ -587,7 +587,7 @@ class Dispatcher:
         (``failing``): the watchdog ends it."""
         self.ending.setdefault(run, (b, item, fence, out, time.time()))
         seq = self.p.events.last_seq()
-        kind = b.takes.kind if b.takes else None               # (the projection its lease is on)
+        kind = b.takes.kind if b.takes else None               # (the materialization its lease is on)
         it = its.one(self.p.events, self.spec, item, kind)
         if until is None:
             until = float(((held(it.fields) if it else None) or {}).get("expires") or 0) - self.e.lock_wait
@@ -621,7 +621,7 @@ class Dispatcher:
         if not lease or lease.get("fence") != fence or lease.get("holder") != run:
             self.ours.discard(run)                       # (ended already: expired, or given back from outside)
             return None
-        data = {"projection": it.kind, "run": run, "fence": fence, "exit": out.get("exit"),
+        data = {"materialization": it.kind, "run": run, "fence": fence, "exit": out.get("exit"),
                 **({"note": out["note"]} if out.get("note") else {})}
         nack = out.get("nack")
         stopping = self.e.stop.is_set() or out.get("stopped")
@@ -672,7 +672,7 @@ class Dispatcher:
 
     def after(self, it, lease: dict, counted: bool, stays: str | None = None) -> dict:
         """What a lease's end says of its item, for what holds a resource as long as the lease (SPEC §9.5): the item,
-        the state it is left in, and whether that is terminal (its projection's last state, or a dead letter), so a
+        the state it is left in, and whether that is terminal (its materialization's last state, or a dead letter), so a
         working copy can be cleaned, or kept while the item waits (under review, back in the queue)."""
         if stays is None:
             n = int(lease.get("attempts") or 0) + (1 if counted else 0)
@@ -762,7 +762,7 @@ class Dispatcher:
         seen = self.activity(it.id, lease)
         if seen is not None and seen > now - ttl:
             self.p.events.add(RENEWED, item=it.id, source=SOURCE, at=seen,
-                              data={"projection": it.kind, "run": lease["holder"], "fence": lease["fence"],
+                              data={"materialization": it.kind, "run": lease["holder"], "fence": lease["fence"],
                                     "seen": "activity"})
             return
         key = (it.id, lease["fence"], lease.get("expires"))     # (renewed since: a first look again)
@@ -788,7 +788,7 @@ class Dispatcher:
         if counted and (fault := self.groups.fault(b, fresh.fields)):    # (its group held: no attempt spent)
             counted = False
         ev = self.p.events.add(EXPIRED, item=it.id, source=SOURCE,
-                               data={"projection": it.kind, "run": lease["holder"], "fence": lease["fence"],
+                               data={"materialization": it.kind, "run": lease["holder"], "fence": lease["fence"],
                                      "block": lease.get("block"),
                                      "silent": round(silent, 1), "ttl": ttl, "expires": lease.get("expires"),
                                      **({} if counted else {"count": False}), **({"fault": fault} if fault else {}),

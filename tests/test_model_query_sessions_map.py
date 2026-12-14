@@ -1,8 +1,8 @@
 """The last two old panel kinds' gaps as the model query's (round 7 of deleting old panel kinds): an item's AI sessions
 (``item I | sessions``: a session itself, a run's, an agent's latest run's, as sessionlog.sessions_of finds them; the
 `events` kind's ``sessions: $item`` replaced by a transcript of ``item $item | sessions | events``), and what the
-process map makes of each projection (``drawn``, ``read since``, ``capped``: the map of the system the query starts
-from, the diagram's own answer, never a second read; the `diagram-projections` kind replaced by a table of them)."""
+process map makes of each materialization (``drawn``, ``read since``, ``capped``: the map of the system the query starts
+from, the diagram's own answer, never a second read; the `diagram-materializations` kind replaced by a table of them)."""
 
 from __future__ import annotations
 
@@ -43,8 +43,8 @@ def test_an_items_sessions_are_an_agents_latest_runs_a_sessions_own_and_none_of_
     assert none["events"] == [] and "error" not in none
 
 
-def test_a_projections_place_on_the_process_map_is_read_from_the_map(chirp):
-    got = ask(chirp, "$system | where kind = projection and drawn | show name, objects, drawn, read since, capped "
+def test_a_materializations_place_on_the_process_map_is_read_from_the_map(chirp):
+    got = ask(chirp, "$system | where kind = materialization and drawn | show name, objects, drawn, read since, capped "
                      "| as table", {"system": ""})
     assert not got.get("error"), got
     rs = {r["name"]: r for r in rows(got)}
@@ -53,5 +53,5 @@ def test_a_projections_place_on_the_process_map_is_read_from_the_map(chirp):
     assert time.time() - 3600 - 600 < rs["task"]["read since"] < time.time() - 3000   # (the window's start, an hour)
     assert rs["task"]["capped"] is None
     assert got["readings"]["drawn"] == "computed"
-    own = ask(chirp, "all | where kind = projection and name = ergostat.inbox | show drawn, read since | as table")
-    assert rows(own) == [{"id": "projection.ergostat.inbox", "drawn": None, "read since": None}]
+    own = ask(chirp, "all | where kind = materialization and name = ergostat.inbox | show drawn, read since | as table")
+    assert rows(own) == [{"id": "materialization.ergostat.inbox", "drawn": None, "read since": None}]

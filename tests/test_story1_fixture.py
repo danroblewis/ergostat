@@ -109,7 +109,7 @@ def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seede
     from ergostat.datasources import sql
     p, now = seeded
     w = {"since": now - 900, "until": time.time(), "step": 60}
-    _, spans = sql.rows(p, p.model.spec, "select entered, \"left\" from item_spans where projection = "
+    _, spans = sql.rows(p, p.model.spec, "select entered, \"left\" from item_spans where materialization = "
                         "'ergostat.unexplained'", w, 10)
     assert spans and all(left is None or left >= entered for entered, left in spans)
     # (design v3's Little's law panel, removed with the design on 2026-12-05: its model query kept here)
@@ -125,14 +125,14 @@ def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seede
     assert any(r["step"] == "before Draft" for r in got)          # (the step the model names: modelling's process)
 
 
-def test_a_projection_being_drafted_is_named_by_the_projection_its_change_drafts(seeded):
+def test_a_materialization_being_drafted_is_named_by_the_materialization_its_change_drafts(seeded):
     """The pending frames (v1 and v3's Diagrams): instance and volume, as their model changes draft them, each with its
     source on a line of its own; rds-feed's, not drafted yet, by its source; never an item's hash."""
     from ergostat.modelquery.answer import answer
     from ergostat.web.server import Live
     p, now = seeded
     got = answer(Live(p), p, "all | drop where internal | as dynamics", {}, now - 900, now, 60, time.monotonic() + 30)
-    by = {x["projection"]: x for x in got["pending"]}
+    by = {x["materialization"]: x for x in got["pending"]}
     assert {"instance", "volume", "source: rds-feed"} <= set(by), list(by)
     assert by["instance"]["source"] == "source: ec2-feed" and by["volume"]["source"] == "source: ebs-feed"
     assert "source" not in by["source: rds-feed"]
@@ -295,7 +295,7 @@ def test_the_fixer_s_page_says_its_program_and_the_run_that_raised_the_change(se
 
 def test_every_reading_is_what_its_sensor_reads_of_the_record(seeded):
     """The fixture's readings agree with its record (round 6's testers found them made up): a stock's last reading is
-    its projection's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events
+    its materialization's count, a flow's rate the moves of its last hour by the events' own time, the unexplained events
     the tally's, so no two panels say two numbers for one quantity."""
     from ergostat.numbers import unexplained as ux
     from ergostat.spec import items as its
@@ -353,8 +353,8 @@ def test_every_goal_and_agent_is_an_object_with_its_rung_and_its_one_state(seede
     assert moved_text(end["data"]) == "2 proposed"
 
 
-def test_the_task_projection_writes_each_field_it_declares_its_events_carry(seeded):
-    """The task projection writes cluster and task_definition, which every ECS task event carries (clusterArn,
+def test_the_task_materialization_writes_each_field_it_declares_its_events_carry(seeded):
+    """The task materialization writes cluster and task_definition, which every ECS task event carries (clusterArn,
     taskDefinitionArn)."""
     from ergostat.spec import items as its
     p, now = seeded
@@ -385,7 +385,7 @@ def test_agents_that_acted_say_what_they_did_and_the_header_says_what_is_not_run
 def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(seeded, monkeypatch):
     """The drafter's second run has begun and not ended: its object (ergostat.agent, never given a running state of its
     own) is said "running for Nm (since HH:MM)" from its open run in ergostat.run, on its item's answer, in the
-    projection's list and as the model query's block `state`; the fixer, with no run open, keeps its own state. (While
+    materialization's list and as the model query's block `state`; the fixer, with no run open, keeps its own state. (While
     an engine runs the project: the seeded copy has none, so one is said to run here.)"""
     from ergostat import runner
     from ergostat.modelquery.answer import answer
@@ -400,7 +400,7 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     assert d["running_run"].startswith("ergostat.run/drafter/")
     assert now - 15 * 60 < d["running_since"] < now
     assert "running_since" not in its.detail(p.events, p.model.spec, f"{AGENT}/fixer")
-    by = {i["id"]: i for i in api(live, "items", {"projection": [AGENT], "n": ["50"]})["items"]}
+    by = {i["id"]: i for i in api(live, "items", {"materialization": [AGENT], "n": ["50"]})["items"]}
     assert by[f"{AGENT}/drafter"]["running_since"] == d["running_since"]
     assert "running_since" not in by[f"{AGENT}/fixer"]
     asked = time.time()                   # its "running for" is as of the moment asked (until), however long it takes
@@ -412,13 +412,13 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     assert rows["drafter"]["running since"] == pytest.approx(d["running_since"])
     assert rows["drafter"]["running for"] == pytest.approx(asked - d["running_since"])
     assert rows["fixer"]["state"] == "idle" and rows["fixer"]["running since"] is None
-    got = answer(live, p, f"all | projection {AGENT} | items | show id, state | as table", {},
+    got = answer(live, p, f"all | materialization {AGENT} | items | show id, state | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)   # its objects' list (the Agents page's items)
     names = [c["name"] for c in got["columns"]]
     rows = {r[names.index("id")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
     assert re.match(r"running for \S+ \(since \d\d:\d\d\)$", rows[f"{AGENT}/drafter"]["state"])
     assert rows[f"{AGENT}/fixer"]["state"] == "idle"
-    got = answer(live, p, f"all | projection {AGENT} | items | where state = idle | show id | as table", {},
+    got = answer(live, p, f"all | materialization {AGENT} | items | where state = idle | show id | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)   # its object's own state, as a filter reads it
     assert f"{AGENT}/drafter" in [r[0] for r in got["rows"]]
 
@@ -501,7 +501,7 @@ def test_a_run_left_open_when_ergostat_stopped_was_running_then_not_now(seeded):
     assert snap["agents"]["drafter"]["running_stopped"] >= snap["agents"]["drafter"]["running_since"]
     step = block_step(p, snap, p.model, p.model.spec, "drafter", time.time(), None)
     assert step["says"].startswith("the drafter was running when ergostat stopped (") and "is running" not in step["says"]
-    by = {i["id"]: i for i in api(live, "items", {"projection": [AGENT], "n": ["50"]})["items"]}
+    by = {i["id"]: i for i in api(live, "items", {"materialization": [AGENT], "n": ["50"]})["items"]}
     assert by[f"{AGENT}/drafter"]["running_stopped"] == snap["agents"]["drafter"]["running_stopped"]
     got = answer(live, p, "all | where kind = block | show name, state, running for | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)
@@ -522,7 +522,7 @@ def test_a_session_links_the_changes_its_run_made(seeded):
     names = [c["name"] for c in got["columns"]]
     links = got["rows"][0][names.index("belongs to")]
     assert links[0]["text"] == "Its run made 2 changes to the model:"
-    assert {x["text"] for x in links[1:]} == {"projection task drafted (3a11c0)", "projection instance drafted (7f3a9c)"}
+    assert {x["text"] for x in links[1:]} == {"materialization task drafted (3a11c0)", "materialization instance drafted (7f3a9c)"}
     assert all("ergostat.model-change" in x["to"] for x in links[1:])
 
 

@@ -100,10 +100,10 @@ def _badge(m, name: str | None) -> dict | None:
 
 def _measured(spec, name: str) -> dict:
     """What a stock's node says it is measured from (sensing.measured_from, its short form for the diagram's mark):
-    ``projection`` with the projection and its states, ``outside`` with how, or ``none``."""
+    ``materialization`` with the materialization and its states, ``outside`` with how, or ``none``."""
     from .sensing import measured_from
     got = measured_from(spec, name)
-    keep = ("from", "projection", "state", "how", "says", "items")
+    keep = ("from", "materialization", "state", "how", "says", "items")
     return {k: got[k] for k in keep if got.get(k) not in (None, "", [], {})}
 
 

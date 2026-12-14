@@ -11,11 +11,11 @@ the ``seq`` of the last event it replaces, so it folds where they did, and foldi
 came after gives the same item as folding the originals (``tests/test_rollup.py``). Only a prefix
 of the item's events (by ``seq``) all older than the horizon is rolled up. A transcript's lines
 (``claude.*``) are rolled up with the rest, and the snapshot keeps both folds: without them (its
-``set``, what counting items reads) and with them (``rollup.transcript``). An id several projections fold keeps each
-one's fold: the first's (in the model's order) at the top, the others' in ``rollup.projections`` by name, each with its
+``set``, what counting items reads) and with them (``rollup.transcript``). An id several materializations fold keeps each
+one's fold: the first's (in the model's order) at the top, the others' in ``rollup.materializations`` by name, each with its
 document (``set``); its events are kept as long as the longest horizon of them asks.
 
-The archive: ``archive/<projection>/<YYYY-MM>.jsonl.gz`` (gzip members appended, one per roll-up, an
+The archive: ``archive/<materialization>/<YYYY-MM>.jsonl.gz`` (gzip members appended, one per roll-up, an
 event per line) and ``<YYYY-MM>.idx.jsonl`` beside it (per item and member: where it is, how many,
 first and last time). The item page's full history reads it (``archived``)."""
 
@@ -33,7 +33,7 @@ from pathlib import Path
 
 from . import mirror
 from .spec.itemnumbers import history_of
-from .spec.items import SNAPSHOT, TRANSCRIPT_TYPES, field_of, fold, projections_of
+from .spec.items import SNAPSHOT, TRANSCRIPT_TYPES, field_of, fold, materializations_of
 from .store import KEPT  # (an item holding an operating state's events is never rolled up: operating/trips.py)
 
 MIN_EVENTS = 2              # a prefix of fewer events is left as it is: one event is already as small as a snapshot
@@ -48,7 +48,7 @@ def _month(t: float) -> str:
 
 
 class Archive:
-    """The events rolled up out of the record, per projection and month, compressed."""
+    """The events rolled up out of the record, per materialization and month, compressed."""
 
     def __init__(self, directory: Path):
         self.dir = directory / "archive"
@@ -150,8 +150,8 @@ def _meta(it) -> dict:
 
 
 def snapshot_of(id: str, prefix: list[dict], kinds, segments: list[str], now: float) -> dict:
-    """The snapshot that replaces ``prefix`` (an id's oldest events, by ``seq``): for each projection of ``kinds`` (a
-    list, the first at the top, the rest in ``projections``; or one, or None), its document and the fold's state
+    """The snapshot that replaces ``prefix`` (an id's oldest events, by ``seq``): for each materialization of ``kinds`` (a
+    list, the first at the top, the rest in ``materializations``; or one, or None), its document and the fold's state
     without the transcript's lines, and, when it has some, the fold with them."""
     kinds = list(kinds) if isinstance(kinds, list | tuple) else [kinds]
     snap = _snapshot(id, prefix, kinds[0] if kinds else None, segments, now)
@@ -160,7 +160,7 @@ def snapshot_of(id: str, prefix: list[dict], kinds, segments: list[str], now: fl
         o = _snapshot(id, prefix, k, segments, now)
         rest[k.name] = {**o["data"]["rollup"], "set": o["set"]}
     if rest:
-        snap["data"]["rollup"]["projections"] = rest
+        snap["data"]["rollup"]["materializations"] = rest
     return snap
 
 
@@ -199,7 +199,7 @@ def candidates(p, now: float, cap: float | None) -> list[str] | None:
     with ix.lock:
         rows = ix.candidates()
     by: dict[str, tuple[list, float | None]] = {}
-    for id, kind, t in rows:                        # (a row per projection that folds the id: its events are shared)
+    for id, kind, t in rows:                        # (a row per materialization that folds the id: its events are shared)
         ks, first = by.get(id, ([], None))
         by[id] = ([*ks, kind], t if first is None else min(first, t) if t is not None else first)
     out = set()
@@ -214,14 +214,14 @@ def candidates(p, now: float, cap: float | None) -> list[str] | None:
 
 
 def horizon(cfg, kinds) -> float | None:
-    """How long an id's events stay as they are: the longest of the horizons of the projections that fold it (None,
+    """How long an id's events stay as they are: the longest of the horizons of the materializations that fold it (None,
     kept: one that keeps them keeps them for all)."""
     hs = [cfg.horizon(k) for k in kinds or [None]]
     return None if any(h is None for h in hs) else max(hs)
 
 
 def batches(p, now: float | None = None, cap: float | None = None):
-    """What a roll-up would take, a batch of ids at a time: per id, the projections that fold it and the prefix of its
+    """What a roll-up would take, a batch of ids at a time: per id, the materializations that fold it and the prefix of its
     events (by ``seq``, a transcript's lines among them) all older than its horizon (``cap``: never
     later than this). Only the items the index names are read (``candidates``)."""
     now = now if now is not None else time.time()
@@ -234,7 +234,7 @@ def batches(p, now: float | None = None, cap: float | None = None):
             by.setdefault(e["item"], []).append(e)
         out = []
         for id, evs in by.items():
-            ks = projections_of(spec, id) if spec is not None else []
+            ks = materializations_of(spec, id) if spec is not None else []
             h = horizon(cfg, [k.name for k in ks])
             if h is None and cap is None:
                 continue
@@ -253,7 +253,7 @@ def batches(p, now: float | None = None, cap: float | None = None):
 
 
 def plan(p, now: float | None = None, cap: float | None = None) -> list[tuple[str, object, list[dict]]]:
-    """Every batch of ``batches`` at once: per id, the projections that fold it and the prefix a roll-up takes."""
+    """Every batch of ``batches`` at once: per id, the materializations that fold it and the prefix a roll-up takes."""
     return [(id, k, pre) for b in batches(p, now, cap) for id, k, pre, _ in b]
 
 
@@ -272,7 +272,7 @@ def compact(p, now: float | None = None, cap: float | None = None, dry: bool = F
             continue
         by_kind: dict[str, list] = {}
         for id, ks, pre, after in todo:
-            by_kind.setdefault(ks[0].name if ks else "unprojected", []).append((id, ks, pre))
+            by_kind.setdefault(ks[0].name if ks else "unmaterialized", []).append((id, ks, pre))
             rest[id] = [(e["seq"], e["time"]) for e in after if not e["type"].startswith(TRANSCRIPT_TYPES[:-1])]
         for kind, rows in by_kind.items():
             segs = arc.write(kind, [e for *_, pre in rows for e in pre if e["type"] != SNAPSHOT])

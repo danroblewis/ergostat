@@ -1,6 +1,6 @@
 """The project's own pages on the page (SPEC §4f, *The project's own pages*): a default page edited in place is saved
 either for this one (where Save wrote before) or for every such page in the project (`pages:` in the main
-ergostat.yaml), and then drawn in every other system or projection over the design's, under a dashboard the model names
+ergostat.yaml), and then drawn in every other system or materialization over the design's, under a dashboard the model names
 for one; edit mode says which level a page is drawn from, reverts it to the design's, and copies the project's pages
 as a design.
 
@@ -97,20 +97,20 @@ def test_an_overview_saved_for_every_overview_is_drawn_in_another_system(browser
         server.server_close()
 
 
-def test_an_item_page_saved_for_every_item_of_every_projection_and_copied_as_a_design(browser, tmp_path):
+def test_an_item_page_saved_for_every_item_of_every_materialization_and_copied_as_a_design(browser, tmp_path):
     server, url = served(tmp_path)
     try:
         pg = opened(browser, url + "/factory/intake/ticket/1")
         pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         bar = editing(pg)
         assert bar.locator("button[data-save=one]").inner_text() == "Save for every ticket item"
-        assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every projection"
+        assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every materialization"
         pg.get_by_role("button", name="Remove Its work log").click()
         bar.locator("button[data-save=every]").click()
         saved(pg)
         assert "\npages:\n  item:\n" in (tmp_path / "ergostat.yaml").read_text()
 
-        pg.goto(url + "/factory/qa/note/7")                               # another projection's item: the project's
+        pg.goto(url + "/factory/qa/note/7")                               # another materialization's item: the project's
         pg.locator(".panel").first.wait_for(timeout=WAIT)
         pg.wait_for_timeout(1500)
         assert pg.locator(".panel[aria-label='Its work log']").count() == 0

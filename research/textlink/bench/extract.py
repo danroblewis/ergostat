@@ -1,6 +1,6 @@
 """A recorded run's sessions as bench sessions: each ``session/...`` item's ``claude.*`` events (as the transcript
 answer reads them, each tool call given ``acted`` from the record: modelquery/answer.py), and the items of the run's
-projections as they stand at the end. Run inside the copied example's folder with its ``ERGOSTAT_HOME``:
+materializations as they stand at the end. Run inside the copied example's folder with its ``ERGOSTAT_HOME``:
 
     ERGOSTAT_HOME=... python3 extract.py OUT.json --source live --name agent1
 

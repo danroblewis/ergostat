@@ -30,7 +30,7 @@ daemons:
     run: python3 kb/collect.py --dir corpus --every 5
     description: the researcher's record, the corpus/ folder's JSON lines, each event printed once (its place kept in .state/)
 
-projections:
+materializations:
   source:
     system: library
     description: something that says something, a regulation, an agency page, a paper or a news story, with short quotes for the claims taken from it
@@ -71,12 +71,12 @@ projections:
       similarity: number
       kept_apart: {type: list, fold: union}
     relations:
-      sources: {projection: source, precedence: false, role: draws on}
-      says: {projection: assertion, precedence: false, role: says}
-      links: {projection: note, precedence: false, role: links to}
-      similar: {projection: note, precedence: false, role: is near, inferred: true}
-      duplicate_of: {projection: note, precedence: false, role: may duplicate, inferred: true}
-      merged_into: {projection: note, precedence: false, role: merged into}
+      sources: {materialization: source, precedence: false, role: draws on}
+      says: {materialization: assertion, precedence: false, role: says}
+      links: {materialization: note, precedence: false, role: links to}
+      similar: {materialization: note, precedence: false, role: is near, inferred: true}
+      duplicate_of: {materialization: note, precedence: false, role: may duplicate, inferred: true}
+      merged_into: {materialization: note, precedence: false, role: merged into}
     events:
       written:
         when: type == 'kb.note.written'
@@ -120,8 +120,8 @@ projections:
       due: text
       reverified: boolean
     relations:
-      sources: {projection: source, precedence: false, role: cites}
-      questions: {projection: question, precedence: false, role: bears on}
+      sources: {materialization: source, precedence: false, role: cites}
+      questions: {materialization: question, precedence: false, role: bears on}
     events:
       made:
         when: type == 'kb.assertion.made'
@@ -169,7 +169,7 @@ projections:
       rejected: {type: list, fold: union}
       by: text
     relations:
-      answered_by: {projection: [note, assertion, hypothesis], precedence: false, role: answered by}
+      answered_by: {materialization: [note, assertion, hypothesis], precedence: false, role: answered by}
     events:
       asked:
         when: type == 'kb.question.asked'
@@ -214,7 +214,7 @@ projections:
       behind: number
       because: list
     relations:
-      question: {projection: question, precedence: false, cardinality: N:1, role: answers}
+      question: {materialization: question, precedence: false, cardinality: N:1, role: answers}
     dashboards:
       show:
         title: Why it ranks where it does
@@ -272,8 +272,8 @@ projections:
       flips: text
       ratings: text
     relations:
-      question: {projection: question, precedence: false, cardinality: N:1, role: bears on}
-      assertion: {projection: assertion, precedence: false, cardinality: N:1, role: rests on}
+      question: {materialization: question, precedence: false, cardinality: N:1, role: bears on}
+      assertion: {materialization: assertion, precedence: false, cardinality: N:1, role: rests on}
     events:
       listed:
         when: type == 'kb.evidence.listed'
@@ -300,8 +300,8 @@ projections:
       column: {type: text, from: "key.split('--')[1]"}
       row: {type: text, from: "key.split('--')[2]"}
     relations:
-      hypothesis: {projection: hypothesis, precedence: false, cardinality: N:1, role: rates}
-      evidence: {projection: evidence, precedence: false, cardinality: N:1, role: against}
+      hypothesis: {materialization: hypothesis, precedence: false, cardinality: N:1, role: rates}
+      evidence: {materialization: evidence, precedence: false, cardinality: N:1, role: against}
     events:
       judged:
         when: type == 'kb.cell.judged'
@@ -326,7 +326,7 @@ projections:
       opened_by: text
       brief: map
     relations:
-      about: {projection: [question, assertion, hypothesis, evidence], precedence: false, role: about}
+      about: {materialization: [question, assertion, hypothesis, evidence], precedence: false, role: about}
     events:
       wanted:
         when: type == 'kb.research.wanted'
@@ -351,74 +351,74 @@ stocks:
     system: library
     unit: sources
     description: sources read in and not yet cited by any assertion
-    sensor: {projection: source, state: found}
+    sensor: {materialization: source, state: found}
   notes-draft:
     system: library
     unit: notes
     description: notes written, not yet linked into the base
-    sensor: {projection: note, state: draft}
+    sensor: {materialization: note, state: draft}
   notes-linked:
     system: library
     unit: notes
     description: notes linked into the base, the live notes
-    sensor: {projection: note, state: linked}
+    sensor: {materialization: note, state: linked}
   notes-duplicate:
     system: library
     unit: notes
     description: notes MinHash found near another, waiting to be merged or kept apart
-    sensor: {projection: note, state: duplicate}
+    sensor: {materialization: note, state: duplicate}
   assertions-unchecked:
     system: library
     unit: assertions
     description: assertions made or changed, not yet checked against their sources
-    sensor: {projection: assertion, state: made}
+    sensor: {materialization: assertion, state: made}
   assertions-supported:
     system: library
     unit: assertions
     description: assertions with at least one primary source whose quote checks out
-    sensor: {projection: assertion, state: supported}
+    sensor: {materialization: assertion, state: supported}
   assertions-unsourced:
     system: library
     unit: assertions
     description: assertions resting on secondary sources only
-    sensor: {projection: assertion, state: secondary-only}
+    sensor: {materialization: assertion, state: secondary-only}
   assertions-broken:
     system: library
     unit: assertions
     description: assertions whose citation failed (a source not in the base, a quote not in the source, a source dated after the assertion was written)
-    sensor: {projection: assertion, state: broken}
+    sensor: {materialization: assertion, state: broken}
   assertions-stale:
     system: library
     unit: assertions
     description: assertions past their kind's half-life since last true, due to be re-verified
-    sensor: {projection: assertion, state: stale}
+    sensor: {materialization: assertion, state: stale}
   # answers
   questions-asked:
     system: answers
     unit: questions
     description: questions asked, not yet matched
-    sensor: {projection: question, state: asked}
+    sensor: {materialization: question, state: asked}
   questions-researching:
     system: answers
     unit: questions
     description: questions the base cannot answer yet (no match above the threshold, or an ACH question still open)
-    sensor: {projection: question, state: researching}
+    sensor: {materialization: question, state: researching}
   questions-answered:
     system: answers
     unit: questions
     description: questions with an answer waiting to be accepted
-    sensor: {projection: question, state: answered}
+    sensor: {materialization: question, state: answered}
   # ach and research
   cells-judged:
     system: ach
     unit: cells
     cumulative: true
     description: ACH cells rated, by the researcher (or drafted by the AI block, when it is on)
-    sensor: {projection: cell, state: [judged, drafted]}
+    sensor: {materialization: cell, state: [judged, drafted]}
   research-wanted:
     unit: items
     description: research the base wants, of every kind
-    sensor: {projection: research, state: wanted}
+    sensor: {materialization: research, state: wanted}
 
 auxiliaries:
   gaps-high-value:
@@ -426,65 +426,65 @@ auxiliaries:
     unit: cells
     description: empty ACH cells whose rating could change which hypothesis leads (inconsistent with the leader, or separating the top two)
     driven-by: [+stock.research-wanted]
-    sensor: {projection: research, state: wanted, where: {kind: cell, high: true}}
+    sensor: {materialization: research, state: wanted, where: {kind: cell, high: true}}
   rankings-resting-on-one:
     system: ach
     unit: items
     description: evidence the ranking turns on (taken away, the leader changes), not yet re-verified
     driven-by: [+stock.research-wanted]
-    sensor: {projection: research, state: wanted, where: {kind: sensitivity}}
+    sensor: {materialization: research, state: wanted, where: {kind: sensitivity}}
   notes-ill-formed:
     system: library
     unit: notes
     description: live notes that break the note template (a title, one topic, a source, at most 600 characters)
     driven-by: [+stock.notes-linked]
-    sensor: {projection: note, state: [draft, linked], where: {template_ok: false}}
+    sensor: {materialization: note, state: [draft, linked], where: {template_ok: false}}
   false-matches:
     system: answers
     unit: questions
     description: questions whose answer the owner marked wrong and that no better answer has replaced yet
     driven-by: [+stock.questions-answered]
-    sensor: {projection: question, state: [asked, researching, answered, accepted], where: {false_match: true}}
+    sensor: {materialization: question, state: [asked, researching, answered, accepted], where: {false_match: true}}
   oldest-research:
     system: answers
     unit: hours
     description: how long the oldest question has waited for research
     driven-by: [+stock.questions-researching]
-    sensor: {projection: question, state: researching, measure: oldest}
+    sensor: {materialization: question, state: researching, measure: oldest}
 
 flows:
-  sources-found: {system: library, to: sources-uncited, description: sources read in, sensor: {projection: source, entering: found}}
-  sources-cited: {system: library, from: sources-uncited, description: sources an assertion first cited, sensor: {projection: source, entering: cited}}
-  notes-written: {system: library, to: notes-draft, description: notes the researcher wrote, sensor: {projection: note, entering: draft}}
-  notes-linking: {system: library, from: notes-draft, to: notes-linked, description: notes linked to their nearest neighbours, sensor: {projection: note, entering: linked, from: draft}}
-  dupes-proposed: {system: library, from: notes-linked, to: notes-duplicate, description: notes MinHash found near another, sensor: {projection: note, entering: duplicate}}
-  dupes-kept: {system: library, from: notes-duplicate, to: notes-linked, description: near pairs the owner kept apart, sensor: {projection: note, entering: linked, from: duplicate}}
-  dupes-merged: {system: library, from: notes-duplicate, description: notes merged into their survivor, sensor: {projection: note, entering: merged}}
-  assertions-made: {system: library, to: assertions-unchecked, description: assertions written, sensor: {projection: assertion, entering: made, from: outside}}
-  checked-supported: {system: library, from: assertions-unchecked, to: assertions-supported, description: assertions a primary source supports, sensor: {projection: assertion, entering: supported}}
-  checked-unsourced: {system: library, from: assertions-unchecked, to: assertions-unsourced, description: assertions found to rest on secondary sources only, sensor: {projection: assertion, entering: secondary-only}}
-  checked-broken: {system: library, from: assertions-unchecked, to: assertions-broken, description: assertions whose citation failed, sensor: {projection: assertion, entering: broken}}
-  aging: {system: library, from: assertions-supported, to: assertions-stale, description: assertions past their half-life, sensor: {projection: assertion, entering: stale}}
-  reverifying: {system: library, from: assertions-stale, to: assertions-unchecked, description: "stale assertions re-verified, to be checked again", sensor: {projection: assertion, entering: made, from: stale}}
-  sourcing: {system: library, from: assertions-unsourced, to: assertions-unchecked, description: "a primary source added, to be checked again", sensor: {projection: assertion, entering: made, from: secondary-only}}
-  fixing: {system: library, from: assertions-broken, to: assertions-unchecked, description: "a citation fixed, to be checked again", sensor: {projection: assertion, entering: made, from: broken}}
-  asking: {system: answers, to: questions-asked, description: questions asked, sensor: {projection: question, entering: asked}}
-  matching: {system: answers, from: questions-asked, to: questions-answered, description: questions BM25 answered at once, sensor: {projection: question, entering: answered, from: asked, where: {ach: false}}}
-  unmatched: {system: answers, from: questions-asked, to: questions-researching, description: questions BM25 could not answer, sensor: {projection: question, entering: researching, from: asked, where: {ach: false}}}
-  rematching: {system: answers, from: questions-researching, to: questions-answered, description: questions BM25 answered once new notes came, sensor: {projection: question, entering: answered, from: researching, where: {ach: false}}}
-  ach-opened: {system: answers, from: questions-asked, to: questions-researching, description: "ACH questions with too little evidence, or a gap that could change the leader", sensor: {projection: question, entering: researching, from: asked, where: {ach: true}}}
-  ach-settled: {system: answers, from: questions-researching, to: questions-answered, description: "ACH questions whose leader holds: a clear margin and no gap that could change it", sensor: {projection: question, entering: answered, where: {ach: true}}}
-  accepting: {system: answers, from: questions-answered, description: "answers accepted, by the owner or by policy after a quiet spell", sensor: {projection: question, entering: accepted}}
-  rejecting: {system: answers, from: questions-answered, to: questions-researching, description: answers the owner marked wrong, sensor: {projection: question, entering: researching, from: answered}}
-  cells-rated: {system: ach, to: cells-judged, description: ACH cells rated by the researcher, sensor: {projection: cell, entering: judged}}
-  research-for-questions: {to: research-wanted, description: research opened for questions BM25 could not answer, sensor: {projection: research, entering: wanted, where: {kind: question}}}
-  research-for-primaries: {to: research-wanted, description: research opened for assertions with no primary source, sensor: {projection: research, entering: wanted, where: {kind: primary}}}
-  research-for-stale: {to: research-wanted, description: research opened to re-verify stale assertions, sensor: {projection: research, entering: wanted, where: {kind: reverify}}}
-  research-for-cells: {to: research-wanted, description: "research opened for empty ACH cells, and for the evidence a ranking turns on", sensor: {projection: research, entering: wanted, where: {kind: [cell, sensitivity]}}}
-  questions-researched: {from: research-wanted, description: research closed because its question is answered, sensor: {projection: research, entering: done, where: {kind: question}}}
-  assertions-researched: {from: research-wanted, description: research closed because its assertion checks out again, sensor: {projection: research, entering: done, where: {kind: [primary, reverify]}}}
-  cells-researched: {from: research-wanted, description: "research closed because its cell was rated, or its evidence re-verified", sensor: {projection: research, entering: done, where: {kind: [cell, sensitivity]}}}
-  research-dropped: {from: research-wanted, description: research closed because it no longer matters (a cell that can no longer change the ranking), sensor: {projection: research, entering: dropped}}
+  sources-found: {system: library, to: sources-uncited, description: sources read in, sensor: {materialization: source, entering: found}}
+  sources-cited: {system: library, from: sources-uncited, description: sources an assertion first cited, sensor: {materialization: source, entering: cited}}
+  notes-written: {system: library, to: notes-draft, description: notes the researcher wrote, sensor: {materialization: note, entering: draft}}
+  notes-linking: {system: library, from: notes-draft, to: notes-linked, description: notes linked to their nearest neighbours, sensor: {materialization: note, entering: linked, from: draft}}
+  dupes-proposed: {system: library, from: notes-linked, to: notes-duplicate, description: notes MinHash found near another, sensor: {materialization: note, entering: duplicate}}
+  dupes-kept: {system: library, from: notes-duplicate, to: notes-linked, description: near pairs the owner kept apart, sensor: {materialization: note, entering: linked, from: duplicate}}
+  dupes-merged: {system: library, from: notes-duplicate, description: notes merged into their survivor, sensor: {materialization: note, entering: merged}}
+  assertions-made: {system: library, to: assertions-unchecked, description: assertions written, sensor: {materialization: assertion, entering: made, from: outside}}
+  checked-supported: {system: library, from: assertions-unchecked, to: assertions-supported, description: assertions a primary source supports, sensor: {materialization: assertion, entering: supported}}
+  checked-unsourced: {system: library, from: assertions-unchecked, to: assertions-unsourced, description: assertions found to rest on secondary sources only, sensor: {materialization: assertion, entering: secondary-only}}
+  checked-broken: {system: library, from: assertions-unchecked, to: assertions-broken, description: assertions whose citation failed, sensor: {materialization: assertion, entering: broken}}
+  aging: {system: library, from: assertions-supported, to: assertions-stale, description: assertions past their half-life, sensor: {materialization: assertion, entering: stale}}
+  reverifying: {system: library, from: assertions-stale, to: assertions-unchecked, description: "stale assertions re-verified, to be checked again", sensor: {materialization: assertion, entering: made, from: stale}}
+  sourcing: {system: library, from: assertions-unsourced, to: assertions-unchecked, description: "a primary source added, to be checked again", sensor: {materialization: assertion, entering: made, from: secondary-only}}
+  fixing: {system: library, from: assertions-broken, to: assertions-unchecked, description: "a citation fixed, to be checked again", sensor: {materialization: assertion, entering: made, from: broken}}
+  asking: {system: answers, to: questions-asked, description: questions asked, sensor: {materialization: question, entering: asked}}
+  matching: {system: answers, from: questions-asked, to: questions-answered, description: questions BM25 answered at once, sensor: {materialization: question, entering: answered, from: asked, where: {ach: false}}}
+  unmatched: {system: answers, from: questions-asked, to: questions-researching, description: questions BM25 could not answer, sensor: {materialization: question, entering: researching, from: asked, where: {ach: false}}}
+  rematching: {system: answers, from: questions-researching, to: questions-answered, description: questions BM25 answered once new notes came, sensor: {materialization: question, entering: answered, from: researching, where: {ach: false}}}
+  ach-opened: {system: answers, from: questions-asked, to: questions-researching, description: "ACH questions with too little evidence, or a gap that could change the leader", sensor: {materialization: question, entering: researching, from: asked, where: {ach: true}}}
+  ach-settled: {system: answers, from: questions-researching, to: questions-answered, description: "ACH questions whose leader holds: a clear margin and no gap that could change it", sensor: {materialization: question, entering: answered, where: {ach: true}}}
+  accepting: {system: answers, from: questions-answered, description: "answers accepted, by the owner or by policy after a quiet spell", sensor: {materialization: question, entering: accepted}}
+  rejecting: {system: answers, from: questions-answered, to: questions-researching, description: answers the owner marked wrong, sensor: {materialization: question, entering: researching, from: answered}}
+  cells-rated: {system: ach, to: cells-judged, description: ACH cells rated by the researcher, sensor: {materialization: cell, entering: judged}}
+  research-for-questions: {to: research-wanted, description: research opened for questions BM25 could not answer, sensor: {materialization: research, entering: wanted, where: {kind: question}}}
+  research-for-primaries: {to: research-wanted, description: research opened for assertions with no primary source, sensor: {materialization: research, entering: wanted, where: {kind: primary}}}
+  research-for-stale: {to: research-wanted, description: research opened to re-verify stale assertions, sensor: {materialization: research, entering: wanted, where: {kind: reverify}}}
+  research-for-cells: {to: research-wanted, description: "research opened for empty ACH cells, and for the evidence a ranking turns on", sensor: {materialization: research, entering: wanted, where: {kind: [cell, sensitivity]}}}
+  questions-researched: {from: research-wanted, description: research closed because its question is answered, sensor: {materialization: research, entering: done, where: {kind: question}}}
+  assertions-researched: {from: research-wanted, description: research closed because its assertion checks out again, sensor: {materialization: research, entering: done, where: {kind: [primary, reverify]}}}
+  cells-researched: {from: research-wanted, description: "research closed because its cell was rated, or its evidence re-verified", sensor: {materialization: research, entering: done, where: {kind: [cell, sensitivity]}}}
+  research-dropped: {from: research-wanted, description: research closed because it no longer matters (a cell that can no longer change the ranking), sensor: {materialization: research, entering: dropped}}
 
 goals:
   # library
@@ -572,7 +572,7 @@ blocks:
     agent: kb-programs
     description: links a new note to its nearest notes by BM25 and checks it against the note template
     run: python3 kb/link.py
-    takes: {projection: note, at: draft, to: [linked]}
+    takes: {materialization: note, at: draft, to: [linked]}
     goal: notes-linked-in
     out: flow.notes-linking
 
@@ -581,7 +581,7 @@ blocks:
     agent: kb-programs
     description: checks an assertion's citations (each source in the base, each quote in its source, no source dated after the assertion was written) and counts its primary sources; opens and closes the research for a missing primary
     run: python3 kb/cite.py
-    takes: {projection: assertion, at: made, to: [supported, secondary-only, broken]}
+    takes: {materialization: assertion, at: made, to: [supported, secondary-only, broken]}
     goal: assertions-checked
     out: [flow.checked-supported, flow.checked-unsourced, flow.checked-broken, flow.sources-cited, flow.research-for-primaries, flow.assertions-researched]
 
@@ -616,7 +616,7 @@ blocks:
     agent: kb-programs
     description: matches a question to the notes and assertions by BM25 (Okapi, k1 1.2, b 0.75); at or over the threshold it is answered, under it research is opened
     run: python3 kb/match.py --threshold ${match-threshold}
-    takes: {projection: question, at: asked, to: [answered, researching], where: {ach: false}}
+    takes: {materialization: question, at: asked, to: [answered, researching], where: {ach: false}}
     goal: questions-matched
     affects: goal.matching-honest
     out: [flow.matching, flow.unmatched, flow.research-for-questions]
@@ -696,34 +696,34 @@ dashboards:
         fit: true
       - name: Hypotheses, ranked
         note: least inconsistent first (Heuer); behind is how far each trails its question's leader; empty, the cells not rated yet
-        query: {model: "all | projection hypothesis | items | show asks, rank, label, says, inconsistency, behind, judged, empty | sort asks, rank | as table"}
+        query: {model: "all | materialization hypothesis | items | show asks, rank, label, says, inconsistency, behind, judged, empty | sort asks, rank | as table"}
         size: full
         fit: true
       - name: The matrix, what holds the trap season back
         note: "each evidence item's ratings against H1 to H5 (CC, C, N, I, II; – not rated yet), most diagnostic first; critical: the leader changes without it"
-        query: {model: "all | projection evidence | items | where asks = what-holds-traps-back | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table"}
+        query: {model: "all | materialization evidence | items | where asks = what-holds-traps-back | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table"}
         size: full
         fit: true
       - name: The matrix, what drives the catch
         note: "each evidence item's ratings against H1 to H4, most diagnostic first; diagnosticity 0 (consistent with every hypothesis) does not rank"
-        query: {model: "all | projection evidence | items | where asks = what-drives-catch | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table"}
+        query: {model: "all | materialization evidence | items | where asks = what-drives-catch | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table"}
         size: full
         fit: true
       - name: Research wanted, most valuable first
-        query: {model: "all | projection research | items | where state = wanted | show kind, value, reason | sort -value | as table"}
+        query: {model: "all | materialization research | items | where state = wanted | show kind, value, reason | sort -value | as table"}
         size: full
         fit: true
       - name: Questions not answered yet
-        query: {model: "all | projection question | items | where state in (asked, researching) | show words, best_score, threshold | as table"}
+        query: {model: "all | materialization question | items | where state in (asked, researching) | show words, best_score, threshold | as table"}
         size: l
         fit: true
       - name: Near-duplicates
-        query: {model: "all | projection note | items | where state in (duplicate, merged) | show state, title, similarity | as table"}
+        query: {model: "all | materialization note | items | where state in (duplicate, merged) | show state, title, similarity | as table"}
         size: l
         fit: true
       - name: Flags
         note: assertions resting on secondary sources only, with a broken citation, or past their half-life
-        query: {model: "all | projection assertion | items | where state in (secondary-only, broken, stale) | show state, says, kind, as_of, problems | sort state | as table"}
+        query: {model: "all | materialization assertion | items | where state in (secondary-only, broken, stale) | show state, says, kind, as_of, problems | sort state | as table"}
         size: full
         fit: true
       - name: The base's stocks

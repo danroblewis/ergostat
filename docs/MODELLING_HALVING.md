@@ -1,4 +1,4 @@
-# modelling_halving: projections inferred by programs, the inference's choices found by successive halving
+# modelling_halving: materializations inferred by programs, the inference's choices found by successive halving
 
 `modelling_halving` is modelling2 (see [MODELLING2.md](MODELLING2.md)) with one difference: the choices modelling2's
 inference makes by fixed thresholds are searched, by **successive halving** (the core of Hyperband, Li et al. 2017),
@@ -13,7 +13,7 @@ uses:
   modelling:
     use: modelling_halving
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes every setting modelling2 takes (`accept`, `fitness`, `coverage`, `backfill`, `ignore-events`, `every`, with
@@ -29,7 +29,7 @@ the same defaults), and these:
 | `budget` | 60 | seconds a bracket runs in one step at most (checked between rungs); the rest runs at the next step |
 
 Then `ergostat check`, and restart. Its state is its own: `<state>/modelling_halving/infer.db` (modelling2's is left
-alone). Going back: change the `use:` line; the projections it wrote stay in the model as any projection does.
+alone). Going back: change the `use:` line; the materializations it wrote stay in the model as any materialization does.
 
 ## How the strategy works
 
@@ -37,16 +37,16 @@ A **trial** is a setting of the inference's knobs: the key test's false discover
 a key is too coarse, events a group needs, keys of how many fields at most, the evidence a key needs over another, an
 id inside a message as a key, a status beat as an object, how long a status holds, a join's floor and gain (13 knobs,
 `numbers/projhalving.py`'s `SPACE`). Each setting is a whole way of inferring the sample, so a trial is a whole set of
-candidate projections: keys, joins, splits and all.
+candidate materializations: keys, joins, splits and all.
 
-A trial's **score** is the description length of a slice of the sample under the projections it infers (modelling2's
+A trial's **score** is the description length of a slice of the sample under the materializations it infers (modelling2's
 `score.code`, prequential: fitted on the slice's earlier events, scored on its later ones; plus its prior): an event
-about an object is coded as which object, its kind and its values given the object; an event no projection takes is
+about an object is coded as which object, its kind and its values given the object; an event no materialization takes is
 coded raw. Fewer bits is better. Field names are never read; only values.
 
 A **bracket**, when a family of events is due a key search (new, or grown by a quarter, as modelling2's):
 
-1. `challengers` settings are drawn, each the **incumbent** (the setting the projections were last inferred with;
+1. `challengers` settings are drawn, each the **incumbent** (the setting the materializations were last inferred with;
    modelling2's own at first) with one to three knobs redrawn, seeded by `seed`.
 2. Rung 0: each runs on a slice of `slice` events of the sample. The slices are whole objects (by their handle's hash),
    and each rung's slice holds the one before it.
@@ -63,7 +63,7 @@ search of all 27 on the whole sample would be 27 searches).
 
 **The bracket's size is a loop.** The stock `challengers` is the next bracket's size. Each bracket the incumbent
 keeps cuts it `eta` times (27, 9, 3, then 0: at rest, the incumbent alone, which costs what modelling2 costs). A
-challenger crowned, a new kind of event, or a projection drifting restores it to `trials`. So the search spends when
+challenger crowned, a new kind of event, or a materialization drifting restores it to `trials`. So the search spends when
 the data is new and rests when it has converged.
 
 **Two more places the same strategy acts:**
@@ -71,14 +71,14 @@ the data is new and rests when it has converged.
 - The validator halves each candidate's variants (full; its states its kinds of event; without states; its main kind
   of event alone): each held on the newest `slice` of its events, the best 1/`eta` promoted, then modelling2's
   validator decides among the survivors on all its events.
-- A **written** projection is the incumbent of its kind: when a later search drafts its kind (the same family and key)
+- A **written** materialization is the incumbent of its kind: when a later search drafts its kind (the same family and key)
   otherwise (other states, kinds of event, fields), both are held against the same events of the sample, and the draft
   replaces it in place, through the judge, only when it passes fitness with no violation and saves `margin` bits an
-  event. Shown as a healing of the projection (`healed`, "a challenger beat it on the same events").
+  event. Shown as a healing of the materialization (`healed`, "a challenger beat it on the same events").
 
 ## What you see
 
-Everything modelling2 shows (the projection pages `/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`,
+Everything modelling2 shows (the materialization pages `/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`,
 `/ergostat.unexplained`, the Inbox), and on the modelling system's diagrams, beside modelling2's stocks, goals and
 blocks:
 
@@ -98,10 +98,10 @@ away from modelling2's.
 |---|---|---|
 | inference setting | fixed | searched by successive halving, the incumbent kept unless beaten on the same slice |
 | validator | scores every variant on all its events | halves the variants on its newest events first |
-| a written projection | healed when its score falls (drift) | also challenged by a better draft of its own kind |
+| a written materialization | healed when its score falls (drift) | also challenged by a better draft of its own kind |
 | cost a search | one inference over the sample | one, plus a bracket (about one more) while it searches; at rest the same |
 
-The benchmark method is `research/projection-inference/bench/methods_halving.py` (`run(events, apply_to, budget_s,
+The benchmark method is `research/materialization-inference/bench/methods_halving.py` (`run(events, apply_to, budget_s,
 seed, log, curve)`; `smoke_halving.py` compares it with modelling2 on a few cases).
 
 On the small tuning cases (2026-12-02) it ties modelling2 on `single`, `composite2`, `composite3`, `numeric` and

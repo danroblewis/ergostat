@@ -13,9 +13,9 @@ makes.
 
 | dyninfer found | drafted as | built |
 |---|---|---|
-| a projection's count stocks and flows | stocks sensed `{projection, state}`, flows sensed entering a state (`from:` where a state has several sources), a finished state a cloud | `lsqdynamics.proposal`, extended for clouds, sums and other projections' stocks |
-| an outflow's law of stock levels | its `equation:` (`c + k·stock.X`, any projection's stock) when its forecast beat persistence held out | yes |
-| a quantity an object carries | a stock sensed by SQL over the projection's view (the field summed over its objects in its states), its flows `sum: FIELD` | yes |
+| a materialization's count stocks and flows | stocks sensed `{materialization, state}`, flows sensed entering a state (`from:` where a state has several sources), a finished state a cloud | `lsqdynamics.proposal`, extended for clouds, sums and other materializations' stocks |
+| an outflow's law of stock levels | its `equation:` (`c + k·stock.X`, any materialization's stock) when its forecast beat persistence held out | yes |
+| a quantity an object carries | a stock sensed by SQL over the materialization's view (the field summed over its objects in its states), its flows `sum: FIELD` | yes |
 | an observed controller (a loop) | an `external` block on an agent whose `kind:` is the rung its decisions show, commanded by a goal at its implied setpoint, `out:` its valves' flows, `identify:` its law, the valves `driven-by` the sensed stock | yes, with `inferred:` now allowed on goals, blocks and agents |
 | a cascade | the outer controller's external block setting the inner goal (`out: goal.INNER`) | yes |
 | a loop judged | its decisions held out against the line they followed (`loopjudge`), and verified the same way after it is written | yes |
@@ -38,11 +38,11 @@ last three is drafted as a measured flow, its law said in its description, so a 
   steps. Until then a lagged sensor's law is drafted measured (an approximation by `SMOOTH3(stock.X, T)` would change
   its phase and is not drafted).
 
-## 2. A flow that sums a field over events no projection takes (built, 2026-12-06)
+## 2. A flow that sums a field over events no materialization takes (built, 2026-12-06)
 
 A quantity read off a gauge (units on hand: received in, shipped and adjusted out) is a stock whose flows are sums of
 fields of raw events: `order.shipped`'s `qty`, `stock.adjusted`'s `delta`. No sensor reads that: `sum:` sums a field
-over a projection's objects as they move, and the SQL views count raw events by type (`events(type, source, at, n)`)
+over a materialization's objects as they move, and the SQL views count raw events by type (`events(type, source, at, n)`)
 but carry no field. modelling3 keeps the finding (the gauge, its terms, the share of its change they explain and the
 residual) as an object, `unexpressed`.
 
@@ -50,7 +50,7 @@ Proposed: a flow sensor `events: {source: S, type: T}` with `sum: PATH` (or none
 record by the engine as an items sensor is, kept as a running total so a reading never rescans; and the gauge's own
 reading as a stock sensor `events: {source, type}, value: PATH` (its newest). This is a new kind of sensor (SPEC §6
 lists exactly one of `run`, `query`, `manual`, `items`, `changes`, `builtin`, `daemon`, `journal`): the owner's
-decision. Its alternative, a projection of one object per family, is refused by modelling2 (one-event records).
+decision. Its alternative, a materialization of one object per family, is refused by modelling2 (one-event records).
 
 ## 3. Loops as first-class objects
 

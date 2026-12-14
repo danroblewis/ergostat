@@ -67,7 +67,7 @@ the model, never with a new rule for the case in front of you; a new or changed 
   drawing it explains; small multiples for comparisons; six to twelve panels; nothing drawn twice. A page can be built
   on the Query page itself, its panels dragged from the box onto it (story 12), where its edit mode counts the panels on
   the first screen.
-- **What the owner cares about is an object** (a projection's item) with a page of its own. Each page is about one
+- **What the owner cares about is an object** (a materialization's item) with a page of its own. Each page is about one
   noun, an item or a model part, and is titled by it.
 
 ## 2. The look and the words
@@ -94,11 +94,11 @@ before calling a page done:
 
 ### The words (`NOTES.md`)
 
-- Use the settled terms and no others: work, item, projection, sensor, controller, valve, disturbance, residual,
+- Use the settled terms and no others: work, item, materialization, sensor, controller, valve, disturbance, residual,
   agent, rung, retired, owner, Supervisor. Never "task", "worker" or "machine" for these, and never "kind" for a
-  projection.
+  materialization.
 - **Never invent a domain word.** An undefined word on a page is a defect. Never "group" (an `ergostat.unexplained`
-  item is "an unexplained-events item", named by its projection and key) and never "feed" (say block, source, or
+  item is "an unexplained-events item", named by its materialization and key) and never "feed" (say block, source, or
   collector, as the model does).
 - **Say the field.** A filter, a subscript or a lane names its field: `source: ec2-feed`, never a bare `ec2-feed`.
 - **Nouns first.** A page is titled by its noun; a panel's title says what it shows ("Its states", "What acted"), and
@@ -184,7 +184,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off, beside}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
     `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
-    `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
+    `link` goes `to: item | materialization | agent | goal | path` (path: the value is an address ergostat wrote, a
     step's or a finding's, starting `/`). `none`: what a cell with no value says (none given: –; `""`: nothing).
     `lines: true`: a list cell a value a line, not separated by dots. `text`: the cell's words, a template or a
     list of them filled from its row (none can be said: its value), its link still its value's. `aside`: words said small and grey after the text's (filled as `text` is; left out when the same or not all there): `aside: "{id}"` an item's key beside its name. `off`: a column of the row; where it is true the cell is said in
@@ -209,7 +209,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     a goal's `allowed lo` and `allowed hi`).
   - `group`: the pivot's hierarchy, rows headed by these columns' values (`source: ec2-feed`), outermost first, each
     heading folding its rows when clicked; `totals`: with `group`, the columns summed in each heading; `folded`: with
-    `group`, each heading starts folded, its count said beside it (an agent's What it made, by projection);
+    `group`, each heading starts folded, its count said beside it (an agent's What it made, by materialization);
     `group_head`: a heading's words filled from its first row (none: `COLUMN: VALUE`).
   - `join`, `answer` (above); `rows`: the id of the query whose answer is its rows (the others: its caption's head);
     `caption`: words above it, filled from the head query's one row; `key`: the head's column naming the key fields,
@@ -218,19 +218,19 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     head row's {column}s}`, a muted dashed hairline after the first N rows with its words, so a list shows a limit as a
     chart shows a setpoint (the rows under it are past it; after the last row when they do not reach it); `flex`: the column cut short with an
     ellipsis when the panel is narrow (`'none'`: none is); `empty`; `sortable`, `search`, `page` (B8, section 5).
-  - `finished: hide`: a projection's finished items left out until shown ("N finished not shown · show"), its query
+  - `finished: hide`: a materialization's finished items left out until shown ("N finished not shown · show"), its query
     asked with `:finished`; `address: true`: its sort, search, page and finished kept in the page's address (`sort=`,
     `q=`, `page=`, `finished=show`; one such table a page). A model query ending `items | as table` is paged, sorted
     and searched by the source, the pager saying "1 to 25 of N".
 - **`stat`**: one tile a row (of every query it asks). `value` (the column of its number), `label` (of its words),
   `spark` (a sparkline under the number, in ink: a series cell's column, or true for each series' own over the window),
   `unit`, `format` (number, duration, share, ago), `href` (the column of its link) and `to` (what that column names:
-  item, projection, agent, goal, path or dashboard), `of` (a line under each tile, a template or a list of them),
+  item, materialization, agent, goal, path or dashboard), `of` (a line under each tile, a template or a list of them),
   `empty`; `group` (a column: tiles under a heading for each value; a counted query's heading its entry's `group:`),
   `hide_zero` (a tile of 0 or none not drawn), `count` (`true` or query ids: a tile a query, its number how many rows
   it answers, its words the entry's `name:`, its link the entry's `href:`), `cap` (a column or a number: the number
   against it as a thin bar, over it said in red), `segments` (a column of `{state, n, finished}`: a thin bar of its
-  parts, as a projection's `by state` reads). `reduce`: of values over time, each tile the series' last (none), or its
+  parts, as a materialization's `by state` reads). `reduce`: of values over time, each tile the series' last (none), or its
   avg, min, max or sum over the window.
 - **`time-chart`**:
   - `range`: window (the page's), series (first to last of what its series hold: one item's own life) or
@@ -270,7 +270,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`, `height`
   (pixels; under 80 a strip: one row of ticks, its axis named at its ends; story 20, a prototype ahead of approval, the
   owner decides).
-- **`graph`** (`as graph`, as `all | projection $projection | moves | as graph` answers): `layout` (right, down),
+- **`graph`** (`as graph`, as `all | materialization $materialization | moves | as graph` answers): `layout` (right, down),
   `node` (`{label, value, finished, faded}`: each a field; `lines`: a box's lines of words under its name, each a
   template over the node's fields), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its
   fields; `ends` (`{from: FIELD, to: FIELD}`): words at each end, the multiplicities; `dashed`: a field, true or the
@@ -298,7 +298,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   beside it. `kind`: the kind word, small and grey (a column, a `{column}`s template, or the words themselves: `kind:
   goal`; a rung said in words); `name`: the name (a column or a template: `source: {source} · {type}`); each none:
   the columns `kind` and `name`. The kind word is also the breadcrumb before the name, a link to its list (an item's
-  projection, the system's Agents or Goals); `trail: true` adds a link up one level, "Up to" the nearest breadcrumb
+  materialization, the system's Agents or Goals); `trail: true` adds a link up one level, "Up to" the nearest breadcrumb
   above the name that has a link (that list, else the system). A page whose panels hold a head draws no title of its
   own.
 - **`diagram`**: by the view its model query answers.
@@ -363,8 +363,8 @@ bar: `bars`, or a `time-chart` of bars over time; stat, table, graph: their own;
 `distribution`; heatmap; candlestick; bode, nyquist, pole-zero: `frequency`). A generator's query (`{source: items |
 moves | counts | series | events, ...}`, the old editor's shortcuts) is still an entry of a component's `query:`.
 
-A design may still name one of today's other panel kinds (`projections`,
-`projection-model`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet
+A design may still name one of today's other panel kinds (`materializations`,
+`materialization-model`, ...: `GET /api/panel-kinds` lists every kind) where the Bible maps it to no component yet
 (its appendix B). Do not add a new use of one where a component draws the same thing.
 
 ## 4. Queries
@@ -383,9 +383,9 @@ A panel's `query:` is one of (Bible [5.1](DESIGN-BIBLE.md#51-how-a-panel-holds-i
 or `{preset: NAME, ...its words}` (a shipped configuration: `ergostat/web/presets.yaml`), or a list of these, each
 with an `id` (a table's rows and its caption's head; a band's query). **Every query reads the page's words itself:
 write nothing beside it.** A model query's or an event query's `$WORD`, and a SQL query's `:WORD`, reads the page's
-word of that name (`system`, `projection`, `item`, `agent`, `goal`, `session`) or the dashboard's variable
+word of that name (`system`, `materialization`, `item`, `agent`, `goal`, `session`) or the dashboard's variable
 (`{model: "all | goal $goal | as control"}`, `{sql: "select ... where system = :system"}`); a preset reads the page's
-words it takes (`{preset: projection-schema}` on a projection's page). `check` refuses a word written beside a model
+words it takes (`{preset: materialization-schema}` on a materialization's page). `check` refuses a word written beside a model
 query, a SQL query or a preset (`goal: $goal`: drop it). A word the page does not have is an error naming it, from
 `check` at its line (`$goal (at character 12) is taken from no address: this page has no word goal`; `:goal (line 3
 of its SQL) reads the page's word goal, and this page has no goal`) and from the query when asked, never the whole
@@ -407,7 +407,7 @@ which wins over sections 5.2 to 5.7); as built in `ergostat/modelquery/` (the gr
 ```
 query  = start { "|" step } ;            start = SYSTEM | all | $system
 select = connecting PART, PART [along KINDS] | path PART to PART | around PART [within N]
-       | goal NAME | loop NAME | item REF | about ENTRY | projection NAME | budget NAME
+       | goal NAME | loop NAME | item REF | about ENTRY | materialization NAME | budget NAME
        | keep PART, PART | drop where COND | drop edges KINDS | fold SYSTEMS | open SYSTEMS
 expand = states | stays | fields | items | moves | kinds | runs | sessions | events | definition | inbox
        | steps | funnel | loops | attention | refused | parts | decisions | proposals | follow FIELD | field PATH
@@ -416,8 +416,8 @@ as     = as series | table | pivot | distribution | graph | dynamics | control |
        | document | points | response
 ```
 
-A part is `KIND.NAME` (`stock.tasks-pending`, `block.ec2-feed`, `projection.ergostat.unexplained`) or a variable
-holding one. Node kinds: stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, projection, budget,
+A part is `KIND.NAME` (`stock.tasks-pending`, `block.ec2-feed`, `materialization.ergostat.unexplained`) or a variable
+holding one. Node kinds: stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, materialization, budget,
 daemon, system (the last two parts for their readings only: never drawn, no edges).
 Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#` starts a comment; `as` comes last.
 
@@ -443,10 +443,10 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
   `rung`, `type`, `model`, `recorded`, `a minute`, `runs today`, `spend today`, `failing` (why its last run failed),
   `fault` (the engine's faults open on its steps), `alarm` (an alarm block raised: since when, what, its bound),
   `running since` (its open run's start, from `ergostat.run`), `running for`, `state` ("running for 11m (since 14:03)"
-  while a run of it is open, else its object's state: idle, failing, retired; `projection ergostat.agent | items` says it in its `state` column the same way, a `where` on state still its object's own), `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
+  while a run of it is open, else its object's state: idle, failing, retired; `materialization ergostat.agent | items` says it in its `state` column the same way, a `where` on state still its object's own), `prompt` (its prompt or program as written: its prompt file's text, the prompt or ask in its
   block, its program's first file, or the command it runs; a file read only from inside the project, never under
   the state directory, under the size limit, paths taken out; a rule: none), `log` (its log's last 40 lines, paths
-  taken out; none while it has none); budget `spent`, `cap`, `covers`; projection `items now`, `states`, `objects`, `open` (not
+  taken out; none while it has none); budget `spent`, `cap`, `covers`; materialization `items now`, `states`, `objects`, `open` (not
   finished), `by state` (its objects in each state now: a stat's `segments`), `arrived` (in the window, a count),
   `events taken` (in the window), `kinds of event`, `fields` (as the model defines them), `arrivals` (an
   hour over the window; `show arrivals | as series`: its objects arriving a step, a count), `finished` (in the window)
@@ -467,39 +467,39 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 
 | step | from | columns |
 |---|---|---|
-| `states` | a projection (or a goal's loop: the projection its stock counts) | state, step (the model's, below), stage (waiting, working, stopped, done), items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state (`show stage, items`: a level a stage) |
+| `states` | a materialization (or a goal's loop: the materialization its stock counts) | state, step (the model's, below), stage (waiting, working, stopped, done), items now, median stay, p90 stay, arrivals (an hour), wip (L), stay (W), finished; `show items \| as series`: a level a state (`show stage, items`: a level a stage) |
 | `stays` | items | id, lane (the state), start, end |
-| `fields` | a projection | field, type, key, distinct, empty |
-| `items` | a projection (or one item: `item $item \| items`; or a goal's loop, or a goal: the items its stock counts) | id, state, first, last, and any field of it a `show`, `sort` or `where` names, and `step`; after a goal, `counted` (true for an item in the states its stock counts now: `where counted`); of a run (`item $run \| items`), `log` (its run log's last 40 lines while kept, else what it said); computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
-| `follow FIELD` | items | the items a relation the projection declares names (`relations:`; `ergostat.unexplained`'s `change`, to `ergostat.model-change`), as `items` answers them: `items \| where id = $item \| follow change \| show title, state` |
+| `fields` | a materialization | field, type, key, distinct, empty |
+| `items` | a materialization (or one item: `item $item \| items`; or a goal's loop, or a goal: the items its stock counts) | id, state, first, last, and any field of it a `show`, `sort` or `where` names, and `step`; after a goal, `counted` (true for an item in the states its stock counts now: `where counted`); of a run (`item $run \| items`), `log` (its run log's last 40 lines while kept, else what it said); computed when named: `waiting`, `next`, `why`, `evidence` (why it is not done, of the record now; the first 20 rows), `expected done`, `expected by`, `expected why` (its estimate) |
+| `follow FIELD` | items | the items a relation the materialization declares names (`relations:`; `ergostat.unexplained`'s `change`, to `ergostat.model-change`), as `items` answers them: `items \| where id = $item \| follow change \| show title, state` |
 | `field PATH` | items | a list or map field as rows: a row an element of a list (a map's keys its columns, else `value`), one row of a map; `field review.findings`, `field edit`; `item` the item each came from, when more than one |
-| `moves` | a projection | from, to, count, median time |
+| `moves` | a materialization | from, to, count, median time |
 | `runs` | blocks | id, block, started, ended, outcome, cost, session (a running run's too: the session its block started as it began; its cost the session's when the run says none), item (the item it took), failed (true for a failed or timed-out run: Spans' `emphasis: failed`) |
 | `sessions` | blocks, or all | id, started, took, turns, tokens, cost |
 | `events` | blocks (as sources), items (expanded: after `items`), sessions | the log shape (`as log`), or a count a step (`as series`) |
-| `definition` | a projection, block or goal | its YAML as written (`as document`) |
+| `definition` | a materialization, block or goal | its YAML as written (`as document`) |
 | `inbox` | parts | id, state, type, subject, from, age, verbs, fields (its card, as C12 draws it), asked, title, root (what holds the goal it is about: the Inbox's why line); `where id = $item` one entry, by id |
 | `steps` | a goal | while it misses (stuck or correcting): step, says, stuck, first, stops (the one it stops at, or is at, said), link (an address: `format: link, to: path`); met or unmeasured: none |
-| `steps` | items (`items \| where id = $item \| steps`) | each step its projection declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
+| `steps` | items (`items \| where id = $item \| steps`) | each step its materialization declares (`steps:`, a `processes:` entry), in order, a checklist: n, step, status (done, now, waiting, not yet, not taken), first, last, by, state; none declared: no rows |
 | `funnel` | a goal | while it misses: its maker of changes' steps, step, says, changes, stopped by, link |
 | `loops` | parts | the feedback loops through them, a row each: loop (its R1/B1 tag), name, polarity (R, B, ?), closes, drawn (named, minor), parts, goals, systems |
 | `refused` | one item (`item $item \| items \| refused`) | its refused changes, newest first: time, type, form (data, patch, set, read, lease, from, final, sealed, operating), why, event, link (the Query page's events at it: `format: link, to: path, text: "{type}"`); from the item's fold, one item's events; none: no rows |
 | `attention` | a system | what asks for the owner, a row each: group (off, correcting, housekeeping, suggestions, waiting), heading, word, what, link, says, stops at, stops at link, acting, diagnosis in; what is about no part at the top level only |
 
-- **Steps, in the model.** A projection says which of its states make up each step of its work and who fills it
+- **Steps, in the model.** A materialization says which of its states make up each step of its work and who fills it
   (`steps: {Draft: {queue: [unexplained], states: [sent-back], by: drafter}, ...}`), or a `processes:` entry says it
-  for a projection the model does not define (modelling's `unexplained-stream`, for `ergostat.unexplained`). Then
+  for a materialization the model does not define (modelling's `unexplained-stream`, for `ergostat.unexplained`). Then
   `states` and `items` say each state's `step` (a queue's state: `before Draft`; none: null, so `where step` keeps
   the stepped ones), and a value stream (`draw: {value_stream: ...}` with no `steps:`) draws the model's steps, the
   owner's (`by: owner`) as the owner's step. Never type the step words in a design.
 - **One item's events** (its history, a Log with `changes: true`): `events` follows items, so expand to the item
   first. Either of these, on an item's page:
   `all | item $item | items | events | as log`, or
-  `all | projection $projection | items | where id = $item | events | as log` (a design's item page of one projection
-  names it: `all | projection ergostat.unexplained | items | where id = $item | events | as log`). Two forms fail:
+  `all | materialization $materialization | items | where id = $item | events | as log` (a design's item page of one materialization
+  names it: `all | materialization ergostat.unexplained | items | where id = $item | events | as log`). Two forms fail:
   `all | item $item | events` ("events follows blocks (as sources), items or sessions: select them first": `item`
-  selects, it does not expand) and `all | items | where id = $item | events` ("items follows one projection; these
-  parts hold 22": select the projection, or the item, before `items`).
+  selects, it does not expand) and `all | items | where id = $item | events` ("items follows one materialization; these
+  parts hold 22": select the materialization, or the item, before `items`).
 - **`as dynamics` already carries each stock's level over the window** (each stock node's `points`, beside its
   `value`): `spark: level` draws it from the diagram's own answer, with no second query.
 - **`as`** names a data shape, never a component. Every shape in the grammar is answered (`as pivot`, `as schema`,
@@ -535,18 +535,18 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
      query: {model: "all | budget ai-daily | show name, spent, cap | as document"}
      draw: {format: fields, layout: row, empty: "No AI cap: nothing here runs AI."}
    ```
-4. **Time in each state** (Bars, median solid and 90th lighter), on a projection's page:
+4. **Time in each state** (Bars, median solid and 90th lighter), on a materialization's page:
    ```yaml
    - panel: bars
      title: Time in each state
-     query: {model: "all | projection $projection | states | show items now, median stay, p90 stay | as table"}
+     query: {model: "all | materialization $materialization | states | show items now, median stay, p90 stay | as table"}
      draw: {category: state, range: [median stay, p90 stay], format: duration, columns: [items now]}
    ```
 5. **Levels over time** (Time chart, stacked): objects in each unfinished state.
    ```yaml
    - panel: time-chart
      title: Objects in each state
-     query: {model: "all | projection $projection | states | where not finished | show items | as series"}
+     query: {model: "all | materialization $materialization | states | where not finished | show items | as series"}
      draw: {style: stacked, legend: end, empty: "Not measurable yet: no object in this window."}
    ```
 6. **Counts over time** (Time chart): events arriving, by source.
@@ -599,7 +599,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
       draw: {layout: snake, pending: true}
     - panel: diagram
       title: Its states
-      query: {model: "all | projection $projection | as process"}
+      query: {model: "all | materialization $materialization | as process"}
       draw: {node: {wip: true, median: true}, counts: true, empty: "No object has entered a state yet."}
     ```
 
@@ -618,9 +618,9 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
     Bars with `reduce: sum` (each bar the series' total over the window, not its last point).
 
 More in the default pages themselves (`ergostat/web/ui/src/lib/designs/current.json`): a transcript
-(`all | sessions | where id = $item | events | as log`), a projection's objects with their fields
-(`all | projection P | items | where state = running | show cost | sort -cost | first 20 | as table`), its definition
-(`all | projection $projection | definition | as document`, `format: yaml`).
+(`all | sessions | where id = $item | events | as log`), a materialization's objects with their fields
+(`all | materialization P | items | where state = running | show cost | sort -cost | first 20 | as table`), its definition
+(`all | materialization $materialization | definition | as document`, `format: yaml`).
 
 ### When to fall back, and how
 
@@ -633,40 +633,40 @@ revision 4's *Kept out*):
 - a field's part inside `show` (`show review.round`: `field review | show round` is its own rows).
 
 Answered since the owner's approval (2026-11-29): following a relation to the items it names (`follow`), a list or
-map field as rows (`field`), the steps the model names (`step`, a value stream's steps) and a projection's own
+map field as rows (`field`), the steps the model names (`step`, a value stream's steps) and a materialization's own
 readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals`, and arrivals as a series).
 
 How:
 
 - **SQL** reads the stable views (`ergostat/datasources/_itemviews.py`, its docstring says each one's columns):
-  - the items: `item_list(id, projection, state, first, last, entered, events, latest, arrived)` (`first` and `last`
-    when its events were recorded; `arrived` and `entered` by their own time, as the spans are), `item_fields(id, projection,
-    field, value)`, `item_spans(id, projection, state, entered, left, entry, reason)`, `transitions(id, projection,
+  - the items: `item_list(id, materialization, state, first, last, entered, events, latest, arrived)` (`first` and `last`
+    when its events were recorded; `arrived` and `entered` by their own time, as the spans are), `item_fields(id, materialization,
+    field, value)`, `item_spans(id, materialization, state, entered, left, entry, reason)`, `transitions(id, materialization,
     at, from_state, to_state, event, type)`, `item_links`, `item_numbers`, `item_labels`, `item_state_groups`;
   - the counts the index keeps: `events(type, source, at, n)` (events of each type and source in the minute ending
-    `at`: every source's arrivals, with no scan) and `projection_events(projection, kind, at, n)` (a projection's
+    `at`: every source's arrivals, with no scan) and `materialization_events(materialization, kind, at, n)` (a materialization's
     events each of its kinds of event took, in the minute starting `at`; `kind` null: the events it reads that no
-    kind takes), `projection_steps(projection, from_state, to_state, n)`;
-  - the model's: `model_projections`, `model_states`, `model_fields`, `model_goals`, `model_contains(system, kind,
+    kind takes), `materialization_steps(materialization, from_state, to_state, n)`;
+  - the model's: `model_materializations`, `model_states`, `model_fields`, `model_goals`, `model_contains(system, kind,
     name, ancillary)`; and the forecast's `forecast_*`.
 
-  Filter by `projection = :projection`, never a projection's own view by name. Only SELECT, the views and the
+  Filter by `materialization = :materialization`, never a materialization's own view by name. Only SELECT, the views and the
   functions `_itemviews.py` `FUNCTIONS` names are allowed: **`json_each` is refused** (and so is any table-valued
-  function), so SQL cannot open a list field into rows: the model query's `field PATH` does (`all | projection
-  $projection | items | where id = $item | field review.findings | as table`). Every value is **bound**: the window `:since`, `:until`, `:step`; the
-  page's words `:system`, `:projection`, `:item`, `:agent`, `:goal`, `:session`, read from the page with nothing
+  function), so SQL cannot open a list field into rows: the model query's `field PATH` does (`all | materialization
+  $materialization | items | where id = $item | field review.findings | as table`). Every value is **bound**: the window `:since`, `:until`, `:step`; the
+  page's words `:system`, `:materialization`, `:item`, `:agent`, `:goal`, `:session`, read from the page with nothing
   beside the text (section 4, *The four sources*): one the page has not is an error naming it, unless the query tests
   `:WORD is null`; a table's `:field`, `:state` null until set; a dashboard variable as `:NAME`, null when "all" or
   none is chosen, so write `(:source is null or source = :source)`. Never splice a value into the text;
   `$NAME` in SQL (outside its strings and comments) is refused by `check` at its line ("write :name") and when asked
   ([Bible 5.2](DESIGN-BIBLE.md#52-parameters-and-the-window)). One SELECT, 10 s, 5,000 rows.
-- **PromQL** interpolates `$NAME` escaped for where it stands; the page gives `$window`, `$projection_metric`,
+- **PromQL** interpolates `$NAME` escaped for where it stands; the page gives `$window`, `$materialization_metric`,
   `$system_stocks`, `$system_flows`, `$system_blocks`.
 - **The events language** (a `log`'s `{events: TEXT}`, with `item`, `system`, `match`, `n` beside it: these narrow
   it): `$NAME`, the page's word of that name (`$agent`, `$item`, `$system`, ...) or a dashboard variable, is a
   constant of its parse, never text; one the page does not have is an error naming it. It reads through the record's
   index, never by scanning the record.
-- A preset (`{preset: projection-schema}`: the page's words it takes, read from the page) before hand-written SQL,
+- A preset (`{preset: materialization-schema}`: the page's words it takes, read from the page) before hand-written SQL,
   where one says it.
 
 ## 5. Variables, scope and behaviours
@@ -676,7 +676,7 @@ A panel's query is bound to (Bible [5.5](DESIGN-BIBLE.md#55-variables-and-behavi
 - **the window**: the header's (`:since`, `:until`, `:step`, `$window`), or a brush (B4);
 - **the system**: `$system`, the system whose address the page is at (every page has one: "" at the top level, the
   whole model); a query reads it itself, with nothing beside it;
-- **the address's words**: `$projection`, `$item`, `$agent`, `$goal` on the pages of one thing (section 6); a word
+- **the address's words**: `$materialization`, `$item`, `$agent`, `$goal` on the pages of one thing (section 6); a word
   the page does not have is an error naming it, never the whole model;
 - **the dashboard's variables**: `$NAME`, declared under `variables:`;
 - **repeat-by**: `$row`, in each copy of a repeated panel.
@@ -685,7 +685,7 @@ A panel's query is bound to (Bible [5.5](DESIGN-BIBLE.md#55-variables-and-behavi
 variables:                      # at most 8; never since, until, step, window, system, row, n, offset, q, sort, at
   source:
     title: source
-    values: {sql: "select distinct value from item_fields where projection = 'ergostat.unexplained' and field = 'source'"}
+    values: {sql: "select distinct value from item_fields where materialization = 'ergostat.unexplained' and field = 'source'"}
     default: all                # all, latest, first, none, or a value; kept in the address as var-source=VALUE
                                 # (latest and first: the first value its values, or the panel that sets it, offers:
                                 #  first for a list's first row, the one waiting longest)
@@ -694,7 +694,7 @@ variables:                      # at most 8; never since, until, step, window, s
 
 A model query reads a variable as one value (a part or a name). When the variable is `all`, or none is chosen,
 `where PROP = $NAME` (and `PROP ~ $NAME`, or `$NAME` in an `in (...)`) filters nothing, so "all or one" is one model
-query: `all | projection ergostat.unexplained | items | where source = $source | as table`. Anywhere else such a
+query: `all | materialization ergostat.unexplained | items | where source = $source | as table`. Anywhere else such a
 variable has no one value and is an error (`!= $NAME`, `not ... = $NAME`, `keep $NAME`, `goal $NAME`); a Log or a
 Transcript whose query names a variable with none chosen waits ("Nothing chosen yet") rather than ask.
 
@@ -754,7 +754,7 @@ and then all the responses. v2's Goals, a goal a row, its loop beside its respon
        draw: {mode: response}, axis: share}
 ```
 
-Use rows sparingly: for a thing repeated (a goal, a source), or to fold a long section away (a projection's fold
+Use rows sparingly: for a thing repeated (a goal, a source), or to fold a long section away (a materialization's fold
 rules). A page of six to twelve panels rarely needs one.
 
 ### Dialog, page or side panel (adopted 2026-12-04)
@@ -825,23 +825,23 @@ with words in it (blurred, the words kept), then the dialog, then the side panel
 - **The owner's own pages** are in the model's YAML, `dashboards:` (Bible
   [appendix A](DESIGN-BIBLE.md#appendix-a-where-configurations-live)). A dashboard named as one of ergostat's pages
   (`overview`, `diagrams`, `goals`, `agents`, `events`, `inbox`) replaces that page for its system; one with
-  `page: agent | goal | item | projection` draws in place of that page; `nav: true` (or its link's words) puts it in
-  the nav bar. A projection's own: `projections: P: dashboards: {list, show}`. The in-page editor's Save writes here.
+  `page: agent | goal | item | materialization` draws in place of that page; `nav: true` (or its link's words) puts it in
+  the nav bar. A materialization's own: `materializations: P: dashboards: {list, show}`. The in-page editor's Save writes here.
   **The owner's own dashboard always wins** over any design's default.
 - **The project's own pages** are in the main `ergostat.yaml`, `pages:` (SPEC §4f, *The project's own pages*): one
   entry per page name (`pages` below), the same shape as a design's `pages`, panels as the YAML writes them, without
-  `id`s. Each is drawn wherever that page is (every system's Overview, every projection's list, every item), over
-  whichever design is chosen, and under the owner's dashboards for one system or projection. Precedence when a page is
+  `id`s. Each is drawn wherever that page is (every system's Overview, every materialization's list, every item), over
+  whichever design is chosen, and under the owner's dashboards for one system or materialization. Precedence when a page is
   drawn: the owner's dashboard for this one > the project's `pages:` > the chosen design's page (its `items` page for
-  that projection, then its `pages`) > `current`'s. The in-page editor's second Save button (*Save for every overview in
-  this project*, *... every projection's list*, *... every item of every projection*) writes here; edit mode says which
+  that materialization, then its `pages`) > `current`'s. The in-page editor's second Save button (*Save for every overview in
+  this project*, *... every materialization's list*, *... every item of every materialization*) writes here; edit mode says which
   level the page is drawn from and has **Revert to the design's**. **One item's own page** (SPEC §4f): an item's page
-  (an agent's and a goal's too) has a third Save, *for this item only*, kept under its projection by the item's key
-  (`projections: P: dashboards: items: KEY:`; a built-in's, `pages: ergostat.agent: items: NAME:`), drawn first of all
+  (an agent's and a goal's too) has a third Save, *for this item only*, kept under its materialization by the item's key
+  (`materializations: P: dashboards: items: KEY:`; a built-in's, `pages: ergostat.agent: items: NAME:`), drawn first of all
   for that item alone; **Revert** drops it to the next level. **Every item of a kind** (SPEC §4f): an item whose key
   leads with a kind (an Inbox entry's `change/KEY`) has a Save between those two, *Save for every change entry*, kept
-  by the kind (`projections: P: dashboards: kinds: KIND:`; a built-in's, `pages: ergostat.inbox: kinds: change:`) and
-  drawn under the item's own, over the projection's `show:` (a built-in's under `pages: ergostat.inbox: show:`, *Save
+  by the kind (`materializations: P: dashboards: kinds: KIND:`; a built-in's, `pages: ergostat.inbox: kinds: change:`) and
+  drawn under the item's own, over the materialization's `show:` (a built-in's under `pages: ergostat.inbox: show:`, *Save
   for every entry*). **This is how a design is iterated by hand**: edit
   the generic pages in your own project until they look right, then **Copy as a design** (edit mode) gives the JSON of
   `pages:` in a design's file shape (`about`, `pages`, `items`, ids added) to propose as a built-in set.
@@ -861,7 +861,7 @@ one configuration serves every level when its queries read `$system` (`$system |
 - **An owner's page for one system**: a dashboard written in that system, either with `system: NAME` in it or in a
   file whose `defaults: system:` is NAME (the dashboard is then `NAME.DASH` model-wide). It is at `/NAME/DASH`; named
   as a default page (`overview`, `diagrams`, `goals`, `agents`, `events`, `inbox`) it replaces that page in that
-  system only; named as a projection the system contains, it is that projection's list there. `nav: true` puts it in
+  system only; named as a materialization the system contains, it is that materialization's list there. `nav: true` puts it in
   that system's nav bar. A dashboard with no system and in a file with none is the top level's.
 
   ```yaml
@@ -875,7 +875,7 @@ one configuration serves every level when its queries read `$system` (`$system |
            draw: {columns: [{name: name, title: goal, format: link, to: goal}, {name: state}, {name: stuck at}]}}
   ```
 
-- **What a design may address**: only the page names (`pages`, below) and one projection's item page (`items`). A
+- **What a design may address**: only the page names (`pages`, below) and one materialization's item page (`items`). A
   design's `overview` is every system's Overview (the top level's and each subsystem's), its queries told apart by
   `$system`; a design cannot give one system a page of its own, add a new address, or put a page in the nav bar.
   Those are the owner's dashboards (above).
@@ -889,14 +889,14 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.js
 { "about": "one line: what this direction puts first",
   "why_sql": { "PAGE.PANEL-ID": "what the model query cannot say here" },
   "pages": { "PAGE": { "title": "...", "variables": { ... }, "panels": [ { "id": "...", "panel": "...", ... } ] } },
-  "items": { "PROJECTION": { "title": "...", "panels": [ ... ] } } }
+  "items": { "MATERIALIZATION": { "title": "...", "panels": [ ... ] } } }
 ```
 
 - **`pages`** keys are the page names (`lib/pages.ts` `PageName`): `overview`, `diagrams`, `goals`, `agents`,
   `events`, `inbox` (each binds `$system`), and the pages of one thing: `agent` (`$agent`, `$item`), `goal` (`$goal`,
-  `$item`), `projection` (`$projection`), `item` and `session` (`$item`). A set may leave a page out; today's
+  `$item`), `materialization` (`$materialization`), `item` and `session` (`$item`). A set may leave a page out; today's
   (`current.json`'s) is drawn there. `current` has every page: change today's page there.
-- **`items`** gives one projection's items a page of their own (`ergostat.unexplained`), drawn in place of the item
+- **`items`** gives one materialization's items a page of their own (`ergostat.unexplained`), drawn in place of the item
   page (binds `$item`).
 - Each panel is a dashboard panel as the YAML writes it, with an `id` unique in its page. A page that opens with a
   Document drawn with `crumbs:` draws no title of its own (`index.ts` `headed`).
@@ -922,31 +922,31 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.js
 
 ### A minimal complete page
 
-A projection's page in a design (`"pages": {"projection": ...}`); the same panels, without the `id`s, are an owner's
-dashboard with `page: projection`, and pass `check`:
+A materialization's page in a design (`"pages": {"materialization": ...}`); the same panels, without the `id`s, are an owner's
+dashboard with `page: materialization`, and pass `check`:
 
 ```json
-"projection": {
-  "title": "A projection",
+"materialization": {
+  "title": "A materialization",
   "variables": {"state": {"values": "none", "default": "none", "title": "state"}},
   "panels": [
     {"panel": "document", "id": "head", "size": "full", "fit": true,
-     "query": {"sql": "select 'projection' as kind, :projection as name"},
+     "query": {"sql": "select 'materialization' as kind, :materialization as name"},
      "draw": {"format": "fields", "crumbs": "address"}},
     {"panel": "diagram", "id": "states", "title": "Its states", "size": "full",
      "note": "objects in each now; the moves between them in the window",
-     "query": {"model": "all | projection $projection | as process"},
+     "query": {"model": "all | materialization $materialization | as process"},
      "draw": {"node": {"wip": true, "median": true}, "counts": true, "empty": "No object has entered a state yet."}},
     {"panel": "bars", "id": "stays", "title": "Time in each state", "size": "m", "fit": true,
-     "query": {"model": "all | projection $projection | states | show items now, median stay, p90 stay | as table"},
+     "query": {"model": "all | materialization $materialization | states | show items now, median stay, p90 stay | as table"},
      "draw": {"category": "state", "range": ["median stay", "p90 stay"], "format": "duration", "columns": ["items now"]},
      "on": {"click": {"set": "state", "from": "state"}}},
     {"panel": "time-chart", "id": "levels", "title": "Objects in each state", "size": "m",
-     "query": {"model": "all | projection $projection | states | where not finished | show items | as series"},
+     "query": {"model": "all | materialization $materialization | states | where not finished | show items | as series"},
      "draw": {"style": "stacked", "legend": "end", "empty": "Not measurable yet: no object in this window."},
      "axis": "share", "on": {"drag": "window"}},
     {"panel": "table", "id": "objects", "title": "Its objects", "size": "full", "fit": true,
-     "query": {"model": "all | projection $projection | items | where state = $state | show id, state, last | sort -last | first 50 | as table"},
+     "query": {"model": "all | materialization $materialization | items | where state = $state | show id, state, last | sort -last | first 50 | as table"},
      "draw": {"columns": [{"name": "id", "title": "object", "format": "link", "to": "item"}, {"name": "state"},
                           {"name": "last", "title": "last moved", "format": "ago"}],
               "empty": "No object here yet.", "sortable": true},
@@ -970,7 +970,7 @@ $state` filters nothing (section 5).
      readings) in a new temporary folder and serves the page alone: no block runs and no AI is called. It prints the
      page's address when it is ready (a few seconds) and stays up until stopped (Ctrl-C, or kill it by its port). Use
      it for every page the mockups show: the Overview, an unexplained-events item, a model change, a session, the
-     Inbox, a projection, the Diagrams. Its record stands still: what it shows is the mockups' moment.
+     Inbox, a materialization, the Diagrams. Its record stands still: what it shows is the mockups' moment.
    - **The collectors live: a copy of `examples/aws-sim`.** For what moves (arrivals, live tails, a window that
      slides), with a home of its own:
 
@@ -1014,7 +1014,7 @@ $state` filters nothing (section 5).
 
 Every page that shows panels is laid out by the page solver (`ergostat/web/ui/src/lib/layout`): the dashboards, the
 Overview, Goals, Agents, Inbox, /diagrams (its one diagram is solved too, trivially), the item, goal,
-agent and projection pages, a saved query's page, a part's detail in the side panel, and the Query page's answer and
+agent and materialization pages, a saved query's page, a part's detail in the side panel, and the Query page's answer and
 slice view. There is no switch and no page key for it (the owner, 2026-12-06: "i think we should just always use the
 solver, we dont need a config anymore, not just dashboards or whatever"). A page's YAML (or a design's JSON) still
 writes its panels, rows, sizes and order: those are preferences the solver weighs (invariant 14), never a layout it
@@ -1105,7 +1105,7 @@ Stop. Never write a new component, a new `.tsx` under `components/`, or an endpo
 3. If it needs a new **component** or **shape**, write the proposal by [Bible 4.4](DESIGN-BIBLE.md#44-proposing-an-addition-to-the-bible)
    (`docs/bible/proposals/NAME.md`: what was tried, the shape, the options, two uses, the cost); someone else reviews
    it and the owner decides. Until then the page goes without it, and the mockup says what is missing.
-4. If the data is in no store, ask first whether it should be an object (a projection folded from events) or a model
+4. If the data is in no store, ask first whether it should be an object (a materialization folded from events) or a model
    view; never a JSON file, a log line or a view stitched from several stores.
 
 ### What configuration can't do yet
@@ -1119,9 +1119,9 @@ decided by the owner.
 - **A level and a trail on the dashboard's title row**: a page's own title has neither; only a Document head
   (`crumbs: address`, `trail`) does.
 - **The alarm summary in the header**: the header holds no panel; alarms are read on a page (`show alarm`).
-- **A table link `to: system`**: a `link` goes to item, projection, agent, goal or path only.
+- **A table link `to: system`**: a `link` goes to item, materialization, agent, goal or path only.
 - **A question line above a panel's title** (the panel's frame has `title`, `note` and `says`, all under or as the
   title).
-- **A `projection_residual` view**: no SQL view counts the events a projection read and could not key, or refused.
+- **A `materialization_residual` view**: no SQL view counts the events a materialization read and could not key, or refused.
 - **`controls` that keep `draw` options**: a diagram with `controls: true` draws the address's diagram with its own
   controls and ignores `draw:`.

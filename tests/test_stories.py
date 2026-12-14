@@ -135,9 +135,9 @@ TASK = """  task:
 """
 
 
-def _notes(tmp_path, *projections):
+def _notes(tmp_path, *materializations):
     from ergostat.spec import read
-    (tmp_path / "ergostat.yaml").write_text("name: x\nprojections:\n" + "".join(projections))
+    (tmp_path / "ergostat.yaml").write_text("name: x\nmaterializations:\n" + "".join(materializations))
     spec, problems = read(tmp_path / "ergostat.yaml")
     assert not [p for p in problems if p.level == "error"], [str(p) for p in problems if p.level == "error"]
     return [p for p in problems if p.code == "sessions-unrelated"]
@@ -146,14 +146,14 @@ def _notes(tmp_path, *projections):
 def test_check_notes_sessions_related_to_no_item(tmp_path):
     from ergostat.numbers.requests import NOT_MODELLING
     got = _notes(tmp_path, SESSION, TASK)
-    assert [(p.level, p.about) for p in got] == [("note", "projections.session")]
-    assert "story 4" in got[0].message and "projection: task, inverse: sessions" in got[0].message
+    assert [(p.level, p.about) for p in got] == [("note", "materializations.session")]
+    assert "story 4" in got[0].message and "materialization: task, inverse: sessions" in got[0].message
     assert "sessions-unrelated" in NOT_MODELLING                     # the owner's to say: never guessed by modelling
 
 
 def test_no_note_where_story_4_is_possible_or_has_nothing_to_relate(tmp_path):
-    related = SESSION + "    relations:\n      task: {projection: task, inverse: sessions}\n"
+    related = SESSION + "    relations:\n      task: {materialization: task, inverse: sessions}\n"
     assert _notes(tmp_path, related, TASK) == []
-    assert _notes(tmp_path, SESSION, TASK + "    relations:\n      sessions: {projection: session}\n") == []
+    assert _notes(tmp_path, SESSION, TASK + "    relations:\n      sessions: {materialization: session}\n") == []
     assert _notes(tmp_path, SESSION) == []                            # nothing to relate them to
     assert _notes(tmp_path, TASK) == []                               # the built-in session: ergostat's own runs'

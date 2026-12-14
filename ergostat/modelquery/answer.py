@@ -69,17 +69,17 @@ def _kinds(s: Step, default) -> tuple:
     return tuple(s.args.get("along") or default)
 
 
-def _projection_parts(st: State, name: str, at) -> set[str]:
-    """What ``projection P`` keeps (7.2): P, what counts it, the blocks that take its items and the flows they move."""
+def _materialization_parts(st: State, name: str, at) -> set[str]:
+    """What ``materialization P`` keeps (7.2): P, what counts it, the blocks that take its items and the flows they move."""
     g, a = st.g, st.a
-    if f"projection.{name}" not in g.nodes:
-        raise QueryError(f"{name} is not a projection of the model", at)
+    if f"materialization.{name}" not in g.nodes:
+        raise QueryError(f"{name} is not a materialization of the model", at)
     from ..web.server import _subset
     sub = _subset(a.p, a.spec, a.snap, None, name)
     touched = {x for x in sub["parts"] if x in g.nodes}
-    if name not in st.sel.projections:
-        st.sel.projections.append(name)
-    return touched | {f"projection.{name}"}
+    if name not in st.sel.materializations:
+        st.sel.materializations.append(name)
+    return touched | {f"materialization.{name}"}
 
 
 def _select(st: State, s: Step) -> None:
@@ -176,19 +176,19 @@ def _select(st: State, s: Step) -> None:
         if not items:
             sel.notes.append("item in (…) gave no items: none is left")
         sel.narrowed = True
-    elif s.name == "projection" and ("sub" in s.args or len(s.args.get("names") or ()) > 1):
-        names = A.names_of(st, s, "projection")
+    elif s.name == "materialization" and ("sub" in s.args or len(s.args.get("names") or ()) > 1):
+        names = A.names_of(st, s, "materialization")
         got: set[str] = set()
         for name in names:
-            got |= _projection_parts(st, name, s.args["name"].at if "name" in s.args else s.at)
+            got |= _materialization_parts(st, name, s.args["name"].at if "name" in s.args else s.at)
         sel.parts &= got
         sel.narrowed = True
-    elif s.name in ("item", "projection"):
+    elif s.name in ("item", "materialization"):
         name = b.text(s.args["name"])
-        if s.name == "projection" and f"projection.{name}" not in g.nodes:
-            raise QueryError(f"{name} is not a projection of the model", s.args["name"].at)
+        if s.name == "materialization" and f"materialization.{name}" not in g.nodes:
+            raise QueryError(f"{name} is not a materialization of the model", s.args["name"].at)
         from ..web.server import _subset
-        sub = _subset(a.p, a.spec, a.snap, name if s.name == "item" else None, name if s.name == "projection" else None)
+        sub = _subset(a.p, a.spec, a.snap, name if s.name == "item" else None, name if s.name == "materialization" else None)
         st.sub = sub
         touched = set()
         for x in sub["parts"]:
@@ -196,20 +196,20 @@ def _select(st: State, s: Step) -> None:
                 touched.add(x)
             elif x.startswith("auxiliary.") and f"auxiliary.{x.split('.', 1)[1]}" in g.nodes:
                 touched.add(x)
-        if s.name == "projection":
-            touched.add(f"projection.{name}")
-            sel.projections.append(name)
-            sel.projection = name
-            sel.focus = f"projection.{name}"
+        if s.name == "materialization":
+            touched.add(f"materialization.{name}")
+            sel.materializations.append(name)
+            sel.materialization = name
+            sel.focus = f"materialization.{name}"
         else:
             sel.item = name
             sel.restriction = {name} if sel.restriction is None else sel.restriction & {name}
-            k = (sub.get("about") or {}).get("projection")
-            if not k:                  # (an item a projection keys by its data, not its id: the item index knows it)
-                got = a.sql("select projection from item_list where id = :id order by last desc limit 1", {"id": name})
+            k = (sub.get("about") or {}).get("materialization")
+            if not k:                  # (an item a materialization keys by its data, not its id: the item index knows it)
+                got = a.sql("select materialization from item_list where id = :id order by last desc limit 1", {"id": name})
                 k = got[1][0][0] if got and got[1] else None
             if k:
-                sel.projections.append(k)
+                sel.materializations.append(k)
             if sel.windowed:                 # (after a time step: only what it touched in its window: story 20)
                 from .itemx import parts_in
                 touched &= parts_in(a, g, name, True)
@@ -261,11 +261,11 @@ ABOUT = ("subject", "goal", "block", "about")       # an Inbox entry's fields th
 def about_parts(a: Asker, g: ModelGraph, entry: str) -> list[str]:
     """The parts an Inbox entry names (its ``subject``, else its ``goal``, ``block`` or ``about``), as part ids of the
     graph, in the order it names them: read from its fields by its id (``item_fields``: one indexed lookup), never the
-    record. A bare name is the goal, block or projection of that name; a name the model has not (a goal it suggests,
+    record. A bare name is the goal, block or materialization of that name; a name the model has not (a goal it suggests,
     not yet written) is passed over."""
     from ..spec.ir import INBOX
     eid = entry if entry.startswith(f"{INBOX}/") else f"{INBOX}/{entry}"
-    got = a.sql("select field, value from item_fields where projection = :k and id = :id and field in "
+    got = a.sql("select field, value from item_fields where materialization = :k and id = :id and field in "
                 "('subject', 'goal', 'block', 'about')", {"k": INBOX, "id": eid})
     return _named(g, {r[0]: r[1] for r in (got[1] if got else [])})
 
@@ -285,7 +285,7 @@ def _named(g: ModelGraph, fields: dict) -> list[str]:
             if not x:
                 continue
             ids = [x] if "." in x and x.split(".", 1)[0] in NODE_KINDS else \
-                [f"{k}.{x}" for k in ("goal", "block", "projection", "stock")]
+                [f"{k}.{x}" for k in ("goal", "block", "materialization", "stock")]
             hit = next((i for i in ids if i in g.nodes), None)
             if hit and hit not in out:
                 out.append(hit)
@@ -322,7 +322,7 @@ def _inbox_within(st: State, rows: R.Rows) -> None:
         return
     from ..spec.ir import INBOX
     ids = [str(r["id"]) for r in rows.rows]
-    got = a.sql("select id, field, value from item_fields where projection = :k and field in "
+    got = a.sql("select id, field, value from item_fields where materialization = :k and field in "
                 "('subject', 'goal', 'block', 'about') and id in (" + ", ".join(f":e{i}" for i in range(len(ids))) + ")",
                 {"k": INBOX, **{f"e{i}": x for i, x in enumerate(ids)}})
     fields: dict[str, dict] = {}
@@ -402,7 +402,7 @@ def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
     return [(c.prop, c.at)]
 
 
-ITS_FIELDS = "its fields"      # (a show's column after items: the fields its projection's show: lists, in its order)
+ITS_FIELDS = "its fields"      # (a show's column after items: the fields its materialization's show: lists, in its order)
 ITS_OTHER = "its other fields"  # (a show's column after an item's fields: every field but those)
 
 
@@ -440,13 +440,13 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     """``items`` with what the shaping steps after it name of its items (section 12; the designs' item tables): each
     field named by a ``show``, ``sort`` or ``where`` read with them, and the ``where`` steps right after it and the first
     ``sort`` asked of the source itself (compiled to SQL, their words bound), so a filter or an order is never cut short
-    by the rows' limit. A field that a projection declaring its fields does not have is an error at its place. Returns
+    by the rows' limit. A field that a materialization declaring its fields does not have is an error at its place. Returns
     the rows, and how many of the steps after it the source took."""
     a, b = st.a, st.b
     types, open_ = R.item_fields(a.spec, k)
     stepped = R.step_names(a.spec, k)                # (its steps, as the model names them: a step column)
     known = {*R.ITEM_COLUMNS, *R.ITEM_MORE, *R.ITEM_COMPUTED, *types, "step", "counted", "took"}
-    # a field of its own called latest or name (declared or shown) is that field; name, else its projection's name:
+    # a field of its own called latest or name (declared or shown) is that field; name, else its materialization's name:
     fielded = {n for n in R.OWN_OR_FIELD if n in types} | (set() if R.names_by(a.spec, k) else {"name"})
     named: list[str] = []
     shown: list[str] = []
@@ -510,7 +510,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             expr[f] = f"({end} - l.arrived)"
             types["took"] = "duration"
         elif f not in expr and f in R.made_from_events(a.spec, k):   # (its links that events make: counted)
-            expr[f] = ("(select count(*) from item_links x where x.projection = :projection and x.id = l.id "
+            expr[f] = ("(select count(*) from item_links x where x.materialization = :materialization and x.id = l.id "
                        f"and x.relation = :{_bound(params, 'rel', f)})")
             types[f] = "number"
         elif f not in expr and f not in types and (fp := _field_path(f, types, open_)) is not None:
@@ -537,8 +537,8 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         took += 1
     if nxt is not None and nxt.name == "aggregate" and not later[took:] and AG.pushable(nxt, set(expr)):
         # (an aggregation of the items the where steps keep: asked of the item index, every item, 21.2)
-        base = "item_list l where l.projection = :projection" + "".join(f" and ({w})" for w in wheres)
-        got = AG.sql_aggregate(st, nxt, expr, types, base, {"projection": k, **params}, "l.first",
+        base = "item_list l where l.materialization = :materialization" + "".join(f" and ({w})" for w in wheres)
+        got = AG.sql_aggregate(st, nxt, expr, types, base, {"materialization": k, **params}, "l.first",
                                [R.col(n, "number" if types.get(n) in ("number", "integer") else types.get(n) or "text")
                                 for n in expr], of=k)
         if got is not None:
@@ -569,8 +569,8 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     if item is None and any(x.name == "first" for x in later) and (got.doc or {}).get("total") is None:
         # (first N of them: the table says how many there were before the cut, from the item index's count, never by
         #  reading the rows: story 11's "first 20 of 59")
-        c = a.sql("select count(*) from item_list l where l.projection = :projection"
-                  + "".join(f" and ({w})" for w in wheres), {"projection": k, **params})
+        c = a.sql("select count(*) from item_list l where l.materialization = :materialization"
+                  + "".join(f" and ({w})" for w in wheres), {"materialization": k, **params})
         if c and c[1]:
             got.doc = {**(got.doc or {}), "total": int(c[1][0][0])}
     return got, took
@@ -608,7 +608,7 @@ def _with_stocks(st: State, parts: set[str]) -> set[str]:
     """The parts, with the stock (or auxiliary) each goal among them keeps, when no stock was kept beside it (a ``where
     kind = goal``): so a goal's ``items`` are those its stock counts. The model alone."""
     g, spec = st.g, st.a.spec
-    if spec is None or any(g.nodes[x].kind in ("projection", "stock") for x in parts if x in g.nodes):
+    if spec is None or any(g.nodes[x].kind in ("materialization", "stock") for x in parts if x in g.nodes):
         return parts
     more = set()
     for x in parts:
@@ -620,7 +620,7 @@ def _with_stocks(st: State, parts: set[str]) -> set[str]:
 
 
 def _counted_states(st: State, k: str) -> list[str]:
-    """The states of projection ``k`` the goals selected count now: each goal's stock's (or auxiliary's) sensor's
+    """The states of materialization ``k`` the goals selected count now: each goal's stock's (or auxiliary's) sensor's
     states over ``k``'s items (spec/item_sets ``_stock_set``), from the model alone; with no goal selected, each stock
     selected's own. A sensor's ``where:`` on fields is
     not compiled: its states bound it (said in the notes)."""
@@ -659,8 +659,8 @@ def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: li
     if (q := word("q")) is not None and q.strip():      # (each word in its id or one of its fields, as the list searched)
         for w in q.lower().split()[:8]:
             key = _bound(params, "q", w)
-            wheres.append(f"(instr(lower(l.id), :{key}) > 0 or exists (select 1 from item_fields f where f.projection = "
-                          f"l.projection and f.id = l.id and instr(lower(cast(f.value as text)), :{key}) > 0))")
+            wheres.append(f"(instr(lower(l.id), :{key}) > 0 or exists (select 1 from item_fields f where f.materialization = "
+                          f"l.materialization and f.id = l.id and instr(lower(cast(f.value as text)), :{key}) > 0))")
     if (sort := word("sort")) is not None:
         name, down = sort.lstrip("-"), sort.startswith("-")
         if name not in expr:                         # (a field shown: its subquery, its name bound)
@@ -678,8 +678,8 @@ def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: li
     if hide and done:
         names = ", ".join(":" + _bound(params, "fin", s_) for s_ in done)
         base = " and ".join(wheres) or "1"
-        got = a.sql(f"select l.state, count(*) from item_list l where l.projection = :projection and ({base}) and "
-                    f"l.state in ({names}) group by l.state order by l.state", {"projection": k, **params})
+        got = a.sql(f"select l.state, count(*) from item_list l where l.materialization = :materialization and ({base}) and "
+                    f"l.state in ({names}) group by l.state order by l.state", {"materialization": k, **params})
         rows = got[1] if got else []
         doc["hidden"] = {"n": sum(c for _, c in rows), "states": [s_ for s_, c in rows if c]}
         wheres.append(f"coalesce(l.state, '') not in ({names})")
@@ -691,8 +691,8 @@ def _listed(st: State, k: str, expr: dict, types: dict, params: dict, wheres: li
     if n is not None and n > 0:
         out["cut"] = (n, max(0, off))
     if n is not None or word("q") is not None or "hidden" in doc:
-        got = a.sql(f"select count(*) from item_list l where l.projection = :projection"
-                    + "".join(f" and ({w})" for w in wheres), {"projection": k, **params})
+        got = a.sql(f"select count(*) from item_list l where l.materialization = :materialization"
+                    + "".join(f" and ({w})" for w in wheres), {"materialization": k, **params})
         doc["total"] = got[1][0][0] if got and got[1] else None
     out["doc"] = doc or None
     return out
@@ -755,36 +755,36 @@ def _sql_order(columns, expr: dict, types: dict, params: dict) -> str | None:
     return ", ".join(out)
 
 
-def _covered_projections(st: State) -> list[str]:
-    """The projections the slice covers (4.2): those among its parts, those counting a stock or a flow among them, the
+def _covered_materializations(st: State) -> list[str]:
+    """The materializations the slice covers (4.2): those among its parts, those counting a stock or a flow among them, the
     one counting each goal's stock, and what each box holds (4.4). A union over the parts, so it never grows as parts
     are left out (L1)."""
     g, spec = st.g, st.a.spec
     f = st.sel.focus
-    if f is not None and f.startswith("projection.") and f in st.sel.parts:   # (projection P: its focus, 7.2)
+    if f is not None and f.startswith("materialization.") and f in st.sel.parts:   # (materialization P: its focus, 7.2)
         return [f.split(".", 1)[1]]
-    return projections_of_parts(g, spec, A.covered(st))
+    return materializations_of_parts(g, spec, A.covered(st))
 
 
-def projections_of_parts(g, spec, parts: set[str]) -> list[str]:
-    """The projections a set of parts covers: algebra.projections_covered's, and the one counting each goal's stock."""
+def materializations_of_parts(g, spec, parts: set[str]) -> list[str]:
+    """The materializations a set of parts covers: algebra.materializations_covered's, and the one counting each goal's stock."""
     more = set()
     for x in parts:
         n = g.nodes.get(x)
         gl = (getattr(spec, "goals", None) or {}).get(n.name) if n is not None and n.kind == "goal" else None
         if gl is not None and f"{gl.of.kind}.{gl.of.name}" in g.nodes:
             more.add(f"{gl.of.kind}.{gl.of.name}")
-    return A.projections_covered(g, set(parts) | more)
+    return A.materializations_covered(g, set(parts) | more)
 
 
 def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.Rows, int]:
-    """``items`` on a slice covering several projections (20.2, items(*)): each projection's items, read as one
-    projection's are, merged newest first, at most ``MOST_ROWS``; each row says its projection."""
+    """``items`` on a slice covering several materializations (20.2, items(*)): each materialization's items, read as one
+    materialization's are, merged newest first, at most ``MOST_ROWS``; each row says its materialization."""
     got, took = [], None
     for k in ks:
         rows, t = _items(st, k, list(steps), i)
         for r in rows.rows:
-            r.setdefault("projection", k)
+            r.setdefault("materialization", k)
         got.append(rows)
         took = t if took is None else min(took, t)
     merged = _aggregates_merged(got)
@@ -793,19 +793,19 @@ def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.
     cols: list[dict] = []
     for rows in got:
         cols += [c for c in rows.columns if c["name"] not in {x["name"] for x in cols}]
-    if "projection" not in {c["name"] for c in cols}:
-        cols.insert(1, R.col("projection", role="dim"))
+    if "materialization" not in {c["name"] for c in cols}:
+        cols.insert(1, R.col("materialization", role="dim"))
     every = [r for rows in got for r in rows.rows]
     every.sort(key=lambda r: (r.get("last") is None, -(r.get("last") or 0) if isinstance(r.get("last"), (int, float))
                               else 0))
     totals = [(rows.doc or {}).get("total") if isinstance(rows.doc, dict) else None for rows in got]
     total = sum(t if isinstance(t, int) else len(rows.rows) for t, rows in zip(totals, got, strict=True))
-    out = R.Rows("items", cols, every[:R.MOST_ROWS], projection=None, doc={"total": total})
+    out = R.Rows("items", cols, every[:R.MOST_ROWS], materialization=None, doc={"total": total})
     return out, took or 0
 
 
 def _aggregates_merged(got: list) -> R.Rows | None:
-    """Each projection's items counted alike (``items | count by time``, asked of the item index a projection at a
+    """Each materialization's items counted alike (``items | count by time``, asked of the item index a materialization at a
     time): one count of them all, each group's counts added; as rows they interleaved, two counts a bucket read as one
     line named ``count``. None when they are not all such counts (a mean or a bound does not add up)."""
     if not got or any(r.kind != "aggregate" or not isinstance(r.doc, dict) for r in got):
@@ -862,8 +862,8 @@ def _costs_within(st: State) -> None:
 
 def _slice_cover(st: State, steps: list[Step], i: int) -> tuple[list[tuple[str, str]], int, bool]:
     """What a slice covers of the record, for ``events`` (4.2): its items' own events when it is narrowed to items
-    (4.7); every event for ``all`` itself (4.5); else its blocks' (as sources) and the events of the projections it
-    covers (D3: a goal's include its stock's items'). A ``where via = block`` (or ``projection``) right after keeps
+    (4.7); every event for ``all`` itself (4.5); else its blocks' (as sources) and the events of the materializations it
+    covers (D3: a goal's include its stock's items'). A ``where via = block`` (or ``materialization``) right after keeps
     those of that kind (taken here: its count). Returns (what to read, the steps taken, whether it is every event)."""
     sel, g, b = st.sel, st.g, st.b
     via, took = None, 0
@@ -875,18 +875,18 @@ def _slice_cover(st: State, steps: list[Step], i: int) -> tuple[list[tuple[str, 
         return [], took, True
     cov = A.covered(st)
     blocks = [("block", g.nodes[x].name) for x in sorted(cov) if x in g.nodes and g.nodes[x].kind == "block"]
-    if via is not None and not via & {"block", "projection"}:
-        raise QueryError("where via = block (its blocks' own events) or via = projection (its projections' "
+    if via is not None and not via & {"block", "materialization"}:
+        raise QueryError("where via = block (its blocks' own events) or via = materialization (its materializations' "
                          "events) after events on parts", steps[i + 1].at)
     if via is not None and "block" not in via:
         blocks = []
-    ks = [] if via is not None and "projection" not in via else _covered_projections(st)
-    exprs = [("expr", e) for k in ks if (e := A.projection_events(st.a.spec, k)) is not None]
+    ks = [] if via is not None and "materialization" not in via else _covered_materializations(st)
+    exprs = [("expr", e) for k in ks if (e := A.materialization_events(st.a.spec, k)) is not None]
     return blocks + exprs, took, False
 
 
-# (the steps after one item's row that read it in its projection: none for an id no projection reads)
-NEEDS_PROJECTION = ("steps", "field", "stays", "follow", "numbers", "buckets", "refused", "spans", "relations",
+# (the steps after one item's row that read it in its materialization: none for an id no materialization reads)
+NEEDS_MATERIALIZATION = ("steps", "field", "stays", "follow", "numbers", "buckets", "refused", "spans", "relations",
                     "compare", "placed")
 
 
@@ -895,44 +895,44 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     a, g, sel, b = st.a, st.g, st.sel, st.b
     prev = st.rows
     took = 0
-    if prev is not None and prev.kind == "items" and prev.projection is None and s.name in NEEDS_PROJECTION and not (
-            s.name == "spans" and any(r.get("projection") for r in prev.rows)):   # (with's rows: each its own)
-        st.rows = R.no_rows(s.name, steps[i + 1:])  # (an id no projection reads: nothing folds it, so none)
+    if prev is not None and prev.kind == "items" and prev.materialization is None and s.name in NEEDS_MATERIALIZATION and not (
+            s.name == "spans" and any(r.get("materialization") for r in prev.rows)):   # (with's rows: each its own)
+        st.rows = R.no_rows(s.name, steps[i + 1:])  # (an id no materialization reads: nothing folds it, so none)
         return 0
     if s.name == "fields" and prev is not None and prev.kind == "items":     # (one item's own fields, as one row)
-        st.rows = R.own_fields(a, prev.projection, _ids_of(prev))
+        st.rows = R.own_fields(a, prev.materialization, _ids_of(prev))
         return 0
-    if s.name in ("writers", "readers"):            # (an item's, after its row; a projection's, after it: story 7)
+    if s.name in ("writers", "readers"):            # (an item's, after its row; a materialization's, after it: story 7)
         from . import node
         if prev is not None and prev.kind != "items":
-            raise QueryError(f"{s.name} follows items (item I | items | {s.name}) or a projection, not rows of {prev.kind}",
+            raise QueryError(f"{s.name} follows items (item I | items | {s.name}) or a materialization, not rows of {prev.kind}",
                              s.at)
         if prev is None and sel.item is not None:
-            raise QueryError(f"{s.name} of one item follows its row: item I | items | {s.name}; of its projection's "
-                             f"items: projection P | {s.name}", s.at)
+            raise QueryError(f"{s.name} of one item follows its row: item I | items | {s.name}; of its materialization's "
+                             f"items: materialization P | {s.name}", s.at)
         if prev is None:
             if not sel.parts:
                 st.rows = R.no_rows(s.name, steps[i + 1:])
                 return 0
-            ks = _covered_projections(st)
+            ks = _covered_materializations(st)
             if not ks:
                 st.rows = R.no_rows(s.name, steps[i + 1:])
                 return 0
             if s.name == "writers" and len(ks) > 1:
-                raise QueryError(f"writers follows one projection; these parts hold {len(ks)}", s.at)
+                raise QueryError(f"writers follows one materialization; these parts hold {len(ks)}", s.at)
             st.rows = node.writers(a, None, ks[0], s.at) if s.name == "writers" else node.readers(a, g, None, ks, s.at)
         elif s.name == "writers":
-            st.rows = node.writers(a, prev, prev.projection, s.at)
+            st.rows = node.writers(a, prev, prev.materialization, s.at)
         elif len(prev.rows) > 1:                    # (several items: each one's readers, as one set, 5.4 item 7)
             if len(prev.rows) > R.MOST_IDS:
                 raise QueryError(f"readers follows at most {R.MOST_IDS} items; these are {len(prev.rows)}: narrow "
                                  "them first (| where …, | first N)", s.at)
             merged, seen = None, set()
             for r in prev.rows:
-                one = R.Rows(prev.kind, prev.columns, [r], projection=r.get("projection") or prev.projection)
+                one = R.Rows(prev.kind, prev.columns, [r], materialization=r.get("materialization") or prev.materialization)
                 got = node.readers(a, g, one, [], s.at)
                 if merged is None:
-                    merged = R.Rows("readers", got.columns, [], projection=prev.projection)
+                    merged = R.Rows("readers", got.columns, [], materialization=prev.materialization)
                 for x in got.rows:
                     key = (x.get("id"), x.get("kind"), x.get("name"))
                     if key not in seen:
@@ -942,12 +942,12 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         else:
             st.rows = node.readers(a, g, prev, [], s.at)
         return 0
-    if s.name == "associations":                    # (the projections as entities and their links: story 9)
+    if s.name == "associations":                    # (the materializations as entities and their links: story 9)
         from . import associations as AS
         if prev is not None and prev.kind == "items":
             st.rows = AS.item_associations(a, prev, s.at)
         elif prev is not None:
-            raise QueryError(f"associations follows projections ($system | where kind = projection | associations) or "
+            raise QueryError(f"associations follows materializations ($system | where kind = materialization | associations) or "
                              f"one item's row (item I | items | associations), not rows of {prev.kind}", s.at)
         else:
             st.rows = AS.associations(a, g, sel.parts, s.at)
@@ -972,30 +972,30 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         return 0
     if s.name in ("states", "fields", "moves", "items", "kinds", "counted"):
         if prev is not None:
-            raise QueryError(f"{s.name} follows a projection, not rows of {prev.kind}", s.at)
-        if s.name == "items" and sel.item is not None:     # item X | items: the item's own row, in its projection
-            if not sel.projections:                  # (an item no projection reads: its row, its readings said)
+            raise QueryError(f"{s.name} follows a materialization, not rows of {prev.kind}", s.at)
+        if s.name == "items" and sel.item is not None:     # item X | items: the item's own row, in its materialization
+            if not sel.materializations:                  # (an item no materialization reads: its row, its readings said)
                 st.rows = R.unmodelled(a, sel.item, steps[i + 1:])
                 return 0
-            st.rows, took = _items(st, sel.projections[0], steps, i, sel.item)
+            st.rows, took = _items(st, sel.materializations[0], steps, i, sel.item)
             return took
-        if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
+        if not sel.parts:                            # none selected (a materialization the model has not yet): no rows,
             st.rows = R.no_rows(s.name, steps[i + 1:])   # the panel's empty words say why, never an error
             return 0
-        ks = _covered_projections(st)
-        if not ks:                                   # (a slice no projection is covered by: no rows, said, 5.4 item 3)
+        ks = _covered_materializations(st)
+        if not ks:                                   # (a slice no materialization is covered by: no rows, said, 5.4 item 3)
             st.rows = R.no_rows(s.name, steps[i + 1:])
-            a.note(f"{s.name}: no projection is covered by these parts (projection NAME selects one)")
+            a.note(f"{s.name}: no materialization is covered by these parts (materialization NAME selects one)")
             return 0
         if s.name == "states":
             st.rows = R.states(a, ks)
         elif s.name == "counted":                    # (what in the model counts it, each with why: spec/footprint)
             st.rows = R.counted(a, g, ks)
-        elif s.name == "items" and len(ks) > 1:      # items(*): the items of each projection it covers (20.2)
+        elif s.name == "items" and len(ks) > 1:      # items(*): the items of each materialization it covers (20.2)
             st.rows, took = _items_many(st, ks, steps, i)
         elif len(ks) > 1:
-            raise QueryError(f"{s.name} follows one projection; these parts hold {len(ks)} ({', '.join(ks)}): "
-                             "narrow them first (projection NAME)", s.at)
+            raise QueryError(f"{s.name} follows one materialization; these parts hold {len(ks)} ({', '.join(ks)}): "
+                             "narrow them first (materialization NAME)", s.at)
         elif s.name == "fields":
             st.rows = R.fields(a, ks[0])
         elif s.name == "moves":
@@ -1005,7 +1005,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         else:
             st.rows, took = _items(st, ks[0], steps, i)
     elif s.name == "steps" and prev is not None and prev.kind == "items":     # (an item's steps, as the model declares)
-        st.rows = R.item_steps(a, prev.projection, _ids_of(prev))
+        st.rows = R.item_steps(a, prev.materialization, _ids_of(prev))
     elif s.name in ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals"):
         if prev is not None:
             raise QueryError(f"{s.name} follows a goal, not rows of {prev.kind}", s.at)
@@ -1039,26 +1039,26 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         st.rows = R.loops(a, g, sel.parts)
     elif s.name == "follow":
         if prev is None or prev.kind != "items":
-            raise QueryError("follow follows items' relation: projection NAME | items | follow FIELD", s.at)
+            raise QueryError("follow follows items' relation: materialization NAME | items | follow FIELD", s.at)
         name = b.text(s.args["name"])
         ids = _ids_of(prev)[:R.MOST_ROWS]
-        plain = R.relation_of(a.spec, prev.projection, name, s.args["name"].at)
-        if plain is not None:                        # (a relation it declares, of one projection: the links it holds)
+        plain = R.relation_of(a.spec, prev.materialization, name, s.args["name"].at)
+        if plain is not None:                        # (a relation it declares, of one materialization: the links it holds)
             to, rel = plain
-            params = {"rel_projection": prev.projection, "rel_name": rel, **{f"rel_id{j}": x for j, x in enumerate(ids)}}
+            params = {"rel_materialization": prev.materialization, "rel_name": rel, **{f"rel_id{j}": x for j, x in enumerate(ids)}}
             inside = ", ".join(f":rel_id{j}" for j in range(len(ids))) or "null"
-            within = ("l.id in (select k.target from item_links k where k.projection = :rel_projection "
+            within = ("l.id in (select k.target from item_links k where k.materialization = :rel_materialization "
                       f"and k.relation = :rel_name and k.id in ({inside}))", params)
             st.rows, took = _items(st, to, steps, i, within=within)
             return took
-        # by its inverse (a session's task from the task's side: sessions), or naming several projections: the items
-        # it reaches, one lookup each (related.follow), of one projection
+        # by its inverse (a session's task from the task's side: sessions), or naming several materializations: the items
+        # it reaches, one lookup each (related.follow), of one materialization
         from .related import follow
-        rows = [(x, r.get("projection") or prev.projection) for x, r in zip(ids, prev.rows, strict=False)]
+        rows = [(x, r.get("materialization") or prev.materialization) for x, r in zip(ids, prev.rows, strict=False)]
         got, cut = follow(a, rows, name)
         ks = sorted({k for _, _, k in got if k})
         if len(ks) > 1:
-            raise QueryError(f"follow {name} reaches items of {', '.join(ks)}: follow reads one projection; "
+            raise QueryError(f"follow {name} reaches items of {', '.join(ks)}: follow reads one materialization; "
                              f"with {name} keeps them all", s.args["name"].at)
         if cut:
             a.note(f"follow {name}: the first {len(got)} items it reaches")
@@ -1074,13 +1074,13 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         st.rows = R.with_related(a, prev, [b.text(v) for v in s.args["names"]], s.args["names"][0].at)
     elif s.name == "field":
         if prev is None or prev.kind != "items":
-            raise QueryError("field turns items' list or map field into rows: projection NAME | items | field FIELD "
+            raise QueryError("field turns items' list or map field into rows: materialization NAME | items | field FIELD "
                              "(a part of it: field review.findings)", s.at)
-        st.rows = R.field_rows(a, prev.projection, _ids_of(prev), b.text(s.args["path"]), s.args["path"].at)
+        st.rows = R.field_rows(a, prev.materialization, _ids_of(prev), b.text(s.args["path"]), s.args["path"].at)
     elif s.name == "stays":
         if prev is None or prev.kind != "items":
-            raise QueryError("stays follows items: projection NAME | items | stays", s.at)
-        st.rows = R.stays(a, prev.projection, _ids_of(prev))
+            raise QueryError("stays follows items: materialization NAME | items | stays", s.at)
+        st.rows = R.stays(a, prev.materialization, _ids_of(prev))
     elif s.name == "sessions" and (prev.kind == "items" if prev is not None else sel.item is not None):
         # an item's AI sessions (item I | sessions; or its row's, items | sessions): a session itself, a run's
         # sessions, an agent's latest run's that started any (sessionlog.sessions_of: read by the run's id and the
@@ -1091,8 +1091,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         from ..spec.ir import SESSION
         from .related import follow
         whose = _ids_of(prev)[:R.MOST_IDS] if prev is not None else [sel.item]
-        named = [(x, r.get("projection") or prev.projection) for x, r in zip(whose, prev.rows, strict=False)] \
-            if prev is not None else [(sel.item, sel.projections[0] if sel.projections else None)]
+        named = [(x, r.get("materialization") or prev.materialization) for x, r in zip(whose, prev.rows, strict=False)] \
+            if prev is not None else [(sel.item, sel.materializations[0] if sel.materializations else None)]
         related = [x for _, x, k in follow(a, [(x, k) for x, k in named if k], "sessions")[0] if k == SESSION]
         ids = list(dict.fromkeys([*(x for i in whose for x in sessions_of(a.p.events, i)), *related]))
         st.rows = R.sessions(a, None, ids)
@@ -1120,16 +1120,16 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         took = int(ids is not None)
     elif s.name == "moved":                          # each move as a row (21.5)
         if prev is not None and prev.kind != "items":
-            raise QueryError(f"moved follows a projection or items, not rows of {prev.kind}", s.at)
+            raise QueryError(f"moved follows a materialization or items, not rows of {prev.kind}", s.at)
         if prev is not None:
             if len(prev.rows) > R.MOST_IDS:
                 raise QueryError(f"moved follows at most {R.MOST_IDS} items; these are {len(prev.rows)}: narrow them "
                                  "first (| where …, | first N)", s.at)
-            ks = sorted({str(r.get("projection") or prev.projection) for r in prev.rows if r.get("projection") or
-                         prev.projection})
+            ks = sorted({str(r.get("materialization") or prev.materialization) for r in prev.rows if r.get("materialization") or
+                         prev.materialization})
             st.rows, took = AG.moved(st, s, steps, i, ks, _ids_of(prev))
         else:
-            ks = [sel.projection] if sel.projection else _covered_projections(st)
+            ks = [sel.materialization] if sel.materialization else _covered_materializations(st)
             if not sel.parts or not ks:
                 st.rows = R.no_rows("moved", steps[i + 1:])
                 return 0
@@ -1137,8 +1137,8 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name == "events" and prev is None and i + 1 < len(steps) and AG.pushable(steps[i + 1], {"kind"}) and \
             all(m["fn"] in ("count", "rate") for m in steps[i + 1].args["measures"]) and \
             any(not g["time"] for g in steps[i + 1].args["by"]):
-        # (a projection's events counted by the kind of event that took them: its count table, 21.2)
-        ks = [sel.projection] if sel.projection else _covered_projections(st)
+        # (a materialization's events counted by the kind of event that took them: its count table, 21.2)
+        ks = [sel.materialization] if sel.materialization else _covered_materializations(st)
         st.rows = AG.events_counted(st, steps[i + 1], ks)
         took = 1
     elif s.name == "events":
@@ -1179,7 +1179,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
                 n = max(1, steps[j + k].args["n"])
         n, offset = _paged(a, n)
         if worked:
-            st.rows = R.work_log(a, prev.rows, prev.projection, terms, min(n, 500), offset, via)
+            st.rows = R.work_log(a, prev.rows, prev.materialization, terms, min(n, 500), offset, via)
             st.rows.doc = {**(st.rows.doc or {}), "terms": terms}
             return took
         if whole_ and not terms and (got := A.whole_events(a, n, offset, sel.unexplained)) is not None:
@@ -1201,7 +1201,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name in ("compare", "placed"):
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
-        st.rows = (R.compare if s.name == "compare" else R.placed)(a, prev.projection, _ids_of(prev), s.at)
+        st.rows = (R.compare if s.name == "compare" else R.placed)(a, prev.materialization, _ids_of(prev), s.at)
     elif s.name in ("numbers", "buckets"):
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
@@ -1210,13 +1210,13 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             c = steps[i + 1].args["where"]
             if c.op == "cmp" and c.prop == "field" and c.value[0] == "=" and not b.any(c.value[1]):
                 named, took = b.text(c.value[1]), 1
-        st.rows = R.numbers(a, prev.projection, _ids_of(prev), s.at, named) if s.name == "numbers" else \
-            R.buckets(a, prev.projection, _ids_of(prev), s.at)
+        st.rows = R.numbers(a, prev.materialization, _ids_of(prev), s.at, named) if s.name == "numbers" else \
+            R.buckets(a, prev.materialization, _ids_of(prev), s.at)
     elif s.name == "definition":
         if prev is not None:
-            raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
-        # (projection NAME, goal NAME: that one's own definition, never the blocks and parts its selection brings)
-        named = {*([f"projection.{sel.projection}"] if sel.projection else ()), *(f"goal.{x}" for x in sel.goals)}
+            raise QueryError("definition follows a materialization, a block or a goal, not rows", s.at)
+        # (materialization NAME, goal NAME: that one's own definition, never the blocks and parts its selection brings)
+        named = {*([f"materialization.{sel.materialization}"] if sel.materialization else ()), *(f"goal.{x}" for x in sel.goals)}
         st.rows = R.definition(a, g, (named & sel.parts) or sel.parts)
     elif s.name == "attention":
         if prev is not None:
@@ -1224,7 +1224,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         st.rows = R.attention(a, g, sel)
     elif s.name == "assumptions":                   # what modelling assumed of them (docs/stories/21)
         if prev is not None:
-            raise QueryError("assumptions follows parts (a projection, a block), not rows", s.at)
+            raise QueryError("assumptions follows parts (a materialization, a block), not rows", s.at)
         st.rows = R.assumptions(a, sel)
     elif s.name in ("assist", "questions"):         # an Inbox entry's role in assist: its candidate's help (assist.py)
         if prev is not None or sel.item is None:
@@ -1423,7 +1423,7 @@ def _own_fields_shown(st: State, cols: list[str]) -> None:
     other fields`` (every field it holds but those: story 6's G5, so a page's second box does not repeat its first),
     with any field named beside them; a field it does not hold is left out, never an error."""
     from .node import representative
-    rep, _inferred = representative(st.a, st.rows.projection)
+    rep, _inferred = representative(st.a, st.rows.materialization)
     names = st.rows.names()
     out: list[str] = []
     for c in cols:
@@ -2019,7 +2019,7 @@ def as_series(st: State, at) -> dict:
                         "values": got if got is not None else empty, "role": role, "kind": role,
                         # (a level's unit as the model declares it: what split: unit panes it by, each headed with it)
                         **({"unit": n.props["unit"]} if role == "level" and n.props.get("unit") else {}),
-                        **({"unit": "objects"} if n.kind == "projection" else {}),
+                        **({"unit": "objects"} if n.kind == "materialization" else {}),
                         **({"unit": _flow_unit(a, n.name)} if n.kind == "flow" and _flow_unit(a, n.name) else {}),
                         **({} if got is not None else {"note": "no series"})})
     if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
@@ -2108,19 +2108,19 @@ def _candled(st: State, out: list[dict], gr) -> list[dict]:
 
 
 def _states_series(st: State, gr, at) -> dict:
-    """A projection's items in each of its states (the rows ``where`` left) over the window, a level a state in the
-    states' order (role ``level``: a Time chart stacks them as it is told), from the projection's spans in the item
+    """A materialization's items in each of its states (the rows ``where`` left) over the window, a level a state in the
+    states' order (role ``level``: a Time chart stacks them as it is told), from the materialization's spans in the item
     index (rows.states_series: bound, the window's moves only, never the record)."""
     a = st.a
-    if not st.rows.rows:                             # (no projection selected, or none of its states left)
+    if not st.rows.rows:                             # (no materialization selected, or none of its states left)
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "items",
-                "empty": _no_states(a, st.rows.projection)}
-    ks = list(dict.fromkeys(r.get("projection") or st.rows.projection for r in st.rows.rows))
+                "empty": _no_states(a, st.rows.materialization)}
+    ks = list(dict.fromkeys(r.get("materialization") or st.rows.materialization for r in st.rows.rows))
     if len(ks) > 1:
-        raise QueryError("as series draws one projection's states over time; these rows hold "
+        raise QueryError("as series draws one materialization's states over time; these rows hold "
                          f"{len(ks)} ({', '.join(ks)})", at)
     wanted = [r["state"] for r in st.rows.rows]
-    got = a.reading(f"projection.{ks[0]}", "items in each state over the window", R.states_series, a, ks[0], wanted,
+    got = a.reading(f"materialization.{ks[0]}", "items in each state over the window", R.states_series, a, ks[0], wanted,
                     gr.times)
     empty = [None] * gr.n
     names, of = wanted, {s: [s] for s in wanted}
@@ -2133,7 +2133,7 @@ def _states_series(st: State, gr, at) -> dict:
         if got is None:
             return empty
         return [float(sum(v)) for v in zip(*(got.get(s) or [0.0] * gr.n for s in of[name]), strict=True)]
-    out = [{"name": x, "part": f"projection.{ks[0]}", "reading": "items", "role": "level", "kind": "level",
+    out = [{"name": x, "part": f"materialization.{ks[0]}", "reading": "items", "role": "level", "kind": "level",
             "values": values(x), **({} if got is not None else {"note": "no series"})} for x in names]
     held = [x for x in out if any(v for v in x["values"] if v is not None)]    # (a state none was in: not drawn)
     if got is not None and not held:                 # none of its items in these states: said why, never a flat 0
@@ -2145,10 +2145,10 @@ def _states_series(st: State, gr, at) -> dict:
 
 
 def _no_states(a, k: str | None) -> str:
-    """Why a projection's states over time have nothing to draw: none selected, its state field undeclared (text with
+    """Why a materialization's states over time have nothing to draw: none selected, its state field undeclared (text with
     no values: which band is which is not known), or no states."""
     if not k:
-        return "not measurable yet: no state of a projection to count"
+        return "not measurable yet: no state of a materialization to count"
     kind = (getattr(a.spec, "items", None) or {}).get(k)
     if kind is not None and not getattr(kind, "states", None) and "state" in (getattr(kind, "declared", None) or ()):
         return (f"not measurable yet: {k}'s states are not declared (its state field is text, with no values), so they "
@@ -2296,7 +2296,7 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
     if n.kind == "budget" and c == "spent":
         got = _series_of(a, R._spend(n.props.get("covers") or ["-"]))
         return (got[0][1] if got else None), "level"
-    if n.kind == "projection" and c == "arrivals":   # its objects arriving a bucket (their first move)
+    if n.kind == "materialization" and c == "arrivals":   # its objects arriving a bucket (their first move)
         return R.arrivals_series(a, n.name, gr), "count"
     if n.kind == "goal" and c == "r":
         hold = n.props.get("hold") or ""
@@ -2332,11 +2332,11 @@ def as_graph(st: State, at) -> dict:
         return _parts_graph(st, set(ids))
     if st.rows is not None and st.rows.kind == "scopes":          # (the scope graph: a node a scope, an edge an overlap)
         return _scopes_graph(st.rows)
-    if st.rows is not None and st.rows.kind == "associations" and not st.rows.projection:   # (story 9: the ER diagram)
+    if st.rows is not None and st.rows.kind == "associations" and not st.rows.materialization:   # (story 9: the ER diagram)
         from . import associations as AS
         return AS.graph(st.a, st.g, st.rows, (st.rows.doc or {}).get("start"))
     if st.rows is not None:
-        raise QueryError("as graph draws parts, a projection's moves (projection P | moves | as graph) or an item's "
+        raise QueryError("as graph draws parts, a materialization's moves (materialization P | moves | as graph) or an item's "
                          "neighbours (item I | items | neighbours | as graph): it comes before other rows are expanded",
                          at)
     return {**_parts_graph(st, st.sel.parts), "stubs": stubs(st.g, st.sel)}
@@ -2384,14 +2384,14 @@ def _scopes_graph(rows: R.Rows) -> dict:
 
 
 def _moves_graph(st: State) -> dict:
-    """A projection's state graph (S5, kind process): a node a state (its declared ones in order, then any a move
+    """A materialization's state graph (S5, kind process): a node a state (its declared ones in order, then any a move
     names), with the items in it now, whether it finishes, how many times any item entered it and how many arrived in
     it from nowhere; an edge a move between two states the rows kept, its count ``n`` and the median time in the state
     before it. The states' readings are process_states' (compiled SQL, bound), the moves the rows' own."""
     from ..datasources._frames import _graph
     from ..query.graphs import panel
-    k = st.rows.projection
-    declared = st.a.reading(f"projection.{k}", "states", R.process_states, st.a, k) if k else []
+    k = st.rows.materialization
+    declared = st.a.reading(f"materialization.{k}", "states", R.process_states, st.a, k) if k else []
     by = {s["state"]: s for s in declared}
     order = [s["state"] for s in declared]
     moves = [r for r in st.rows.rows if r.get("to") is not None]
@@ -2419,7 +2419,7 @@ def _moves_graph(st: State) -> dict:
                       "fields": [{"name": "median time", "unit": "s", "values": [r.get("median time") for r in edges]}]},
             "semantics": {"paths_real": False}, "time": {"mode": "window"},
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
-    return {**panel(_graph(full), {}), "projection": k}
+    return {**panel(_graph(full), {}), "materialization": k}
 
 
 def _flat(g: ModelGraph, ids) -> set[str]:
@@ -2437,26 +2437,26 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
     spec = a.spec
     system = sel.start
     if view == "process":
-        ks = list(dict.fromkeys(sel.projections))
-        if not ks and sel.narrowed:              # a projection kept, or a selected stock or flow: the one counting it
-            ks = sorted({g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "projection"}
+        ks = list(dict.fromkeys(sel.materializations))
+        if not ks and sel.narrowed:              # a materialization kept, or a selected stock or flow: the one counting it
+            ks = sorted({g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "materialization"}
                         | {g.nodes[s].name for i in sel.parts for s, e in g.neighbours(i, ("counts",), "in")})
         if not ks and system is None and not sel.top and spec is not None:
-            # (all: every projection but ergostat's own, whether or not the model declares systems; a system: its view's)
+            # (all: every materialization but ergostat's own, whether or not the model declares systems; a system: its view's)
             from ..process import kinds_of
             ks = kinds_of(spec, None)
         of_ks = len(ks)
-        if getattr(st, "bounded", False) and len(ks) > BARE["projections"]:   # (a bare slice's: the most items first)
+        if getattr(st, "bounded", False) and len(ks) > BARE["materializations"]:   # (a bare slice's: the most items first)
             n = _item_counts(st)
-            ks = sorted(ks, key=lambda k: (-n.get(k, 0), k))[:BARE["projections"]]
+            ks = sorted(ks, key=lambda k: (-n.get(k, 0), k))[:BARE["materializations"]]
         one = lambda k: (values.get(k) or None)   # noqa: E731   (the Process view's own choices: by, paths)
         got = drawn(a.live, a.p, a.snap, a.until if a.past else None, "process", system=system,
-                    process={"projections": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
-        if sel.internal and spec is not None:     # (drop where internal: ergostat's own projections left out)
+                    process={"materializations": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
+        if sel.internal and spec is not None:     # (drop where internal: ergostat's own materializations left out)
             got = _internal_dropped(got, spec)
         path = _item_path(a, sel.item, at) if sel.item is not None else None
         return _segmented(st, {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process",
-                **({"path": path} if path else {}), **({"of_projections": of_ks} if of_ks > len(ks) else {})})
+                **({"path": path} if path else {}), **({"of_materializations": of_ks} if of_ks > len(ks) else {})})
     hide = (internal_below(spec, system) or None) if sel.internal and spec is not None else None
     want = None
     if sel.open_all:
@@ -2544,7 +2544,7 @@ def _segmented(st: State, got: dict) -> dict:
 
 
 def _item_path(a: Asker, item: str, at) -> dict | None:
-    """One item's own path on its projection's process map (``item I | as process``; docs/stories/05, G1): the states
+    """One item's own path on its materialization's process map (``item I | as process``; docs/stories/05, G1): the states
     it entered in order (``states``), the moves it made (``moves``, ``[from, to]``, the first from ``^``: it arrived),
     where it is now (``now``) and whether that is a finished state. Data in the answer: the Process map draws it in
     ink and the rest lighter. From its fold (``item_spans``: its own events, never the record's); None when nothing
@@ -2555,22 +2555,22 @@ def _item_path(a: Asker, item: str, at) -> dict | None:
     states = [str(r["state"]) for r in got.rows]
     moves = [["^", states[0]]] + [[x, y] for x, y in zip(states, states[1:], strict=False) if x != y]
     last = got.rows[-1]
-    return {"projection": got.projection, "item": item, "states": list(dict.fromkeys(states)),
+    return {"materialization": got.materialization, "item": item, "states": list(dict.fromkeys(states)),
             "moves": [list(m) for m in dict.fromkeys(tuple(m) for m in moves)], "now": states[-1],
             "finished": last.get("end") is not None, "since": last.get("start")}
 
 
 def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
-    """What the process map reads of each projection drawn by its states (5.6: compiled SQL, ``:projection`` bound):
+    """What the process map reads of each materialization drawn by its states (5.6: compiled SQL, ``:materialization`` bound):
     ``states``, each declared state in order with the items in it now (and the first of them), its median and p90 stay
     and its oldest wait; ``ladder``, the stays of the items its lead-time ladder is drawn for (``$item`` when it is one
-    of the projection's, else the one finished last and the one open longest); and ``blocks``, each block's rung and
+    of the materialization's, else the one finished last and the one open longest); and ``blocks``, each block's rung and
     model (literal), for the value stream's steps to say who fills them."""
     import fnmatch
     states: dict[str, list[dict]] = {}
     ladder: list[dict] = []
     item = values.get("item") if isinstance(values.get("item"), str) else None
-    for k in got.get("projections") or []:
+    for k in got.get("materializations") or []:
         name = k.get("name")
         kind = (a.spec.items or {}).get(name) if a.spec is not None else None
         if kind is None or not kind.states or k.get("remote") or k.get("schedule"):
@@ -2583,17 +2583,17 @@ def _process_readings(a: Asker, g: ModelGraph, got: dict, values: dict) -> dict:
     from ..spec.steps import as_answer
     steps = {k: got_ for k in states if (got_ := as_answer((a.spec.items or {}).get(k)))}   # (the model's step names)
     out = {"states": states, "ladder": ladder, "blocks": blocks, "steps": steps}
-    drawn_ = [str(k.get("name") or "") for k in got.get("projections") or []]
-    if drawn_ and a.spec is not None and not any(own_projection(a.spec, k) for k in drawn_):
+    drawn_ = [str(k.get("name") or "") for k in got.get("materializations") or []]
+    if drawn_ and a.spec is not None and not any(own_materialization(a.spec, k) for k in drawn_):
         out.update(_stream_ends(a, g))
     return out
 
 
 def _stream_ends(a: Asker, g: ModelGraph) -> dict:
-    """A map of ergostat's own work (its projections alone: modelling's) reads what feeds it and what it made, for a
+    """A map of ergostat's own work (its materializations alone: modelling's) reads what feeds it and what it made, for a
     value stream's two ends: ``sources``, each collector (a block whose daemon ergostat runs) with its rung and the
     events it recorded in the window and in its last minute (the index's counts by source, never the record); and
-    ``written``, each of the model's own projections with its objects now and the events it took in the window (the
+    ``written``, each of the model's own materializations with its objects now and the events it took in the window (the
     item index's per-minute counts)."""
     cs = sorted(n.name for n in g.nodes.values() if n.kind == "block" and n.props.get("daemon"))
     got = a.counted(cs, a.since) if cs else None
@@ -2603,11 +2603,11 @@ def _stream_ends(a: Asker, g: ModelGraph) -> dict:
                for b in cs if f"block.{b}" in g.nodes]
     written = []
     for k in sorted(getattr(a.spec, "items", None) or {}):
-        if not own_projection(a.spec, k):
+        if not own_materialization(a.spec, k):
             continue
-        r = a.sql("select (select count(*) from item_list where projection = :projection) as objects, "
-                  "(select coalesce(sum(n), 0) from projection_events where projection = :projection "
-                  "and at > :since - 60 and at <= :until) as taken", {"projection": k})
+        r = a.sql("select (select count(*) from item_list where materialization = :materialization) as objects, "
+                  "(select coalesce(sum(n), 0) from materialization_events where materialization = :materialization "
+                  "and at > :since - 60 and at <= :until) as taken", {"materialization": k})
         row = r[1][0] if r and r[1] else (None, None)
         written.append({"name": k, "objects": row[0], "taken": row[1]})
     return {"sources": sources, "written": written}
@@ -2616,7 +2616,7 @@ def _stream_ends(a: Asker, g: ModelGraph) -> dict:
 def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
     """What C9 Dynamics says beside its parts, from the model (the Design Bible C9; v1's proposal 9): each valve's block
     and its rung (its label's second line: ``program block ec2-feed``); each flow's reading by source (``by_source``:
-    what its ``subscript: {flow, by: source}`` draws); and ``pending``, each projection selected that counts no stock
+    what its ``subscript: {flow, by: source}`` draws); and ``pending``, each materialization selected that counts no stock
     or flow yet (drawn, with ``draw: {pending: true}``, as a dashed frame with words: never failing). The model's own
     lookups, and the item index's moves for the window: no record read."""
     nodes = []
@@ -2643,12 +2643,12 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
     from ..spec.item_systems import OTHER
 
     def own(name: str) -> bool:
-        return own_projection(spec, name)
-    ks = sel.parts | ({i for i, x in g.nodes.items() if x.kind == "projection" and x.system in (None, OTHER)}
+        return own_materialization(spec, name)
+    ks = sel.parts | ({i for i, x in g.nodes.items() if x.kind == "materialization" and x.system in (None, OTHER)}
                       if not sel.narrowed else set())
-    pending = [{"projection": g.nodes[i].name, "system": g.nodes[i].system,
+    pending = [{"materialization": g.nodes[i].name, "system": g.nodes[i].system,
                 "says": "no stock or flow counts it yet: its chain is not drafted"}
-               for i in sorted(ks) if g.nodes[i].kind == "projection" and own(g.nodes[i].name)
+               for i in sorted(ks) if g.nodes[i].kind == "materialization" and own(g.nodes[i].name)
                and not g.neighbours(i, ("counts",), "out")]
     if not sel.narrowed:
         pending += drafting(a, g, sel)
@@ -2659,31 +2659,31 @@ def _readable(got: dict, g: ModelGraph, sel: Selection, spec, a: Asker) -> dict:
 DRAFTING_SAYS = {
     "unexplained": "waiting: its events wait for the drafter's next run",
     "judging": "with the judge: its draft is replayed on the record",
-    "reviewing": "reviewing: its projection is with the model-reviewer",
+    "reviewing": "reviewing: its materialization is with the model-reviewer",
     "sent-back": "drafting{round}: sent back; the drafter is on it",
     "waiting": "waiting for you: its draft is in the Inbox",
     "held": "held{why}",
 }
 # (three small queries, each by the index's keys: one with the fields and the change's drafted as subqueries of every
 #  item read 180 ms on Story 1, these 6 ms)
-DRAFTING_SQL = ("select l.id, l.state from item_list l where l.projection = :projection and l.state in "
+DRAFTING_SQL = ("select l.id, l.state from item_list l where l.materialization = :materialization and l.state in "
                 "('unexplained', 'judging', 'reviewing', 'sent-back', 'waiting', 'held') order by l.id limit 24")
-DRAFTING_FIELDS = ("select f.id, f.field, f.value from item_fields f where f.projection = :projection and f.field in "
+DRAFTING_FIELDS = ("select f.id, f.field, f.value from item_fields f where f.materialization = :materialization and f.field in "
                    "('source', 'type', 'round', 'why') and f.id in ({ids})")
-DRAFTING_CHANGES = ("select k.id, (select d.value from item_fields d where d.projection = 'ergostat.model-change' and "
-                    "d.field = 'drafted' and d.id = k.target) from item_links k where k.projection = :projection and "
+DRAFTING_CHANGES = ("select k.id, (select d.value from item_fields d where d.materialization = 'ergostat.model-change' and "
+                    "d.field = 'drafted' and d.id = k.target) from item_links k where k.materialization = :materialization and "
                     "k.relation = 'change' and k.id in ({ids})")
 
 
 def _drafting_rows(a: Asker, k: str) -> list[tuple]:
     """Each item being drafted: its id, state, source, type, round, why and its change's drafted (DRAFTING_SQL)."""
-    got = a.sql(DRAFTING_SQL, {"projection": k})
+    got = a.sql(DRAFTING_SQL, {"materialization": k})
     items = got[1] if got else []
     ids = [str(r[0]) for r in items] or [""]
     bound = {f"i{n}": x for n, x in enumerate(ids)}
     names = ", ".join(f":i{n}" for n in range(len(ids)))
-    fields = a.sql(DRAFTING_FIELDS.format(ids=names), {"projection": k, **bound}) if items or a.dry else None
-    changes = a.sql(DRAFTING_CHANGES.format(ids=names), {"projection": k, **bound}) if items or a.dry else None
+    fields = a.sql(DRAFTING_FIELDS.format(ids=names), {"materialization": k, **bound}) if items or a.dry else None
+    changes = a.sql(DRAFTING_CHANGES.format(ids=names), {"materialization": k, **bound}) if items or a.dry else None
     by: dict = {}
     for id_, f, v in (fields[1] if fields else []):
         by.setdefault(id_, {})[f] = v
@@ -2693,13 +2693,13 @@ def _drafting_rows(a: Asker, k: str) -> list[tuple]:
 
 
 def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
-    """The projections still being drafted (v1's Diagrams: a dashed frame each, never failing): each
+    """The materializations still being drafted (v1's Diagrams: a dashed frame each, never failing): each
     ``ergostat.unexplained`` item not yet explained or ignored whose source is a block of the parts drawn (or one the
     model has not), with what it is doing in words and its item. From the item index (compiled SQL), never the record."""
     from ..spec.ir import UNEXPLAINED
     if a.spec is None or UNEXPLAINED not in (getattr(a.spec, "items", None) or {}):
         return []
-    got = a.reading(f"projection.{UNEXPLAINED}", "drafting", _drafting_rows, a, UNEXPLAINED)
+    got = a.reading(f"materialization.{UNEXPLAINED}", "drafting", _drafting_rows, a, UNEXPLAINED)
     out = []
     for id_, state, source, type_, round_, why, drafted in got:
         b = f"block.{source}" if source else None
@@ -2708,16 +2708,16 @@ def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
         says = DRAFTING_SAYS.get(state, state).format(
             round=f", round {round_}" if round_ not in (None, "", "1", 1) else "", why=f": {why}" if why else "")
         name = _drafted_name(drafted)
-        # named by the projection its change drafts, its source a line of its own; one not drafted yet by its source
+        # named by the materialization its change drafts, its source a line of its own; one not drafted yet by its source
         # (never by its item's hash)
-        out.append({"projection": name or (f"source: {source}" if source else str(id_)), "item": id_, "type": type_,
+        out.append({"materialization": name or (f"source: {source}" if source else str(id_)), "item": id_, "type": type_,
                     **({"source": f"source: {source}"} if name and source else {}),
                     "system": g.nodes[b].system if b and b in g.nodes else None, "says": says, "drafting": state})
     return out
 
 
 def _drafted_name(drafted) -> str | None:
-    """The projection a model change drafts: the first name of its ``drafted`` (a JSON object of name to YAML)."""
+    """The materialization a model change drafts: the first name of its ``drafted`` (a JSON object of name to YAML)."""
     if not drafted:
         return None
     try:
@@ -2727,8 +2727,8 @@ def _drafted_name(drafted) -> str | None:
     return next(iter(got), None) if isinstance(got, dict) and got else None
 
 
-def own_projection(spec, name: str) -> bool:
-    """The model's own projection: not ergostat's (``ergostat.*``, the built-in ``session``), nor sealed, nor a
+def own_materialization(spec, name: str) -> bool:
+    """The model's own materialization: not ergostat's (``ergostat.*``, the built-in ``session``), nor sealed, nor a
     template's. What ``drop where internal`` leaves of a system's process map, and what a Dynamics diagram's pending
     frames are drawn for."""
     from ..spec.ir import SESSION, template_made
@@ -2737,25 +2737,25 @@ def own_projection(spec, name: str) -> bool:
 
 
 def _internal_dropped(got: dict, spec) -> dict:
-    """A process map with ergostat's own projections left out (``drop where internal``): their rows, their nodes and
+    """A process map with ergostat's own materializations left out (``drop where internal``): their rows, their nodes and
     every line touching one."""
     kinds = getattr(spec, "items", None) or {}
 
-    def keep(k) -> bool:              # (a remote's projection, not the model's own, is kept: it is no upkeep of ours)
+    def keep(k) -> bool:              # (a remote's materialization, not the model's own, is kept: it is no upkeep of ours)
         k = str(k or "")
-        return own_projection(spec, k) or (k not in kinds and not k.startswith("ergostat.") and k != "session")
-    nodes = [n for n in got.get("nodes") or [] if keep(n.get("projection"))]
+        return own_materialization(spec, k) or (k not in kinds and not k.startswith("ergostat.") and k != "session")
+    nodes = [n for n in got.get("nodes") or [] if keep(n.get("materialization"))]
     ids = {n.get("id") for n in nodes}
     edges = [e for e in got.get("edges") or [] if e.get("source") in ids and e.get("target") in ids]
-    return {**got, "projections": [k for k in got.get("projections") or [] if keep(k.get("name"))],
-            "nodes": nodes, "edges": edges, "known": [m for m in got.get("known") or [] if keep(m.get("projection"))]}
+    return {**got, "materializations": [k for k in got.get("materializations") or [] if keep(k.get("name"))],
+            "nodes": nodes, "edges": edges, "known": [m for m in got.get("known") or [] if keep(m.get("materialization"))]}
 
 
 NO_SOURCE = "(none)"       # the moves made by events that say no source
 
 
 def by_source(a: Asker, spec, flow: str) -> list[dict] | None:
-    """A flow's rate by source (per hour, over the window), when it counts the moves of a projection's items: each move
+    """A flow's rate by source (per hour, over the window), when it counts the moves of a materialization's items: each move
     by the ``source`` of the event that made it (a collector's block, a block's run), the most first; from the item
     index's moves for the window (``ItemIndex.moved_by_source``: one count, never the record). None for a flow counted
     otherwise (a command, a query, its stock's changes) or by its items' fields (``where:``): it has no reading by
@@ -2951,14 +2951,14 @@ def as_points(st: State, at) -> dict:
 
 
 def as_schema(st: State, at) -> dict:
-    """S9: a projection's definition as the shape (``projection P | as schema``): its states, its fields with their
+    """S9: a materialization's definition as the shape (``materialization P | as schema``): its states, its fields with their
     type, key, computed and fold, beside what its objects hold from the index (rows.schema); and its fields as a
     table's rows (field, type, key, computed, declared, values, filled, distinct, empty, spread, commonest), so a Table draws it too."""
     if st.rows is not None and st.rows.kind != "fields":
-        raise QueryError("as schema draws a projection's definition: projection NAME | as schema", at)
+        raise QueryError("as schema draws a materialization's definition: materialization NAME | as schema", at)
     g, sel = st.g, st.sel
-    ks = list(dict.fromkeys(sel.projections)) or sorted(g.nodes[i].name for i in sel.parts
-                                                        if g.nodes[i].kind == "projection")
+    ks = list(dict.fromkeys(sel.materializations)) or sorted(g.nodes[i].name for i in sel.parts
+                                                        if g.nodes[i].kind == "materialization")
     cols = [R.col("field", role="dim", cls=R.LITERAL), R.col("type", cls=R.LITERAL), R.col("key", "bool", cls=R.LITERAL),
             R.col("computed", "bool", cls=R.LITERAL), R.col("declared", "bool", cls=R.LITERAL),
             R.col("values", "list", cls=R.LITERAL), R.col("filled", "number", "measure"),
@@ -2968,12 +2968,12 @@ def as_schema(st: State, at) -> dict:
             R.col("holds", cls=R.COMPUTED), R.col("not its type", "number", "measure", R.COMPUTED)]
     if not ks:
         if sel.parts:
-            raise QueryError("as schema draws one projection: select it first (projection NAME | as schema)", at)
-        return {"shape": "schema", "projection": None, "states": [], "fields": [], "columns": cols, "rows": [],
-                "empty": "not in the model yet: no projection selected"}
+            raise QueryError("as schema draws one materialization: select it first (materialization NAME | as schema)", at)
+        return {"shape": "schema", "materialization": None, "states": [], "fields": [], "columns": cols, "rows": [],
+                "empty": "not in the model yet: no materialization selected"}
     if len(ks) > 1:
-        raise QueryError(f"as schema draws one projection; these parts hold {len(ks)} ({', '.join(ks)})", at)
-    got = dict(st.a.reading(f"projection.{ks[0]}", "schema", R.schema, st.a, ks[0]))
+        raise QueryError(f"as schema draws one materialization; these parts hold {len(ks)} ({', '.join(ks)})", at)
+    got = dict(st.a.reading(f"materialization.{ks[0]}", "schema", R.schema, st.a, ks[0]))
     got["pattern"] = got.pop("id")       # (its id pattern: an answer's id is the query's, which a panel reads it by)
     held = R.field_holds(st.a, ks[0])
     rows = [[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["values"], f["filled"], f["distinct"],
@@ -3149,7 +3149,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     folded: list[str] = []
     if shape in VIEWS:
         if bounded:
-            st.bounded = True                        # (as process: the projections with the most items, 12.3)
+            st.bounded = True                        # (as process: the materializations with the most items, 12.3)
             if shape in ("dynamics", "control"):
                 folded = _fold_to_fit(st)
                 if folded:
@@ -3174,8 +3174,8 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         if folded:
             inside = set().union(*(_sizes(st.g, st.sel.parts).get(f, set()) for f in folded))
             out["folded"], out["drawn_parts"] = folded, len(st.sel.parts - inside) + len(folded)
-        if st.rows is not None and getattr(st.rows, "projection", None) and "projection" not in out:
-            out["projection"] = st.rows.projection
+        if st.rows is not None and getattr(st.rows, "materialization", None) and "materialization" not in out:
+            out["materialization"] = st.rows.materialization
         out = _bounded(bare, out, st)
     if (said := slice_said(a.spec, text_, values)) is not None:
         out["slice"] = said                          # (its $slice as text: Open in Query writes it in its place)
@@ -3230,7 +3230,7 @@ def _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, 
 
 
 # ---- the bare slice (12.2, 12.3; story 11): every rendering the slice has data for, each bounded
-BARE = {"parts": 50, "items": 20, "projections": 6, "series": 12, "events": 50, "runs": 20, "drawn": 120, "scoped": 12}
+BARE = {"parts": 50, "items": 20, "materializations": 6, "series": 12, "events": 50, "runs": 20, "drawn": 120, "scoped": 12}
 SECTIONS = ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
 # each section's own step: what its heading appends to keep it alone, at its own (deeper) bounds (12.3)
 HEADING = {"dynamics": "| as dynamics", "control": "| as control", "process": "| as process", "parts": "| as table",
@@ -3278,8 +3278,8 @@ def _fold_to_fit(st: State) -> list[str]:
 
 
 def _item_counts(st: State) -> dict[str, int]:
-    """Each projection's items, from the item index's counts (never by reading them)."""
-    got = st.a.sql("select projection, count(*) from item_list group by projection", {})
+    """Each materialization's items, from the item index's counts (never by reading them)."""
+    got = st.a.sql("select materialization, count(*) from item_list group by materialization", {})
     return {str(k): int(c) for k, c in (got[1] if got else [])}
 
 
@@ -3302,7 +3302,7 @@ def _plan(st: State, text_: str) -> dict:
     kinds = {g.nodes[x].kind for x in sel.parts if x in g.nodes}
     names = lambda k: sorted(g.nodes[x].name for x in sel.parts if x in g.nodes and g.nodes[x].kind == k)  # noqa: E731
     counts = _item_counts(st)
-    covered = _covered_projections(st)
+    covered = _covered_materializations(st)
     own = [k for k in covered if not k.startswith("ergostat.")]          # (the slice's own first, then by items)
     ks = sorted(covered, key=lambda k: (k not in own, -counts.get(k, 0), k))
     with_items = [k for k in ks if counts.get(k, 0) > 0]
@@ -3326,8 +3326,8 @@ def _plan(st: State, text_: str) -> dict:
     narrow = {
         "dynamics": [*(f"| system {s}" for s, _ in sizes[:2]), "| stocks"],
         "control": [*(["| goals stuck"] if stuck else []), *(f"| goal {x}" for x in goals[:1])],
-        "process": [f"| projection {k}" for k in ks[:2]],
-        "parts": [f"| {n}" for n, k in NOUN_KIND.items() if k in kinds and k in ("goal", "block", "projection", "stock")]
+        "process": [f"| materialization {k}" for k in ks[:2]],
+        "parts": [f"| {n}" for n, k in NOUN_KIND.items() if k in kinds and k in ("goal", "block", "materialization", "stock")]
                  + (["| blocks ai"] if ai else []),
         "readings": ["| stocks", *(f"| goal {x}" for x in goals[:1])],
         "events": [*(f"| keep block.{b}" for b in blocks[:1]), "| during 1h", "| unexplained"],
@@ -3356,39 +3356,39 @@ def _plan(st: State, text_: str) -> dict:
     if ks and sel.restriction is None:
         add("process", f"{q}\n| as process", HEADING["process"], narrow["process"])
     else:
-        none("process", "no projection it covers" if not ks else "its items are narrowed: see Items")
+        none("process", "no materialization it covers" if not ks else "its items are narrowed: see Items")
     if sel.parts:
         add("parts", f"{q}\n| as table", HEADING["parts"], narrow["parts"])
     else:
         none("parts", "no part in it")
     # (the engine's own faults open now: the header counts them on every page, so every bare slice has them, the
     # faulting parts' objects and, after the events, their record; none when none is open. Not the model's own
-    # projection, never upkeep: a part of the engine's work not being done)
+    # materialization, never upkeep: a part of the engine's work not being done)
     from ..faults import FAULT
-    opened = f"all | projection {FAULT} | items | where state = 'open'" \
+    opened = f"all | materialization {FAULT} | items | where state = 'open'" \
         if sel.restriction is None and _faults_open(st) else None
     if opened:
-        add("items", f"{opened} | first {BARE['items']} | as table", f"| projection {FAULT} | items | as table",
-            [], projection=FAULT, projections=1)
+        add("items", f"{opened} | first {BARE['items']} | as table", f"| materialization {FAULT} | items | as table",
+            [], materialization=FAULT, materializations=1)
     if sel.restriction is not None and ks:
         add("items", f"{q}\n| items | first {BARE['items']} | as table", "| items | as table",
-            [f"| projection {k}" for k in ks[:1]], projection=ks[0], projections=len(ks))
+            [f"| materialization {k}" for k in ks[:1]], materialization=ks[0], materializations=len(ks))
     else:
-        shown = [k for k in with_items if not (opened and k == FAULT)][:BARE["projections"]]
+        shown = [k for k in with_items if not (opened and k == FAULT)][:BARE["materializations"]]
         for k in shown:
-            add("items", f"all | projection {k} | items | first {BARE['items']} | as table",
-                f"| projection {k} | items | as table", [f"| projection {k}"], projection=k,
-                projections=len(with_items))
+            add("items", f"all | materialization {k} | items | first {BARE['items']} | as table",
+                f"| materialization {k} | items | as table", [f"| materialization {k}"], materialization=k,
+                materializations=len(with_items))
         if not shown:
-            none("items", "no projection it covers" if not ks else "no items in the projections it covers")
+            none("items", "no materialization it covers" if not ks else "no items in the materializations it covers")
     if sel.parts:
         add("readings", f"{q}\n| as series", HEADING["readings"], narrow["readings"])
     else:
         none("readings", "no part in it")
     add("events", f"{q}\n| events | first {BARE['events']} | as log", HEADING["events"], narrow["events"])
     if opened:
-        add("events", f"{opened} | events | first {BARE['events']} | as log", f"| projection {FAULT} | events | as log",
-            [], projection=FAULT, label="engine faults open")
+        add("events", f"{opened} | events | first {BARE['events']} | as log", f"| materialization {FAULT} | events | as log",
+            [], materialization=FAULT, label="engine faults open")
     scoped = _scoped_sections(st, q, {x["section"] for x in sections})
     if "block" in kinds:
         add("runs", f"{q}\n| runs | first {BARE['runs']} | as table", HEADING["runs"], narrow["runs"])
@@ -3433,7 +3433,7 @@ def _bounded(name: str, got: dict, st: State | None) -> dict:
         of = got.get("of") or "rows"
         what = {"parts": ("part", "parts"), "runs": ("run", "runs")}.get(of)
         if name == "items" or of == "items":
-            k = got.get("projection") or ""
+            k = got.get("materialization") or ""
             what = (f"{k} item".strip(), f"{k} items".strip())
         what = what or (str(of), str(of))
         lead = "newest" if name == "runs" or of == "runs" else "first"
@@ -3459,10 +3459,10 @@ def _bounded(name: str, got: dict, st: State | None) -> dict:
         else:
             out["cut_line"] = _n(parts, "part")
     elif shape == "process":
-        ks = got.get("projections") or []
-        of = got.get("of_projections")
-        out["cut_line"] = f"{len(ks)} of {_n(of, 'projection')}" if isinstance(of, int) and of > len(ks) \
-            else _n(len(ks), "projection")
+        ks = got.get("materializations") or []
+        of = got.get("of_materializations")
+        out["cut_line"] = f"{len(ks)} of {_n(of, 'materialization')}" if isinstance(of, int) and of > len(ks) \
+            else _n(len(ks), "materialization")
     return out
 
 
@@ -3484,18 +3484,18 @@ def offered_questions(a, text_: str, values: dict, st: State | None = None) -> d
     """The questions the base query's kind offers (candidates.py), each the analyser accepts."""
     from .candidates import candidates
     from .complete import problem
-    from .candidates import purpose_projections
+    from .candidates import purpose_materializations
     from .rows import finished_of
     model = a.model
     said = slice_said(a.spec, "$slice", values) if "$slice" in text_ else None
     # (the slice with what is inside it: at the top level ($system with no system named), all of the model; a system,
-    # itself. Its work: its projections that reach an end, read from the model)
+    # itself. Its work: its materializations that reach an end, read from the model)
     system = values.get("system") if isinstance(values.get("system"), str) else None
     top = (said or text_).strip() in ("$system", "all") and not system
     within = "all" if top else None
     sys_name = None if top else (system or (said.strip() if said and _plain_name(said) else None))
     try:
-        work = purpose_projections(a.spec, sys_name, lambda k: finished_of(a, k)) if a.spec is not None else []
+        work = purpose_materializations(a.spec, sys_name, lambda k: finished_of(a, k)) if a.spec is not None else []
     except Exception:                               # (no index to read: no purpose questions)
         work = []
     got = candidates(model, text_, said, ok=lambda t: problem(model, t) is None, within=within, work=work)

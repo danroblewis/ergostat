@@ -52,7 +52,7 @@ TOOLS = [
      "a block with no visible effect, an open loop, ...). Call it after every edit; once the model has run, coherence holds "
      "it against what really happened.", "inputSchema": _obj()},
     {"name": "coherence", "description": "The three views held against each other over the record: Process (how the items "
-     "really moved), Dynamics (the stocks and flows that model it) and Blocks (what moves the work). Per projection, a score "
+     "really moved), Dynamics (the stocks and flows that model it) and Blocks (what moves the work). Per materialization, a score "
      "(agreements of comparisons, or how much more record it needs) and each mismatch with its file and line, the fix when "
      "it is clear, the pair of views that disagrees, and the findings of check it is linked to. Run it after the model has "
      "run for a while (try_use, or the live record), and change the model (or the blocks) until the three agree. since: "
@@ -110,7 +110,7 @@ TOOLS = [
     {"name": "trust", "description": "How far the blocks' claims hold (claim lines: {\"claim\": {\"says\": \"tests pass\", "
      "\"about\": ...}}, checked by ergostat after each run against the record and the world): per block, rung and "
      "model, the claims made, verified, contradicted and unchecked, and the share contradicted, over the last week (or "
-     "since); and the latest contradicted claims with why. Each claim is an item of projection ergostat.claim (items).",
+     "since); and the latest contradicted claims with why. Each claim is an item of materialization ergostat.claim (items).",
      "inputSchema": _obj({"since": {"type": "string"}})},
     {"name": "report_done", "description": "Report the work a person block was asked for (type: person): how much was moved "
      "along its flow. The same as `ergostat block NAME --done N`.",
@@ -122,7 +122,7 @@ TOOLS = [
      "and what could move up the ladder instead.", "inputSchema": _obj({"stats": {"type": "boolean"}})},
     {"name": "answer", "description": "Answer an entry of the inbox, on the owner's behalf: only when the owner told you "
      "to, and as they said. id: the entry's id (or the start of its key); verb: approve, deny, done (with n, how much "
-     "a person moved) or accept (a held group of events: its drafted projection as written); note: why. The same as "
+     "a person moved) or accept (a held group of events: its drafted materialization as written); note: why. The same as "
      "`ergostat inbox ID --approve | --accept | --deny | --done N`.",
      "inputSchema": _obj({"id": {"type": "string"}, "verb": {"type": "string",
                                                              "enum": ["approve", "accept", "deny", "done"]},
@@ -130,14 +130,14 @@ TOOLS = [
     {"name": "read_sensor", "description": "Record a reading of a manual sensor (manual: true), named as its stock and sensor: "
      "inbox.eyes. The same as `ergostat sensor inbox.eyes --read V`.",
      "inputSchema": _obj({"sensor": {"type": "string"}, "value": {"type": "number"}}, ["sensor", "value"])},
-    {"name": "items", "description": "The items (the record folded by id: ticket/12, github/pull_request/4231): each projection's "
-     "count per state, and the items with their state and fields. projection and state filter; id gives one item with its "
+    {"name": "items", "description": "The items (the record folded by id: ticket/12, github/pull_request/4231): each materialization's "
+     "count per state, and the items with their state and fields. materialization and state filter; id gives one item with its "
      "moves between states, each field's latest changes (history: op, path, before, after, by which event), what was "
      "refused, and its events.",
-     "inputSchema": _obj({"projection": {"type": "string"}, "state": {"type": "string"}, "id": {"type": "string"},
+     "inputSchema": _obj({"materialization": {"type": "string"}, "state": {"type": "string"}, "id": {"type": "string"},
                           "n": {"type": "integer"}})},
-    {"name": "projection_try", "description": "Try a projection before writing it (SPEC §5a, Trying a projection): yaml is "
-     "its body (query:, key:, fields:, events:...) or projections: {NAME: ...}; it is compiled with the model and folded "
+    {"name": "materialization_try", "description": "Try a materialization before writing it (SPEC §5a, Trying a materialization): yaml is "
+     "its body (query:, key:, fields:, events:...) or materializations: {NAME: ...}; it is compiled with the model and folded "
      "in memory over the whole record (since/until: 7d or epoch seconds, a window, said when it leaves events out; "
      "limit: the newest N) or over events given, and a small "
      "report comes back instead of the events: matched by handler, not read / no key / unchanged grouped by shape (the "
@@ -164,7 +164,7 @@ TOOLS = [
                           "compare": {"type": "string"}, "since": {"type": "string"}, "until": {"type": "string"}},
                          ["query"])},
     {"name": "events_kinds", "description": "The kinds of event a query's result holds, suggested from the data (SPEC "
-     "§5a, The workbench): each a name, a when: to put in a projection's events:, its count, the paths every event of "
+     "§5a, The workbench): each a name, a when: to put in a materialization's events:, its count, the paths every event of "
      "it has and two trimmed samples, split by the path naming the operation (eventName, methodName, operationName, "
      "detail-type) where there is one. taken: the when:s already accepted, in order; only the events none takes are "
      "suggested from (untaken), and accepting every suggestion leaves nothing to suggest. Ten at a time: offset (the "
@@ -172,8 +172,8 @@ TOOLS = [
      "inputSchema": _obj({"query": {"type": "string"}, "taken": {"type": "array", "items": {"type": "string"}},
                           "since": {"type": "string"}, "until": {"type": "string"}, "offset": {"type": "integer"},
                           "limit": {"type": "integer"}, "all": {"type": "boolean"}}, ["query"])},
-    {"name": "projection_review", "description": "A draft projection held against its events as the workbench holds it "
-     "(SPEC §5a, The workbench): yaml its body (or projections: {NAME: ...}); per kind of event what it took; the "
+    {"name": "materialization_review", "description": "A draft materialization held against its events as the workbench holds it "
+     "(SPEC §5a, The workbench): yaml its body (or materializations: {NAME: ...}); per kind of event what it took; the "
      "objects; each field's distribution across them; each one-of field's lifecycle (transitions, counted); the "
      "residual (remainder: events no kind takes, by shape; no_key; refused by reason; contradictions; possible splits "
      "and merges); duplicates; unmapped (paths no field, key or time: reads and not ignored: what is left to decide); "
@@ -190,7 +190,7 @@ TOOLS = [
                           "state": {"type": "string"}, "where": {"type": "string"}, "limit": {"type": "integer"},
                           "width": {"type": "integer"}},
                          ["yaml"])},
-    {"name": "why", "description": "Why an item is not done: its state and for how long (unusual or not for its projection), "
+    {"name": "why", "description": "Why an item is not done: its state and for how long (unusual or not for its materialization), "
      "the cause followed to its root (what it waits on, what that waits on: unfinished work, a person, a full pool, a "
      "gate or budget refusing runs, a dead or stale lease, a block failing or not running, a closed goal or intake, a "
      "parked or dead item, nothing taking its state, a cycle, a missing item), who must act and the command, the evidence "
@@ -211,9 +211,9 @@ TOOLS = [
                           "kind": {"type": "string"}, "budget": {"type": "string"}, "list": {"type": "boolean"},
                           "outcomes": {"type": "boolean"}})},
     {"name": "record_event", "description": "Record something that happened outside: an event of a type (ticket.opened), "
-     "about an item (ticket/12), with data (its fields: title, priority, ...), folded by its projection's fold: rules (replace "
+     "about an item (ticket/12), with data (its fields: title, priority, ...), folded by its materialization's fold: rules (replace "
      "by default); or, in place of data, a patch (a JSON Patch, RFC 6902: [{\"op\": \"add\", \"path\": \"/tags/-\", "
-     "\"value\": \"x\"}]), applied whole or refused with why, or set (the item's whole document). A projection's on: map "
+     "\"value\": \"x\"}]), applied whole or refused with why, or set (the item's whole document). A materialization's on: map "
      "says which types move an item between states. The same as `ergostat event --add TYPE --item ID --data JSON` "
      "(or --patch, --set). To propose a decision or a correction the owner gave: ergostat.decision.proposed ({decision, "
      "words: [{text, session, line, time}], reasons, alternatives: [{option, why}], scope, supersedes}) or "
@@ -280,7 +280,7 @@ TOOLS = [
     {"name": "where_drawn", "description": "Where a system (an instance) is drawn: its parts, the diagram pages "
      "(/diagram?view=dynamics&system=NAME, the stock-and-flow view; view=blocks, the control view), with the page's address "
      "when ergostat is running, the system drawn as text (as ergostat system NAME, and its loops as blocks), and its "
-     "shape: the pieces each view falls into (one per projection when its states are chained) and check's chain findings. "
+     "shape: the pieces each view falls into (one per materialization when its states are chained) and check's chain findings. "
      "project: "
      "a scratch copy try_use made, to show it before it is written.",
      "inputSchema": _obj({"system": {"type": "string"}, "project": {"type": "string"}}, ["system"])},
@@ -354,7 +354,7 @@ class Server:
             from .store import Project
             sp = Project(mdl.load(Path(a["project"]).expanduser()))
             got = co.of_project(sp, sp.model.spec, parse_duration(a["since"], "since") if a.get("since") else co.WINDOW)
-            return _text({"scores": [co.score_line(k, x) for k, x in got["projections"].items()], **got})
+            return _text({"scores": [co.score_line(k, x) for k, x in got["materializations"].items()], **got})
         if name == "remotes":
             return self.remotes(a)
         if name == "library_update":
@@ -389,7 +389,7 @@ class Server:
             from . import coherence as co
             from .durations import parse_duration
             got = co.of_project(p, spec, parse_duration(a["since"], "since") if a.get("since") else co.WINDOW)
-            return _text({"scores": [co.score_line(k, x) for k, x in got["projections"].items()], **got})
+            return _text({"scores": [co.score_line(k, x) for k, x in got["materializations"].items()], **got})
         if name == "why":
             from .why import answer
             return _text(answer(p, str(a.get("item") or "")))
@@ -494,11 +494,11 @@ class Server:
             kind = DECISION if recipe == "decisions" else CORRECTION
             return _text(cx.render(p, kind, a.get("scope") if kind == DECISION else (a.get("kind") or a.get("scope")),
                                    cx.budget_of(a.get("budget"))))
-        if name in ("events_query", "events_kinds", "projection_review"):
+        if name in ("events_query", "events_kinds", "materialization_review"):
             from .eventquery import QueryError
             from .eventquery import run as query
             from .spec import trying, workbench
-            from .web.projection_api import moment
+            from .web.materialization_api import moment
             try:
                 ask = {**a, **{k: moment(a.get(k)) for k in ("since", "until") if a.get(k) not in (None, "")}}
                 if name == "events_query":
@@ -509,9 +509,9 @@ class Server:
             except (trying.TryError, QueryError) as e:
                 return {**_text(str(e)), "isError": True}
             return _text(got if a.get("whole") else _lean_review(got))
-        if name in ("projection_try", "events_shape"):
+        if name in ("materialization_try", "events_shape"):
             from .spec import trying
-            from .web.projection_api import moment, tried
+            from .web.materialization_api import moment, tried
             try:
                 if name == "events_shape":
                     lim, ex = a.get("limit"), a.get("examples")
@@ -527,9 +527,9 @@ class Server:
             from .spec import items as its
             if a.get("id"):
                 d = its.detail(p.events, spec, a["id"], history=20,     # each field's latest changes; all of them: the CLI
-                               kind=a.get("projection") or None)
+                               kind=a.get("materialization") or None)
                 return _text(d) if d else {**_text(f"no item {a['id']!r}"), "isError": True}
-            return _text(its.listing(p.events, spec, kind=a.get("projection") or None, state=a.get("state") or None,
+            return _text(its.listing(p.events, spec, kind=a.get("materialization") or None, state=a.get("state") or None,
                                      n=min(int(a.get("n") or 100), 500)))
         if name == "message":
             from .messages import record, route

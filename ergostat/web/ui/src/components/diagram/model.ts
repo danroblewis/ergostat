@@ -1,6 +1,6 @@
 /* A diagram's model query (docs/bible/proposals/model-query.md; the server's ergostat/modelquery): the view it is
    drawn in (its `as`), a step put in before its `as`, and the page's own Diagrams address read as the steps it is
-   (section 7: ?view=, around=, item=, projection=, open=), as modelquery.from_address reads it. Plain functions. */
+   (section 7: ?view=, around=, item=, materialization=, open=), as modelquery.from_address reads it. Plain functions. */
 import type { ViewKey } from "./useLayout";
 
 const AS = /\|\s*as\s+([a-z-]+)\s*$/;
@@ -52,8 +52,8 @@ export function modelFromAddress(view: ViewKey, q: URLSearchParams): { text: str
     else { vars.around = [name]; steps.push(`around $around within ${depth}`); }
   }
   if (view !== "process" && q.get("item")) { vars.item = [q.get("item")!]; steps.push("item $item"); }
-  else if (view !== "process" && q.get("projection")) steps.push(`projection ${word(q.get("projection")!)}`);
-  if (view === "process") for (const k of (q.get("projections") || "").split(",").filter(Boolean).slice(0, 1)) steps.push(`projection ${word(k)}`);
+  else if (view !== "process" && q.get("materialization")) steps.push(`materialization ${word(q.get("materialization")!)}`);
+  if (view === "process") for (const k of (q.get("materializations") || "").split(",").filter(Boolean).slice(0, 1)) steps.push(`materialization ${word(k)}`);
   const open = q.get("open");
   if (open != null && view !== "process") steps.push(openStep(open));
   steps.push(`as ${view === "blocks" ? "control" : view}`);

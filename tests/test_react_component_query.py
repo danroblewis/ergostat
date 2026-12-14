@@ -31,7 +31,7 @@ dashboards:
         title: A note
         draw: {text: Here.}
 """
-STATES = "chirp | projection task | states | as table"
+STATES = "chirp | materialization task | states | as table"
 
 
 @pytest.fixture
@@ -167,7 +167,7 @@ def test_changing_kind_keeps_the_query_and_changing_back_gives_back_the_options(
 
 # ---- the pivot rule (D9, for the owner's review): every general component draws a table answer by its defaults
 
-SPREAD = ("select state, min(first) as first, count(*) as n from item_list where projection = 'task' group by state "
+SPREAD = ("select state, min(first) as first, count(*) as n from item_list where materialization = 'task' group by state "
           "order by first")
 DRAWS = {   # each general kind: what in the preview says it drew
     "stat": ".panel-stat-num", "bars": "table.stays tbody tr",
@@ -254,7 +254,7 @@ def test_the_first_rows_say_a_time_as_a_time_and_spans_and_decisions_are_greyed_
     assert "needs an item and a start and end" in spans.inner_text()
     assert greyed(kinds, "decisions") and "needs an actions profile" in kinds.locator("option[value='decisions']").inner_text()
     # a table of a lane, a start and an end: spans draw it (decisions still not)
-    typed(editor, "select state as lane, first as start, last as \"end\" from item_list where projection = 'task'")
+    typed(editor, "select state as lane, first as start, last as \"end\" from item_list where materialization = 'task'")
     pg.wait_for_function(spans_off, arg=False, timeout=WAIT)
     assert greyed(kinds, "decisions")
     pg.close()
@@ -303,7 +303,7 @@ def test_a_stat_draws_its_spark_and_a_sortable_table_of_sql_sorts_by_a_heading(b
 
     editor = added(pg, "table", "Sorted")
     editor.get_by_label("Query source").select_option("sql")
-    typed(editor, "select state, count(*) as n from item_list where projection = 'task' group by state order by state")
+    typed(editor, "select state, count(*) as n from item_list where materialization = 'task' group by state order by state")
     editor.locator("[aria-label='The panel as it will draw'] table tbody tr").first.wait_for(timeout=WAIT)
     editor.locator("[data-draw=sortable] input").check()
     editor.get_by_role("button", name="Save panel").click()
@@ -324,7 +324,7 @@ def test_a_stat_draws_its_spark_and_a_sortable_table_of_sql_sorts_by_a_heading(b
 # ---- usersim3 (first-timer, SRE, morning): a preset to start from, a series' bars reduced, a diagram that cannot draw
 #      the query said and never waited on, a new dashboard at its own address and its name's Save said
 
-SERIES = "chirp | projection task | states | show items | as series"
+SERIES = "chirp | materialization task | states | show items | as series"
 INBOX = "all | inbox | where state = waiting | sort asked | as decisions"     # presets.yaml's inbox-decisions
 
 

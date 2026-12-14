@@ -1,6 +1,6 @@
 """One item's own page on the page (SPEC §4f, *One item's own page*): an item's page edited in place is saved for this
-item only (under its projection, by its key), for every item of its projection, or for every item of every
-projection; saved for one, another item of the same projection is unchanged, edit mode says it is drawn from this
+item only (under its materialization, by its key), for every item of its materialization, or for every item of every
+materialization; saved for one, another item of the same materialization is unchanged, edit mode says it is drawn from this
 item's own, and Revert drops it to the next level. A goal's page says the same levels in a goal's words.
 
 It needs Playwright and a Chromium, as the smoke suite (tests/test_react_pages.py) does."""
@@ -39,7 +39,7 @@ def test_an_item_page_saved_for_this_item_only_leaves_another_unchanged_and_reve
         bar = editing(pg)
         assert bar.locator("button[data-save=item]").inner_text() == "Save for this item only (1)"
         assert bar.locator("button[data-save=one]").inner_text() == "Save for every ticket item"
-        assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every projection"
+        assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every materialization"
         pg.get_by_role("button", name="Remove Its work log").click()
         bar.locator("button[data-save=item]").click()
         saved(pg)
@@ -48,7 +48,7 @@ def test_an_item_page_saved_for_this_item_only_leaves_another_unchanged_and_reve
         pg.wait_for_timeout(1500)
         assert pg.locator(".panel[aria-label='Its work log']").count() == 0
 
-        pg.goto(url + "/factory/intake/ticket/2")                         # the same projection's other item: as it was
+        pg.goto(url + "/factory/intake/ticket/2")                         # the same materialization's other item: as it was
         pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         bar = editing(pg)
         assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: ergostat's default"

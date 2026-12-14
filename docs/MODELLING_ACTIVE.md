@@ -1,6 +1,6 @@
-# modelling_active: projections inferred by active learning
+# modelling_active: materializations inferred by active learning
 
-`modelling_active` infers the projections the raw event record holds, with programs only (no AI, no money), as
+`modelling_active` infers the materializations the raw event record holds, with programs only (no AI, no money), as
 [modelling2](MODELLING2.md) does: the same value profiles, domains, key search, joins, drafting, validator, judge and
 healer (`ergostat/numbers/projinfer`). What differs is **where the expensive work goes**. modelling2 searches keys
 again whenever a family of events grows by a quarter, and validates candidates in the order they were drafted.
@@ -17,7 +17,7 @@ uses:
   modelling:
     use: modelling_active
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes modelling2's settings (`accept`, `fitness`, `coverage`, `backfill`, `ignore-events`, `every`, with the same
@@ -31,11 +31,11 @@ defaults), and these:
 | `seed` | 0 | breaks ties between equally uncertain candidates; the same seed and events give the same result |
 
 Then `ergostat check`, and restart. Its state is its own, `<state>/modelling_active/infer.db`. Going back is changing
-the `use:` line again: the projections it wrote stay in your model.
+the `use:` line again: the materializations it wrote stay in your model.
 
 ## What you will see
 
-- **The projections pages** `/ergostat.candidate`, `/ergostat.key`, `/ergostat.field` and `/ergostat.unexplained`, as
+- **The materializations pages** `/ergostat.candidate`, `/ergostat.key`, `/ergostat.field` and `/ergostat.unexplained`, as
   with modelling2. A candidate checked by the verifier also says `checked_by: verifier`, how uncertain it was when it
   was chosen (`uncertainty`), how many times it has been checked (`checks`), and its live statistics: `keyed_share`,
   `prequential_bits` and `prequential_error`.
@@ -65,7 +65,7 @@ the `use:` line again: the projections it wrote stay in your model.
    decision no longer holds: its keyed share has moved by 0.05 against the decision (a normal approximation to the
    Beta), or its prequential bits have risen past their level at the check. A family is uncertain until its key has
    been searched. After that it is uncertain when its key's keyed share drifts, or, when none of its candidates
-   passed, once its evidence has grown by a quarter. Written projections are left to the drift checker (modelling2's
+   passed, once its evidence has grown by a quarter. Written materializations are left to the drift checker (modelling2's
    healer); the verifier checks drafted, validated (not yet proposed) and validator-rejected candidates.
 4. **Uncertainty sampling, with the data as the oracle.** The key finder runs the key search, the most expensive
    check, only while some family is uncertain. The verifier takes the `budget` most uncertain candidates, ties broken
@@ -77,7 +77,7 @@ the `use:` line again: the projections it wrote stay in your model.
    cannot skew key discovery. When the same shape comes back three times it is a new kind of event, not noise, and
    all of its events are released into the store. The quarantine holds at most 2,000 events; the oldest leave it as
    residual.
-6. **The residual.** `unexplained-events` (events no projection takes) is a stock with a goal (`events-covered`).
+6. **The residual.** `unexplained-events` (events no materialization takes) is a stock with a goal (`events-covered`).
    While it is over `coverage`, the candidate finder makes the newest drafts into candidates and checks them.
 
 **An example.** A shop starts sending `order.created`, `order.paid` and `order.shipped`. Each new family is uncertain,
@@ -100,10 +100,10 @@ field the shop never sends sits in quarantine instead of misleading the next key
 
 ## The bench
 
-`research/projection-inference/bench/methods_active.py` (`run`, with `budget_s` and `seed`; `curve(seconds,
+`research/materialization-inference/bench/methods_active.py` (`run`, with `budget_s` and `seed`; `curve(seconds,
 evaluations, best)` gives the anytime curve):
 
 ```sh
-cd research/projection-inference/bench
+cd research/materialization-inference/bench
 uv run python bench.py run --method methods_active:run --only single,composite2 --conditions names
 ```

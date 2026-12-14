@@ -1,6 +1,6 @@
 # modelling_gradient: modelling2's structure, relaxed and tuned by the delta rule
 
-`modelling_gradient` infers the projections the raw event record holds exactly as [modelling2](MODELLING2.md) does
+`modelling_gradient` infers the materializations the raw event record holds exactly as [modelling2](MODELLING2.md) does
 (programs only, no AI, no money; its fold, profiler, candidates, validator, writer, judge and healer), and adds one
 loop: the inference's *structure* (its thresholds and its discrete choices) is relaxed to real numbers and improved by
 **gradient descent**, the gradient worked out by the delta rule as `~/chirp/iris_gradient` works out its own: summed
@@ -16,7 +16,7 @@ uses:
   modelling:
     use: modelling_gradient
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes modelling2's settings but `fitness` (here a weight it tunes, starting at modelling2's 0.95): `accept`,
@@ -35,7 +35,7 @@ It takes modelling2's settings but `fitness` (here a weight it tunes, starting a
 | `margin` | 0.01 | the share of modelling2's loss a structure must be under before it is run instead of modelling2's |
 
 Then `ergostat check`, and restart. Going back: change the `use:` line. Its state is modelling2's
-(`<state>/modelling2/infer.db`) plus `<state>/modelling2/relax-gradient.json`; the projections it wrote stay.
+(`<state>/modelling2/infer.db`) plus `<state>/modelling2/relax-gradient.json`; the materializations it wrote stay.
 
 ## How it works, in plain words
 
@@ -43,7 +43,7 @@ The weights and the loss are the family's (`ergostat/numbers/relax.py`; [MODELLI
 says them in full): 5 thresholds through a sigmoid (`fitness`, the key and join tests' false discovery rates, the key's
 effect-size floor, the join's overlap), 2 switches, a softmax over the key fields of each large class that passed the
 key tests, a sigmoid on each join near its threshold; the loss is the bounded sample's description length in bits an
-event under the rounded structure (each projection's prior and prequential code, unexplained events at their raw
+event under the rounded structure (each materialization's prior and prequential code, unexplained events at their raw
 code, broken invariants as penalties): minus the Bayesian score.
 
 That loss is a count of thresholds crossed: a small change of a weight changes nothing, then everything. It has no
@@ -99,7 +99,7 @@ Everything modelling2 shows, and on the modelling system's diagrams:
 
 ## How it differs from modelling2
 
-The same programs make and write the projections; modelling2 runs them at fixed thresholds and makes each choice by
+The same programs make and write the materializations; modelling2 runs them at fixed thresholds and makes each choice by
 its own rule. modelling_gradient keeps measuring, on the sample, whether other thresholds and choices describe the
 record in fewer bits, and runs the best. An epoch costs `draws` runs of the search on the bounded sample (about half
 a second each on 3,000 events), and one more when the rounded structure changed; only while it has not rested.

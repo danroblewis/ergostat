@@ -151,7 +151,7 @@ BASES = {"chirp": ["all", "$system", "chirp", "modelling", "all | goal pending-s
          "shop": ["all", "$system", "web", "all | goal pods-enough", "all | keep stock.pods | loops"]}
 NARROW = {"chirp": ["goal pending-short", "goal model-fits", "keep stock.tasks-pending", "drop where internal",
                     "drop where kind = flow", "where kind = goal", "where system = chirp", "where internal",
-                    "around stock.tasks-pending within 1", "projection task", "goal events-explained"],
+                    "around stock.tasks-pending within 1", "materialization task", "goal events-explained"],
           "shop": ["goal pods-enough", "goal pods-few", "keep stock.pods", "drop where kind = flow",
                    "where kind = goal", "where system = web", "around stock.pods within 1"]}
 

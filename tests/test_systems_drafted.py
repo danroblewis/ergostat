@@ -1,8 +1,8 @@
-"""Modelling groups projections into systems (SPEC §12e, *Projections grouped into systems*; the owner, 2026-12-01):
-a projection defined at the top level beside others is a request; the rule tier groups them from what links them (a
+"""Modelling groups materializations into systems (SPEC §12e, *Materializations grouped into systems*; the owner, 2026-12-01):
+a materialization defined at the top level beside others is a request; the rule tier groups them from what links them (a
 relation, a key they share by value, the same collector), one change a system, the parts about them moved with them;
 a weak grouping goes to the AI tier; the judge passes a grouping whose systems hold more than crosses them; a drafted
-projection is placed in a system. The fixture is shaped like examples/aws-sim's projections. No AI is called: the AI
+materialization is placed in a system. The fixture is shaped like examples/aws-sim's materializations. No AI is called: the AI
 tier's answer is a stand-in (``ERGOSTAT_AI``)."""
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ SHAPES = {
 }
 
 
-def projection(name: str, src: str, key: str, more: list[str], states: list[str], system: str | None = None) -> str:
+def materialization(name: str, src: str, key: str, more: list[str], states: list[str], system: str | None = None) -> str:
     fields = "\n".join(f"      {f}: text" for f in [key, *more])
     sets = "\n".join(f"        {f}: data.{f}" for f in [key, *more])
     return (f"  {name}:\n    description: {name}s, from {src}\n"
@@ -62,12 +62,12 @@ def model(shapes: dict = SHAPES, more: str = "", systems: dict | None = None, mo
     out = "name: shop\n" + (modelling or "")
     if systems:
         out += "systems:\n" + "".join(f"  {s}:\n    description: {d}\n" for s, d in systems.items())
-    out += "projections:\n" + "".join(projection(n, *v) for n, v in shapes.items())
+    out += "materializations:\n" + "".join(materialization(n, *v) for n, v in shapes.items())
     return out + more
 
 
 def events(shapes: dict = SHAPES, n: int = 3) -> list[dict]:
-    """A few objects of each projection, the shared keys pointing at each other's: a volume's instance_id is an
+    """A few objects of each materialization, the shared keys pointing at each other's: a volume's instance_id is an
     instance's, a target's elb its group's, a ticket's requester a user, an alert's incident an incident."""
     now = time.time() - 3600
     rows = []
@@ -118,21 +118,21 @@ def top_requests(p: Project) -> list[dict]:
 
 # ---- the request
 
-def test_a_projection_at_the_top_level_beside_others_is_a_request(tmp_path):
+def test_a_materialization_at_the_top_level_beside_others_is_a_request(tmp_path):
     p = shop(tmp_path)
     got = top_requests(p)
-    assert {r["about"] for r in got} == {f"projections.{k}" for k in SHAPES}
+    assert {r["about"] for r in got} == {f"materializations.{k}" for k in SHAPES}
     r = got[0]
     assert r["source"] == "systems" and r["tier"] == "rule" and rq.evidence_of(r) == f"request:{r['id']}"
-    assert "top level" in r["says"] and "16 other projections" in r["says"]
+    assert "top level" in r["says"] and "16 other materializations" in r["says"]
 
 
-def test_one_projection_alone_is_not_asked(tmp_path):
+def test_one_materialization_alone_is_not_asked(tmp_path):
     p = project(tmp_path / "m", model({"instance": SHAPES["instance"]}))
     assert top_requests(p) == []
     p2 = project(tmp_path / "n", model({"instance": SHAPES["instance"], "volume": (*SHAPES["volume"], "machines")},
                                        systems={"machines": "the machines"}))
-    assert [r["about"] for r in top_requests(p2)] == ["projections.instance"]   # one in a system: still more than one
+    assert [r["about"] for r in top_requests(p2)] == ["materializations.instance"]   # one in a system: still more than one
 
 
 # ---- the groupings
@@ -148,11 +148,11 @@ def test_the_groupings_of_a_shop_like_aws_sim(tmp_path):
     taken = sd._taken(p.model.spec)
     names = {tuple(sorted(g["members"])): sd.name_of(p.model.spec, g, taken)[0] for g in got["groups"]}
     assert names[("deployment", "hpa", "pod", "replica-set")] == "k8s"          # the collector's word, all of its own
-    assert names[("instance", "volume")] == "instances"                          # the projection the other names
+    assert names[("instance", "volume")] == "instances"                          # the materialization the other names
     assert names[("database",)] == "databases" and names[("task",)] == "tasks"   # alone: named for its items
     assert names[("organization", "ticket", "user")] == "helpdesk"
     assert not any(n in ("group", "feed") or n.endswith("-feed") for n in names.values())
-    # a family larger than a leaf (2 projections, about 10 stocks) is a parent with subsystems, none left out
+    # a family larger than a leaf (2 materializations, about 10 stocks) is a parent with subsystems, none left out
     k8s = next(g for g in got["groups"] if "pod" in g["members"])
     assert len(k8s["leaves"]) == 2 and all(1 <= len(lf["members"]) <= 2 for lf in k8s["leaves"])
     assert sorted(m for lf in k8s["leaves"] for m in lf["members"]) == ["deployment", "hpa", "pod", "replica-set"]
@@ -161,7 +161,7 @@ def test_the_groupings_of_a_shop_like_aws_sim(tmp_path):
     assert sorted(sorted(lf["members"]) for lf in hd["leaves"]) in ([["organization"], ["ticket", "user"]],
                                                                     [["organization", "user"], ["ticket"]])
     assert all(not g["leaves"] for g in got["groups"] if len(g["members"]) <= 2)   # a leaf needs no parent
-    # a system's size is its stocks as they are: none expected of a projection no goal asks a chain of
+    # a system's size is its stocks as they are: none expected of a materialization no goal asks a chain of
     assert sd.stocks_of(p.model.spec, "pod") == 0 and sd.stocks_of(p.model.spec, "instance") == 0
     iv = next(g for g in got["groups"] if set(g["members"]) == {"instance", "volume"})
     assert iv["hub"] == "instance" and any(x["how"] == "key" and "instance_id" in x["says"] for x in iv["links"])
@@ -176,7 +176,7 @@ def test_the_rule_tier_proposes_one_change_a_system_and_the_judge_passes_it(tmp_
     raw = next(x for _, x in made if x["grouping"]["system"] == "instances")
     assert raw["kind"] == "structure" and set(raw["grouping"]["moved"]) == {"instance", "volume"}
     assert {e for r in raw["reasons"] for e in [r["evidence"]]} == \
-        {rq.evidence_of(r) for r in reqs if r["about"] in ("projections.instance", "projections.volume")}
+        {rq.evidence_of(r) for r in reqs if r["about"] in ("materializations.instance", "materializations.volume")}
     text = "\n".join(x for f in raw["edit"]["files"] for h in f["hunks"] for x in h["new"])
     assert "  instances:" in text and "description:" in text and "system: instances" in text
     got = im.submit(p, "fixer", raw)
@@ -190,7 +190,7 @@ def test_the_rule_tier_proposes_one_change_a_system_and_the_judge_passes_it(tmp_
     spec = p.model.spec
     assert spec.items["instance"].system == spec.items["volume"].system == "instances"
     assert "instances" in spec.systems and "volume's instance_id names instance's items" in spec.systems["instances"]
-    assert not {f"projections.{k}" for k in ("instance", "volume")} & {r["about"] for r in top_requests(p)}
+    assert not {f"materializations.{k}" for k in ("instance", "volume")} & {r["about"] for r in top_requests(p)}
 
 
 def test_a_family_larger_than_a_leaf_is_a_parent_with_subsystems_judged_at_each_level(tmp_path):
@@ -211,18 +211,18 @@ def test_a_family_larger_than_a_leaf_is_a_parent_with_subsystems_judged_at_each_
     spec = p.model.spec
     assert spec.within[leaves[0]["name"]] == spec.within[leaves[1]["name"]] == "k8s"
     assert {spec.items[k].system for k in ("pod", "replica-set", "deployment", "hpa")} == {s["name"] for s in leaves}
-    assert "k8s" not in {spec.items[k].system for k in spec.items}           # the parent holds subsystems, no projection
+    assert "k8s" not in {spec.items[k].system for k in spec.items}           # the parent holds subsystems, no materialization
 
 
-def test_two_projections_alike_are_a_note_for_the_redesigner_never_merged(tmp_path):
+def test_two_materializations_alike_are_a_note_for_the_redesigner_never_merged(tmp_path):
     shapes = {"instance": SHAPES["instance"], "machine": SHAPES["instance"], "database": SHAPES["database"]}
     p = project(tmp_path / "m", model(shapes))
-    notes = [x for x in p.model.problems if x.code == "projections-alike"]
-    assert [x.about for x in notes] == ["projections.machine"] and "instance" in notes[0].message
-    assert not [r for r in rq.gather(p, p.model.spec, coherence=False, extremes=False) if r["code"] == "projections-alike"]
+    notes = [x for x in p.model.problems if x.code == "materializations-alike"]
+    assert [x.about for x in notes] == ["materializations.machine"] and "instance" in notes[0].message
+    assert not [r for r in rq.gather(p, p.model.spec, coherence=False, extremes=False) if r["code"] == "materializations-alike"]
 
 
-def test_a_projection_already_in_a_system_is_never_moved_and_one_linked_to_it_joins(tmp_path):
+def test_a_materialization_already_in_a_system_is_never_moved_and_one_linked_to_it_joins(tmp_path):
     shapes = dict(SHAPES)
     shapes["instance"] = (*SHAPES["instance"], "fleet")
     p = project(tmp_path / "m", model(shapes, systems={"fleet": "the machines we run"}))
@@ -235,22 +235,22 @@ def test_a_projection_already_in_a_system_is_never_moved_and_one_linked_to_it_jo
     assert raw["grouping"]["system"] == "fleet" and raw["grouping"]["moved"] == ["volume"]
     assert all("items.instance" != m for m in raw["parts"])                    # instance is not touched
     assert not any("instance" == x["grouping"].get("moved") for _, x in made)
-    assert "projections.instance" not in {r["about"] for r in top_requests(p)}
+    assert "materializations.instance" not in {r["about"] for r in top_requests(p)}
 
 
 CHAIN = """\
 stocks:
-  instances-pending: {unit: instances, system: instances, sensor: {projection: instance, state: pending}}
-  instances-running: {unit: instances, system: instances, sensor: {projection: instance, state: running}}
-  volumes-creating: {unit: volumes, sensor: {projection: volume, state: creating}}
+  instances-pending: {unit: instances, system: instances, sensor: {materialization: instance, state: pending}}
+  instances-running: {unit: instances, system: instances, sensor: {materialization: instance, state: running}}
+  volumes-creating: {unit: volumes, sensor: {materialization: volume, state: creating}}
 flows:
-  instances-pending-to-running: {from: instances-pending, to: instances-running, system: instances, sensor: {projection: instance, entering: running}}
-  volumes-arrived: {to: volumes-creating, sensor: {projection: volume, entering: creating, from: outside}}
+  instances-pending-to-running: {from: instances-pending, to: instances-running, system: instances, sensor: {materialization: instance, entering: running}}
+  volumes-arrived: {to: volumes-creating, sensor: {materialization: volume, entering: creating, from: outside}}
 """
 
 
-def test_the_system_a_projections_chain_made_is_reused_and_its_top_level_parts_move(tmp_path):
-    p = project(tmp_path / "m", model(more=CHAIN, systems={"instances": "the instances of projection instance, as "
+def test_the_system_a_materializations_chain_made_is_reused_and_its_top_level_parts_move(tmp_path):
+    p = project(tmp_path / "m", model(more=CHAIN, systems={"instances": "the instances of materialization instance, as "
                                                                         "stocks and flows"}))
     p.events.add_many(events())
     spec = p.model.spec
@@ -272,7 +272,7 @@ def test_the_system_a_projections_chain_made_is_reused_and_its_top_level_parts_m
 def test_the_judges_scoring_fails_a_grouping_that_crosses_more_than_it_holds(tmp_path):
     text = model({"instance": SHAPES["instance"], "volume": SHAPES["volume"]}) + textwrap.dedent("""\
         stocks:
-          running: {unit: instances, sensor: {projection: instance, state: running}}
+          running: {unit: instances, sensor: {materialization: instance, state: running}}
           a: {unit: things}
           b: {unit: things}
         flows:
@@ -282,7 +282,7 @@ def test_the_judges_scoring_fails_a_grouping_that_crosses_more_than_it_holds(tmp
     p = project(tmp_path / "m", text)
     p.events.add_many(events({"instance": SHAPES["instance"], "volume": SHAPES["volume"]}))
     spec = p.model.spec
-    by = {r["about"].removeprefix("projections."): r for r in top_requests(p)}
+    by = {r["about"].removeprefix("materializations."): r for r in top_requests(p)}
     g = {"members": ["instance"], "new": ["instance"], "joins": None, "hub": "instance", "links": []}
     raw = sd.change(p, spec, g, "instances", None, "test", by)
     assert {"stock.running", "flow.f1", "flow.f2"} <= set(raw["grouping"]["parts"])
@@ -304,7 +304,7 @@ def test_the_judge_fails_a_grouping_that_changes_the_dynamics(tmp_path):
           k:
             value: 2
         stocks:
-          running: {unit: instances, sensor: {projection: instance, state: running}}
+          running: {unit: instances, sensor: {materialization: instance, state: running}}
         flows:
           out:
             from: running
@@ -313,7 +313,7 @@ def test_the_judge_fails_a_grouping_that_changes_the_dynamics(tmp_path):
     p = project(tmp_path / "m", text)
     p.events.add_many(events({"instance": SHAPES["instance"], "volume": SHAPES["volume"]}))
     spec = p.model.spec
-    by = {r["about"].removeprefix("projections."): r for r in top_requests(p)}
+    by = {r["about"].removeprefix("materializations."): r for r in top_requests(p)}
     g = {"members": ["instance"], "new": ["instance"], "joins": None, "hub": "instance", "links": []}
     raw = sd.change(p, spec, g, "instances", None, "test", by)
     from ergostat.numbers.improve import _set
@@ -357,7 +357,7 @@ def test_the_ai_tier_names_and_groups_the_weak_ones_through_the_same_checks(tmp_
     p = shop(tmp_path, shapes=WEAK)
 
     def line(name, ps, within=None, desc=None):
-        return json.dumps({"system": {"name": name, "description": desc or f"{name}'s things", "projections": ps,
+        return json.dumps({"system": {"name": name, "description": desc or f"{name}'s things", "materializations": ps,
                                       "within": within}})
     answer = "\n".join([
         line("bus-north", ["thing-a", "thing-b"], "bus", "the northern bus's things"),
@@ -373,7 +373,7 @@ def test_the_ai_tier_names_and_groups_the_weak_ones_through_the_same_checks(tmp_
     assert "## The evidence" in text and "bus-feed" in text and "within" in text
     got = sd.ask(p, reqs, "haiku", timeout=30)
     assert got["cost"]["calls"] == 1
-    assert {c["cannot"] for c in got["cannot"]} == {r["id"] for r in reqs if r["about"] == "projections.thing-g"}
+    assert {c["cannot"] for c in got["cannot"]} == {r["id"] for r in reqs if r["about"] == "materializations.thing-g"}
     why = got["cannot"][0]["why"]
     assert "not a name in the model's words" in why and "more than a system holds" in why and "not among" in why
     names = {x["grouping"]["system"]: x for x in got["proposals"]}
@@ -392,7 +392,7 @@ def test_the_ai_tier_names_and_groups_the_weak_ones_through_the_same_checks(tmp_
 
 def test_an_ai_answer_that_places_nothing_says_why(tmp_path, monkeypatch):
     p = shop(tmp_path, shapes=WEAK)
-    monkeypatch.setenv("ERGOSTAT_AI", fake_ai(tmp_path, json.dumps({"system": {"name": "misc", "projections": ["thing-a"]}})))
+    monkeypatch.setenv("ERGOSTAT_AI", fake_ai(tmp_path, json.dumps({"system": {"name": "misc", "materializations": ["thing-a"]}})))
     got = sd.ask(p, top_requests(p), "haiku", timeout=30)
     assert not got["proposals"] and len(got["cannot"]) == 7
     assert "not a name in the model's words" in got["cannot"][0]["why"]
@@ -426,9 +426,9 @@ def test_the_request_is_raised_proposed_and_answered(tmp_path):
     assert any(pr.stored(p)[i]["state"] == "accepted" for i in ids)
 
 
-# ---- a drafted projection placed in a system
+# ---- a drafted materialization placed in a system
 
-def test_the_drafter_places_a_new_projection_in_a_system(tmp_path):
+def test_the_drafter_places_a_new_materialization_in_a_system(tmp_path):
     shapes = {"instance": (*SHAPES["instance"], "instances"), "database": (*SHAPES["database"], "databases")}
     p = project(tmp_path / "m", model(shapes, systems={"instances": "the instances", "databases": "the database"}))
     spec = p.model.spec
@@ -456,8 +456,8 @@ def test_the_drafter_places_a_new_projection_in_a_system(tmp_path):
     p = written(p, raw)                                               # written, it loads: the volume in its own system
     assert p.model.spec.items["volume"].system == "volumes" and "volumes" in p.model.spec.systems
     p2 = project(tmp_path / "solo", "name: solo\n")
-    assert sd.place(p2, p2.model.spec, "volume", body) is None        # the model's first projection: no system yet
-    # its leaf full (two projections), within a parent: a new subsystem of that parent
+    assert sd.place(p2, p2.model.spec, "volume", body) is None        # the model's first materialization: no system yet
+    # its leaf full (two materializations), within a parent: a new subsystem of that parent
     shapes = {"instance": (*SHAPES["instance"], "machines"), "node": ("k8s-feed", "node", ["instance_id"],
                                                                      ["ready", "gone"], "machines"),
               "database": (*SHAPES["database"], "databases")}
@@ -484,16 +484,16 @@ def test_the_rule_tier_hands_weak_ones_on_and_the_ai_tiers_run_groups_them(tmp_p
     held = [r for r in rq.current(p) if r["code"] == sd.CODE]
     assert {(r["state"], r["tier"]) for r in held} == {("held", "ai")}, held
     assert "a guess nothing recorded settles" in held[0]["why"]
-    answer = "\n".join(json.dumps({"system": {"name": n, "description": f"{n}'s things", "projections": ps,
+    answer = "\n".join(json.dumps({"system": {"name": n, "description": f"{n}'s things", "materializations": ps,
                                                 "within": "bus"}})
                         for n, ps in (("bus-a", ["thing-a", "thing-b"]), ("bus-c", ["thing-c", "thing-d"]),
                                       ("bus-e", ["thing-e"])))
     monkeypatch.setenv("ERGOSTAT_AI", fake_ai(tmp_path, answer))
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     assert ml.ai(["--daily", "5"]) == 0
-    assert "1 systems proposed for 7 projections, 2 not placed" in capsys.readouterr().err   # bus, its 3 within
+    assert "1 systems proposed for 7 materializations, 2 not placed" in capsys.readouterr().err   # bus, its 3 within
     rq.sync(p, coherence=False, extremes=False)
-    st = {r["about"].removeprefix("projections."): r for r in rq.stored(p).values() if r["code"] == sd.CODE}
+    st = {r["about"].removeprefix("materializations."): r for r in rq.stored(p).values() if r["code"] == sd.CODE}
     assert {k for k, r in st.items() if r["state"] == "proposed"} == {"thing-a", "thing-b", "thing-c", "thing-d", "thing-e"}
     assert st["thing-f"]["state"] == "held" and "did not place it" in st["thing-f"]["why"]
     assert st["thing-f"]["tried"]["ai"] == 1 and st["thing-f"]["cost_usd"] > 0
@@ -516,7 +516,7 @@ def test_a_count_or_a_value_in_common_by_chance_is_no_key(tmp_path):
 
 
 def test_a_reused_systems_key_and_the_next_systems_entry_folded_are_one_edit(tmp_path):
-    """Found on a fixture shaped like the owner's (aws-sim's projections, their chains drafted first, then grouped):
+    """Found on a fixture shaped like the owner's (aws-sim's materializations, their chains drafted first, then grouped):
     k8s's leaf pods (pod's chain system, reused) got within: k8s at the end of its entry, the line where the next
     entry, replica-sets (replica-set's chain system, folded into the other leaf), was taken away: two hunks at one
     line, so the change could never be made ("ergostat.yaml:N is changed by two of them")."""
@@ -524,12 +524,12 @@ def test_a_reused_systems_key_and_the_next_systems_entry_folded_are_one_edit(tmp
     chains = textwrap.dedent("""\
         systems:
           pods:
-            description: the pods of projection pod, as stocks and flows
+            description: the pods of materialization pod, as stocks and flows
           replica-sets:
-            description: the replica-sets of projection replica-set, as stocks and flows
+            description: the replica-sets of materialization replica-set, as stocks and flows
         stocks:
-          pods-running: {unit: pods, system: pods, sensor: {projection: pod, state: running}}
-          replica-sets-active: {unit: replica-sets, system: replica-sets, sensor: {projection: replica-set, state: active}}
+          pods-running: {unit: pods, system: pods, sensor: {materialization: pod, state: running}}
+          replica-sets-active: {unit: replica-sets, system: replica-sets, sensor: {materialization: replica-set, state: active}}
         """)
     p = project(tmp_path / "m", model(k8s, more=chains))
     spec = p.model.spec

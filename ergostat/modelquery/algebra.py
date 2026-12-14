@@ -185,8 +185,8 @@ def union(sels: list[Selection], start: str | None, top: bool, labels: list[str]
     out.open_all = any(s.open_all for s in sels)
     out.folded = set.intersection(*(set(s.folded) for s in sels)) if sels else set()
     out.goals = list(dict.fromkeys(g for s in sels for g in s.goals))
-    out.projections = list(dict.fromkeys(k for s in sels for k in s.projections))
-    out.projection = sels[0].projection if sels and all(s.projection == sels[0].projection for s in sels) else None
+    out.materializations = list(dict.fromkeys(k for s in sels for k in s.materializations))
+    out.materialization = sels[0].materialization if sels and all(s.materialization == sels[0].materialization for s in sels) else None
     out.item = sels[0].item if sels and all(s.item == sels[0].item for s in sels) else None
     out.focus = sels[0].focus if sels and all(s.focus == sels[0].focus for s in sels) else None
     rs = [s.restriction for s in sels]
@@ -251,8 +251,8 @@ def union_rows(rs: list, labels: list[str]):
     doc = {"total": sum(t if isinstance(t, int) else len(r.rows) for t, r in zip(totals, rs, strict=True))}
     if rs[0].log is not None:
         doc["how"] = "a union of its members' events"
-    return R.Rows(rs[0].kind, cols, rows, projection=rs[0].projection if all(
-        r.projection == rs[0].projection for r in rs) else None,
+    return R.Rows(rs[0].kind, cols, rows, materialization=rs[0].materialization if all(
+        r.materialization == rs[0].materialization for r in rs) else None,
         log=[e for r in rs for e in (r.log or [])] if rs[0].log is not None else None, doc=doc)
 
 
@@ -399,18 +399,18 @@ def covered(st) -> set[str]:
     return out
 
 
-def projections_covered(g, parts: set[str]) -> list[str]:
-    """The projections a set of parts covers (4.2): those among them, and those counting a stock or a flow among them
+def materializations_covered(g, parts: set[str]) -> list[str]:
+    """The materializations a set of parts covers (4.2): those among them, and those counting a stock or a flow among them
     (a stock's items, a flow's moves): a union over the parts, so it never grows as parts are left out."""
-    out = {g.nodes[i].name for i in parts if i in g.nodes and g.nodes[i].kind == "projection"}
+    out = {g.nodes[i].name for i in parts if i in g.nodes and g.nodes[i].kind == "materialization"}
     for i in parts:
         if i in g.nodes and g.nodes[i].kind in ("stock", "flow"):
             out |= {g.nodes[x].name for x, _e in g.neighbours(i, ("counts",), "in")}
     return sorted(out)
 
 
-def projection_events(spec, k: str) -> str | None:
-    """The events-language test of the events projection ``k`` takes: its ``query:``, else its id glob's prefix."""
+def materialization_events(spec, k: str) -> str | None:
+    """The events-language test of the events materialization ``k`` takes: its ``query:``, else its id glob's prefix."""
     kind = (getattr(spec, "items", None) or {}).get(k)
     if kind is None:
         return None
@@ -438,7 +438,7 @@ def record_events(a, seqs: list[int], total: int, offset: int, how: str):
 
 def whole_events(a, n: int, offset: int, unexplained: bool):
     """``all | events`` (4.5): every event of the window, the newest ``n``; ``all | unexplained | events`` (10.2): those
-    the unexplained events' tally found no projection takes. Read through the index by time, the total counted there."""
+    the unexplained events' tally found no materialization takes. Read through the index by time, the total counted there."""
     from ..eventquery import _LOCK, index_for
     if a.p is None or a.dry:
         return None
@@ -461,14 +461,14 @@ def whole_events(a, n: int, offset: int, unexplained: bool):
 
 # ---- coverage as an algebra (section 10): overlap and shared, read by coupling.py
 def _member_cover(st, parts: set[str]) -> set[str]:
-    """A member's parts as the coupling reads them: each box opened (4.4), with the projections its stocks and flows
-    count (a stock covers its projection's items: 4.2)."""
+    """A member's parts as the coupling reads them: each box opened (4.4), with the materializations its stocks and flows
+    count (a stock covers its materialization's items: 4.2)."""
     g = st.g
     out = set(parts)
     for p in parts:
         if p.startswith("system.") and p in g.nodes:
             out |= _inside(g, p)
-    return out | {f"projection.{k}" for k in projections_covered(g, out)}
+    return out | {f"materialization.{k}" for k in materializations_covered(g, out)}
 
 
 def _pairs(st, s: Step):
@@ -510,7 +510,7 @@ def _ids_in(x, nodes) -> set[str]:
 
 def shared(st, s: Step) -> None:
     """``(a ⏎ b) | shared`` (10.3): the group narrowed to what more than one member covers: the parts two members
-    hold, and the parts through which they share data (the projections folding the same events, the sensors reading
+    hold, and the parts through which they share data (the materializations folding the same events, the sensors reading
     the same series, the flows and stocks across)."""
     if st.rows is not None:
         raise QueryError("shared narrows a group's slice: it comes before the rows are expanded", s.at)

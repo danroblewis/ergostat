@@ -33,7 +33,7 @@ dashboards:
         size: full
       - panel: diagram
         title: Its process
-        query: {model: "chirp | projection task | as process"}
+        query: {model: "chirp | materialization task | as process"}
         size: full
 """
 

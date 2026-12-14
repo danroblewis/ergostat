@@ -12,7 +12,7 @@ LAWS_TODAY: dict[str, set[str]] = {
         "first", "sort",              # 5.4 item 2: first and sort turn parts into rows, so as control then fails
         "loops (today's widening)",   # 5.4 item 1, 6.2: loops before a drawing widens
         # a converting step (items, runs, events) after a narrowing that left none of what it follows errors
-        # ("items follows a projection: select one first") instead of answering empty: beyond 5.4's list, the
+        # ("items follows a materialization: select one first") instead of answering empty: beyond 5.4's list, the
         # same rule as item 3 (empty, with a note) applied to the conversions
         "an emptied slice errors",
     },
@@ -41,7 +41,7 @@ ALGEBRA_LAWS: dict[str, set[str]] = {"L1": {"loops (today's widening)"}, "L2": {
 
 ALGEBRA_NEW = {
     # migrate.py's focus rule (doc 16): a singular hands its focus to a one-row answer, a reading, or a step that
-    # reads only it; as table is none of those, so all | projection P | show … | as table is P's submodel (20
+    # reads only it; as table is none of those, so all | materialization P | show … | as table is P's submodel (20
     # parts), and migrate leaves those saved tables alone. The case expects the one row.
     "the focus, for a table of its own row": "the focus rule (16): as table is not a focus rendering; migrate.py "
                                              "leaves these saved tables alone",

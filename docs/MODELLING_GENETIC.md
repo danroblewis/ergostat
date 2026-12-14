@@ -1,6 +1,6 @@
-# modelling_genetic: projections chosen by a genetic algorithm, its diversity held by a loop
+# modelling_genetic: materializations chosen by a genetic algorithm, its diversity held by a loop
 
-`modelling_genetic` infers projections from the raw event record with programs only (no AI, no money), as
+`modelling_genetic` infers materializations from the raw event record with programs only (no AI, no money), as
 [modelling2](MODELLING2.md) does, from the same parts (`numbers/projinfer`: the fold into counters and a bounded sample,
 the field profiles, the key search tested against chance, the drafts, the held-out Bayesian score, the judge, the
 healer). The difference is how it **chooses**: modelling2 validates each candidate on its own (its variant of fewest
@@ -15,7 +15,7 @@ uses:
   modelling:
     use: modelling_genetic
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 Remove the settings only `modelling` takes (`check` names them). It takes modelling2's settings (`accept`, `fitness`
@@ -33,14 +33,14 @@ these:
 | `gain` | 2.0 | the controller's integral gain on ln of the mutation size |
 
 Its state is its own, `<state>/modelling_genetic/infer.db` (modelling2's is never read or written). Switching back:
-change the `use:` line; written projections stay as any projection does.
+change the `use:` line; written materializations stay as any materialization does.
 
 ## What you will see
 
 - **The same pages as modelling2**: `/ergostat.candidate` (each candidate's states; a validated one says `variant`,
   `bits_saved`, `by: breeder`; one turned away says why: "the genetic search's champion structure leaves it out (its
   best option +N bits)", short of fitness, a duplicate), `/ergostat.key`, `/ergostat.field`, `/ergostat.unexplained`,
-  the Inbox under `accept: owner`, and each written projection in your `ergostat.yaml` stamped `# inferred:`.
+  the Inbox under `accept: owner`, and each written materialization in your `ergostat.yaml` stamped `# inferred:`.
 - **The modelling system's diagrams** (Dynamics, Blocks): modelling2's stocks, flows and goals, and
   - the stock **`mutation-size`** (the chance each choice of a child is mutated, the controller's stock), with the flows
     `mutation-raised` and `mutation-lowered`;
@@ -63,7 +63,7 @@ beside its parts (`NAME-whole`).
 options save on the sample's held-out events (each fitted on the sample's earlier half, scored on the later: prior plus
 code against the same events left raw), plus a bit for each event it takes with a key (coverage), less its
 **invariant penalties** (each violation, fitness short of the setting, broken constraints such as objects born twice).
-Two chosen options taking the same events with the same keys are one projection twice: the better counts, the other
+Two chosen options taking the same events with the same keys are one materialization twice: the better counts, the other
 costs 16 bits. So a structure that takes both the whole and its parts, or one kind under two keys, loses.
 
 **A generation**: every member scored from the table of evaluations (at most `evals` new ones a generation: the options
@@ -94,7 +94,7 @@ duplicates afterwards; modelling_genetic decides all of them together, with more
 wholes), and the duplicate rule inside the score. It costs more evaluations (every option of every candidate is held to
 the sample once before it settles) and writes nothing until its champion settles.
 
-On the bench (`research/projection-inference/bench/methods_genetic.py`, `run(events, apply_to, budget_s, seed, curve)`:
+On the bench (`research/materialization-inference/bench/methods_genetic.py`, `run(events, apply_to, budget_s, seed, curve)`:
 an anytime curve of seconds, evaluations and the champion's bits each generation), on the small synthetic `mix` case
 (18 kinds), with names, the whole record: modelling2 found 18 of 18 kinds (13 keys right, event F1 0.93) in 13 s;
 modelling_genetic 17 of 18 (14 keys right, event F1 0.93) in 17 s, settled within a 40 s budget.

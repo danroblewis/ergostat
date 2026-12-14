@@ -2,7 +2,7 @@
 search (no numpy, no AI: the vendored search itself is ``test_discovery_search.py``): the template's parts when
 ``discover: true`` and none without; the stock of new readings; the request (the stocks, the window, the model's
 boundary, the free series chosen by how they move with the residuals); the block firing at the threshold and never
-more often than its floor; what is found folded into the projection, found again as the same item, and gone; the
+more often than its floor; what is found folded into the materialization, found again as the same item, and gone; the
 improver's input carrying the standing findings; ``discovery:`` evidence checked; the stand-in improver proposing a
 strong, stable flow."""
 
@@ -564,7 +564,7 @@ def test_a_flow_held_at_a_limit_is_a_finding_of_its_own(tmp_path):
 
 COUNTED = """
 name: jobs
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -587,10 +587,10 @@ stocks:
   a: {{unit: jobs, sensor: {{run: echo 1, every: 10s}}}}
   b: {{unit: jobs, sensor: {{run: echo 1, every: 10s}}}}
 flows:
-  a-in: {{to: a, sensor: {{projection: job, entering: a}}}}
-  a-out: {{from: a, sensor: {{projection: job, leaving: a}}}}
-  b-in: {{to: b, sensor: {{projection: job, entering: b}}}}
-  b-out: {{from: b, sensor: {{projection: job, entering: gone}}}}
+  a-in: {{to: a, sensor: {{materialization: job, entering: a}}}}
+  a-out: {{from: a, sensor: {{materialization: job, leaving: a}}}}
+  b-in: {{to: b, sensor: {{materialization: job, entering: b}}}}
+  b-out: {{from: b, sensor: {{materialization: job, entering: gone}}}}
 uses:
   modelling:
     use: modelling

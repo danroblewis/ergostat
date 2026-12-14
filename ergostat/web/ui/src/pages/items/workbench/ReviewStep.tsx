@@ -4,7 +4,7 @@ import { stamp } from "../../../lib/format";
 import { n, Samples, short } from "./common";
 import { howRead } from "./QueryStep";
 
-/* The review (POST /api/projections/review on the draft): step 4 in the main column (what the draft makes, what each
+/* The review (POST /api/materializations/review on the draft): step 4 in the main column (what the draft makes, what each
    kind took, the paths left to decide, the comparison with the saved definition), and the panel on the right (one
    object's record and lifespan, the residual, the lifecycles, every field's distribution). What is unexplained is
    counted in `unexplained`, which the workbench keeps in sight above the steps; a 0 is never shown. */

@@ -14,7 +14,7 @@ systems:
     description: the code kept small - one module picked by its evidence every few days and a gap asked for that removes code from it
     show: [auxiliary.days-since-simplify, auxiliary.simplifications-in-flight, stock.removals-recorded, auxiliary.code-net-lines, auxiliary.code-long-functions, auxiliary.code-duplicates, auxiliary.code-dead-candidates, auxiliary.code-coverage]
 
-projections:
+materializations:
   removal:
     query: key.startswith('removal/')
     description: one removal a merged simplification made, from its commit's Removed trailer - class, path, name, lines
@@ -38,7 +38,7 @@ stocks:
     unit: removals
     cumulative: true                   # every removal merged so far: a running total, never drained
     description: removals merged by simplification gaps, by class (dead, duplicate, over-general, wrong-layer, speculative, unclassified)
-    sensor: {projection: removal, state: recorded, every: 10m}
+    sensor: {materialization: removal, state: recorded, every: 10m}
 
 auxiliaries:
   days-since-simplify:
@@ -139,11 +139,11 @@ flows:
     system: open-gaps
     to: gaps-open
     description: a gap asked for by the simplifier - one module, its evidence and the rules of a simplification
-    sensor: {projection: gap, entering: open, where: {source: simplifier}, over: 1d}
+    sensor: {materialization: gap, entering: open, where: {source: simplifier}, over: 1d}
   removals-merged:
     to: removals-recorded
     description: a simplification merged - one removal per Removed trailer of its commits
-    sensor: {projection: removal, entering: recorded, over: 1d}
+    sensor: {materialization: removal, entering: recorded, over: 1d}
 
 blocks:
   simplify-when:

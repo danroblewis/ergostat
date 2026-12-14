@@ -1,4 +1,4 @@
-"""The unexplained events as a projection (SPEC §12e, *Unexplained events*): each group of the tally an object of the
+"""The unexplained events as a materialization (SPEC §12e, *Unexplained events*): each group of the tally an object of the
 built-in ``ergostat.unexplained`` (its count, examples and state: unexplained, drafted, held, ignored, explained),
 written by the tally's sync only when it moved; the stock lists them as its items; the group's page links its events."""
 
@@ -100,15 +100,15 @@ def test_the_stock_lists_the_groups_as_its_items(tmp_path):
     live = ["unexplained", "judging", "reviewing", "sent-back", "waiting", "held"]
     assert st.items == {"kind": UNEXPLAINED, "state": live}
     got = item_sets.of_part(p.model.spec, "stock", "unexplained-events", 0, time.time(), p.model)
-    assert got["set"]["projection"] == [UNEXPLAINED] and got["set"]["state"] == [",".join(live)], got
+    assert got["set"]["materialization"] == [UNEXPLAINED] and got["set"]["state"] == [",".join(live)], got
     assert "modelling events" not in got["how"] and "as declared" in got["how"]
 
 
-def test_a_stocks_items_must_name_a_projection_and_its_states(tmp_path):
+def test_a_stocks_items_must_name_a_materialization_and_its_states(tmp_path):
     from ergostat.spec import read
     (tmp_path / "ergostat.yaml").write_text(
-        "name: t\nstocks:\n  s:\n    unit: x\n    items: {projection: nothing}\n  t:\n    unit: x\n"
-        "    items: {projection: ergostat.modelling-request, state: [nowhere]}\n")
+        "name: t\nstocks:\n  s:\n    unit: x\n    items: {materialization: nothing}\n  t:\n    unit: x\n"
+        "    items: {materialization: ergostat.modelling-request, state: [nowhere]}\n")
     _, ps = read(tmp_path / "ergostat.yaml")
     said = " ".join(str(x) for x in ps if x.level == "error")
-    assert "'nothing' is not a projection" in said and "nowhere not a state" in said
+    assert "'nothing' is not a materialization" in said and "nowhere not a state" in said

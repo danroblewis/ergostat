@@ -50,23 +50,23 @@ def _settings(p) -> dict:
 
 def mark_internal(spec, sections: list[dict], answers: dict | None = None) -> None:
     """Each section that is ergostat's own bookkeeping, not the system's work, marked ``internal`` (the instance puts it
-    out of reach): an items section of a projection not the model's own; with the answers, a section whose rows are all
+    out of reach): an items section of a materialization not the model's own; with the answers, a section whose rows are all
     ergostat's own items, and a count of those rows. The server's solve and an offline replay of a captured body (the
     review's tools) mark them alike."""
     if spec is None:
         return
     from ..faults import FAULT
-    from ..modelquery.answer import own_projection
+    from ..modelquery.answer import own_materialization
 
     def upkeep(k: str) -> bool:                  # (the engine's own faults are no upkeep: a part of its work not being
-        return k != FAULT and not own_projection(spec, k)   # done, which the header counts on every page)
-    for s in sections:                           # (an items section of ergostat's own projection: its bookkeeping)
-        if s.get("projection"):
-            s["internal"] = upkeep(str(s["projection"]))
+        return k != FAULT and not own_materialization(spec, k)   # done, which the header counts on every page)
+    for s in sections:                           # (an items section of ergostat's own materialization: its bookkeeping)
+        if s.get("materialization"):
+            s["internal"] = upkeep(str(s["materialization"]))
     if answers is None:
         return
     for s in sections:                           # (a section whose rows are ergostat's own items, by their ids
-        # ("ergostat.decision/...": a projection not the model's own), is its bookkeeping too, however it was asked)
+        # ("ergostat.decision/...": a materialization not the model's own), is its bookkeeping too, however it was asked)
         ids = _ids(answers.get(s["key"]) or {})
         if ids and all("/" in i and upkeep(i.split("/", 1)[0]) for i in ids) and not _of_parts(answers.get(s["key"]) or {}):
             s["internal"] = True
@@ -286,7 +286,7 @@ def _checked(d) -> tuple:
     for s in secs:
         if not isinstance(s, dict) or not isinstance(s.get("key"), str) or not isinstance(s.get("query"), str):
             raise Refused("layout/solve: each section {key, query, title, kind, section, ask}")
-        out.append({k: s.get(k) for k in ("key", "query", "title", "kind", "section", "label", "projection", "ask", "params",
+        out.append({k: s.get(k) for k in ("key", "query", "title", "kind", "section", "label", "materialization", "ask", "params",
                                            "draw")})
         if out[-1]["params"] is not None and not isinstance(out[-1]["params"], dict):
             raise Refused("layout/solve: a section's params, its query's words")

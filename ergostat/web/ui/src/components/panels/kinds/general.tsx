@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiSend } from "../../../lib/api";
 import { dur, fmt, nowS } from "../../../lib/format";
-import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
+import { agentHref, goalHref, itemHref, materializationHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
@@ -101,13 +101,13 @@ export function useComponentAnswers(def: PanelDef) {
   return { results, by, error, loading, problem };
 }
 
-/** The page a row's link goes to (B1): its `kind` (item, projection, agent, goal; none: item) and its `id`, built by
+/** The page a row's link goes to (B1): its `kind` (item, materialization, agent, goal; none: item) and its `id`, built by
  *  lib/hrefs.ts, never written. */
 function hrefOf(r: Row): string | null {
   const id = r.id ?? Object.values(r)[0];
   if (id == null || id === "") return null;
   const k = String(r.kind || "item");
-  return k === "projection" ? projectionHref(String(id)) : k === "agent" ? agentHref(String(id))
+  return k === "materialization" ? materializationHref(String(id)) : k === "agent" ? agentHref(String(id))
     : k === "goal" ? goalHref(String(id)) : itemHref(String(id));
 }
 
@@ -252,7 +252,7 @@ function useListWords(draw: Record<string, any>) {
 
 /** A table's columns with `...` in their place: the answer's other columns, in its order (each column not named, and
  *  not said already in another's `text`: an id's cell saying its `{name}`), for a query whose columns are not known
- *  when it is written (a projection's `its fields`). */
+ *  when it is written (a materialization's `its fields`). */
 function restOf(cols: ColumnDef[], answered: string[]): ColumnDef[] {
   if (!cols.some((x) => x.name === "...")) return cols;
   const said = new Set(cols.flatMap((x) => [x.name, ...(Array.isArray(x.text) ? x.text : x.text != null ? [x.text] : [])
@@ -408,7 +408,7 @@ const isCounted = (count: unknown, id: string) => count === true || (Array.isArr
  *  a query's `group` heads its tiles. */
 function tableTiles(def: PanelDef, c: ReturnType<typeof useComponent>): Row[] {
   const d = c.draw;
-  // `label`: a column, or a list of them, the first with words (a projection's title, else its name)
+  // `label`: a column, or a list of them, the first with words (a materialization's title, else its name)
   const labelled = (row: Row, label?: string) => {
     const ls: string[] = Array.isArray(d.label) ? d.label.map(String) : d.label ? [String(d.label)] : label ? [label] : [];
     return ls.length ? ls.map((l) => row[l]).find((v) => v != null && v !== "") : undefined;
@@ -569,7 +569,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
           const head = empty?.head ? firstRow(c.by.get(String(empty.head))) || {} : {};
           const row = bound.row?.values?.[0];
           const words = empty?.say ? filledIn(empty.say, { ...(row != null ? { row } : {}), ...head }, (_k, v) => String(v ?? "")) : "";
-          // (else the answer's own words for why it has none: a projection's states undeclared, none in the window)
+          // (else the answer's own words for why it has none: a materialization's states undeclared, none in the window)
           const own = !words ? String((c.results || []).map((r: any) => r?.empty).find((x) => typeof x === "string" && x) || "") : "";
           return (
             // (no reading in the window: said in one line under its title, never an empty axis or a box of words)
@@ -734,7 +734,7 @@ function useCrumbs(): (kind: string, name: string) => Crumb[] {
     for (let s: string | null = scope; s != null && table?.scopes[s] && !chain.includes(s); s = table.scopes[s].within) chain.unshift(s);
     if (!chain.length || chain[0] !== "") chain.unshift("");
     const out: Crumb[] = chain.map((s) => ({ text: s ? table?.scopes[s]?.name || s : status?.name || "everything", to: scopeHref(s, "overview") }));
-    const kindTo = !at ? undefined : at.kind === "item" ? projectionHref(at.name, "", scope)
+    const kindTo = !at ? undefined : at.kind === "item" ? materializationHref(at.name, "", scope)
       : at.kind === "agent" ? scopeHref(scope, "agents") : at.kind === "goal" ? scopeHref(scope, "goals") : undefined;
     if (kind) out.push({ text: kind, to: kindTo });
     if (name) out.push({ text: name });
@@ -838,7 +838,7 @@ function LogBody({ def, evs, total, f, changes, empty, page, head }: {
     const open: Record<string, string> = draw.open && typeof draw.open === "object" ? draw.open : {};
     const opened = Object.keys(open).length ? (e: any) => <Opened e={e} how={open[e.row]} /> : undefined;
     return <div data-changes data-work={work ? "" : undefined}>
-      <ItemHistory d={{ id, projection: id ? String(id).split("/")[0] : undefined, ...(head || {}) }} log={log}
+      <ItemHistory d={{ id, materialization: id ? String(id).split("/")[0] : undefined, ...(head || {}) }} log={log}
         pager={shown} opened={opened} order={draw.order === "oldest" ? "oldest" : "newest"} via={work} /></div>;
   }
   return <>{shown}<EventsTable events={evs} fold={fold} compact={!!draw.compact} caption={def.title || "Events, the latest recorded first"} /></>;
@@ -1021,7 +1021,7 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
-/** C6: the graph its query answers (S5: a model query's `as graph`, a projection's states and moves by `projection P |
+/** C6: the graph its query answers (S5: a model query's `as graph`, a materialization's states and moves by `materialization P |
  *  moves | as graph`; or SQL `nodes` and `edges`), laid out in layers. `select: {set, from}` (B2): a node's click sets
  *  the dashboard's variable to its id or label, and the panels reading it ask again (a second click lets it go); else
  *  a node follows its link (a state's list, a part's page). */
@@ -1041,7 +1041,7 @@ function GraphFrame({ def: declared, every, refreshKey, tools }: FrameProps) {
       {() => (g ? <GraphView g={g} o={d} picked={picked}
         says={sel ? `show it in the panels that read $${sel.set} (click again to let it go)` : undefined}
         pick={sel ? (id) => scope.set(sel.set, id == null ? null : valueOf(id)) : undefined} />
-        : <p className="note lvl-error">A graph draws nodes and edges: a model query ending in | as graph (projection P | moves | as graph), or SQL queries with the ids nodes and edges.</p>)}
+        : <p className="note lvl-error">A graph draws nodes and edges: a model query ending in | as graph (materialization P | moves | as graph), or SQL queries with the ids nodes and edges.</p>)}
     </Framed>
   );
 }

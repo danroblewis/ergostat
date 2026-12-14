@@ -1,6 +1,6 @@
 """C2 Stat's group, hide_zero, count, cap and segments drawn (docs/DESIGN-BIBLE.md C2): tiles under headings, a tile
 of nothing left out, a query's rows counted as one tile linked to its dashboard, a number against its cap, a
-projection's states as one thin bar; with no page error.
+materialization's states as one thin bar; with no page error.
 
     uv run --with playwright==1.63.0 python -m pytest -q tests/test_react_stat_options.py
 """
@@ -26,9 +26,9 @@ dashboards:
       - panel: stat
         title: Grouped
         query:
-          - {id: work, group: Its work, model: "all | where kind = projection | drop where internal | where objects | show name, by state, objects, open | as table"}
-          - {id: none, group: Nothing, model: "all | where kind = projection and name = ergostat.steptest | show name, open | as table"}
-        draw: {label: name, href: name, to: projection, of: "unfinished of {objects}", segments: by state, hide_zero: true}
+          - {id: work, group: Its work, model: "all | where kind = materialization | drop where internal | where objects | show name, by state, objects, open | as table"}
+          - {id: none, group: Nothing, model: "all | where kind = materialization and name = ergostat.steptest | show name, open | as table"}
+        draw: {label: name, href: name, to: materialization, of: "unfinished of {objects}", segments: by state, hide_zero: true}
       - panel: stat
         title: Counted
         query:
@@ -71,7 +71,7 @@ def test_group_hide_zero_count_cap_and_segments_are_drawn(browser, board):  # no
     tile = grouped.locator(".stat-group[data-group='Its work'] [data-tile='ticket']")
     tile.wait_for(timeout=WAIT)
     assert grouped.locator(".stat-group-head").first.inner_text() == "Its work"
-    assert tile.locator("a").get_attribute("href").endswith("/ticket")              # to: projection
+    assert tile.locator("a").get_attribute("href").endswith("/ticket")              # to: materialization
     assert "unfinished of" in tile.inner_text() and tile.locator(".stat-segments > span").count() >= 2
     assert grouped.locator(".stat-group[data-group='Nothing']").count() == 0         # hide_zero: none left there
     counted = panel(pg, "Counted")

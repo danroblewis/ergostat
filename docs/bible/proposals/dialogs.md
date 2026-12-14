@@ -120,7 +120,7 @@ The owner asked when a dialog and when a redirect. One test, applied in this ord
 | a run's or an episode's trace | *Woken by*'s commander, *Produced*'s items | page | 1: following a chain of objects; Back walks it |
 | a run's *Its output* | *Show all 212 lines* | in place (B6 fold) | more of the same panel |
 | an item's page | a field's value | B2: sets a variable the page's `lineage` table (*Each field, and who set it*) filters by | 3: the panel is on this page already |
-| a table of items elsewhere (a projection's, the Query page's) | a field's value | **dialog** (later): that item page's `lineage`, its row chosen | 3: one panel, about one value; the table is the state |
+| a table of items elsewhere (a materialization's, the Query page's) | a field's value | **dialog** (later): that item page's `lineage`, its row chosen | 3: one panel, about one value; the table is the state |
 | the Inbox | an entry's verbs | in place (C12 answers) | 4: a decision is never a dialog |
 | the Inbox | an entry's evidence (*its loop*) | **dialog** (later): the goal page's `loop` | 3: one panel, looked at beside the question |
 | the Query page | an id in the result | page | 1: the query is in the address (`q=`); Back restores it |
@@ -356,7 +356,7 @@ none is chosen), the chosen field said in its head with × (B2, built).
   petal width 1.4
 ```
 
-**From a table of items elsewhere** (a projection's list, the Query page's result), later: the value cell opens that
+**From a table of items elsewhere** (a materialization's list, the Query page's result), later: the value cell opens that
 item page's `lineage` beside, with its row chosen (the target page's variable in the dialog's path,
 `/t/flower/f-117?var-which=species#lineage`).
 
@@ -617,7 +617,7 @@ the rule each use follows.
 | a run's or an episode's trace | *Woken by*'s commander, *Produced*'s items | page | following a chain of objects is navigation; Back walks it |
 | a run's *Its output* | *Show all 212 lines* | in place (B6 fold) | more of the same panel |
 | an item's page | a field's value | B2: sets a variable (`values: none`) the page's `lineage` table (*Each field, and who set it*) filters by | the panel is already on the page: a dialog from the page it lives on is a missing variable, not a dialog |
-| a table of items elsewhere (a projection's, the Query page's) | a field's value | **dialog**: that item page's `lineage`, `$row` bound | one panel, about one value; the table is the state |
+| a table of items elsewhere (a materialization's, the Query page's) | a field's value | **dialog**: that item page's `lineage`, `$row` bound | one panel, about one value; the table is the state |
 | the Inbox | an entry's verbs | in place (C12 answers) | a decision is never a dialog |
 | the Inbox | an entry's evidence (*its loop*) | **dialog** (later): the goal page's `loop` | one panel; you look back and forth between the question and its evidence |
 | the Query page | an id in the result | page | the query is in the address (`q=`); Back restores it |
@@ -697,7 +697,7 @@ Bible's decisions):
   opens it by, apart from the panels it draws). B3's panel form as a C1 column's `beside: ID` and as `on: {click:
   {beside: ID}}`; `check` refuses an id no page design has on the row's page (spec/dashboards.py `_dialogs`, reading
   the designs' panel ids) and one of the page it is opened from. A page the model declares in that page's place (a
-  `page: agent` dashboard, a projection's own show) is drawn from there, as Resolve.tsx draws the page. Its width is
+  `page: agent` dashboard, a materialization's own show) is drawn from there, as Resolve.tsx draws the page. Its width is
   the panel's size (`s` 420, `m` 560, `l` and `full` half the window); the page keeps 560 px, else (and under 760 px)
   the whole width under the header. Closing focuses the opener, else the part it was about, else the diagram's canvas
   (made focusable, `tabindex="-1"`: a part's `g` takes no focus). It is drawn outside the side panel's provider, so a

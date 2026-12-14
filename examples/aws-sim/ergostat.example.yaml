@@ -1,6 +1,6 @@
 # The simulators as collectors, and modelling: nothing else. Copy the *.py files beside your ergostat.yaml and add
 # these sections (the name is an example). Each daemon is a collector: ergostat starts it once and records every event
-# line it prints. Modelling (uses: modelling, with AI on) then drafts the model from the record: projections, stocks,
+# line it prints. Modelling (uses: modelling, with AI on) then drafts the model from the record: materializations, stocks,
 # flows, chains and goals; nothing here declares them. reference.yaml is what a good modeller would draft, kept to
 # compare modelling's drafts with; it is never loaded.
 # Every feed but the helpdesk is a view of one simulated company (world.py, defined once in .world.json by the first
@@ -89,7 +89,7 @@ stocks:
     unit: tickets
     cumulative: true
     description: the tickets the router has routed, kept as its decisions (a running total)
-    sensor: {projection: routed-ticket, every: 1m, description: the routed tickets counted}
+    sensor: {materialization: routed-ticket, every: 1m, description: the routed tickets counted}
 flows:
   tickets-routed: {to: routed-tickets, unit: tickets, description: the new tickets the router sent to a team's queue}
 auxiliaries:
@@ -104,7 +104,7 @@ goals:
     auxiliary: router-spend
     hold: "<= 1"
 
-projections:                 # the router's decision, folded: each ticket's queue
+materializations:                 # the router's decision, folded: each ticket's queue
   routed-ticket:
     description: each helpdesk ticket the router routed, and the team's queue it sent it to
     query: type == 'ticket.routed'

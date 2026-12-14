@@ -1,4 +1,4 @@
-"""Stocks and flows modelling drafts from a projection's states (stage 2: modelling_least_squares' fitted dynamics,
+"""Stocks and flows modelling drafts from a materialization's states (stage 2: modelling_least_squares' fitted dynamics,
 ``numbers/lsqdynamics.py``; modelling_kalman's flow finder, ``numbers/projflows.py``) go through the judge as ordinary
 changes: replayed on the record after they were made against persistence (``judge.baseline``: the new stocks with no
 flow, held where their record starts), and written by the judge's policy when they pass (``accept: all``)."""
@@ -22,7 +22,7 @@ MODEL = """\
 name: t
 blocks:
   judge: {{type: judge, accept: {accept}}}
-projections:
+materializations:
   ticket:
     query: source == 'desk'
     key: ticket_id
@@ -100,7 +100,7 @@ def test_the_proposal_is_its_states_as_stocks_and_its_flows_with_their_laws(tmp_
     stocks, flows = raw["edit"]
     assert stocks["add"] == "stocks" and {stocks["name"], *(m["name"] for m in stocks["more"])} == {"ticket-open", "ticket-done"}
     assert flows["name"] == "ticket-open-to-done" and flows["set"]["equation"] == "1 * stock.ticket-open"
-    assert flows["set"]["sensor"] == {"projection": "ticket", "entering": "done", "over": "1h"}
+    assert flows["set"]["sensor"] == {"materialization": "ticket", "entering": "done", "over": "1h"}
     assert ld.proposal("ticket", fitted(skill=0.0), p.model.spec, CANDIDATE) is None     # no better than persistence
     arrivals = fitted()
     arrivals["flows"].append({"from": None, "to": "open", "moves": 9, "order": 1, "per_hour": 3.0, "k_per_hour": {}})
@@ -157,10 +157,10 @@ def test_auto_writes_a_passed_one_of_its_own_new_stocks_and_owner_leaves_it(tmp_
 
 def test_the_flow_finders_proposal_is_drafted_dynamics(tmp_path):
     p = project(tmp_path)
-    info = {"states": {"ticket-open": "open", "ticket-done": "done"}, "projection": "ticket"}
+    info = {"states": {"ticket-open": "open", "ticket-done": "done"}, "materialization": "ticket"}
     raw = pf.proposal({"what": "flow", "about": ["stock.ticket-open", "stock.ticket-done"], "id": "f1"}, info,
                       p.model.spec)
-    assert raw["dynamics"] == {"by": "modelling_kalman", "projection": "ticket", "finding": "f1"}
+    assert raw["dynamics"] == {"by": "modelling_kalman", "materialization": "ticket", "finding": "f1"}
 
 
 def test_the_fitter_proposes_a_written_candidates_dynamics_once_while_it_waits(tmp_path):

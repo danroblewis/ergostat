@@ -172,7 +172,7 @@ def test_the_agents_page_asks_its_runs_from_the_api_and_a_run_has_its_page(tmp_p
         e.run_block(p.model.spec.blocks["drafter"], "by hand")
     e.run_block(p.model.spec.blocks["breaker"], "schedule")
     live = Live(p)
-    got = api(live, "items", {"projection": ["ergostat.run"], "where": ["block:drafter"], "n": ["2"], "offset": ["0"]})
+    got = api(live, "items", {"materialization": ["ergostat.run"], "where": ["block:drafter"], "n": ["2"], "offset": ["0"]})
     assert got["total"] == 3 and len(got["items"]) == 2
     assert all(i["id"].startswith("ergostat.run/drafter/") and i["fields"]["said"] for i in got["items"])
     from urllib.parse import quote

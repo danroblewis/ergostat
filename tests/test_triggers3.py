@@ -15,7 +15,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -106,7 +106,7 @@ def test_a_run_cannot_claim_another_blocks_emits(tmp_path, engine):
 
 FANNED = """
 name: fanned
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -132,7 +132,7 @@ blocks:
     out: flow.f
   relay:
     type: program
-    takes: {projection: ticket, at: open}
+    takes: {materialization: ticket, at: open}
     run: python3 relay.py
     out: flow.r
 stocks:

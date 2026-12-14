@@ -18,7 +18,7 @@ uses:
   modelling:
     use: modelling_adaptive_gain
     with:
-      accept: all          # write each projection the judge passes (else it waits for you in the Inbox)
+      accept: all          # write each materialization the judge passes (else it waits for you in the Inbox)
       # seed: 0            # the draws' seed: a search is the same given its seed and its sample
       # samples: 8         # structures drawn a step for the gradient estimate
       # steps: 6           # steps a run at most
@@ -39,7 +39,7 @@ All of modelling2's parts, and:
 
 | part | what it is |
 |---|---|
-| projection `ag-parameter` | one item a parameter (a soft weight on one option of one structural choice): its step size, its gradient's last sign, its momentum, its phase (`growing`, `shrinking`, `still`, `settled`), told each time its phase changes |
+| materialization `ag-parameter` | one item a parameter (a soft weight on one option of one structural choice): its step size, its gradient's last sign, its momentum, its phase (`growing`, `shrinking`, `still`, `settled`), told each time its phase changes |
 | stocks `parameters-growing`, `parameters-shrinking`, `parameters-settled` | the parameters in each phase: the per-parameter controllers seen as stocks |
 | stock `step-size` | the parameters' step sizes, their geometric mean |
 | stock `gain` | the bold driver's gain |
@@ -110,11 +110,11 @@ controller, where the evolution strategy moves every parameter together along ra
 
 ## The bench
 
-`research/projection-inference/bench/methods_adaptive_gain.py` (`run(events, apply_to=None, budget_s=60, seed=0,
+`research/materialization-inference/bench/methods_adaptive_gain.py` (`run(events, apply_to=None, budget_s=60, seed=0,
 log=None, curve=None)`; the bold driver inline after each step; the anytime curve `(seconds, evaluations, best bits)`
 told to `curve`):
 
 ```sh
-cd research/projection-inference/bench
+cd research/materialization-inference/bench
 uv run python bench.py run --method methods_adaptive_gain:run --only shared-101,numeric-101
 ```

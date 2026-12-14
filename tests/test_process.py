@@ -1,4 +1,4 @@
-"""The Process view (process.py, SPEC §5b): the directly-follows graph of each projection, read from a synthetic
+"""The Process view (process.py, SPEC §5b): the directly-follows graph of each materialization, read from a synthetic
 record: its counts, median times, rework loops, start and end; the lines between kinds where an event on one
 item caused one on another (a fan-out and a join); the frequency filter and the caps; the items behind a node
 or a line, as the Items page lists them; and the API."""
@@ -18,7 +18,7 @@ name: flags
 systems:
   delivery: {description: the flags}
   research: {description: what is found out}
-projections:
+materializations:
   flag:
     query: key.startswith('flag/')
     system: delivery
@@ -62,7 +62,7 @@ projections:
 stocks:
   flags-asked:
     unit: flags
-    sensor: {projection: flag, state: asked}
+    sensor: {materialization: flag, state: asked}
 """
 
 H = 3600.0
@@ -126,7 +126,7 @@ def test_states_count_the_moves_with_their_median_times_start_end_and_rework(p):
     # deliberate (fix-process-rework-flag): rework is a repeated step, so flag 3's second move into researched is a
     # return too, though the line runs forward; the other three passages along it are not
     assert e["rework"] and e["returns"] == 1 and back["returns"] == 1
-    assert next(k for k in g["projections"] if k["name"] == "flag")["returns"] == 2
+    assert next(k for k in g["materializations"] if k["name"] == "flag")["returns"] == 2
     assert edge(g, "flag", "asked", "researching")["median"] == pytest.approx(600, abs=1)
     assert edge(g, "flag", "^", "asked")["count"] == 3 and edge(g, "flag", "shipped", "$")["count"] == 2
     # the noted events move nothing: states leave them out
@@ -214,7 +214,7 @@ def test_the_items_behind_a_node_and_a_line(p):
     assert sorted(got) == ["flag/1", "flag/2"]
     got = pm.items_through(p.events, spec, "facet", now - 24 * H, now, "states", caused=[("flag", "researching", "open")])
     assert len(got) == 6
-    s = item_sets.parse({"projection": ["flag"], "followed": ["researched>researching"], "by": ["states"],
+    s = item_sets.parse({"materialization": ["flag"], "followed": ["researched>researching"], "by": ["states"],
                          "moved_since": [str(now - 24 * H)], "moved_until": [str(now)]})
     sel = item_sets.select(p.events, spec, s, until=now)
     assert [i["id"] for i in sel["items"]] == ["flag/3"] and sel["total"] == 1
@@ -227,14 +227,14 @@ def test_the_api_draws_the_process_view_and_wiring_reaches_it(p):
     seed(p, now)
     live = Live(p)
     g = api(live, "graph", {"view": ["process"], "since": ["1d"]})
-    assert g["kind"] == "process" and g["by"] == "states" and {k["name"] for k in g["projections"]} == {"flag", "facet"}
+    assert g["kind"] == "process" and g["by"] == "states" and {k["name"] for k in g["materializations"]} == {"flag", "facet"}
     assert any(e["kind"] == "caused" for e in g["edges"]) and "corr" in g
     assert api(live, "graph", {"view": ["wiring"], "since": ["1d"]})["kind"] == "process"
-    one = api(live, "graph", {"view": ["process"], "since": ["1d"], "projections": ["flag"], "by": ["events"], "paths": ["50"]})
-    assert {n["projection"] for n in one["nodes"]} == {"flag"} and one["by"] == "events" and one["paths"] == 0.5
+    one = api(live, "graph", {"view": ["process"], "since": ["1d"], "materializations": ["flag"], "by": ["events"], "paths": ["50"]})
+    assert {n["materialization"] for n in one["nodes"]} == {"flag"} and one["by"] == "events" and one["paths"] == 0.5
     sys_ = api(live, "graph", {"view": ["process"], "since": ["1d"], "system": ["research"]})
-    assert {k["name"] for k in sys_["projections"]} == {"facet"}
-    listed = api(live, "items", {"projection": ["flag"], "followed": ["researched>researching"], "by": ["states"],
+    assert {k["name"] for k in sys_["materializations"]} == {"facet"}
+    listed = api(live, "items", {"materialization": ["flag"], "followed": ["researched>researching"], "by": ["states"],
                                  "moved_since": [str(now - 24 * H)], "moved_until": [str(now)], "alone": ["1"]})
     assert [i["id"] for i in listed["items"]] == ["flag/3"]
 
@@ -265,9 +265,9 @@ def test_a_scheduled_runs_events_fan_out_from_its_schedule(tmp_path):
     out = edge(g, "", f"{pm.SCHEDULE}:sweep", "facet:open", "caused")
     assert out["count"] == 6 and out["causes"] == 2 and out["items"] == 6, "a fan-out: two runs into six facets"
     assert out["types"] == [{"cause": "agent.started", "effect": "facet.opened", "count": 6}]
-    assert g["projections"][0] == {"name": pm.SCHEDULE, "schedule": True, "states": [], "drawn": True, "by": "runs", "items": 2}
-    assert not any(n["activity"] == "sweep" and n["projection"] == "facet" for n in g["nodes"])
-    s = item_sets.parse({"projection": ["facet"], "caused": [f"{pm.SCHEDULE}:sweep>open"], "by": ["states"],
+    assert g["materializations"][0] == {"name": pm.SCHEDULE, "schedule": True, "states": [], "drawn": True, "by": "runs", "items": 2}
+    assert not any(n["activity"] == "sweep" and n["materialization"] == "facet" for n in g["nodes"])
+    s = item_sets.parse({"materialization": ["facet"], "caused": [f"{pm.SCHEDULE}:sweep>open"], "by": ["states"],
                          "moved_since": [str(now - 2 * H)], "moved_until": [str(now)]})
     sel = item_sets.select(p.events, spec, s, until=now)
     assert sel["total"] == 6 and "facet/x" not in {i["id"] for i in sel["items"]}
@@ -278,7 +278,7 @@ def test_a_real_scheduled_runs_events_cite_it(tmp_path):
     from ergostat.spec.engine import Engine
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
         name: t
-        projections:
+        materializations:
           x:
             query: key.startswith('x/')
             fields:
@@ -292,11 +292,11 @@ def test_a_real_scheduled_runs_events_cite_it(tmp_path):
             out: flow.f
         stocks:
           s:
-            sensor: {projection: x, state: o, every: 1m}
+            sensor: {materialization: x, state: o, every: 1m}
         flows:
           f:
             to: s
-            sensor: {projection: x, entering: o, over: 1h}
+            sensor: {materialization: x, entering: o, over: 1h}
 """))
     (tmp_path / "say.py").write_text('import json\nprint(json.dumps({"event": "x.opened", "item": "x/1"}), flush=True)\n')
     p = Project(mdl.load(tmp_path))
@@ -321,7 +321,7 @@ JOBS = """
 name: jobs
 systems:
   work: {description: the jobs}
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     system: work
@@ -367,7 +367,7 @@ def returns(g) -> dict[str, int]:
     got = {e["id"]: e["returns"] for e in g["edges"] if e["kind"] == "follows" and e["rework"]}
     assert all(n > 0 for n in got.values())
     assert not any(e["rework"] for e in g["edges"] if e["kind"] != "follows")
-    assert sum(got.values()) == next(k for k in g["projections"] if k["name"] == "job")["returns"]
+    assert sum(got.values()) == next(k for k in g["materializations"] if k["name"] == "job")["returns"]
     return got
 
 
@@ -440,7 +440,7 @@ def test_a_concurrent_log_with_no_repeated_step_shows_no_rework_and_its_planted_
 
 KEYED = """
 name: fleet
-projections:
+materializations:
   instance:
     query: "source == 'feed'"
     key: instance_id
@@ -456,8 +456,8 @@ projections:
 """
 
 
-def test_a_keyed_projection_with_an_undeclared_state_field_is_drawn_by_its_states(tmp_path):
-    """A projection made in the workbench: its objects keyed by the events' data (the events carry no item), its state a
+def test_a_keyed_materialization_with_an_undeclared_state_field_is_drawn_by_its_states(tmp_path):
+    """A materialization made in the workbench: its objects keyed by the events' data (the events carry no item), its state a
     text field with no values declared, each event's own time before it arrived (a backfill). Its map is drawn by the
     states the record has (it was empty: no declared states read it by events, and none of the events names an item);
     by events, each event under its object's key."""
@@ -472,14 +472,14 @@ def test_a_keyed_projection_with_an_undeclared_state_field_is_drawn_by_its_state
                                "detail": {"instance-id": f"i-{i}", "state": s}})
     assert pm.default_by(p.model.spec, ["instance"]) == "states"
     g = pm.process(p.events, p.model.spec, ["instance"], now - 2 * H, now)
-    assert g["by"] == "states" and g["projections"][0]["items"] == 2
+    assert g["by"] == "states" and g["materializations"][0]["items"] == 2
     assert node(g, "instance", "running")["count"] == 2
     assert edge(g, "instance", "pending", "running")["count"] == 2
     assert edge(g, "instance", "running", "stopped")["median"] == pytest.approx(300, abs=1)
     ev = pm.process(p.events, p.model.spec, ["instance"], now - 2 * H, now, "events")
-    assert ev["projections"][0]["items"] == 2 and node(ev, "instance", "aws.eventbridge")["count"] == 6
+    assert ev["materializations"][0]["items"] == 2 and node(ev, "instance", "aws.eventbridge")["count"] == 6
     from ergostat.web.server import Live, api                   # its page's Now says its states are not declared
-    assert api(Live(p), "items-flow", {"projection": ["instance"]})["undeclared"] is True
+    assert api(Live(p), "items-flow", {"materialization": ["instance"]})["undeclared"] is True
     from ergostat.spec.items import history                     # its item page's History: its events (it was "nothing")
     assert history(p.events, p.model.spec, "i-1")["total"] == 3
 
@@ -512,7 +512,7 @@ def test_a_keyed_item_s_page_reads_its_events_through_the_index_never_the_record
 def test_a_map_by_states_reads_only_the_events_of_the_items_it_draws(p):
     """Drawn by states, a map's steps are its items' moves from the item index; of the window's events it reads only
     those about the items it draws (what caused what between them), never the rest of the record: a collector's runs,
-    a keyed projection's events, which name no item, events no projection takes. The Overview asks for its map every
+    a keyed materialization's events, which name no item, events no materialization takes. The Overview asks for its map every
     few seconds; reading the newest 50,000 events each time was most of what a long run's page cost, and grew with
     the record until the page timed out (a job system's collectors, 2026-11-30)."""
     now = time.time()

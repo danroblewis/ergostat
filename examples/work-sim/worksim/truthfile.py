@@ -1,7 +1,7 @@
 """``truth.json``: what a run's world really is, in examples/modelling3-farm's shape, so the modelling e2e scoreboard
-(research/projection-inference/bench/e2e, truth.py) can score modelling on a run later with one more adapter.
+(research/materialization-inference/bench/e2e, truth.py) can score modelling on a run later with one more adapter.
 
-The farm's keys, the same meaning: ``what``, ``projections`` ({kind: {key, states, finished}}), ``stocks`` ({name: words
+The farm's keys, the same meaning: ``what``, ``materializations`` ({kind: {key, states, finished}}), ``stocks`` ({name: words
 with "(kind: state)"}), ``flows`` ({name: {from, to, kind, law}}), ``loops`` ({name: {decides, sensor, setpoint, sign,
 acts_on, every_s, lag_s, law}}), ``cascades`` and ``decoys``. Added, for the adapter to come (the farm's adapter maps
 these by hand): ``families`` on a flow (the recorded event types that count it, ``SOURCE/TYPE``), ``of`` on a stock
@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 
-KEYS = ("what", "projections", "stocks", "flows", "loops", "cascades", "decoys")
+KEYS = ("what", "materializations", "stocks", "flows", "loops", "cascades", "decoys")
 
 
 def check(t: dict) -> list[str]:

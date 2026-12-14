@@ -3,9 +3,9 @@ it can answer (``requests.py``, ``tier: rule``), a mechanical change that is saf
 block's (checked on a scratch copy, judged, written as the judge's policy allows):
 
 - **a stock's unit** (``no-unit``, a check finding it reads itself: ``unitless``), carried along its flows from the
-  stocks they join, or, for a stock that counts the items of a projection, that projection's name in the plural, when exactly one
+  stocks they join, or, for a stock that counts the items of a materialization, that materialization's name in the plural, when exactly one
   unit is said;
-- **a projection's chain** (``projection-not-chained``, coherence's note: items that move, and no stock counts their
+- **a materialization's chain** (``materialization-not-chained``, coherence's note: items that move, and no stock counts their
   states): its stocks, flows, sensors and first-order equations drafted from the record's moves and stays
   (``chaindraft.draft``), one change the owner writes (it adds a chain: ``rewires``), or `accept: auto` does (``judge.owners``);
 - **an arrival a chain it drafted does not carry** (``arrival-not-modelled``, coherence's, on a stock a model change
@@ -15,7 +15,7 @@ block's (checked on a scratch copy, judged, written as the judge's policy allows
 - **the goals on a chain it drafted** (``chain-without-goal``, once the chain is written): a few goals worth holding,
   each its own change with its setpoint suggested from the record (``chaindraft.goals``), the owner's to accept, edit
   or deny (a goal is control);
-- **the projections at the top level, grouped into systems** (``projection-top-level``, raised for each projection
+- **the materializations at the top level, grouped into systems** (``materialization-top-level``, raised for each materialization
   of the owner's at the top level while the model has more than one): one change a system, from the evidence that
   links them (a relation, a key they share, the same collector), the parts about them moved with them
   (``systemdraft.rule``); one whose evidence is weak goes to the AI tier, when it is on.
@@ -112,9 +112,9 @@ def _answered(p, spec: Spec, raw: dict, requests: list[dict]) -> list[dict]:
 
 
 def chain(p, spec: Spec, r: dict) -> dict:
-    """A projection's chain from its record (``chaindraft.draft``), citing the request."""
+    """A materialization's chain from its record (``chaindraft.draft``), citing the request."""
     from . import chaindraft as cd
-    kind = str(r["about"]).removeprefix("projections.")
+    kind = str(r["about"]).removeprefix("materializations.")
     try:
         raw = cd.draft(p, spec, kind)
     except cd.NoChain as e:
@@ -128,14 +128,14 @@ def arrival(p, spec: Spec, r: dict) -> dict:
     ``chaindraft`` draws its own: a flow from outside into the stock, measured by the record's first events into its
     state (``entering: S, from: outside``, so no move into S from another state is counted again), with no equation
     (arrivals are the world's). An item whose first event moved it on at once is counted by every sensor arriving in
-    the projection's first state and moving on: then what the chain lacks of that path is drawn (the arrival into the
+    the materialization's first state and moving on: then what the chain lacks of that path is drawn (the arrival into the
     first state's stock, the flow from it), never a second arrival counting every move into S."""
     from ..spec import chains as ch
     from . import chaindraft as cd
     name = str(r["about"]).removeprefix("stock.")
     c = next((c for c in ch._kinds(spec).values() if name in c.stock_of.values()), None)
     if c is None or name not in spec.stocks:
-        raise NoFix(f"stock {name} counts no projection's state")
+        raise NoFix(f"stock {name} counts no materialization's state")
     kind = c.kind
     s = next(x for x, st in c.stock_of.items() if st == name)
     try:
@@ -160,7 +160,7 @@ def arrival(p, spec: Spec, r: dict) -> dict:
             ["    description: " + (f"{word} arriving in {b}, from outside the boundary" if a is None
                                     else f"{word} moving from {a} to {b}")] + \
             ([f"    driven-by: +stock.{so[a]}"] if a else []) + \
-            [f"    sensor: {{projection: {kind}, entering: {b}, from: {a or 'outside'}}}"]
+            [f"    sensor: {{materialization: {kind}, entering: {b}, from: {a or 'outside'}}}"]
         flows.append(lines)
         said.append(f"flow {fname} " + (f"from outside to {so[b]}: {n} item{'s' if n != 1 else ''} of {kind} whose first "
                                         f"event puts {'it' if n == 1 else 'them'} in {b}" if a is None else
@@ -189,7 +189,7 @@ def arrival(p, spec: Spec, r: dict) -> dict:
 def goals(p, spec: Spec, r: dict) -> list[dict]:
     """The goals worth holding on a chain modelling drafted (``chaindraft.goals``), each citing the request."""
     from . import chaindraft as cd
-    kind = str(r["about"]).removeprefix("projections.")
+    kind = str(r["about"]).removeprefix("materializations.")
     try:
         got = cd.goals(p, spec, kind)
     except cd.NoChain as e:
@@ -206,11 +206,11 @@ def propose(p, requests: list[dict], most: int = 8) -> tuple[list[tuple[dict, di
     has no change for (``(request, why)``). A proposal that answers several requests cites them all, and is made once.
     A rule may answer one request with several changes (the goals on a chain: one each, for the owner to pick)."""
     spec: Spec = p.model.spec
-    rules = {"no-unit": unit, "projection-not-chained": lambda s, r: chain(p, s, r),
+    rules = {"no-unit": unit, "materialization-not-chained": lambda s, r: chain(p, s, r),
              "chain-without-goal": lambda s, r: goals(p, s, r),
              "arrival-not-modelled": lambda s, r: arrival(p, s, r)}
     made, none, covered = [], [], set()
-    from . import systemdraft as sd                 # the projections at the top level: grouped all at once, one change
+    from . import systemdraft as sd                 # the materializations at the top level: grouped all at once, one change
     tops = [r for r in requests if r.get("code") == sd.CODE]   # a system (systemdraft.rule)
     if tops:
         from .requests import ai_tier

@@ -205,7 +205,7 @@ def test_a_pool_read_from_a_blocks_output(tmp_path):
         type: expr
         in: {w: stock.wrong}
         expr: "min(w, 5)"
-    projections:
+    materializations:
       flower:
         query: key.startswith('flower/')
         fields:
@@ -222,7 +222,7 @@ def test_a_pool_read_from_a_blocks_output(tmp_path):
 """, """  train:
     type: program
     run: "echo 1"
-    takes: {projection: flower, at: new}
+    takes: {materialization: flower, at: new}
     pool: {now: block.batch, most: 4}
 """)
     spec, errs = problems(tmp_path, text)

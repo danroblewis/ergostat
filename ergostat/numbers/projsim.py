@@ -1,30 +1,30 @@
-"""A change to the projections judged by simulating it (SPEC §12e, *A change to the projections, simulated*): the same
-events replayed through the projections as they are and as the change leaves them, side by side, and their objects
+"""A change to the materializations judged by simulating it (SPEC §12e, *A change to the materializations, simulated*): the same
+events replayed through the materializations as they are and as the change leaves them, side by side, and their objects
 compared. A change that touches no stock (the model's replay reads the same stocks, flows, auxiliaries and
 parameters with it: ``judge.replayed``) cannot be told by the replay; before this it was judged on structure alone.
 
 The events are the newest of the record (at most ``EVENTS``, ergostat's own left out: ``trying.SKIP``), folded by the
-item index's own fold (``workbench.fold_all``, as ``trying.py`` tries a projection), never the whole record. Those
+item index's own fold (``workbench.fold_all``, as ``trying.py`` tries a materialization), never the whole record. Those
 recorded at or after the change was made are **held out**: neither its maker nor anything it rests on has seen them,
 and the judge waits for them (its ``hold_out``, as for any change) before it says anything.
 
-What it compares, over the projections the change adds, changes or removes (the old side: those it changes or
+What it compares, over the materializations the change adds, changes or removes (the old side: those it changes or
 removes, as they are; the new side: those it adds or changes, as it leaves them):
 
 - **objects split or merged**: an old object whose events several new objects now hold (split), a new object holding
   events of several old ones (merged); and, of those that map one to one, the ones whose **state** or fields changed;
-- **events no longer taken** (by the new side, nor by any other projection of the model) and **newly taken**;
+- **events no longer taken** (by the new side, nor by any other materialization of the model) and **newly taken**;
 - the **keyed share**: of the events each side reads, the share an object takes;
 - **invariant breaks**: events refused (a changeset that did not apply), an object moved out of a finished state;
 - **held-out prediction**: on the events held out, the keyed share and the transitions between states never seen
   before the change, each side;
 - **what each dependent would now read** (``dependents``): a stock's, flow's or auxiliary's sensor counting its
   objects (and the goals on them), a block that takes them, a relation naming them, a dashboard or page naming the
-  projection: its reading on each side, and a state it names that is no longer there.
+  materialization: its reading on each side, and a state it names that is no longer there.
 
 The verdict, with its reasons (``verdict``): **failed** when it breaks more invariants, takes fewer events with a key,
-loses events no projection takes, predicts the held-out events worse, or leaves a dependent reading nothing (or
-naming a state or a projection no longer there); **passed** when none of that and it takes more, keys more, breaks
+loses events no materialization takes, predicts the held-out events worse, or leaves a dependent reading nothing (or
+naming a state or a materialization no longer there); **passed** when none of that and it takes more, keys more, breaks
 less, is a removal whose events others take, or changes what objects are (split, merged, states) with nothing
 worse; **inconclusive** when it changes nothing the events show, or the record held no event of it at all. One that
 moves what a dependent reads (a count, a state) is passed for the owner to write (``moves_dependents``,
@@ -40,15 +40,15 @@ EVENTS = 20_000          # the newest events of the record the change is simulat
 HELD_MOST = 5            # fewer events held out than this read by either side: the held-out prediction says nothing
 TOL = 0.02               # shares within this of each other count neither way
 BREAK_TOL = 0.01         # invariant breaks more than this share of the events read (and at least one) more: worse
-LOST_CHECKED = 2000      # the events no longer taken checked against the model's other projections, at most
+LOST_CHECKED = 2000      # the events no longer taken checked against the model's other materializations, at most
 SAMPLES = 3
 DEPENDENTS_KEPT = 20     # the dependents a verdict keeps
 
 
 # ---- which change this is
 
-def projection_change(spec, after) -> dict | None:
-    """The projections a change adds, changes and removes, when it changes projections and nothing the model's
+def materialization_change(spec, after) -> dict | None:
+    """The materializations a change adds, changes and removes, when it changes materializations and nothing the model's
     replay reads (its stocks, flows, auxiliaries and parameters, with their sensors and numbers: ``judge.replayed``);
     else None."""
     from . import judge as jd
@@ -72,7 +72,7 @@ def _finished(kind) -> set:
 
 
 def fold_side(kind, evs: list[dict], since: float) -> dict:
-    """One projection over the events: its objects, the events each holds, and what it reads, takes, refuses."""
+    """One materialization over the events: its objects, the events each holds, and what it reads, takes, refuses."""
     from ..spec import workbench as wb
     items, by_key, _took, remainder, unkeyed = wb.fold_all(kind, evs, history=False)
     read = [e for e in evs if kind.reads(e)]
@@ -98,11 +98,11 @@ def _share(n: int, d: int) -> float | None:
     return round(n / d, 4) if d else None
 
 
-# ---- what reads a projection
+# ---- what reads a materialization
 
 def dependents(spec, name: str) -> list[dict]:
-    """What reads projection ``name``: each stock's, flow's and auxiliary's sensor counting its objects (``sensor``),
-    the goals on those (``goal``), each block that takes its objects (``block``), each relation of another projection
+    """What reads materialization ``name``: each stock's, flow's and auxiliary's sensor counting its objects (``sensor``),
+    the goals on those (``goal``), each block that takes its objects (``block``), each relation of another materialization
     naming it (``relation``), each dashboard and page naming it (``dashboard``, ``page``)."""
     out: list[dict] = []
     sensed: dict[str, dict] = {}
@@ -130,7 +130,7 @@ def dependents(spec, name: str) -> list[dict]:
     for pn, k in (spec.items or {}).items():
         for rn, r in (getattr(k, "relations", None) or {}).items():
             if name in (r.kinds or []) and pn != name:
-                out.append({"ref": f"projection.{pn}.{rn}", "what": "relation", "state": [], "entering": [],
+                out.append({"ref": f"materialization.{pn}.{rn}", "what": "relation", "state": [], "entering": [],
                             "leaving": [], "where": {}})
     for what, table in (("dashboard", getattr(spec, "dashboards", None) or {}),
                         ("page", getattr(spec, "pages", None) or {})):
@@ -159,7 +159,7 @@ def _matches(it, where: dict) -> bool:
 
 
 def reading(d: dict, items: dict | None) -> int | None:
-    """What a dependent reads of a side's objects (None: the projection is not there): a count of the objects in its
+    """What a dependent reads of a side's objects (None: the materialization is not there): a count of the objects in its
     states (a flow: the moves into or out of them), matching its ``where``."""
     if items is None:
         return None
@@ -191,9 +191,9 @@ def _events(p, until: float, most: int) -> list[dict]:
 
 def simulate(p, spec, after, since: float, until: float, change: dict | None = None, most: int = EVENTS,
              events: list[dict] | None = None) -> dict:
-    """The old and the new projections over the same events (the record's newest ``most`` up to ``until``, or those
+    """The old and the new materializations over the same events (the record's newest ``most`` up to ``until``, or those
     given), compared (see the module's words). Plain data, for the verdict and its reader."""
-    change = change or projection_change(spec, after) or {"added": [], "changed": [], "removed": []}
+    change = change or materialization_change(spec, after) or {"added": [], "changed": [], "removed": []}
     evs = events if events is not None else _events(p, until, most)
     old_names = [*change["changed"], *change["removed"]]
     new_names = [*change["changed"], *change["added"]]
@@ -265,11 +265,11 @@ def simulate(p, spec, after, since: float, until: float, change: dict | None = N
                 "held_read": _sum(sides, "held_read"), "held_keyed": _sum(sides, "held_taken"),
                 "held_share": _share(_sum(sides, "held_taken"), _sum(sides, "held_read")),
                 "novel_transitions": _sum(sides, "novel"),
-                "projections": {n: {"read": s["read"], "keyed": len(s["taken"]), "objects": len(s["items"]),
+                "materializations": {n: {"read": s["read"], "keyed": len(s["taken"]), "objects": len(s["items"]),
                                     "refused": s["refused"]} for n, s in sides.items()}}
     ev["before"], ev["after"] = summary(old), summary(new)
     before_share = None
-    if new and not old:          # a projection with nothing before it: held against its own record before the change
+    if new and not old:          # a materialization with nothing before it: held against its own record before the change
         pre_read = sum(s["read"] - s["held_read"] for s in new.values())
         pre_taken = sum(len(s["taken"]) - s["held_taken"] for s in new.values())
         before_share = _share(pre_taken, pre_read)
@@ -281,9 +281,9 @@ def simulate(p, spec, after, since: float, until: float, change: dict | None = N
             target = n if n in new else None
             was = reading(d, old[n]["items"])
             now = reading(d, new[target]["items"]) if target else None
-            row = {"ref": d["ref"], "what": d["what"], "projection": n, "was": was, "now": now}
+            row = {"ref": d["ref"], "what": d["what"], "materialization": n, "was": was, "now": now}
             if target is None:
-                row["breaks"] = f"names projection {n}, which the change removes"
+                row["breaks"] = f"names materialization {n}, which the change removes"
             else:
                 known = _known_states(after.items[n], new[n]["items"])
                 gone = [s for s in [*d["state"], *d["entering"], *d["leaving"]] if s not in known]
@@ -316,11 +316,11 @@ def verdict(ev: dict, held_enough: bool) -> tuple[str, str, bool]:
             better.append(f"{a[k]} {said} (was {b[k]})")
     releases = ev.get("releases") if removal else None
     if releases and t["lost_nowhere"]:
-        # (modelling2's cleanup: a projection that explains nothing, or whose events are history, gives them back:
+        # (modelling2's cleanup: a materialization that explains nothing, or whose events are history, gives them back:
         # the record keeps every event; SPEC §12e2, *Cleanup*)
-        notes.append(f"{t['lost_nowhere']} events it took go back to no projection ({releases})")
+        notes.append(f"{t['lost_nowhere']} events it took go back to no materialization ({releases})")
     elif t["lost_nowhere"] > max(0, TOL * max(t["before"], 1)):
-        worse.append(f"{t['lost_nowhere']} of the {t['before']} events it took would be taken by no projection")
+        worse.append(f"{t['lost_nowhere']} of the {t['before']} events it took would be taken by no materialization")
     if b["keyed_share"] is not None and a["keyed_share"] is not None and not removal:
         if a["keyed_share"] < b["keyed_share"] - TOL:
             worse.append(f"it keys {_pct(a['keyed_share'])} of the events it reads (was {_pct(b['keyed_share'])})")
@@ -330,7 +330,7 @@ def verdict(ev: dict, held_enough: bool) -> tuple[str, str, bool]:
         if b["held_share"] is not None and a["held_share"] is not None:
             if a["held_share"] < b["held_share"] - TOL:
                 worse.append(f"on the {a['held_read']} events held out it keys {_pct(a['held_share'])} "
-                             f"(the projections as they are: {_pct(b['held_share'])})")
+                             f"(the materializations as they are: {_pct(b['held_share'])})")
         elif a["held_share"] is not None and a.get("pre_share") is not None and a["held_share"] < a["pre_share"] - 5 * TOL:
             worse.append(f"on the {a['held_read']} events held out it keys {_pct(a['held_share'])}, "
                          f"{_pct(a['pre_share'])} before them: it does not predict them")
@@ -343,12 +343,12 @@ def verdict(ev: dict, held_enough: bool) -> tuple[str, str, bool]:
         worse.append(f"{d['ref']} {d['breaks']}")
     moved = [d for d in ev["dependents"] if not d.get("breaks") and d["was"] != d["now"]]
     if t["gained"]:
-        better.append(f"it takes {t['gained']} events the projections as they are do not")
+        better.append(f"it takes {t['gained']} events the materializations as they are do not")
     if removal and not t["lost_nowhere"]:
-        better.append("its events are all taken by other projections, or it took none" if t["before"] else
+        better.append("its events are all taken by other materializations, or it took none" if t["before"] else
                       "it took no event of the record read")
     elif releases:
-        better.append(f"it removes a projection the cleanup found: {releases}")
+        better.append(f"it removes a materialization the cleanup found: {releases}")
     if ch["added"] and not ch["changed"] and not ch["removed"] and a["keyed"]:
         better.append(f"it keys {a['keyed']} of the {a['read']} events it reads ({_pct(a['keyed_share'])})")
     for k, said in (("split", "objects split"), ("merged", "objects merged"), ("state_changed", "objects in another state"),
@@ -372,7 +372,7 @@ def verdict(ev: dict, held_enough: bool) -> tuple[str, str, bool]:
 
 def judged(p, x: dict, spec, after, change: dict, since: float, now: float, hold_out: float,
            horizon: float) -> tuple[str | None, str, dict]:
-    """The verdict on a change to the projections (None: under test, waiting for events held out), why, and the
+    """The verdict on a change to the materializations (None: under test, waiting for events held out), why, and the
     evidence. It waits until ``hold_out`` of record has come after it was made, and for ``HELD_MOST`` events held
     out that either side reads, at most until ``horizon``; a removal needs none (it predicts nothing)."""
     ev = simulate(p, spec, after, since, now, change)

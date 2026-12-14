@@ -1,7 +1,7 @@
-"""modelling2 (SPEC §12e2): projections inferred from the raw event record by programs alone, no AI. Its settings
+"""modelling2 (SPEC §12e2): materializations inferred from the raw event record by programs alone, no AI. Its settings
 load; it never sits beside modelling; its fold is incremental and starts a bounded backfill from the record's end; and
-a stream of events no projection takes becomes, step by step (fold, profile, keys, candidates, validate, write, the
-judge), a projection written under accept: all, marked inferred, never twice."""
+a stream of events no materialization takes becomes, step by step (fold, profile, keys, candidates, validate, write, the
+judge), a materialization written under accept: all, marked inferred, never twice."""
 
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ def test_modelling2_loads_under_every_setting(tmp_path):
     assert not bad, bad
 
 
-def test_modelling2_brings_its_projections_and_no_ai(tmp_path):
+def test_modelling2_brings_its_materializations_and_no_ai(tmp_path):
     spec, problems = read(project(tmp_path).model.path, extremes=False)
     assert {"ergostat.field", "ergostat.key", "ergostat.candidate", "ergostat.unexplained"} <= set(spec.items)
     assert spec.blocks["judge"].type == "judge"
@@ -129,7 +129,7 @@ def test_a_users_run_and_session_events_are_theirs_and_ergostats_own_are_left_ou
             {"type": "controller.decided", "source": "keep-x"}, {"type": "valve.opened", "source": "judge"},
             {"type": "sensor.read", "source": "s"}, {"type": "steptest.approved", "source": "dan",
                                                      "item": "ergostat.steptest/t1"},
-            {"type": "x.done", "source": "projection:orders"}]
+            {"type": "x.done", "source": "materialization:orders"}]
     assert [ux.own(e) for e in theirs] == [False] * len(theirs)
     assert [ux.own(e) for e in ours] == [True] * len(ours)
     evs = [{"id": f"e{i}", "seq": i + 1, "time": float(i), "data": {"run": f"r{i // 3}"}, **e}
@@ -141,7 +141,7 @@ def test_a_users_run_and_session_events_are_theirs_and_ergostats_own_are_left_ou
     assert kept == {e["type"] for e in theirs}
 
 
-def test_a_stream_becomes_a_written_projection_under_accept_all(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_under_accept_all(tmp_path, monkeypatch, capsys):
     p = project(tmp_path)
     orders(p, 40)
     monkeypatch.chdir(tmp_path)
@@ -164,7 +164,7 @@ def test_a_stream_becomes_a_written_projection_under_accept_all(tmp_path, monkey
     p = again(p)
     assert "order" in p.model.spec.items
     assert p.events.query(n=1, type="ergostat.candidate.written")
-    # never twice: inferred again, the candidate duplicates the projection the model has now
+    # never twice: inferred again, the candidate duplicates the materialization the model has now
     assert m2.main(["keys"]) == 0 and m2.main(["candidates"]) == 0
     assert len(p.events.query(n=None, type="ergostat.candidate.written")) == 1
     assert not pr.pending(p, p.model.spec)
@@ -192,7 +192,7 @@ def test_the_key_search_finds_a_composite_key(tmp_path):
     res = inf.infer(times, rows)
     keys = {tuple(s["key"]) for s in res["subjects"].values()}
     assert any(set(k) == {"data.namespace", "data.name"} for k in keys), keys
-    (pj,) = [x for x in res["projections"] if x["items"] >= 50]
+    (pj,) = [x for x in res["materializations"] if x["items"] >= 50]
     assert pj["items"] == 60                                   # each (namespace, name) one object
 
 
@@ -224,7 +224,7 @@ def test_several_validated_candidates_are_written_in_one_change(tmp_path, monkey
     monkeypatch.chdir(tmp_path)
     assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
     made = [e for e in p.events.query(n=None, type="ergostat.model-change.made")]
-    assert len(made) == 1 and "2 projections" in made[0]["data"]["title"], [e["data"]["title"] for e in made]
+    assert len(made) == 1 and "2 materializations" in made[0]["data"]["title"], [e["data"]["title"] for e in made]
     accepted = p.events.query(n=None, type="ergostat.model-change.accepted")
     assert len(accepted) == 1
     p = again(p)
@@ -271,11 +271,11 @@ import pytest  # noqa: E402
 
 @pytest.mark.parametrize("key,done_key,numeric", [("flag", None, False), ("name", None, False),
                                                  ("name", "flag", False), ("name", "flag_id", True)])
-def test_a_lifecycle_longer_than_the_window_is_one_projection_named_for_its_object(tmp_path, monkeypatch, key, done_key,
+def test_a_lifecycle_longer_than_the_window_is_one_materialization_named_for_its_object(tmp_path, monkeypatch, key, done_key,
                                                                                    numeric):
     """The owner's flags (2026-12-02), as they were drafted apart: created and done events share few of their fields
     (never a reason to split them), and may name the flag by other fields (name, flag; flag_id with numbers). One
-    projection, named for its object: the key field's stem (flag), or, when the key is a generic word (name), the
+    materialization, named for its object: the key field's stem (flag), or, when the key is a generic word (name), the
     family its types share (flag of flag.created), never a state (created)."""
     p = project(tmp_path)
     flags(p, key=key, done_key=done_key, numeric=numeric)
@@ -289,13 +289,13 @@ def test_a_lifecycle_longer_than_the_window_is_one_projection_named_for_its_obje
 
 def test_two_written_halves_are_widened_into_one(tmp_path, monkeypatch):
     """The owner's model already holds the flags split in two (written before the join was fixed): the search over the
-    newest events proposes the one projection that takes all three, in place of the better-named half, and the other
+    newest events proposes the one materialization that takes all three, in place of the better-named half, and the other
     half taken away, one change through the judge (written under accept: all; a merge, with no window in shadow
     asked for here: test_changepipe.py has the shadow)."""
     p = project(tmp_path, "{accept: all, shadow-windows: 0}")
     flags(p)
     text = (tmp_path / "ergostat.yaml").read_text() + textwrap.dedent("""\
-        projections:
+        materializations:
           flag:
             query: (source == 'flags' and type == 'flag.done')
             key: flag
@@ -382,7 +382,7 @@ def test_the_inference_is_the_same_whatever_the_fields_are_called():
         times, rows = _invoices(names)
         res = inf.infer(times, rows)
         back = {v: k for k, v in names.items()}
-        (pj,) = [x for x in res["projections"] if x["items"] >= 100]
+        (pj,) = [x for x in res["materializations"] if x["items"] >= 100]
         return pj["items"], sorted(back[k.split(".", 1)[1]] for c in pj["classes"].values() for k in c["key"])
     a = keyed({"a": "id", "b": "doc_no", "c": "applies_to", "amt": "total", "pay": "payment_id"})
     b = keyed({"a": "f3a91c2", "b": "f8820de", "c": "f01b2c3", "amt": "f77aa01", "pay": "f5e5e5e"})
@@ -512,7 +512,7 @@ def test_start_and_finished_states_come_from_objects_seen_whole():
     order = sorted(range(len(rows)), key=lambda i: times[i])
     rows, times = [rows[i] for i in order], [times[i] for i in order]
     res = inf.infer(times, rows, window=(0.0, 60_000.0))
-    (pj,) = [x for x in res["projections"] if x["items"] >= 100]
+    (pj,) = [x for x in res["materializations"] if x["items"] >= 100]
     stt = pj["states"] if pj["state_field"] else pj["class_states"]
     assert stt["censored"]["left"] >= 1000 and stt["censored"]["right"] >= 40, stt["censored"]
     assert stt["start"] == ["open"] and stt["finished"] == ["done"], stt
@@ -587,13 +587,13 @@ def test_a_key_of_three_fields_is_found_level_by_level_and_never_a_constant():
     assert all(set(k) == {"data.region", "data.cluster", "data.seq"} for k in keys.values()), keys
     tried = {t["path"]: t for s in res["subjects"].values() for t in s["tried"]}
     assert tried["data.env"]["passed"] is False                   # a constant is never a key
-    (pj,) = res["projections"]
+    (pj,) = res["materializations"]
     assert pj["items"] == 160 and pj["events"] == 480              # each job one object, its three kinds of event
 
 
 def test_a_key_of_several_fields_is_drafted_whole_and_folds(tmp_path, monkeypatch):
     """The draft keeps every field of the key (never cut to one or two), each kind of event saying each, and the
-    projection written folds the record into one object a job."""
+    materialization written folds the record into one object a job."""
     p = project(tmp_path)
     _jobs(p)
     monkeypatch.chdir(tmp_path)
@@ -674,16 +674,16 @@ def _types_of(pj) -> dict:
     return {c.split("/")[1]: v for c, v in pj["classes"].items()}
 
 
-def test_an_event_about_several_objects_is_in_each_of_their_projections():
+def test_an_event_about_several_objects_is_in_each_of_their_materializations():
     """An assignment is about its order, its courier and its vehicle; a delivery about its order and its courier: each
-    in every one of those projections, by the field naming that object; a courier's shifts keyed by the courier (no
+    in every one of those materializations, by the field naming that object; a courier's shifts keyed by the courier (no
     field of their own shows it: the values are those the orders are given); the host never anything's. The same with
     every field name hashed."""
     for hashed in (False, True):
         times, rows, nm = _dispatch(hashed=hashed)
         res = inf.infer(times, rows)
         by = {}
-        for pj in res["projections"]:
+        for pj in res["materializations"]:
             t = _types_of(pj)
             if "order.placed" in t:
                 by["order"] = t
@@ -691,7 +691,7 @@ def test_an_event_about_several_objects_is_in_each_of_their_projections():
                 by["courier"] = t
             elif "vehicle.returned" in t:
                 by["vehicle"] = t
-        assert set(by) == {"order", "courier", "vehicle"}, [sorted(_types_of(p)) for p in res["projections"]]
+        assert set(by) == {"order", "courier", "vehicle"}, [sorted(_types_of(p)) for p in res["materializations"]]
         assert set(by["order"]) == {"order.placed", "order.assigned", "order.delivered"}, by["order"]
         assert {"courier.shift_started", "courier.shift_ended", "order.assigned", "order.delivered"} <= set(by["courier"])
         assert by["courier"]["order.assigned"]["key"] == ["data." + nm("courier")]
@@ -701,18 +701,18 @@ def test_an_event_about_several_objects_is_in_each_of_their_projections():
 
 
 def test_a_transfer_is_about_both_its_accounts_and_is_drafted_so(tmp_path):
-    """A transfer names two accounts, each of its own kind: the account projection takes it once for each, drafted as
+    """A transfer names two accounts, each of its own kind: the account materialization takes it once for each, drafted as
     each([from, to]), and the workbench folds it into both accounts."""
     from ergostat.numbers.projinfer import draft as dr
     from ergostat.spec import workbench as wb
     times, rows, _ = _dispatch()
     res = inf.infer(times, rows)
-    (pj,) = [p for p in res["projections"] if "account.opened" in _types_of(p)]
+    (pj,) = [p for p in res["materializations"] if "account.opened" in _types_of(p)]
     v = _types_of(pj)["transfer.posted"]
     assert v["any"] and sorted(v["key"]) == ["data.from", "data.to"], v
     d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
     assert "each([data.to, data['from']])" in d["yaml"] or "each([data['from'], data.to])" in d["yaml"], d["yaml"]
-    (tmp_path / "ergostat.yaml").write_text("name: t\nprojections:\n  account:\n"
+    (tmp_path / "ergostat.yaml").write_text("name: t\nmaterializations:\n  account:\n"
                                             + textwrap.indent(d["yaml"], "    "))
     kind = mdl.load(tmp_path).spec.items["account"]
     e = {"id": "x", "time": 1.0, "source": "bank", "type": "transfer.posted", "data": {"from": "A1", "to": "B2"}}
@@ -723,7 +723,7 @@ def test_a_transfer_is_about_both_its_accounts_and_is_drafted_so(tmp_path):
 
 def test_a_kind_named_by_anothers_ids_with_a_life_of_its_own_is_a_relation_not_a_merge():
     """A rollout named by the run that built it (its run's number, from another source), most runs rolled out:
-    contained one way, and it lives a life of its own (started, progressing, completed): a relation, two projections.
+    contained one way, and it lives a life of its own (started, progressing, completed): a relation, two materializations.
     A run's finishing, also contained one way (not every run finished yet), is one kind of event: a step of the run."""
     rng = random.Random(8)
     evs = []
@@ -740,15 +740,15 @@ def test_a_kind_named_by_anothers_ids_with_a_life_of_its_own_is_a_relation_not_a
     evs.sort(key=lambda x: x[0])
     rows = [flat.flatten({"id": f"e{i}", "type": typ, "source": src, "data": d}) for i, (_, src, typ, d) in enumerate(evs)]
     res = inf.infer([x[0] for x in evs], rows)
-    kinds = sorted(sorted(_types_of(p)) for p in res["projections"])
+    kinds = sorted(sorted(_types_of(p)) for p in res["materializations"])
     assert kinds == [["rollout.completed", "rollout.progress", "rollout.started"], ["run.finished", "run.started"]], kinds
     (rel,) = res["relations"]
     assert rel["from"].startswith("cd/") and rel["to"].startswith("ci/"), rel
-    (ro,) = [p for p in res["projections"] if "rollout.started" in _types_of(p)]
+    (ro,) = [p for p in res["materializations"] if "rollout.started" in _types_of(p)]
     assert [(x["relation"], x["to"]) for x in ro["links"]] == [("child", rel["to"])]
     from ergostat.numbers.projinfer import draft as dr
     text = dr.related("key: run\nfields: {run: null}\n", [{"field": "run", "to": "run"}, {"field": "nope", "to": "x"}])
-    assert "relations:\n  run:\n    projection: run\n    precedence: false\n    inferred: ergostat.model-change/new" \
+    assert "relations:\n  run:\n    materialization: run\n    precedence: false\n    inferred: ergostat.model-change/new" \
         in text and "nope" not in text, text
 
 
@@ -768,13 +768,13 @@ def test_modelling2_drafts_associations_with_their_role_cardinality_and_source(t
     rel = y.safe_load(text)["relations"]
     assert rel["run"]["cardinality"] == "N:1" and rel["node"]["cardinality"] == "1:1"
     assert "cardinality" not in rel["host"]                          # (not counted by step 4: the index counts it)
-    assert rel["courier"] == {"projection": "courier", "role": "named with", "from": "order.assigned",
+    assert rel["courier"] == {"materialization": "courier", "role": "named with", "from": "order.assigned",
                               "inferred": "ergostat.model-change/new"}
     # overlap: the dispatch's assignments are the orders' own and about couriers and vehicles too
     times, rows, _ = _dispatch()
     res = inf.infer(times, rows)
     drafts = {}
-    for pj in res["projections"]:
+    for pj in res["materializations"]:
         t = _types_of(pj)
         name = "order" if "order.placed" in t else "courier" if "courier.shift_started" in t else \
             "vehicle" if "vehicle.returned" in t else pj["id"]
@@ -784,9 +784,9 @@ def test_modelling2_drafts_associations_with_their_role_cardinality_and_source(t
     made = {(x["to"], x["from"]) for x in drafts["order"]["links"] if x["relation"] == "overlap"}
     assert ("courier", "order.assigned") in made and ("vehicle", "order.assigned") in made, drafts["order"]["links"]
     # written, it folds: an assignment links its order to its courier
-    model = ("projections:\n  order:\n    query: type.startswith('order.')\n    key: order\n    fields:\n"
+    model = ("materializations:\n  order:\n    query: type.startswith('order.')\n    key: order\n    fields:\n"
              "      order: text\n    events:\n      any:\n        when: true\n        order: data.order\n"
-             "    relations:\n      courier: {projection: courier, role: named with, from: order.assigned, inferred: true}\n"
+             "    relations:\n      courier: {materialization: courier, role: named with, from: order.assigned, inferred: true}\n"
              "  courier:\n    query: type == 'order.assigned'\n    key: courier\n    fields:\n      courier: text\n"
              "    events:\n      any:\n        when: true\n        courier: data.courier\n")
     (tmp_path / "ergostat.yaml").write_text(model)
@@ -923,7 +923,7 @@ def test_a_state_field_is_chosen_by_what_it_predicts():
             res = inf.infer([times[i] for i in order], [rows[i] for i in order])
         finally:
             inf.SCORE_STATE = False
-        (pj,) = [x for x in res["projections"] if x["items"] >= 100]
+        (pj,) = [x for x in res["materializations"] if x["items"] >= 100]
         assert pj["state_field"] == "data.status", (score, pj["state_field"], pj["state_alternatives"])
         assert pj["states"]["start"] == ["open"] and pj["states"]["finished"] == ["done"]
 
@@ -943,7 +943,7 @@ def test_a_validated_candidate_says_its_confidence_and_score_held_out(tmp_path, 
 
 def test_two_candidates_taking_the_same_events_with_the_same_keys_are_one():
     """The validator's check across candidates: one taking most of another's events with mostly its keys is the same
-    projection again, and the one predicting its held-out events less well is turned away; two naming one id but
+    materialization again, and the one predicting its held-out events less well is turned away; two naming one id but
     taking other events (a CI run, the rollout named by it) are two."""
     a = {"id": "a", "name": "order", "state": "validated", "keys": list("abcdef"), "target": [f"e{i}" for i in range(20)],
          "score": {"saved": 5.0}}
@@ -998,7 +998,7 @@ def _det_infer(records: list[list[dict]], order: list[int]) -> dict:
 
 
 def test_the_inference_is_the_same_whatever_the_hash_seed_and_whatever_ran_before(tmp_path):
-    """Same events in, same projections out: under other hash seeds (a set's order differs with them), and with
+    """Same events in, same materializations out: under other hash seeds (a set's order differs with them), and with
     another record inferred before it in the same process (nothing of one search is left for the next)."""
     import os
     import subprocess
@@ -1078,7 +1078,7 @@ def test_prose_is_not_a_message_and_its_mining_stops():
     assert m.f["data.body"]["free"] == 1 and m.f["data.body"]["tpl"] == []      # (bounded: nothing kept for it)
 
 
-def test_the_expressions_of_a_template_and_its_ids_read_them_in_the_projection_language():
+def test_the_expressions_of_a_template_and_its_ids_read_them_in_the_materialization_language():
     from ergostat.spec import handlers as hd
     t = ["Job", tp.WILD, "started", "on", tp.WILD]
     env = {"data": {"msg": "Job 4f2a1c, started on w-3."}}
@@ -1093,7 +1093,7 @@ def test_the_expressions_of_a_template_and_its_ids_read_them_in_the_projection_l
 
 def test_an_id_inside_a_message_is_a_key_drafted_and_folded(tmp_path, monkeypatch):
     """The jobs inside one kind of log event: each template a kind of event, keyed by the id in its message, drafted
-    in the projection language (no new function) and folded into one object a job."""
+    in the materialization language (no new function) and folded into one object a job."""
     p = project(tmp_path)
     _logs(p)
     monkeypatch.chdir(tmp_path)
@@ -1129,7 +1129,7 @@ def test_a_numeric_key_and_a_relation_to_it_are_drafted_as_text_and_fold(tmp_pat
             for n, (typ, _, data) in enumerate(evs)]
     times = [t for _, t, _ in evs]
     res = inf.infer(times, rows)
-    pj = next(x for x in res["projections"] if any("invoice." in c for c in x["classes"]))
+    pj = next(x for x in res["materializations"] if any("invoice." in c for c in x["classes"]))
     d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
     body = y.safe_load(d["yaml"])
     keyf = body["key"]
@@ -1137,9 +1137,9 @@ def test_a_numeric_key_and_a_relation_to_it_are_drafted_as_text_and_fold(tmp_pat
     cust = d["paths"]["data.customer"]
     text = dr.related(d["yaml"], [{"field": cust, "to": "customer", "relation": "reference"}])
     body = y.safe_load(text)
-    assert body["relations"][cust]["projection"] == "customer"
+    assert body["relations"][cust]["materialization"] == "customer"
     assert any(str(e.get(cust, "")).startswith("str(") for e in body["events"].values()), text
-    model = {"projections": {"invoice": body, "customer": {
+    model = {"materializations": {"invoice": body, "customer": {
         "query": "type == 'customer.created'", "key": "customer", "fields": {"customer": None},
         "events": {"created": {"when": "true", "customer": "str(data.cid)"}}}}}
     (tmp_path / "ergostat.yaml").write_text(y.safe_dump(model, sort_keys=False))
@@ -1199,12 +1199,12 @@ def test_an_object_reporting_its_status_on_a_beat_is_not_a_metric_series():
     status event theirs. The target groups' readings stay readings."""
     times, rows = _statuses()
     res = inf.infer(times, rows)
-    hpa = [pj for pj in res["projections"] for c, v in pj["classes"].items() if "HorizontalPodAutoscaler" in c]
+    hpa = [pj for pj in res["materializations"] for c, v in pj["classes"].items() if "HorizontalPodAutoscaler" in c]
     assert hpa, res["subjects"]
     c, v = next((c, v) for c, v in hpa[0]["classes"].items() if "HorizontalPodAutoscaler" in c)
     assert not v["reading"] and v["key"] == ["data.object.metadata.uid"], (v["key"], v.get("status"))
     assert hpa[0]["items"] == 4
-    reads = [v for pj in res["projections"] for c, v in pj["classes"].items() if c.startswith("k8s/metrics")]
+    reads = [v for pj in res["materializations"] for c, v in pj["classes"].items() if c.startswith("k8s/metrics")]
     assert reads and all(v["reading"] for v in reads), reads
     st_ = inf.status_stats(rows, times, {k: ix for k, ix in hpa[0]["_item_rows"].items()}, v["key"])
     assert inf.reports_status(st_) and st_["state"] >= 1 and st_["attrs"] >= 1, st_
@@ -1255,9 +1255,9 @@ def _heal(p: Project, how: str, rounds: int = 4) -> Project:
 
 
 def test_a_renamed_field_is_healed_in_place_by_its_values(tmp_path, monkeypatch):
-    """Upstream renames customer to customer_ref: the healer finds the order projection's score fell (the field no
+    """Upstream renames customer to customer_ref: the healer finds the order materialization's score fell (the field no
     longer carried), finds the new field by its values (the same customers), and writes (old or new) through the judge
-    under accept: all, additive: the projection keeps its name and its items, and the candidate says healed, what and
+    under accept: all, additive: the materialization keeps its name and its items, and the candidate says healed, what and
     why."""
     p = _written_orders(tmp_path, monkeypatch)
     p = _heal(p, "rename")
@@ -1286,12 +1286,12 @@ def test_a_new_kind_of_event_about_its_objects_is_added(tmp_path, monkeypatch):
 def test_a_key_format_change_is_a_new_version_beside_the_old_and_waits_while_a_goal_reads_it(tmp_path, monkeypatch):
     """The key's format changes upstream (ORD:1000 for ord-1000): no additive repair restores the score (objects born
     mid-life), so a breaking change is proposed, a new version beside the old; under accept: all it is written unless
-    something reads the old projection: with a stock counting its items, it waits for the owner."""
+    something reads the old materialization: with a stock counting its items, it waits for the owner."""
     from ergostat.library.run import modelling2 as m2_
     p = _written_orders(tmp_path, monkeypatch)
     model = tmp_path / "ergostat.yaml"
     model.write_text(model.read_text() + "stocks:\n  open-orders:\n    unit: orders\n    sensor:\n"
-                                         "      projection: order\n      state: created\n")
+                                         "      materialization: order\n      state: created\n")
     p = again(p)
     assert m2_.dependents(p.model.spec, "order") == ["stock.open-orders"]
     p = _heal(p, "keyformat")
@@ -1380,7 +1380,7 @@ def test_a_k8s_annotation_is_drafted_as_a_field_that_fills(tmp_path, monkeypatch
     assert k is not None
 
 
-def test_a_change_of_several_turned_away_for_one_projection_is_made_again_without_it(tmp_path, monkeypatch):
+def test_a_change_of_several_turned_away_for_one_materialization_is_made_again_without_it(tmp_path, monkeypatch):
     """Three kinds of object drafted at once, one of them failing its own review: the other two are one change again
     at once, judged and written; the one that failed it is tried alone and turned away."""
     from ergostat.numbers import unexplained as ux
@@ -1394,7 +1394,7 @@ def test_a_change_of_several_turned_away_for_one_projection_is_made_again_withou
         for k, s in enumerate(["packed", "sent", "delivered"]):
             p.events.add(f"parcel.{s}", source="post", at=t + i * 20 + k * 6 + 2,
                          data={"parcel": f"PX{900 + i}", "depot": f"d{i % 4}", "step": s})
-    real = ux.projection_findings
+    real = ux.materialization_findings
 
     def findings(kind, evs, took, got):
         out = real(kind, evs, took, got)
@@ -1402,18 +1402,18 @@ def test_a_change_of_several_turned_away_for_one_projection_is_made_again_withou
             out.append({"check": "fills", "level": "fail", "says": "gate is null on every one of 30 objects: "
                         "data.gate.x reads a path none of the events that map it carries"})
         return out
-    monkeypatch.setattr(ux, "projection_findings", findings)
+    monkeypatch.setattr(ux, "materialization_findings", findings)
     monkeypatch.chdir(tmp_path)
     assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
     made = {x["id"]: x for x in pr.stored(p).values()}
     titles = {x["title"]: x["state"] for x in made.values()}
-    first = [x for x in made.values() if x["title"].startswith("3 projections")]
+    first = [x for x in made.values() if x["title"].startswith("3 materializations")]
     assert first and first[0]["state"] == "failed", titles
     assert first[0]["verdict"]["evidence"]["blamed"] == ["flight"], first[0]["verdict"]["evidence"]
-    again_ = [x for x in made.values() if x["title"].startswith("2 projections")]
+    again_ = [x for x in made.values() if x["title"].startswith("2 materializations")]
     assert again_ and again_[0]["state"] in ("accepted", "verified"), titles
     assert "flight" not in again_[0]["title"]
-    assert any(x["title"].startswith("projection flight") and x["state"] == "failed" for x in made.values()), titles
+    assert any(x["title"].startswith("materialization flight") and x["state"] == "failed" for x in made.values()), titles
     p = again(p)
     assert {"order", "parcel"} <= set(p.model.spec.items) and "flight" not in p.model.spec.items
 
@@ -1447,7 +1447,7 @@ def _named_alike(seed: int = 3, hashed: bool = False):
 
 def test_two_kinds_of_object_named_alike_are_told_apart_by_their_own_uids():
     """aws-sim's autoscaler and Deployment of a service share its name: their classes' keys hold the same values both
-    ways, and they were one projection (with the rescale events), so no controller stood out. Each names its objects
+    ways, and they were one materialization (with the rescale events), so no controller stood out. Each names its objects
     by its own uid too, never the other's: two kinds of object; the rescale events, naming the autoscaler's uid, are
     never the Deployment's. The same with every field name hashed."""
     from ergostat.numbers.projinfer import joins as jn
@@ -1455,14 +1455,14 @@ def test_two_kinds_of_object_named_alike_are_told_apart_by_their_own_uids():
         times, rows, nm = _named_alike(hashed=hashed)
         res = inf.infer(times, rows)
         where = {}
-        for i, pj in enumerate(res["projections"]):
+        for i, pj in enumerate(res["materializations"]):
             for c in pj["classes"]:
                 where[c] = i
         hpa = next(c for c in where if "HorizontalPodAutoscaler" in c)
         dep = next(c for c in where if "Deployment" in c)
-        assert where[hpa] != where[dep], res["projections"]
+        assert where[hpa] != where[dep], res["materializations"]
         resc = [c for c in where if "SuccessfulRescale" in c]
-        assert all(where[c] != where[dep] for c in resc), res["projections"]
+        assert all(where[c] != where[dep] for c in resc), res["materializations"]
     ids = {"a": {"": {"web": "web", "api": "api"}, "u": {"web": "1111-aaaa", "api": "2222-bbbb"}},
            "b": {"": {"web": "web", "api": "api"}, "u": {"web": "3333-cccc", "api": "4444-dddd"}},
            "c": {"": {"web": "web", "api": "api"}, "v": {"web": "1111-aaaa", "api": "2222-bbbb"}}}
@@ -1470,7 +1470,7 @@ def test_two_kinds_of_object_named_alike_are_told_apart_by_their_own_uids():
 
 
 def test_a_family_of_readings_of_its_objects_is_never_healed_in_as_a_kind_of_event():
-    """aws-sim (2026-12-04): the Deployment projection drifted when its pods' metrics, a minute each, named it by their
+    """aws-sim (2026-12-04): the Deployment materialization drifted when its pods' metrics, a minute each, named it by their
     app label; the healer added them as a kind of event, and the Deployment's state became the kind of its last
     event (metrics, minute, deployment). A family whose events are readings of the objects they name (each one's at a
     steady interval) is no kind of event of their lives: never added; one that is not still is."""
@@ -1493,8 +1493,8 @@ def test_a_family_of_readings_of_its_objects_is_never_healed_in_as_a_kind_of_eve
     assert heal.new_kind(body, h2, set(), None, evs2)["families"] == [["ci", "rollout.started"]]
 
 
-def test_a_projection_drafted_again_in_shadow_is_no_duplicate_and_its_inferred_parts_wait_for_no_owner():
-    """A written projection drifting with no repair (``reinfer``: pod-ip, keying a pod and its load balancer target
+def test_a_materialization_drafted_again_in_shadow_is_no_duplicate_and_its_inferred_parts_wait_for_no_owner():
+    """A written materialization drifting with no repair (``reinfer``: pod-ip, keying a pod and its load balancer target
     under one address, a fifth of what it reads) is drafted again from the larger record: a draft taking its events is
     its redraft, never turned away as its duplicate. The stocks modelling inferred on it are modelling's own (drafted
     again on the new version); a part the owner declared is the owner's to move."""
@@ -1508,7 +1508,7 @@ def test_a_projection_drafted_again_in_shadow_is_no_duplicate_and_its_inferred_p
     assert set(m2.in_shadow(spec, cands)) == {"pod-ip"}
     assert m2.declared(spec, ["stock.pod-ip-target", "flow.pod-ip-new-to-target", "stock.mine", "dashboard.d"]) == \
         ["stock.mine", "dashboard.d"]
-    assert m2._dup_of("duplicates projection pod-ip: it takes x's events with a key already") == "pod-ip"
+    assert m2._dup_of("duplicates materialization pod-ip: it takes x's events with a key already") == "pod-ip"
     assert m2._dup_of("none of its events is unexplained now") is None
 
 
@@ -1552,7 +1552,7 @@ def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(t
     rows = [flat.flatten(e) for e in evs]
     times = [e["time"] for e in evs]
     res = inf.infer(times, rows)
-    (pj,) = [p for p in res["projections"] if any("Pod" in c for c in p["classes"])]
+    (pj,) = [p for p in res["materializations"] if any("Pod" in c for c in p["classes"])]
     assert pj["state_field"] == "data.object.status.phase", pj["state_field"]
     # (the pod's watch events one kind here: the value of its type that ends a pod's life, its end)
     assert pj["end_field"] == {"path": "data.type", "value": "DELETED"}, pj["end_field"]
@@ -1564,7 +1564,7 @@ def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(t
             assert "state" not in ev, (k, ev)
         else:
             assert ev["state"] == "'deleted' if data.type == 'DELETED' else data.object.status.phase", ev
-    (tmp_path / "ergostat.yaml").write_text("name: t\nprojections:\n  pod:\n" + textwrap.indent(d["yaml"], "    "))
+    (tmp_path / "ergostat.yaml").write_text("name: t\nmaterializations:\n  pod:\n" + textwrap.indent(d["yaml"], "    "))
     kind = mdl.load(tmp_path).spec.items["pod"]
     items, *_ = wb.fold_all(kind, evs)
     states = {it.state for it in items.values()}
@@ -1578,13 +1578,13 @@ def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(t
 
 
 def _watched(evs: list[dict], tmp_path, name: str = "pod"):
-    """The projection drafted of the pods' watch events in ``evs`` (and the kubelet's Events naming them), compiled."""
+    """The materialization drafted of the pods' watch events in ``evs`` (and the kubelet's Events naming them), compiled."""
     from ergostat.numbers.projinfer import draft as dr
     rows = [flat.flatten(e) for e in evs]
     res = inf.infer([e["time"] for e in evs], rows)
-    (pj,) = [p for p in res["projections"] if any("Pod" in c for c in p["classes"])]
+    (pj,) = [p for p in res["materializations"] if any("Pod" in c for c in p["classes"])]
     d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
-    (tmp_path / "ergostat.yaml").write_text(f"name: t\nprojections:\n  {name}:\n" + textwrap.indent(d["yaml"], "    "))
+    (tmp_path / "ergostat.yaml").write_text(f"name: t\nmaterializations:\n  {name}:\n" + textwrap.indent(d["yaml"], "    "))
     return pj, d, yaml.safe_load(d["yaml"]), mdl.load(tmp_path).spec.items[name]
 
 
@@ -1638,7 +1638,7 @@ def test_a_watch_is_known_by_its_words_whatever_their_case_and_no_other_field_is
     def watch(evs):
         rows = [flat.flatten(e) for e in evs]
         res = inf.infer([e["time"] for e in evs], rows)
-        return [p.get("watch") for p in res["projections"]]
+        return [p.get("watch") for p in res["materializations"]]
 
     assert inf.verb_like("created", "delete") == "deleted" and inf.verb_like("insert", "delete") == "delete"
     assert inf.verb_like("Added", "update") == "Modified" and inf.verb_like("ADDED", "delete") == "DELETED"

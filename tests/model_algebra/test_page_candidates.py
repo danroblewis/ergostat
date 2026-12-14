@@ -23,21 +23,21 @@ def test_the_kind_is_read_from_the_base_and_its_slice():
     assert kind_of("$slice", "all | goal x")[0] == "goal"
     assert kind_of("$slice", "all | item 10")[0] == "item"
     assert kind_of("all | block $agent", None)[0] == "block"
-    assert kind_of("($slice; all | projection p) | projection p", "$system")[0] == "projection"
+    assert kind_of("($slice; all | materialization p) | materialization p", "$system")[0] == "materialization"
     assert kind_of("$slice | since $looked | happened", "$system") == ("since", 0)
     assert kind_of("$slice | focus on ($slice | goals stuck)", "$system") == ("focus", 0)
 
 
 def test_a_list_page_offers_its_lists_questions_of_its_slice():
-    got = candidates(None, "($slice; all | projection ergostat.goal) | projection ergostat.goal", "$system | goals")
-    assert got["kind"] == "projection"
+    got = candidates(None, "($slice; all | materialization ergostat.goal) | materialization ergostat.goal", "$system | goals")
+    assert got["kind"] == "materialization"
     ids = [c["id"] for c in got["candidates"]]
     assert "attention" in ids and "moves" in ids
     assert next(c for c in got["candidates"] if c["id"] == "attention")["query"].startswith("$slice | attention")
 
 
-def test_the_decisions_projection_offers_what_waits():
-    got = candidates(None, "all | projection ergostat.inbox", None)
+def test_the_decisions_materialization_offers_what_waits():
+    got = candidates(None, "all | materialization ergostat.inbox", None)
     assert any(c["panel"] == "decisions" for c in got["candidates"])
 
 

@@ -379,7 +379,7 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
     from ..modelquery import QueryError
     from ..modelquery.answer import answer as model_answer
     from ..modelquery.select import ALL
-    if q.draft is not None:                          # a projection's draft as tried: the model with it in, its own record
+    if q.draft is not None:                          # a materialization's draft as tried: the model with it in, its own record
         from ..spec.trying import scratch
         if (dp := scratch(p, q.draft)) is None:
             return {"id": q.id, "error": f"model: draft {q.draft}: no longer kept (a try is kept 15 minutes): try it again",

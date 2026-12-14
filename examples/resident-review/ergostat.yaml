@@ -26,7 +26,7 @@ agents:
     model: sonnet
     description: "Claude Code sessions, resident, one per change it reviews"
 
-projections:
+materializations:
   change:
     description: a change the owner asked for; the lead splits it, the pool writes its parts, the reviewer reviews it
     query: key.startswith('change/')
@@ -58,7 +58,7 @@ projections:
       title: text
       result: text
     relations:
-      change: {projection: change, group: true, inverse: parts}
+      change: {materialization: change, group: true, inverse: parts}
     events:
       opened: {when: type == 'part.opened', '...': data, state: set('open')}
       done:   {when: type == 'part.done', '...': data, state: set('done')}
@@ -67,43 +67,43 @@ stocks:
   changes-open:
     unit: changes
     description: changes asked for and not yet closed, but for those with the reviewer
-    sensor: {projection: change, state: [asked, split, gathered, revise, approved], every: 30s}
+    sensor: {materialization: change, state: [asked, split, gathered, revise, approved], every: 30s}
   parts-open:
     unit: parts
     description: parts opened and not yet written
-    sensor: {projection: part, state: open, every: 30s}
+    sensor: {materialization: part, state: open, every: 30s}
   in-review:
     unit: changes
     description: changes waiting for the reviewer
-    sensor: {projection: change, state: in-review, every: 30s}
+    sensor: {materialization: change, state: in-review, every: 30s}
 
 flows:
   changes-asked:
     to: changes-open
     description: "a disturbance: the owner's asks, which no valve of ours controls (measured by its sensor)"
-    sensor: {projection: change, entering: asked}
+    sensor: {materialization: change, entering: asked}
   changes-closed:
     from: changes-open
     description: "the lead's valve (close): the tracker closes a change only once the reviewer approved it"
-    sensor: {projection: change, entering: closed}
+    sensor: {materialization: change, entering: closed}
   parts-opened:
     to: parts-open
     description: "the lead's valve (open-part): fan-out"
-    sensor: {projection: part, entering: open}
+    sensor: {materialization: part, entering: open}
   parts-written:
     from: parts-open
     description: "the pool's valve (finish-part)"
-    sensor: {projection: part, entering: done}
+    sensor: {materialization: part, entering: done}
   proposals:
     from: changes-open
     to: in-review
     description: "the lead's valve (propose): a draft, or a revision, to review"
-    sensor: {projection: change, entering: in-review}
+    sensor: {materialization: change, entering: in-review}
   reviews:
     from: in-review
     to: changes-open
     description: "the reviewer's valves (approve, ask-revision): back to the lead, approved or to revise"
-    sensor: {projection: change, leaving: in-review}
+    sensor: {materialization: change, leaving: in-review}
 
 goals:
   changes-delivered:
@@ -168,7 +168,7 @@ blocks:
     description: the lead, a resident of many sessions (one per change)
     prompt: prompts/lead.md
     resident:
-      items: {projection: change, states: [asked, gathered, revise, approved], with: [parts]}
+      items: {materialization: change, states: [asked, gathered, revise, approved], with: [parts]}
       sessions: {by: item, most: 2, warm: 10s, idle: 2m, keep: 1d}
       handoff: 60000
       gap: 5s
@@ -187,7 +187,7 @@ blocks:
     description: the pool, a resident of many sessions (one per part, at most two at once)
     prompt: prompts/pool.md
     resident:
-      items: {projection: part, states: [open], with: [change]}
+      items: {materialization: part, states: [open], with: [change]}
       sessions: {by: item, most: 2, at-once: 2, warm: 5s, idle: 30s, keep: 1h}
       handoff: 60000
       gap: 5s
@@ -214,7 +214,7 @@ blocks:
     description: the reviewer, a resident of many sessions (one per change), never the lead's
     prompt: prompts/reviewer.md
     resident:
-      items: {projection: change, states: [in-review], with: [parts]}
+      items: {materialization: change, states: [in-review], with: [parts]}
       sessions: {by: item, most: 2, warm: 10s, idle: 2m, keep: 1d}
       handoff: 60000
       gap: 5s
@@ -246,7 +246,7 @@ dashboards:
         fit: true
       - name: Changes
         note: "each change, its state and its parts done; a row opens it, with its parts and the sessions that worked it"
-        query: {model: "all | projection change | items | show id, state, title, parts_done, revisions, verdict | sort id | as table"}
+        query: {model: "all | materialization change | items | show id, state, title, parts_done, revisions, verdict | sort id | as table"}
         on: {click: link}
         draw:
           columns:
@@ -260,7 +260,7 @@ dashboards:
         fit: true
       - name: Parts
         note: "fan-out: each part of a change, what it was asked, and the pool's sessions that wrote it and what they spent; a row opens it: what it wrote, and its session"
-        query: {model: "all | projection part | items | show id, change, state, title, sessions n, cost | sort id | as table"}
+        query: {model: "all | materialization part | items | show id, change, state, title, sessions n, cost | sort id | as table"}
         on: {click: link}
         draw:
           flex: title

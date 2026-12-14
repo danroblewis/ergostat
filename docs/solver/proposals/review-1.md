@@ -30,7 +30,7 @@ section's component, it only narrows one when nothing above it cares.
 
 `/query?q=$system` at 1440 (review/c3/system-1440-full.png, the model's layout, 03:31): the cost chart ("its own 0,
 modelling 0", every point 0) drawn 12 wide and 326 px tall below the fold; its 4-wide renderings convey the same
-takeaways (its own and modelling held steady at 0). The projection page (review/c3/projection-1440-full.png): the
+takeaways (its own and modelling held steady at 0). The materialization page (review/c3/materialization-1440-full.png): the
 same chart 8 wide, 163 px, its sparkline rendering conveying the same.
 
 ## Evidence (after)

@@ -180,7 +180,7 @@ def live(a) -> int:
                   f"searches", flush=True)
         if p.poll() is not None:
             print("ergostat run ended early:\n" + (out / "run.log").read_text()[-3000:])
-        items = subprocess.run([sys.executable, "-m", "ergostat", "--json", "-C", str(sim), "item", "--projection",
+        items = subprocess.run([sys.executable, "-m", "ergostat", "--json", "-C", str(sim), "item", "--materialization",
                                 "ergostat.discovery", "-n", "200"], cwd=sim, env=env, capture_output=True, text=True)
         (out / "findings.json").write_text(items.stdout or json.dumps({"error": items.stderr}))
         said = [f"== {x}\n{x.read_text(errors='replace')[-20000:]}" for x in sorted(work.rglob("*"))

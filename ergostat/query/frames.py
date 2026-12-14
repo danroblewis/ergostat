@@ -72,7 +72,7 @@ def _n(got: dict) -> int:
     not counted), a graph's nodes, a response's frequencies."""
     if got.get("shape") == "graph":
         return len(got["nodes"]["id"])
-    if got.get("shape") == "schema":                   # a projection's fields
+    if got.get("shape") == "schema":                   # a materialization's fields
         return len(got.get("fields") or [])
     if got.get("shape") == "pivot":                    # its leaf rows' measures, as a table's
         k = len(got.get("dims") or [])

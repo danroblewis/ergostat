@@ -1,10 +1,10 @@
-# modelling3: projections, then stocks, flows and control loops, inferred by programs
+# modelling3: materializations, then stocks, flows and control loops, inferred by programs
 
-`modelling3` is modelling2 ([MODELLING2.md](MODELLING2.md): projections inferred from the raw event record by programs,
-no AI, no money) and then the record's **dynamics** on those projections: the stocks the work sits in (counts of objects
+`modelling3` is modelling2 ([MODELLING2.md](MODELLING2.md): materializations inferred from the raw event record by programs,
+no AI, no money) and then the record's **dynamics** on those materializations: the stocks the work sits in (counts of objects
 in a state, and quantities their fields carry), the flows that move it, the **control loops** of your world (a person,
 a program or a rule seen acting on a stock), and the **cascades** (one loop setting another's setpoint). What the model
-can express is drafted into it through ergostat's judge and the change pipeline, exactly as modelling2's projections
+can express is drafted into it through ergostat's judge and the change pipeline, exactly as modelling2's materializations
 are. It is used **instead of** modelling2, never beside it (`check` refuses both: `two-modellings`). The design and
 its parts: [SPEC §12e3a](SPEC.md); the inference: `ergostat/numbers/dyninfer` (stage 1 of the joint structure search,
 [docs/proposals/joint-structure-search.md](proposals/joint-structure-search.md) §14); what the model still cannot say:
@@ -15,7 +15,7 @@ its parts: [SPEC §12e3a](SPEC.md); the inference: `ergostat/numbers/dyninfer` (
 One pass of modelling3, in order. Every step is a program unless you turn the labelling on; everything it finds is
 marked inferred and goes through the judge and the change pipeline like any other change.
 
-1. **Projections from the objects** (modelling2, [MODELLING2.md](MODELLING2.md)). It reads only the identifier
+1. **Materializations from the objects** (modelling2, [MODELLING2.md](MODELLING2.md)). It reads only the identifier
    values in your events, never their names: where each id is born, which events mention it, which ids belong to
    others, aliases (a name beside a uid), composite keys (container plus number) and integer ids. From that come the
    kinds of object, their keys, their states, typed fields and the relations between kinds. Each source's clock is
@@ -44,7 +44,7 @@ marked inferred and goes through the judge and the change pipeline like any othe
      restarted after it is OOM-killed), and against A moved to its object's other records: an act that follows the
      object's activity as often (a bot's push, then its branch deleted; an eviction, then the pod deleted) is a
      sequence the object goes through, a candidate, never drafted.
-   The projections a shape needs are drafted first; the loop waits for them, then is drafted. The judge passes it
+   The materializations a shape needs are drafted first; the loop waits for them, then is drafted. The judge passes it
    when the shapes finder finds the same shape again, as strong, on the record since it was made; it fails when as
    much record as it was found on does not show it.
 6. **A loop is a claim that can be wrong** (`dyninfer/claims.py`): closure (what it moves reaches what it senses), a
@@ -55,12 +55,12 @@ marked inferred and goes through the judge and the change pipeline like any othe
    Splits become Inbox questions.
 
 What this measured, before and after, on every bench, aws-sim (9 seeds) and the held-out records:
-`research/projection-inference/bench/e2e/README.md`, *Integration*.
+`research/materialization-inference/bench/e2e/README.md`, *Integration*.
 
 ## Try it
 
 `examples/modelling3-farm/` is a render farm simulated live and a model with nothing in it but `use: modelling3`:
-`cd examples/modelling3-farm && ergostat run --foreground`, open the page, and watch it find the projection, the stocks
+`cd examples/modelling3-farm && ergostat run --foreground`, open the page, and watch it find the materialization, the stocks
 and flows and the dispatcher's loop (its README says what to expect, when, and where to look; `truth.json` is the
 answer).
 
@@ -82,36 +82,36 @@ and one more:
 | Setting | Default | What it does |
 |---|---|---|
 | `dynamics-events` | 50000 | the newest events of the record the structure finder reads (never the whole record) |
-| `search` | 6000 | the joint structure search's budget each time the structure finder runs, in units of its work, never seconds: a system scored is a unit, the layers of a projection set built are 100 (some fifty builds a pass: the dyn bench's searches converge within it), so a pass stops at the same move however busy the machine is (a replay makes the same model each time); ten minutes of wall time is a ceiling only, never meant to bind; 0 runs stage 1's inference alone |
+| `search` | 6000 | the joint structure search's budget each time the structure finder runs, in units of its work, never seconds: a system scored is a unit, the layers of a materialization set built are 100 (some fifty builds a pass: the dyn bench's searches converge within it), so a pass stops at the same move however busy the machine is (a replay makes the same model each time); ten minutes of wall time is a ceiling only, never meant to bind; 0 runs stage 1's inference alone |
 
 Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or written). Then `ergostat check`.
 
 ## What it does, in plain words
 
-1. **Projections first**, as modelling2 does them, every step unchanged.
-2. **When the projections change, or the world's events have grown by a quarter, or ten minutes after the last pass
+1. **Materializations first**, as modelling2 does them, every step unchanged.
+2. **When the materializations change, or the world's events have grown by a quarter, or ten minutes after the last pass
    once any have come** (`dynamics-due`: ergostat's own events never counted, so a pass's timing does not depend on
    how many blocks ran; the ten minutes keep a slow world's dynamics read, a work queue's few events a minute), the **structure finder**
-   reads the newest events of the world, folds them through your projections (yours and the inferred ones alike) and runs the
+   reads the newest events of the world, folds them through your materializations (yours and the inferred ones alike) and runs the
    **joint structure search** on them ([joint-structure-search.md](proposals/joint-structure-search.md) §16:
    stage 1's layers, then improved a move at a time by one score, at most `search` units of work a pass, 6,000 by
    default; its log line says the work it spent and whether it converged or stopped at the budget. What a pass asks
-   each projection about each event is kept for the next (`modelling3/folds.pickle`, by the projection as written),
+   each materialization about each event is kept for the next (`modelling3/folds.pickle`, by the materialization as written),
    so only the new events are asked; the builds of one pass share each part that reads only what another build has
    alike, a reading against a stock's level, a controller's decisions against a sensor: the same model to the bit),
    which says what they hold: which states things wait in (stocks), how they move (flows, the finished states clouds), which
    numbers are quantities, which families of events are a controller's records (its actions follow them within
    seconds), and whether its decisions follow a stock's level (a loop), out of sample, the same sign in both halves.
-   The search may also add or re-key a projection (a kind of object modelling2 missed, a projection keyed by the
-   wrong root). Each such projection is a draft too (`what: projection`), proposed through modelling2's path
-   (`modelling2.several`, then the judge and the change pipeline, as any projection modelling2 drafts). A re-key is
+   The search may also add or re-key a materialization (a kind of object modelling2 missed, a materialization keyed by the
+   wrong root). Each such materialization is a draft too (`what: materialization`), proposed through modelling2's path
+   (`modelling2.several`, then the judge and the change pipeline, as any materialization modelling2 drafts). A re-key is
    written as a new version beside the old one (`NAME-v2`). Once the new version is verified and nothing reads the
-   old one, modelling2's cleanup retires the old. The search never changes a projection you declared, nor its stocks
+   old one, modelling2's cleanup retires the old. The search never changes a materialization you declared, nor its stocks
    and flows. A loop stage 1 finds on all of the events read (fitted on one half, judged on the other) that the
    search's result lacks is kept: the change that lost it (a re-key taking its controller's family) is left out. A
-   whole number read again and again (a queue's depth, and each decision logging it) never keys a projection: one
+   whole number read again and again (a queue's depth, and each decision logging it) never keys a materialization: one
    read fewer than 20 times is not taken as a name yet, and one that repeats over a small range from nought or one,
-   or moves from reading to reading as a level does, is a level. Stocks and flows on a projection the search proposes wait for it (`waiting`) and are drafted on the
+   or moves from reading to reading as a level does, is a level. Stocks and flows on a materialization the search proposes wait for it (`waiting`) and are drafted on the
    pass after it is written.
    **A loop is a claim that can be wrong** (`dyninfer/claims.py`). Before a loop is drafted it is put to tests,
    and one that fails is said as `unexpressed` ("not a loop: ...") with why, never written:
@@ -120,7 +120,7 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
      still helps beside the sensor's level). Nothing is added to make a loop close; a driver a forward choice of two
      missed is found only when the flow's law is better with it out of sample. A controller that reads something and
      acts on what never reaches it is *open*: feedforward, or a link not yet seen. Where the record holds the lives of
-     objects no projection takes (records naming a new id each time that other records name too: a support desk's
+     objects no materialization takes (records naming a new id each time that other records name too: a support desk's
      tickets with no states found), a loop not shown closed is *untested*, never open: the way back may run through
      what the model does not hold, and its other tests decide;
    - **a timing null**: the whole sensor search that found it (every sensor, lag and subset of its decisions) redone
@@ -147,23 +147,23 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
    - *unexpressed*: the model cannot say it yet, and why (a law that reads its time of day; a quantity read off a gauge);
    - *proposed*, *written* or *turned down*.
 4. **The structure writer** proposes each found one to the judge:
-   - **a projection's stocks and flows**: replayed against persistence on the record after it was made;
+   - **a materialization's stocks and flows**: replayed against persistence on the record after it was made;
    - **an observed loop**: judged on its own claim, held out: its decisions since must keep following the stock it
      senses as they did before (12 decisions at least, a skill of 0.1 against a controller that ignores the level).
    Both then go through the change pipeline (dry run, churn budget, verified later, reverted by policy if they regress).
 
 ## How long it takes
 
-- **Projections**: within minutes of enough events (modelling2's steps, each judged on the events it takes).
-- **Stocks and flows**: proposed as soon as the projections are written, **written no sooner than ten minutes later**:
+- **Materializations**: within minutes of enough events (modelling2's steps, each judged on the events it takes).
+- **Stocks and flows**: proposed as soon as the materializations are written, **written no sooner than ten minutes later**:
   the judge holds each out on the record after it (`improve.hold-out`, 10 minutes) and passes it when its flows replay
   the stocks better than persistence. A stock held at its limit (a pool kept full) barely moves, so persistence is as
   good as anything on it: such a draft is passed on what it claims instead, at the same first look, when replayed from
   its flows alone its stocks follow their record (a scaled error of 0.01 at most), the flows moved, and the model it
   leaves passes the extreme-conditions tests (`judge.conserves`). Flows that count an arrival twice do not conserve,
-  and are never passed so. A projection's stocks drafted whole (every stock the change touches its own) whose stocks
+  and are never passed so. A materialization's stocks drafted whole (every stock the change touches its own) whose stocks
   have not moved in the record held out (or less than any noise) wait for record in which they move, even when the
-  model they leave makes a new finding (`projection-enters-many-times`: a pod's addresses entered two ways): such a
+  model they leave makes a new finding (`materialization-enters-many-times`: a pod's addresses entered two ways): such a
   finding is judged on the record with the rest, not by dropping the change at its first look; one that touches a
   stock the model has (a flow into it counting an arrival twice) is dropped at once when no better, as before. A
   draft whole may be passed on conservation with such a finding: its flows conserving its stocks is the record
@@ -174,15 +174,15 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   a tenth of its controller's period. The farm run ten times faster keeps its rendering stock and its loop.
 - **Loops**: proposed once their stocks and flows are written, and **written after 12 of the controller's decisions**
   follow the stock as their fit said (12 minutes for a controller deciding every minute, an hour for one deciding every
-  five). A stock of a projection whose objects mostly never leave their first state (it gets no stocks: a
+  five). A stock of a materialization whose objects mostly never leave their first state (it gets no stocks: a
   catch-all state entered again and again by another controller's records, the HPA's each minute) is never a loop's
   sensor, nor waited for. The line is fitted, and judged, on the decisions its valves' sources did not cap (a dispatcher admitting
   `min(backlog, 20 - rendering)` says nothing of rendering while the backlog is short), so at the farm's trough it
-  waits for decisions the backlog did not cap. A number a controller's records carry that reads, object by object, a count of a projection's objects
+  waits for decisions the backlog did not cap. A number a controller's records carry that reads, object by object, a count of a materialization's objects
   named alike (a ReplicaSet's `readyReplicas`, the pods of its `app` alive in a state, a pod's DELETED its end, a count that rises and falls:
   tracking that count at each record's instant, as a reading tracks a stock) is what it saw, never its decision; nor is
   one equal, record by record, to the value it is handed (its `status.replicas`). A controller that makes and ends the
-  objects its records name (a ReplicaSet's pods, each carrying its `app`: flows of a projection that make or end its
+  objects its records name (a ReplicaSet's pods, each carrying its `app`: flows of a materialization that make or end its
   objects, their moves within a pass of a record naming the same, and every event of their kind such a move) decides by
   those moves: a pass of one object's moves (within 10 s) is one decision, fitted, drafted and judged on its error
   object by object, the level its own records hold for that object (its `spec.replicas`, held object by object, no
@@ -208,14 +208,14 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   hands on is, object by object, its inner owned loop's setpoint (the ReplicaSets' replicas summed by their `app`,
   within a quarter of it four records in five: a rollout's surge holds old pods and new a while). Its lag is half its
   period and the reading's age when it decides. Its reading is said as an auxiliary: the field added to the kind of
-  event of the projection that takes its records, read by SQL (the mean over its objects), its goal holding it at
+  event of the materialization that takes its records, read by SQL (the mean over its objects), its goal holding it at
   the setpoint and its block setting the inner goal. Its records are found among a catch-all kind's: the records a
-  projection's kind takes that no stateful projection's objects are made of (the pods' Events apart) are a family of
+  materialization's kind takes that no stateful materialization's objects are made of (the pods' Events apart) are a family of
   their own (`-rest`), and its records of one shape (the numbers they carry) are read apart from the rest of that
   family; a list of one map in an event (an HPA's one metric) is read as that map (`[0]`). A controller whose records carry the level it wants (a staffing
   decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
   (an amount its records carry, a dispatcher's `admitted`, is what its valves moved, and stays capped as they are).
-  A loop never waits for a valve of a projection whose stocks the model cannot say (an attribute log): it is drafted
+  A loop never waits for a valve of a materialization whose stocks the model cannot say (an attribute log): it is drafted
   on its other valves. A value a controller's records carry that another family's records set object by object (each
   ReplicaSet carries its Deployment's `spec.replicas`, the HPA moving each) is matched by the words naming each
   object in both (the ReplicaSet's `app` label, the Deployment's name), the setter's record allowed to come up to 30
@@ -236,7 +236,7 @@ Measured on `examples/modelling3-farm` (2026-12-03, live on the host, an hour ea
 README there has the table): with these, both stocks written in 16, 12 and 11 minutes at `--speed` 1, 4 and 10;
 before them, rendering alone in 16 (the backlog not in the hour), both in 29, and none in the hour at 10. The
 dispatcher's loop was written at 39 minutes at speed 1 (none in the hour before); at 4 and 10 it is turned down
-while the projection lacks `job.failed` (its failed jobs stay rendering: the farm's README).
+while the materialization lacks `job.failed` (its failed jobs stay rendering: the farm's README).
 
 Waiting for the judge is not stuck: `structures-proposed` counts what waits, and no goal reads off for it.
 
@@ -253,24 +253,24 @@ ten times over on one model.
 
 ## What it drafts
 
-- **Only lifecycles**: a projection whose "state" is only the kind of its last event (an organisation created, then
+- **Only lifecycles**: a materialization whose "state" is only the kind of its last event (an organisation created, then
   updated again and again: most of its events leave the state as it was), or whose objects mostly never leave their
-  first state, gets no stocks: it is `unexpressed` with why, and its objects are counted by the projection itself.
-  ergostat's own projections (`ergostat.*`) and the template's own parts are never read.
-- **Stocks and flows of a projection**: each state its objects leave is a stock (`{projection, state}`), each move a
+  first state, gets no stocks: it is `unexpressed` with why, and its objects are counted by the materialization itself.
+  ergostat's own materializations (`ergostat.*`) and the template's own parts are never read.
+- **Stocks and flows of a materialization**: each state its objects leave is a stock (`{materialization, state}`), each move a
   flow (the objects entering a state); a finished state is a cloud. A dormant stock (one that fills only when
   something fails) is kept, and said so. An outflow gets an equation (`c + k·stock.X`, per hour) only where dyninfer's
   law reads stock levels alone and its forecast beat persistence held out; otherwise the flow is measured and its law
   is said in its description.
-- **A phase its objects cycle within** (an agent on shift, starting and finishing items): a projection that takes
+- **A phase its objects cycle within** (an agent on shift, starting and finishing items): a materialization that takes
   another kind's lifecycle events because they name its objects (an item started and done, once each item, naming
   the agent who works it, again and again) has states only those events set (the agent's `started`, `done`). They are
   the object's activity within the state it came into by an event of its own (`on`), not stocks of their own: the
   three are one stock (`agent-on-done-started`, sensed `state: [on, done, started]`), entered and left as the
-  projection's own states say (`entering: on, from: called`; a flow for each way in or out where there are several),
+  materialization's own states say (`entering: on, from: called`; a flow for each way in or out where there are several),
   with no flows between them. Drafted as any stocks are, through the judge; where the model already has stocks of its
   states, the phase's flows have clouds at their other ends, so nothing is counted twice.
-- **A quantity an object carries** (units on an open order): a stock sensed by SQL over the projection's view (the
+- **A quantity an object carries** (units on an open order): a stock sensed by SQL over the materialization's view (the
   field summed over its objects in the states that hold it), its flows `sum: FIELD`.
 - **An observed loop** (the dispatcher that fills the pool, the scaler that sets the desired count): no new kind of
   part, the existing ones, all marked `inferred:`:
@@ -301,7 +301,7 @@ ten times over on one model.
   ```
 
 - **A cascade**: the outer controller's external block sets the inner loop's goal (`out: goal.INNER`).
-- **Records and readings** (events no projection reads that are not objects; modelling2 turns them away as such):
+- **Records and readings** (events no materialization reads that are not objects; modelling2 turns them away as such):
   - **records** (an access log's requests, a log's lines: one event an occurrence): a flow counting them an hour into
     their running total (a cumulative stock), both sensed by PromQL over `ergostat_events_total{source, type}` for the
     family:
@@ -329,7 +329,7 @@ ten times over on one model.
 
   All the records and readings a pass finds are one change (each written change supersedes the others waiting, so
   several small ones would take a hold-out each). On aws-sim (3 runs, 30 minutes, the host, AI off) the share of
-  events no projection takes was 0.66 to 0.79 at 25 minutes before (lb.access, helpdesk.views, the metric streams
+  events no materialization takes was 0.66 to 0.79 at 25 minutes before (lb.access, helpdesk.views, the metric streams
   turned away); with them it is 0.70 to 0.90 until the change is written (at about 14 minutes: found at 4, held out
   10), then 0.002 to 0.003.
 
@@ -379,8 +379,8 @@ plausible rules the data does not show (insight wave2-5-4).
 - A law that reads its time of day, its own recent rate, or a sensor delivered late is drafted measured (the model has
   no equation form for them); a quantity read off a gauge is left unexpressed (no sensor sums a field of raw events).
   Both are in [inferred-dynamics-forms.md](proposals/inferred-dynamics-forms.md), for your decision.
-- dyninfer is layered: it cannot fix a wrong projection (the right root), find a loop seen only after a failure, or
-  find a loop whose valves' objects no projection holds (joint-structure-search.md §14). Those are stage 3's.
+- dyninfer is layered: it cannot fix a wrong materialization (the right root), find a loop seen only after a failure, or
+  find a loop whose valves' objects no materialization holds (joint-structure-search.md §14). Those are stage 3's.
 - An outer loop of a cascade is written under your policy as any loop is (`accept: all` writes it; the owner,
   2026-12-05). One on a reading its records carry is judged on its decisions held out; one handed on by value alone
   passes once its records go on (its own decisions are setpoints, judged through its inner loop).

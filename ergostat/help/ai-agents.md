@@ -106,7 +106,7 @@ In words:
 ```
 
 So it can answer its own questions: what feeds a stock, which goal its work serves, what the
-projection's items look like now (`all | projection ticket | states`), what its last runs did. A
+materialization's items look like now (`all | materialization ticket | states`), what its last runs did. A
 block may say which read tools it has instead (`sees: [query, events]`, or `sees: all`); `sees: []`
 gives it none, and then neither the guide nor its place.
 

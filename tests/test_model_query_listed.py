@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from tests.test_model_query import VALUES, ask, chirp  # noqa: F401 (the fixture)
 
-LIST = "chirp | projection task | items | show id, state, cost | as table"
+LIST = "chirp | materialization task | items | show id, state, cost | as table"
 
 
 def ids(got):

@@ -1,6 +1,6 @@
 import { Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type Pair, type YAMLMap, type YAMLSeq } from "yaml";
 
-/* A projection's definition (SPEC §5a), its YAML body read into what the workbench's steps show, and each edit a step
+/* A materialization's definition (SPEC §5a), its YAML body read into what the workbench's steps show, and each edit a step
    makes written back into the text, the rest of it (comments, order, quoting) kept as it was. Pure: no React. */
 
 export interface FieldDef { name: string; type: string; values: string; fold: string; from: string; description: string }
@@ -143,7 +143,7 @@ function rename(m: YAMLMap, from: string, to: string, doc: Document) {
 export const setTop = (text: string, k: "query" | "name" | "time", v: string) =>
   edit(text, (doc, top) => put(doc, top, k, v.trim() ? v : "", ORDER));
 
-/** The projection's key, the names of its fields in order: one written as itself, several as a list, none takes the
+/** The materialization's key, the names of its fields in order: one written as itself, several as a list, none takes the
  *  key out (the events' own item). */
 export const setKey = (text: string, names: string[]) => edit(text, (doc, top) => putKey(doc, top, names));
 

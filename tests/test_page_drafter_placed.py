@@ -19,8 +19,8 @@ def test_what_it_tried_and_why_each_panel_is_where_it_is_are_kept_on_its_questio
     p = project(tmp_path)
     f = scripted(tmp_path, monkeypatch, [
         PLAN,
-        {"try": {"source": "model", "query": "all | projection pr"}},                  # bare: its sections
-        {"try": {"source": "sql", "query": "select id from item_list where projection = 'nope'"}},   # empty
+        {"try": {"source": "model", "query": "all | materialization pr"}},                  # bare: its sections
+        {"try": {"source": "sql", "query": "select id from item_list where materialization = 'nope'"}},   # empty
         {"try": {"source": "sql", "query": COUNT}},
         dashboard({"title": "How many", "source": "sql", "query": COUNT, "kind": "stat", "size": "s", "answers": 1,
                    "why": "the answer above the fold: one number"},
@@ -31,8 +31,8 @@ def test_what_it_tried_and_why_each_panel_is_where_it_is_are_kept_on_its_questio
     said = prompts(f)
     assert "shape slice" in said[2] and "| as table" in said[2]                  # the bare slice's members, as queries
     tried = {t["query"]: t for t in got["tried"]}
-    assert tried["all | projection pr"]["shape"] == "slice" and not tried["all | projection pr"]["kept"]
-    assert tried["select id from item_list where projection = 'nope'"]["why"].startswith("empty")
+    assert tried["all | materialization pr"]["shape"] == "slice" and not tried["all | materialization pr"]["kept"]
+    assert tried["select id from item_list where materialization = 'nope'"]["why"].startswith("empty")
     assert tried[COUNT]["kept"] and tried[COUNT]["why"] == "panel 1: question 1"
     assert tried[GOOD]["kept"] and tried[GOOD]["shape"] == "table" and tried[GOOD]["size"] == "3 rows"
     one, two = got["placed"]

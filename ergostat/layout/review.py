@@ -7,7 +7,7 @@ The checks:
 - **a. most important not first**: a takeaway at or above ``imp_first`` (a stuck goal, a fault, a failing block)
   that the first screen does not convey, with why (no legible rendering conveys it; or the rules that kept its
   panels off);
-- **b. internal on the page**: ergostat's own projection drawn on a system's page;
+- **b. internal on the page**: ergostat's own materialization drawn on a system's page;
 - **c. no data**: a panel drawn whose answer is empty;
 - **d. header contradiction**: what the page's header counts (stuck goals, faults: ``header`` given by the caller)
   that no panel conveys (as a: the header says it, the page does not);
@@ -63,12 +63,12 @@ def review(inst: dict, result: dict, settings: dict, header: dict | None = None)
                     "because": ("no rendering of its panels conveys it at any size (a rendering is missing)" if not conv
                                 else "; ".join(reasons) or "the rules chose other panels"),
                     "panels": groups})
-    # b. ergostat's own projections on a system's page
+    # b. ergostat's own materializations on a system's page
     for g, q in placed.items():
         c = by_id.get(q["candidate"]) or {}
         if c.get("internal"):
             out.append({"check": "b", "severity": "medium", "panel": g,
-                        "finding": f"{g} is ergostat's own projection, drawn on the system's page"})
+                        "finding": f"{g} is ergostat's own materialization, drawn on the system's page"})
     # c. a panel drawn with no data
     for g, q in placed.items():
         c = by_id.get(q["candidate"]) or {}

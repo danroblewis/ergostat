@@ -48,10 +48,10 @@ NARROW = {"name": re.compile(r"[a-z][a-z0-9-]{0,63}"),
 # Data: a name, a count or a time the program reads as data, never runs; a value not ergostat's own may follow one.
 LIB_DATA_FLAGS = frozenset({
     "--conversation", "--query",                     # modelling assistant: an ask's conversation and the page's query
-    "--name", "--projection", "--state", "--done", "--failed", "--stuck", "--flow", "--pinged-flow", "--gave-up-flow",
+    "--name", "--materialization", "--state", "--done", "--failed", "--stuck", "--flow", "--pinged-flow", "--gave-up-flow",
     "--every", "--limit", "--stand-in", "--answer-after", "--window", "--id-field", "--event", "--event-field",
     "--cursor-field", "--path", "--field", "--changes", "--title", "--cron", "--fail", "--say", "--rise", "--cut",
-    "--no-coherence", "--no-extremes", "--mirror", "--position", "--batch-projection", "--states", "--met", "--target", "--min",
+    "--no-coherence", "--no-extremes", "--mirror", "--position", "--batch-materialization", "--states", "--met", "--target", "--min",
     "--threshold", "--side", "--json", "--system", "--investigate", "--fitness", "--eta", "--seed", "--margin",
     "--elite", "--smoothing", "--floor", "--rest-entropy", "--doubt",   # (modelling_crossentropy)
     "--ridge", "--screen", "--audit",   # (modelling_least_squares)
@@ -108,8 +108,8 @@ CLAIMED = {"inferred": (NO, "says ergostat inferred it, which a library may not 
            "formerly": (NO, "says it is a part renamed, which carries another part's record over to it")}
 
 SENSOR = {     # where sensors live: stocks.X.sensor(s), flows.X.sensor(s), auxiliaries.X.sensor(s)
-    "projection": (S, "counts items of a projection from the record ergostat already keeps; runs nothing"),
-    "state": (L, "which states of the projection are counted"),
+    "materialization": (S, "counts items of a materialization from the record ergostat already keeps; runs nothing"),
+    "state": (L, "which states of the materialization are counted"),
     "entering": (S, "a flow counted as items enter this state"),
     "leaving": (S, "a flow counted as items leave this state"),
     "where": (M, "which items are counted, by their fields"),
@@ -140,7 +140,7 @@ DRIVEN = {"driven-by": (one_of(L, LINK, list_of(one_of(S, LINK))), "the causes d
 PROCESS = {"gain": (S, "the loop's process gain"), "time-constant": (S, "its time constant"),
            "dead-time": (S, "its dead time"), "integrating": (S, "an integrating process"),
            "identified": (S, "words on where the numbers came from"), "description": (S, "words shown with it")}
-REL = {"projection": (L, "the projection it names"), "precedence": (S, "it orders the work"), "inverse": (S, "the reverse's name"),
+REL = {"materialization": (L, "the materialization it names"), "precedence": (S, "it orders the work"), "inverse": (S, "the reverse's name"),
        "group": (S, "it groups items"), "description": (S, "words shown with it")}
 BOUND = {"append": (S, "the most values an append keeps")}
 JOIN = {"children": (S, "the relation children name it by"), "all": (L, "the states all must reach"),
@@ -234,7 +234,7 @@ REFUSED_TYPES = {"external": "stands for something acting outside", "judge": "ju
 SOURCE = {k: (T, why) for k, why in (("type", "the kind of source"), ("url", "where it is read from"),
                                      ("token-file", "the file its token is read from"), ("tls", "its certificates"))}
 
-ALLOWED = {"systems": SYSTEM, "projections": ITEM, "parameters": PARAMETER, "auxiliaries": AUXILIARY, "stocks": STOCK,
+ALLOWED = {"systems": SYSTEM, "materializations": ITEM, "parameters": PARAMETER, "auxiliaries": AUXILIARY, "stocks": STOCK,
            "flows": FLOW, "goals": GOAL, "blocks": BLOCK, "uses": USE, "sources": SOURCE}
 REFUSED = {"agents": "who acts, and on which rung", "workspaces": "folders and repositories runs work in",
            "compute": "the machines runs execute on",

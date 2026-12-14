@@ -1,4 +1,4 @@
-"""The inbox's history (SPEC §12o): each thing asked of a person kept as an item of the built-in projection
+"""The inbox's history (SPEC §12o): each thing asked of a person kept as an item of the built-in materialization
 ``ergostat.inbox``, its key the entry's id (``ergostat.inbox/change/ca4c2e9f``). Written where the inbox is worked out
 (``entries.entries``), on a change only: ``ergostat.inbox.asked`` when an entry first appears; when one waiting is gone,
 how it was answered, read from the record of its kind (``approved``, ``denied`` or ``done``, by whoever answered: the
@@ -69,7 +69,7 @@ def answered(p, spec, eid: str, verb: str, by: str, note: str | None = None, n: 
 def how(p, spec, eid: str) -> tuple | None:
     """How an entry that is no longer waiting was answered, read from its kind's record: (verdict, by, note, n, when),
     or None (no one answered it: it was superseded, expired, or answered of itself)."""
-    from ..spec.projections import query
+    from ..spec.materializations import query
     kind, key = eid.split("/", 1)
     if kind == "action":
         from ..actions import record

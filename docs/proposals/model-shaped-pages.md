@@ -52,12 +52,12 @@ model may well land in one grid; a large one in clear groups. Nothing is separat
   subsystem, its stocks); the first says the loose line (`looseLine`), the others `draw.loose: quiet`.
   `DiagramPanel.tsx` draws only that part with the same function, so the two agree.
 - **The cut is per view, not per model.** Dynamics, control and process are each split on their own edges. A stock
-  that a projection counts and a goal holds can fall in one dynamics part and one control part with nothing saying
+  that a materialization counts and a goal holds can fall in one dynamics part and one control part with nothing saying
   they are the same thing; and the charts, tables and stats on the page know nothing of either.
 - **The model's graph exists, once.** `ergostat/modelquery/graph.py` is one directed graph of the model's parts
-  (stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, projection, budget, daemon, system) with
-  edges `flow`, `information`, `signal`, `fills` and `counts`. Projections' associations (item lineage between
-  projections) are read by `modelquery/associations.py`. `modelquery/coupling.py` already measures how coupled two
+  (stock, flow, auxiliary, parameter, sensor, controller, valve, block, goal, materialization, budget, daemon, system) with
+  edges `flow`, `information`, `signal`, `fills` and `counts`. Materializations' associations (item lineage between
+  materializations) are read by `modelquery/associations.py`. `modelquery/coupling.py` already measures how coupled two
   sets of parts are by five signs (`events`, `readings`, `flows`, `stocks`, `explained`).
 - **The solver's panels** (`lib/layout/facts.ts` `factsOf` → `PanelFacts`) carry their component, the answer's
   buckets, the dimensions they split on, the selections they can write (`emits`) and the narrowings they take
@@ -71,11 +71,11 @@ model may well land in one grid; a large one in clear groups. Nothing is separat
   around them) and the YAML's rows.
 - **The candidates** (`ergostat/modelquery/candidates.py`): a system's questions are system-wide (`stocks`: all its
   stocks and auxiliaries as one time chart; `flows`: all its flows; `flows-of`: one dynamics drawing), plus the
-  purpose questions (`purpose`, `purpose-rate`: the projections whose items reach a finished state).
+  purpose questions (`purpose`, `purpose-rate`: the materializations whose items reach a finished state).
 - **The critic** (`ergostat/layout/critic.py`, `ergostat check --layout`): legibility, targets, colour, group gaps,
   reading order, hidden data, as findings that vote or say they do not yet.
 - **Findings as objects** (`ergostat/numbers/findingobjects.py`): what check finds is an object of the built-in
-  projection `ergostat.finding`, keyed `CODE@ABOUT`, with a `source` (`check`, `loops`, `residual`) and the modelling
+  materialization `ergostat.finding`, keyed `CODE@ABOUT`, with a `source` (`check`, `loops`, `residual`) and the modelling
   `request` it raised. This is the route section 8 uses.
 
 ## 3. The model's shape: a scope graph found, never declared
@@ -94,17 +94,17 @@ graph (graph.py), and the overlaps between them:
 | `dynamics:NAME` | stocks, flows, auxiliaries, parameters by `flow` and `information` | a connected component of the stock-and-flow graph |
 | `control:NAME` | goals, controllers, valves, the sensors a controller reads, the plant they measure and set, by `signal` and the plant's `flow` | a connected component holding a goal or a controller |
 | `loop:NAME` | one goal's loop (select.py `goal_loop`) | inside a control part; two loops may share a valve or a stock |
-| `process:NAME` | projections by their relations (declared or inferred: the model's, not the record's), with what each counts | a connected component of projections |
-| `lifecycle:NAME` | one projection and what it counts | inside a process part |
+| `process:NAME` | materializations by their relations (declared or inferred: the model's, not the record's), with what each counts | a connected component of materializations |
+| `lifecycle:NAME` | one materialization and what it counts | inside a process part |
 | `model:NAME` | every link kind but `fills`, and `counts` | a **truly separable** part: no relationship in the model to any other |
 
 Each scope is an element set (node ids) and the truly separable parts it falls in. The **scope graph**: a node a scope,
 an edge between two scopes that share elements, with how many, the Jaccard index and which contains the other. A
 dynamics part and a control part overlap in the stocks a loop holds; a lifecycle and a dynamics part in the stocks a
-projection counts. Relations between panels are read from these overlaps, never from membership in a tree: a panel
+materialization counts. Relations between panels are read from these overlaps, never from membership in a tree: a panel
 about `loop:a` is near a panel about `dynamics:x` in proportion to what they share.
 
-Named from its goal (the first by name), else its main stock (the most wired), else its projection, else its most
+Named from its goal (the first by name), else its main stock (the most wired), else its materialization, else its most
 wired node. A node wired to nothing in a view is loose there (a sensor alone, a valve no controller sets); content
 wired to nothing (a stock, an auxiliary, a goal) is gathered into one last part of the view, `rest`.
 
@@ -115,9 +115,9 @@ more facts of the same kind, each a set of elements, and would join the scope gr
 
 - **Context.** A shared resource that touches everything (the AI budget, a daemon, a system's own node, a block that
   fills roles in two or more parts or in none, a collector wired to nothing, ergostat's own upkeep systems and
-  projections beside a slice that has parts of its own) joins every part to every other and says nothing about how any
+  materializations beside a slice that has parts of its own) joins every part to every other and says nothing about how any
   one of them works. Shown once, beside the parts, never the glue that makes the model one part. Any other node of a
-  hub kind (parameter, auxiliary, projection: a PLACEHOLDER list) whose removal leaves its neighbours in three or more
+  hub kind (parameter, auxiliary, materialization: a PLACEHOLDER list) whose removal leaves its neighbours in three or more
   parts is context too, and said (`hubs`). (Invariant 3: an agent fills roles and is not one; a block filling roles in
   one part goes with that part.)
 - **Blank.** A drawing's part made only of clouds and collectors is not a scope; it is named in the loose line.
@@ -181,7 +181,7 @@ Whether it draws one is the solve's choice, by `load` and `length`.
 ### 4.3 The constraints (hard)
 
 - **No filter link across parts**, except on `time` and on an attribute both parts carry (a field both parts'
-  projections have, a system both are in). In the solver this is one more check where links are made, beside "one
+  materializations have, a system both are in). In the solver this is one more check where links are made, beside "one
   writer per name, no panel reads its own, writers before readers": a link from writer W to reader R is legal only if
   `W.shape.part === R.shape.part`, or its `dim` is `time`, or its `dim` is in both parts' attributes.
 - **Each part owns its selection state.** A name a writer sets is scoped to its part (`picked@PART`), so a selection
@@ -230,7 +230,7 @@ Per loop (control texts' canonical set; Åström and Murray):
 Per chain (Sterman): its **inflow, stock and outflow** on one time axis, rates and level told apart by tone and
 named at their ends.
 
-Per lifecycle (a projection whose items reach a finished state): its **end-state rate** and **open count** (what
+Per lifecycle (a materialization whose items reach a finished state): its **end-state rate** and **open count** (what
 `purpose` and `purpose-rate` already say for the whole system, said per part).
 
 Per part: **one diagram**, of the view that suits it: control for a part made of loops, dynamics for one made of
@@ -289,8 +289,8 @@ look", as `ergostat findings` says now.
 The claim to test: across models of one case, layout quality rises with model quality.
 
 **Benches.** The insight harness (scratchpad `insight/harness`, branch `insight-harness`:
-`research/projection-inference/bench/e2e/fast.py` and `parts.py`), whose per-part grader scores a model against the
-case's truth: projections, keys, states, end states, fields, relations, stocks and flows (precision and recall), loops
+`research/materialization-inference/bench/e2e/fast.py` and `parts.py`), whose per-part grader scores a model against the
+case's truth: materializations, keys, states, end states, fields, relations, stocks and flows (precision and recall), loops
 found and each loop's sensor, valves, sign, lag and setpoint, each 0 to 1. Cases: `farm`, the seven `dyn-*` cases
 (dyngen, known structure) and `aws` (loops only). Where the harness is absent, `e2escore.py` gives the same columns.
 
@@ -299,7 +299,7 @@ found and each loop's sensor, valves, sign, lag and setpoint, each 0 to 1. Cases
 - *natural*: the pipeline's own drafts, by budget and passes (`fast.py run CASE --work W --passes P` for a grid of W
   and P), and the true model at the top;
 - *ablated*: the true model with known defects put in, one kind at a time and at three doses: links removed
-  (`information`, `signal`, an association), two projections merged, a loop's sensor removed, a system boundary moved.
+  (`information`, `signal`, an association), two materializations merged, a loop's sensor removed, a system boundary moved.
 
 **Measures per model.** Its grade (the mean of parts.py's columns, and each column alone). Its page, solved with the
 weights frozen before the run (the Overview, at 1280 and at the medium band's narrowest): the solver's total demerits,

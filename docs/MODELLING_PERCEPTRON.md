@@ -15,7 +15,7 @@ uses:
   modelling:
     use: modelling_perceptron
     with:
-      accept: all                 # write each projection the judge passes, at once
+      accept: all                 # write each materialization the judge passes, at once
       # seed: 0                   # the classifier's draws and orders: the same seed and record, the same steps
       # mistakes: 0.15            # the classifier's error on its kept verdicts that is enough (goal classifier-good)
       # doubt: 0.5                # the doubt band, in standard deviations of margin
@@ -58,7 +58,7 @@ Everything modelling2 shows (its six loops, its stocks, the candidates, fields a
 
 ## How it works, in plain words
 
-Every candidate projection modelling2 drafts is a point of 22 numbers read from it as drafted and from the value
+Every candidate materialization modelling2 drafts is a point of 22 numbers read from it as drafted and from the value
 profiles of its key's fields: how many events and objects it has, events per object, how many kinds of event, states,
 fields, families and links, the key's arity; how distinct, keyable, numeric, recurring and long-lived its key's values
 are. They are standardised (a running mean and variance over every candidate seen). The validator's check (compile
@@ -91,7 +91,7 @@ checked first.
 
 | Iris (`iris_perceptron`) | here |
 |---|---|
-| a flower (4 measurements) | a candidate projection (22 features from its draft and its key's value profiles) |
+| a flower (4 measurements) | a candidate materialization (22 features from its draft and its key's value profiles) |
 | its species, the label | the validator's verdict (validated or rejected): ergostat's own expensive check, never an answer key |
 | the 15 weights, folded from the mistakes | 23 weights (22 and a bias), the averaged ones deciding, kept in modelling2's store |
 | a check of one flower | a check of one candidate by the validator, the perceptron scored against it first |
@@ -107,6 +107,6 @@ on a big one with many candidates it spends the validator where it is unsure. It
 classifier that is wrong about it; `explore`, and the redraft when evidence grows, are the guards. `explore: 1` makes it
 modelling2 with a different order.
 
-The bench method is `research/projection-inference/bench/methods_perceptron.py` (`run`, with `budget_s`, `seed` and
+The bench method is `research/materialization-inference/bench/methods_perceptron.py` (`run`, with `budget_s`, `seed` and
 an anytime `curve(seconds, evaluations, best)`; `best` is its own objective, the share of the events read taken by a
 validated candidate).

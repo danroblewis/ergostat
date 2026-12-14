@@ -2,7 +2,7 @@
 ridge least squares from normal equations kept as folds. The solve is right; a lower degree's sums are a corner of the
 higher's; the regulator raises the degree only while the goal is missed; the screen spares the check only when sure and
 on target, audited by a seeded hash; the template loads, never beside modelling2, and a stream becomes a written
-projection on its own state."""
+materialization on its own state."""
 
 from __future__ import annotations
 
@@ -140,7 +140,7 @@ def test_it_loads_brings_its_parts_and_never_sits_beside_modelling2(tmp_path):
         assert not [str(x) for x in problems if x.level == "error"], w
 
 
-def test_a_stream_becomes_a_written_projection_on_its_own_state(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_on_its_own_state(tmp_path, monkeypatch, capsys):
     from tests.test_modelling2 import again, orders
     p = project(tmp_path)
     orders(p, 40)

@@ -10,7 +10,7 @@ from .load import Problem
 
 
 def within_stock(spec: Spec, b) -> str:
-    """What a block with no output does when the events it says (``on: {emits: [...]}``) move a projection's items
+    """What a block with no output does when the events it says (``on: {emits: [...]}``) move a materialization's items
     between two states one stock's sensor counts together (the fan-in rule's ``change.gathered``: split to gathered,
     both in ``changes-open``): in words, else ``""``."""
     emits = list(getattr(b.on, "emits", None) or []) if b.on is not None else []
@@ -119,7 +119,7 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
         if causes and what:
             ys = " and ".join(causes)
             say("measured-not-caused", f"flow {f.name}: measured as every {what} of {f.target or f.source}, but drawn as "
-                f"caused by {ys}: either measure what {ys} contribute{'s' if len(causes) == 1 else ''} (a projection: sensor, "
+                f"caused by {ys}: either measure what {ys} contribute{'s' if len(causes) == 1 else ''} (a materialization: sensor, "
                 f"with sum: for what each one moved), or say it is any {what} (drop the cause from driven-by)",
                 f.where, f"flow.{f.name}")
     if spec.stocks and not any(b.type == "judge" for b in spec.blocks.values()):
@@ -139,12 +139,12 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
     unsigned(spec, say)
     structure(spec, say)
     leased_state(spec, say)
-    # a projection's state stocks, chained (the record's moves, when there is a record)
+    # a materialization's state stocks, chained (the record's moves, when there is a record)
     from .chains import findings as chained
     chained(spec, say)
     from .equation_checks import findings as numbers
     numbers(spec, say)
-    from .waits import findings as waits  # a projection whose waiting `why` cannot explain (SPEC §5a)
+    from .waits import findings as waits  # a materialization whose waiting `why` cannot explain (SPEC §5a)
     waits(spec, say)
     from .architecture import findings as architecture  # how it is divided into systems: notes (SPEC §12)
     architecture(spec, lambda code, msg, where, about: out.append(Problem("note", msg, where, code, about)))
@@ -233,14 +233,14 @@ def compared_states(tree, field: str) -> list[str]:
 
 
 def leased_state(spec: Spec, say) -> None:
-    """A projection's handler that compares the item's state with a state a block takes its items at: while a run holds
+    """A materialization's handler that compares the item's state with a state a block takes its items at: while a run holds
     the item its state is ``leased`` (SPEC §9.5), so the comparison is false exactly while the work is being done, and
     the run's own event does not move it on (the run ends with the item still leased, it is given back, taken again: a
     loop). ``moves-from:`` says the same thing and reads a leased item as at the state it was taken from."""
     import ast
 
     from .ir import DEAD, LEASED
-    takers: dict[str, dict[str, list[str]]] = {}       # projection → state taken at → the blocks that take there
+    takers: dict[str, dict[str, list[str]]] = {}       # materialization → state taken at → the blocks that take there
     for b in spec.blocks.values():
         if b.takes is not None:
             for s in b.takes.at:
@@ -261,13 +261,13 @@ def leased_state(spec: Spec, say) -> None:
                      if isinstance(n, ast.Constant) and n.value in k.states and n.value not in (*at, LEASED, DEAD)), None)
                 how = f"state: set('{to}') with" if to else "a constant state: set('S'), with"
                 say("compares-leased-state",
-                    f"projection {kname}: events.{ek.name}.{field} compares the item's state with {s!r}, but "
+                    f"materialization {kname}: events.{ek.name}.{field} compares the item's state with {s!r}, but "
                     f"{'block' if ',' not in blocks else 'blocks'} {blocks} take{'s' if ',' not in blocks else ''} its items "
                     f"at {s}, and while a run holds one its state is {LEASED}, not {s}: the comparison is false exactly "
                     f"while the work is done, so the run's own event does not move the item on, the run ends with it "
                     f"still {LEASED}, and it is given back and taken again (a loop). Write {how} moves-from: "
                     f"{{{ek.name}: [{s}]}} instead: it reads a leased item as at the state it was taken from",
-                    ek.where or k.where, f"projection.{kname}")
+                    ek.where or k.where, f"materialization.{kname}")
 
 
 def candidate_of(spec: Spec, name: str):

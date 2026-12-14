@@ -1,25 +1,25 @@
-"""Successive halving over the projection inference's choices (the modelling_halving template; docs/MODELLING_HALVING.md).
+"""Successive halving over the materialization inference's choices (the modelling_halving template; docs/MODELLING_HALVING.md).
 
 The inference (``numbers/projinfer``) makes many choices by fixed thresholds: how strong a key's evidence against
 chance must be (a false discovery rate, a gain), when a key is too coarse, when a field naming another kind's objects
 is a join, when an id inside a message may key a class, when a periodic class is an object reporting its status. Each
-setting of those knobs is a **trial**: a whole way of inferring the record, giving a whole set of projections. A
+setting of those knobs is a **trial**: a whole way of inferring the record, giving a whole set of materializations. A
 bracket draws ``n`` challengers, each the incumbent's setting with a few knobs redrawn (seeded), and runs them as
 successive halving does (Li et al., Hyperband): every challenger infers on a small slice of the sample (``slice``
 events, whole objects chosen by their handle's hash), the best ``1/eta`` are promoted to a slice ``eta`` times larger,
 and so on; most bad settings die cheaply and only survivors are run on many events. The **incumbent** (the setting the
-projections were last inferred with; modelling2's at first) is never stopped by a challenger on a smaller slice: it
+materializations were last inferred with; modelling2's at first) is never stopped by a challenger on a smaller slice: it
 meets the last survivor on the last rung's slice, the same events for both, and is replaced only when the challenger
 beats it there by ``margin`` bits an event.
 
-The score of a trial is the description length of the slice's events under the projections it infers (``score.code``:
+The score of a trial is the description length of the slice's events under the materializations it infers (``score.code``:
 prequential, fitted on the slice's earlier events and scored on its later ones, plus ``score.prior``): every event an
-object of a projection is coded by which object it is, its kind and its values given the object; every other event
+object of a materialization is coded by which object it is, its kind and its values given the object; every other event
 raw. Fewer bits is better. Field names are never read for meaning: only values.
 
 The bracket's size is a stock with a controller: an incumbent that keeps its place has the next bracket open ``eta``
 times fewer challengers, down to none (at rest: the incumbent alone, as modelling2 runs); a challenger that wins, a
-new kind of event, or a drifting projection restore it to ``trials``.
+new kind of event, or a drifting materialization restore it to ``trials``.
 
 Standard library only; deterministic given the seed and the sample."""
 
@@ -172,16 +172,16 @@ def prepare(evs: list[dict], msgs) -> tuple[list[float], list[dict], list[dict]]
 
 def trial(cfg: dict, evs: list[dict], vc, profs, window, msgs) -> dict:
     """The inference run on ``evs`` under setting ``cfg``, and its score: ``{bits, events, prior, per_event,
-    projections, seconds}`` (bits: the prior and the held-out code together; fewer is better)."""
+    materializations, seconds}`` (bits: the prior and the held-out code together; fewer is better)."""
     t0 = time.perf_counter()
     times, rows, evs = prepare(evs, msgs)
     if not rows:
-        return {"bits": 0.0, "events": 0, "prior": 0.0, "per_event": 0.0, "projections": 0, "seconds": 0.0}
+        return {"bits": 0.0, "events": 0, "prior": 0.0, "per_event": 0.0, "materializations": 0, "seconds": 0.0}
     with applied(cfg):
         try:
             res = inf.infer(times, rows, vc, profs or None, window)
         except Exception as e:                            # noqa: BLE001 - a setting that breaks the inference loses
-            return {"bits": math.inf, "events": 0, "prior": 0.0, "per_event": math.inf, "projections": 0,
+            return {"bits": math.inf, "events": 0, "prior": 0.0, "per_event": math.inf, "materializations": 0,
                     "seconds": time.perf_counter() - t0, "error": f"{type(e).__name__}: {e}"[:200]}
         got = score_of(res, rows, times, evs)
     got["seconds"] = round(time.perf_counter() - t0, 3)
@@ -189,12 +189,12 @@ def trial(cfg: dict, evs: list[dict], vc, profs, window, msgs) -> dict:
 
 
 def score_of(res: dict, rows: list[dict], times: list[float], evs: list[dict]) -> dict:
-    """The description length of the events under the inference's projections: each event an object of a projection
+    """The description length of the events under the inference's materializations: each event an object of a materialization
     the candidate finder would draft (a lifecycle, two objects or more) coded as that object's; the rest raw. Every
     event's kind is its family (source and type), the same for every setting, so settings are compared alike."""
     obj: dict[int, tuple] = {}
     n_proj = kinds = named = 0
-    for pj in res.get("projections") or []:
+    for pj in res.get("materializations") or []:
         life = {c for c, v in (pj.get("classes") or {}).items() if not v.get("reading")}
         if not life or pj.get("items", 0) < 2:
             continue
@@ -217,7 +217,7 @@ def score_of(res: dict, rows: list[dict], times: list[float], evs: list[dict]) -
     bits = c["bits"] + prior
     return {"bits": round(bits, 3), "events": c["events"], "prior": round(prior, 2),
             "per_event": round(bits / max(1, c["events"]), 4), "raw": round(c["raw"], 3),
-            "projections": n_proj, "objects": c["objects"]}
+            "materializations": n_proj, "objects": c["objects"]}
 
 
 # ---- the bracket
@@ -300,7 +300,7 @@ def after(state: dict, crowned: dict, trials: int, eta: int) -> None:
 
 
 def wake(state: dict, trials: int, why: str) -> None:
-    """New kinds of event, or a projection drifting: the bracket's size back to ``trials``."""
+    """New kinds of event, or a materialization drifting: the bracket's size back to ``trials``."""
     if int(state.get("challengers", trials)) < trials:
         state["challengers"] = trials
         state["woken"] = why
@@ -313,7 +313,7 @@ def variants(x: dict, evs: list[dict], fitness: float, compiled, validate, eta: 
     """A candidate's variants (full, kinds, nostate, main) as trials: each held on the newest ``first`` of its events,
     the best ``1/eta`` promoted to ``eta`` times as many, to the whole; returns the variants that
     survive (the validator decides among them on all its events, as modelling2's does). ``compiled(text)``: the
-    variant's projection, or None; ``validate(kind, evs, state_path)``: draft.validate's result with its score."""
+    variant's materialization, or None; ``validate(kind, evs, state_path)``: draft.validate's result with its score."""
     texts = {}
     for v, t in (x.get("variants") or {}).items():
         if t not in texts.values():

@@ -1,6 +1,6 @@
 # An SRE's work, invented and generic, with a Supervisor: a resident AI agent the owner talks to, which designs and
 # changes this model through proposals only (docs/proposals/supervisor.md). README.md says what it shows and how to
-# run it. It starts minimal: three collectors, three projections, the owner's notification channel, a judge, and the
+# run it. It starts minimal: three collectors, three materializations, the owner's notification channel, a judge, and the
 # Supervisor. Every loop beyond that is one the owner asked the Supervisor for.
 name: supervisor-sre
 
@@ -24,7 +24,7 @@ daemons:                      # each a collector: started once, its events recor
     run: python3 sim/paging_stream.py --every 3
     description: pages and incidents, simulated
 
-projections:
+materializations:
   thread:
     description: a chat thread in a team's channel, from its first message, with what was said in it and its reactions
     query: type == 'chat.message' or type == 'chat.reaction'

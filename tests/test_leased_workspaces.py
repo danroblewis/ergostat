@@ -24,7 +24,7 @@ PY = sys.executable
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -45,11 +45,11 @@ projections:
     show: [title]
 stocks:
   open-tickets:
-    sensor: {projection: ticket, state: open, every: 5s}
+    sensor: {materialization: ticket, state: open, every: 5s}
 flows:
   closed:
     from: open-tickets
-    sensor: {projection: ticket, entering: done, over: 10m}
+    sensor: {materialization: ticket, entering: done, over: 10m}
 workspaces:
   code:
     repo: product
@@ -67,7 +67,7 @@ blocks:
   dev:
     type: ai
     prompt: "Fix it."
-    takes: {projection: ticket, at: open, to: review}
+    takes: {materialization: ticket, at: open, to: review}
     lease: {ttl: 5m, attempts: 3}
     workspace: code
     tools: [Read, Edit, Bash]

@@ -3,7 +3,7 @@
 many it gets wrong. It does not compare it with its parent: the child's `better` field does, in ergostat.
 
 stdin: the child item. It reads the training flowers from ergostat. stdout: child.scored about it (with its name,
-the child projection's key).
+the child materialization's key).
 """
 from iris_data import fitness, flowers, moved, read_input, say, weights_of
 

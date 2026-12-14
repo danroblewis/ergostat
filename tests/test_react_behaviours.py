@@ -26,12 +26,12 @@ dashboards:
     title: Behaviours
     variables:
       chosen: {values: none, default: none}
-      state: {values: {sql: "select distinct state from item_list where projection = 'ticket' order by state"},
+      state: {values: {sql: "select distinct state from item_list where materialization = 'ticket' order by state"},
               default: all, title: State}
     panels:
       - panel: table
         title: Tickets
-        query: {sql: "select id, state from item_list where projection = 'ticket' order by id"}
+        query: {sql: "select id, state from item_list where materialization = 'ticket' order by id"}
         on: {click: {set: chosen, from: id}}
       - panel: table
         title: The one chosen
@@ -42,10 +42,10 @@ dashboards:
         title: Each
         query: {sql: "select :row as id, 1 as n"}
         draw: {value: n, label: id}
-        repeat: {by: {sql: "select id from item_list where projection = 'ticket' order by id"}}
+        repeat: {by: {sql: "select id from item_list where materialization = 'ticket' order by id"}}
       - panel: table
         title: In state
-        query: {sql: "select count(*) as n from item_list where projection = 'ticket' and state = :row"}
+        query: {sql: "select count(*) as n from item_list where materialization = 'ticket' and state = :row"}
         repeat: $state
       - panel: spans
         title: Its states

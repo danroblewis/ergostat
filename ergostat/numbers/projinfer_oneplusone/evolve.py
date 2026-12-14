@@ -1,4 +1,4 @@
-"""The (1+1) evolution strategy over sets of inferred projections, its step size held by Rechenberg's 1/5 success rule
+"""The (1+1) evolution strategy over sets of inferred materializations, its step size held by Rechenberg's 1/5 success rule
 (as ~/chirp/iris_one_plus_one holds a classifier's: the rule written as an integral controller).
 
 **The genome** is a set of kinds of object: ``{"kinds": [{"fams": {FAMILY: [KEY PATH, ...]}, "state": PATH | None}]}``.
@@ -512,7 +512,7 @@ def seed(s: dict, drafts: dict, result: dict) -> int:
     """The families projinfer's search drafted (modelling2's drafts and its inference ``result``) that the strategy has
     not seen yet, added to the parent as the kinds the search found (each draft's classes, each family its own key
     paths: the joins found); the readings' families remembered and left out. Returns the kinds added."""
-    projs = result.get("projections") or []
+    projs = result.get("materializations") or []
     readings, real = set(), set()
     added = 0
     seen = set(s.get("seen") or [])

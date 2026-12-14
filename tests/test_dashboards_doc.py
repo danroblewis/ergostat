@@ -177,7 +177,7 @@ def test_each_panel_is_answered_by_the_query_api_and_keeps_its_rules(record, blo
 @pytest.mark.parametrize("break_it", [
     lambda c: c["query"][0].update(state="finished"),               # a state the model does not have
     lambda c: c["query"][0].update(source="moves", measure="dwell"),   # a measure the query API does not know
-    lambda c: c["query"][0].update(projection="ticket"),            # a projection the model does not have
+    lambda c: c["query"][0].update(materialization="ticket"),            # a materialization the model does not have
     lambda c: c.update(draw={"style": "wavy"}),                     # a style the time chart does not draw
     lambda c: c.update(draw={"stack": "piled"}),
     lambda c: c.update(draw={"colour": "red"}),                     # an option it does not take

@@ -72,8 +72,8 @@ def cmd() -> list[str]:
     return shlex.split(os.environ.get("ERGOSTAT_CMD", "ergostat"))
 
 
-def items(projection: str) -> list[dict]:
-    got = subprocess.run([*cmd(), "item", "--projection", projection, "--json", "-n", "10000"], capture_output=True, text=True)
+def items(materialization: str) -> list[dict]:
+    got = subprocess.run([*cmd(), "item", "--materialization", materialization, "--json", "-n", "10000"], capture_output=True, text=True)
     try:
         d = json.loads(got.stdout or "[]")
     except ValueError:

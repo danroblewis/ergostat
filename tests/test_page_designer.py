@@ -51,7 +51,7 @@ def asked(p) -> list[dict]:
 
 
 def no_goals(monkeypatch):
-    """Only the projection's pages are due (the template's own goals' pages left out), so a test reads one trigger."""
+    """Only the materialization's pages are due (the template's own goals' pages left out), so a test reads one trigger."""
     monkeypatch.setattr(pg, "nowhere", lambda live, p, spec, _n=pg.nowhere: [
         d for d in _n(live, p, spec) if not d["ask"]["place"].startswith("goal:")])
 
@@ -82,7 +82,7 @@ def test_a_page_where_there_is_none_is_drafted_once_and_saved_by_policy_under_al
     q = its.one(p.events, p.model.spec, next(iter(by)))
     assert q.state == "kept" and q.fields["asked_by"] == "page-designer"
     assert pg.design(Live(p), p, 10)["drafted"] == []         # once each
-    display.reset(p, {"projection": "pr", "role": "list"}, {"at": time.time(), "window": 3600.0})   # Revert
+    display.reset(p, {"materialization": "pr", "role": "list"}, {"at": time.time(), "window": 3600.0})   # Revert
     assert "pr.list" not in again(p).model.spec.dashboards
 
 
@@ -107,11 +107,11 @@ def test_a_page_saved_by_hand_is_never_replaced_beside_it_under_all_proposed_oth
     p = project(tmp_path, accept="all")
     scripted(tmp_path, monkeypatch, [PAGE])
     mine = [{"panel": "stat", "title": "Mine", "query": {"sql": COUNT}}]
-    display.save(p, {"projection": "pr", "role": "list", "panels": mine}, {"at": time.time(), "window": 3600.0})
+    display.save(p, {"materialization": "pr", "role": "list", "panels": mine}, {"at": time.time(), "window": 3600.0})
     p = again(p)
-    assert not [d for d in pg.nowhere(Live(p), p, p.model.spec) if d["ask"]["place"] == "projection:pr"]
-    got = pd.answer(Live(p), p, {"question": "which prs are open", "place": "projection:pr"}, by="page-designer")
-    saved = pg.save(p, got, {"projection": "pr", "role": "list"}, "the list page of every pr item", "one")
+    assert not [d for d in pg.nowhere(Live(p), p, p.model.spec) if d["ask"]["place"] == "materialization:pr"]
+    got = pd.answer(Live(p), p, {"question": "which prs are open", "place": "materialization:pr"}, by="page-designer")
+    saved = pg.save(p, got, {"materialization": "pr", "role": "list"}, "the list page of every pr item", "one")
     p = again(p)
     assert saved["saved"] and saved["at"].startswith("designed-") and saved["beside"]
     assert [x.title for x in p.model.spec.dashboards["pr.list"].panels] == ["Mine"]          # left as it is
@@ -119,10 +119,10 @@ def test_a_page_saved_by_hand_is_never_replaced_beside_it_under_all_proposed_oth
     # without accept: all: proposed, never written
     q = project(tmp_path / "owner")
     scripted(tmp_path / "owner", monkeypatch, [PAGE])
-    display.save(q, {"projection": "pr", "role": "list", "panels": mine}, {"at": time.time(), "window": 3600.0})
+    display.save(q, {"materialization": "pr", "role": "list", "panels": mine}, {"at": time.time(), "window": 3600.0})
     q = again(q)
-    got = pd.answer(Live(q), q, {"question": "which prs are open", "place": "projection:pr"}, by="page-designer")
-    out = pg.save(q, got, {"projection": "pr", "role": "list"}, "the list page of every pr item", "one")
+    got = pd.answer(Live(q), q, {"question": "which prs are open", "place": "materialization:pr"}, by="page-designer")
+    out = pg.save(q, got, {"materialization": "pr", "role": "list"}, "the list page of every pr item", "one")
     assert out["proposed"] and [x.title for x in again(q).model.spec.dashboards["pr.list"].panels] == ["Mine"]
 
 

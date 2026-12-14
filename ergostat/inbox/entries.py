@@ -7,7 +7,7 @@ item: the item's impact sentence and tests, when it has them).
 
 And its card, as fields, never one run-on sentence (``shaped``): ``title`` (one short line), ``waits`` (why it waits,
 one short line), ``details`` (each ``{check, part, says}``, ``says`` whole), ``links`` (each ``{label, link}``; a
-drafted projection's also its ``projection``) and ``buttons`` (each verb ``{verb, label}``, labelled with what it
+drafted materialization's also its ``materialization``) and ``buttons`` (each verb ``{verb, label}``, labelled with what it
 does). The CLI prints them as indented lines and the Inbox draws them; neither cuts what is stored."""
 
 from __future__ import annotations
@@ -189,9 +189,9 @@ def asks(p, b, since: float | None = None, until: float | None = None) -> list[d
     """Each time a person block was asked (``person.asked``) or an advised block advised (``block.advised``): its
     ``seq``, time and data, and when and how it was answered (a person's report; an approval or a denial), by whom. An
     ask a newer one replaced before any answer is ``superseded``: one waits at a time, the newest. Read from the item
-    index's ``asks`` (``projections.asks``)."""
-    from ..spec import projections
-    return projections.asks(p, b.name, b.type == "person", since, until)
+    index's ``asks`` (``materializations.asks``)."""
+    from ..spec import materializations
+    return materializations.asks(p, b.name, b.type == "person", since, until)
 
 
 def _blocks(p, spec, now: float) -> list[dict]:
@@ -226,7 +226,7 @@ def _done_in(spec, b) -> dict:
 
 def _breakers(p, spec, now: float) -> list[dict]:
     """Blocks started by events whose breaker tripped (SPEC §9.3), each waiting for the owner to reset it."""
-    from ..spec.projections import query
+    from ..spec.materializations import query
     out = []
     for b in spec.blocks.values():
         last = query(p, "trigger.tripped,trigger.reset", n=1, item=b.name) if b.on is not None else []
@@ -264,7 +264,7 @@ def offers(p, now: float | None = None) -> dict[str, dict]:
     offer), with when it was offered; and those offered before tests were objects (``steptest.offered`` on the goal)."""
     from ..control import proposals as cp
     from ..spec.ir import STEPTEST
-    from ..spec.projections import query
+    from ..spec.materializations import query
     out = {e["data"]["id"]: {**e["data"], "time": e["time"]} for e in query(p, "steptest.offered", n=50, until=now)
            if e["data"].get("id") and not str(e.get("item") or "").startswith(STEPTEST + "/")}
     for pid, x in cp.steptests(p).items():
@@ -294,11 +294,11 @@ def _steptests(p, spec, now: float) -> list[dict]:
     return out
 
 
-def workbench_link(projection: str, change: str) -> str:
-    """The page's workbench with a drafted projection loaded (``?workbench=NAME&proposal=ID``): the owner may edit it
+def workbench_link(materialization: str, change: str) -> str:
+    """The page's workbench with a drafted materialization loaded (``?workbench=NAME&proposal=ID``): the owner may edit it
     there before saving, or accept the change as it is."""
     from urllib.parse import quote
-    return f"/?workbench={quote(projection)}&proposal={quote(change)}"
+    return f"/?workbench={quote(materialization)}&proposal={quote(change)}"
 
 
 def _changes(p, spec, now: float) -> list[dict]:
@@ -316,7 +316,7 @@ def _changes(p, spec, now: float) -> list[dict]:
              "from": {"name": x.get("made_by") or "ergostat", "rung": x.get("made_by_rung")},
              **({"control": True} if x.get("kind") in ("process", "tuning") else {}),
              **_unserved(spec, x),
-             **({"links": [{"label": f"Open {n} in the workbench", "link": workbench_link(n, x["id"]), "projection": n}
+             **({"links": [{"label": f"Open {n} in the workbench", "link": workbench_link(n, x["id"]), "materialization": n}
                            for n in x["drafted"]]} if x.get("drafted") else {})}
             for x in xs + control_pending(p, spec)]
 
@@ -356,7 +356,7 @@ def _change_details(x: dict) -> list[dict]:
     v = x.get("verdict") or {}
     gs = [{"check": g.get("check") or "", "part": g.get("part") or "", "says": str(g.get("says") or "")}
           for g in (x.get("review") or {}).get("findings") or []]
-    gs += [{"check": g.get("check") or "", "part": g.get("part") or g.get("projection") or "",
+    gs += [{"check": g.get("check") or "", "part": g.get("part") or g.get("materialization") or "",
             "says": str(g.get("says") or "")}
            for g in ((v.get("judged") or v).get("evidence") or {}).get("findings") or [] if g.get("level") != "note"]
     return [g for g in gs if g["says"]]
@@ -390,20 +390,20 @@ def _requests(p, spec, now: float) -> list[dict]:
 
 
 def _events_card(p, spec, r: dict) -> dict:
-    """A held group of events no projection takes: what it is, why it waits (who turned the drafter's draft away, and
+    """A held group of events no materialization takes: what it is, why it waits (who turned the drafter's draft away, and
     how often it tried), what was found (stored on the request; else its latest draft's), where to look (its draft in
     the workbench, the group's events) and the answers: accept the draft as written (the owner overruling the
     reviewer: only one the judge's checks passed), try again, ignore."""
     from ..numbers import requests as rq
     g, n = r.get("group") or {}, int((r.get("unexplained") or {}).get("count") or 0)
-    title = (f"{g['source']}: " if g.get("source") else "") + f"{n:,} {g.get('type') or '?'} events no projection takes"
+    title = (f"{g['source']}: " if g.get("source") else "") + f"{n:,} {g.get('type') or '?'} events no materialization takes"
     d = rq.latest_draft(p, r)
     ok = rq.acceptable(p, r)
     found = r.get("findings") or (d or {}).get("found") or []
     verbs = (["accept"] if ok else []) + (["approve"] if rq.approvable(spec, r) else []) + ["deny"]
     words = {"accept": f"Accept {ok['name']}" if ok else "", "approve": "Try again", "deny": "Ignore"}
     links = ([{"label": f"Open {d['name']} in the workbench", "link": workbench_link(d["name"], d["id"]),
-               "projection": d["name"]}] if d and d.get("name") else []) + [
+               "materialization": d["name"]}] if d and d.get("name") else []) + [
         {"label": "The group's events", "link": _request_link(r)}]
     return {"title": title, "waits": str(r.get("why") or "held for the owner"),
             "details": [{"check": str(x.get("check") or ""), "part": str(x.get("part") or ""),
@@ -417,7 +417,7 @@ def _found(r: dict) -> str | None:
     from ..spec import craft
     f = r.get("facts") or {}
     if r.get("code") == "arrival-not-modelled" and f.get("state") and f.get("stock"):
-        n, one = int(f.get("items") or 0), str(f.get("projection") or "item").split(".")[-1]
+        n, one = int(f.get("items") or 0), str(f.get("materialization") or "item").split(".")[-1]
         return (f"{n} {one if n == 1 else craft.plural(one)} first seen in {f['state']}, but the diagram has no flow "
                 f"into {f['stock']}")
     return None

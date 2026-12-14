@@ -58,7 +58,7 @@ def route_done_states(spec: Spec, kind, items=None, left=None, reached=None) -> 
 
 
 def work_items(p, spec: Spec, text: str | None = None, ids=None) -> list[dict]:
-    """The items of the model's own projections a message can concern: its id, projection, state, fields, and whether it is
+    """The items of the model's own materializations a message can concern: its id, materialization, state, fields, and whether it is
     finished. Every open one; a finished one only when ``text`` names it (its id, or the number in its id) or it is
     among ``ids``. (Every item at all when ``text`` and ``ids`` are both None and there is no item index.) Read from
     the item index: a record of half a million finished items reads only the few it names."""
@@ -72,10 +72,10 @@ def work_items(p, spec: Spec, text: str | None = None, ids=None) -> list[dict]:
 
     def add(it, k, done) -> None:
         fin = bool(it.state and it.state in done)
-        if it.id in seen:              # an id several projections see: finished only when finished in each of them
+        if it.id in seen:              # an id several materializations see: finished only when finished in each of them
             seen[it.id]["finished"] = seen[it.id]["finished"] and fin
             return
-        seen[it.id] = {"id": it.id, "projection": k.name, "state": it.state, "fields": it.fields, "last": it.last,
+        seen[it.id] = {"id": it.id, "materialization": k.name, "state": it.state, "fields": it.fields, "last": it.last,
                        "entered": it.entered, "finished": fin}
         out.append(seen[it.id])
     for name, k in spec.items.items():
@@ -107,10 +107,10 @@ def _every_work_item(p, spec: Spec) -> list[dict]:
         done = route_done_states(spec, k, got)
         for it in got:
             fin = bool(it.state and it.state in done)
-            if it.id in out:           # (as ``work_items``: finished only when finished in each projection)
+            if it.id in out:           # (as ``work_items``: finished only when finished in each materialization)
                 out[it.id]["finished"] = out[it.id]["finished"] and fin
                 continue
-            out[it.id] = {"id": it.id, "projection": name, "state": it.state, "fields": it.fields, "last": it.last,
+            out[it.id] = {"id": it.id, "materialization": name, "state": it.state, "fields": it.fields, "last": it.last,
                           "entered": it.entered, "finished": fin}
     return list(out.values())
 
@@ -166,7 +166,7 @@ def holder_of(p, spec: Spec, item: str) -> tuple[str, str] | None:
         it = its.one(p.events, spec, item, SESSION)
         role = (it.fields.get("role") if it is not None else None)
         return (role, item) if any(b.name == role for b in blocks) and it.fields.get("slot") else None
-    if not any(spec.items[b.resident.projection].matches(item) for b in blocks if b.resident.projection in spec.items):
+    if not any(spec.items[b.resident.materialization].matches(item) for b in blocks if b.resident.materialization in spec.items):
         return None
     _, _, got = its.in_states(p.events, spec, SESSION, ["running"], items=True)
     for s in got:
@@ -255,18 +255,18 @@ def _words(v) -> set[str]:
 def standin(spec: Spec, text: str, items: list[dict], runs: list[dict]) -> tuple[list[str], str]:
     """ergostat's free classifier: the open items scored by the words they share with the message. Their kind's name
     (or its plural, or each of its words) +2; the number in their id +3; each word of their shown fields (and title)
-    +1, at most 3, other projections' names aside (a note that says "review" is not a review). Finished items only when
+    +1, at most 3, other materializations' names aside (a note that says "review" is not a review). Finished items only when
     their number is said. The best scores of 2 or more win, open items first, then those being worked on now, then
     the newest; at most ``MOST``. Returns the items and why."""
     words = words_of(text)
     nums = set(re.findall(r"\b\d{2,}\b", text))
     busy = {i for r in runs for i in r["items"]}
-    kind_words = {w for k in spec.items for w in (k, k + "s", *k.split("-"))}   # a projection's name counts for its own items
+    kind_words = {w for k in spec.items for w in (k, k + "s", *k.split("-"))}   # a materialization's name counts for its own items
     scored = []
     for it in items:
-        if it["projection"] in OWN_KINDS:
+        if it["materialization"] in OWN_KINDS:
             continue
-        k = spec.items[it["projection"]]
+        k = spec.items[it["materialization"]]
         tail = it["id"].rsplit("/", 1)[-1]
         numbered = tail in nums or any(n in re.findall(r"\d+", tail) for n in nums)
         if it["finished"] and not numbered:             # finished work only when its number is said
@@ -275,7 +275,7 @@ def standin(spec: Spec, text: str, items: list[dict], runs: list[dict]) -> tuple
         names = {k.name, k.name + "s", *k.name.split("-")} - STOP
         if names & words:
             score += 2
-            why.append(f"its projection, {k.name}")
+            why.append(f"its materialization, {k.name}")
         if numbered:
             score += 3
             why.append(f"its number, {tail}")
@@ -289,7 +289,7 @@ def standin(spec: Spec, text: str, items: list[dict], runs: list[dict]) -> tuple
         if score >= 2:
             scored.append((score, not it["finished"], it["id"] in busy, it["last"], it["id"], why))
     if not scored:
-        return [], "no open item shares its words (its projection's name, its number, its fields)"
+        return [], "no open item shares its words (its materialization's name, its number, its fields)"
     scored.sort(reverse=True)
     best = scored[0][0]
     top = [x for x in scored if x[0] == best][:MOST]

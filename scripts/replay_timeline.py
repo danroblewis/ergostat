@@ -4,7 +4,7 @@ run --replay) or a live run's, so the two can be set side by side (docs/DEVELOPM
 
     ERGOSTAT_HOME=... python scripts/replay_timeline.py -C DIR [--source farm-feed] [--json]
 
-Each line: the minute, then what happened: a projection drafted (``ergostat.candidate.*``), a structure found,
+Each line: the minute, then what happened: a materialization drafted (``ergostat.candidate.*``), a structure found,
 proposed, unexpressed (``ergostat.structure.*``), a model change made, tested, passed, failed, accepted (written) or
 turned down (``ergostat.model-change.*``). The summary at the end: the first minute each milestone was reached."""
 
@@ -51,7 +51,7 @@ def timeline(evs: list[dict], source: str | None = None) -> dict:
             if t.endswith(".proposed"):
                 first(f"{what} proposed", e["time"])
         elif t == "ergostat.candidate.written":
-            rows.append((m, "written", f"projection {d.get('name') or e.get('item')}", ""))
+            rows.append((m, "written", f"materialization {d.get('name') or e.get('item')}", ""))
         else:
             state = t.rsplit(".", 1)[1]
             title = d.get("title") or changes.get(e.get("item") or "", "")
@@ -61,7 +61,7 @@ def timeline(evs: list[dict], source: str | None = None) -> dict:
             verdict = d.get("verdict") if isinstance(d.get("verdict"), dict) else {}
             rows.append((m, f"change {state}", str(what)[:80], str(verdict.get("why") or d.get("why") or "")[:160]))
             if state == "accepted":
-                kind = "projection" if "projection" in str(what) and "stocks" not in str(what) else str(what)
+                kind = "materialization" if "materialization" in str(what) and "stocks" not in str(what) else str(what)
                 first(f"{kind} written", e["time"])
                 if "stocks" in str(what):
                     firsts["stocks written"] = firsts.get("stocks written", 0) + 1

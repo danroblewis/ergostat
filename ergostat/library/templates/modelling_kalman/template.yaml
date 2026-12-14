@@ -1,7 +1,7 @@
 template: modelling_kalman
 once: true
 internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
-description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, each candidate decided by a Kalman filter - its structural parameters (fitness, violations, whole lifecycles, bits saved) a state estimated with its uncertainty trace(P) on every batch of new events, an outlier batch gated out, a sustained innovation followed as drift, written once its uncertainty is under a goal. Use it instead of modelling or modelling2, not beside them.
+description: Materializations inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, each candidate decided by a Kalman filter - its structural parameters (fitness, violations, whole lifecycles, bits saved) a state estimated with its uncertainty trace(P) on every batch of new events, an outlier batch gated out, a sustained innovation followed as drift, written once its uncertainty is under a goal. Use it instead of modelling or modelling2, not beside them.
 reading: |
   System dynamics: as modelling2's (docs/MODELLING2.md), on a store of its own (<state>/modelling_kalman): the record's
   new events folded into counters and a bounded sample (fields-waiting), fields profiled, families' keys searched
@@ -10,7 +10,7 @@ reading: |
   Each folded candidate carries a state of four structural parameters (fit: the share of the events it reads taken
   with a key; clean: one less its violation share; whole: one less the share of its objects breaking a lifecycle
   constraint; saved: the bits an event it saves on held-out time) and their variances P. On every batch of newly
-  sampled events of its families (20 at least) its projection is folded over the batch and the four measured, the
+  sampled events of its families (20 at least) its materialization is folded over the batch and the four measured, the
   measurement's noise from the batch's size times measurement-noise; predict adds process-noise to P (a random walk,
   so the estimate follows slow drift), update moves the estimate by the gain P/(P+R) times the innovation. The
   innovation is gated: its normalised square over the gate's chi-square quantile is an outlier batch, not learned
@@ -31,7 +31,7 @@ example: |
     modelling:
       use: modelling_kalman
       with:
-        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        accept: all                   # write each materialization the judge passes (else it waits for you in the Inbox)
         # uncertainty: 0.01           # trace(P) a candidate's estimate must be under before it is decided
         # process-noise: 0.0001       # Q: the variance a share may drift a batch
         # measurement-noise: 1        # R's scale over a batch's binomial variance
@@ -56,13 +56,13 @@ params:
     default: 3
     min: 0
     max: 100
-    description: windows (each the judge's hold-out) a change that modifies, splits, merges, re-keys or deletes a projection folds the live events in shadow, beside the projections as they are, each simulated, before it may be written
+    description: windows (each the judge's hold-out) a change that modifies, splits, merges, re-keys or deletes a materialization folds the live events in shadow, beside the materializations as they are, each simulated, before it may be written
   shadow-additive:
     type: integer
     default: 0
     min: 0
     max: 100
-    description: windows in shadow for an additive change (a new projection, a repair that keeps all the old one read); none by default, as the judge judged it on the events it takes
+    description: windows in shadow for an additive change (a new materialization, a repair that keeps all the old one read); none by default, as the judge judged it on the events it takes
   verify-windows:
     type: integer
     default: 3
@@ -71,19 +71,19 @@ params:
     description: windows of record after a change was written before it is verified (replayed beside the model with it undone); a regressed one is reverted by policy under accept all when everything it touched was inferred, else its undoing waits in the Inbox
   accept:
     type: any
-    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling_kalman drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+    description: 'who writes a materialization the judge passed: owner (the default: it waits for you in the Inbox, as a drafted materialization does), auto (structure: auto writes what modelling_kalman drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
   fitness:
     type: number
     default: 0.95
     min: 0.5
     max: 1
-    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+    description: the least share of a candidate's sampled events its drafted materialization must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
   coverage:
     type: number
     default: 0.05
     min: 0
     max: 1
-    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+    description: 'the share of the events read that may stay unexplained (no materialization takes them): the goal events-covered holds unexplained-share at or under it'
   backfill:
     type: integer
     default: 100000
@@ -133,13 +133,13 @@ params:
     default: 60
     min: 5
     max: 600
-    description: 'stage 2: the seconds of CPU one search of a projection''s states may take (the structure finder, sdlab''s kalman_lna, vendored; it needs the optional extra: uv tool install ''ergostat[discover]'', and without it does not run)'
+    description: 'stage 2: the seconds of CPU one search of a materialization''s states may take (the structure finder, sdlab''s kalman_lna, vendored; it needs the optional extra: uv tool install ''ergostat[discover]'', and without it does not run)'
   flows-points:
     type: integer
     default: 120
     min: 50
     max: 1000
-    description: 'stage 2: the steps of the grid a projection''s states are counted on, over the sample''s span'
+    description: 'stage 2: the steps of the grid a materialization''s states are counted on, over the sample''s span'
   flows-every:
     type: duration
     default: 10m
@@ -147,16 +147,16 @@ params:
 stocks:
   changes-in-shadow:
     unit: changes
-    description: changes to the structure the judge passed, folding live events beside the projections as they are, window by window, before they may be written
+    description: changes to the structure the judge passed, folding live events beside the materializations as they are, window by window, before they may be written
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: shadow
       every: ${every}
   changes-ready:
     unit: changes
     description: changes simulated in shadow and dry-run on the whole model, waiting to be written (the judge writes them within the churn budget)
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: [simulated, ready]
       every: ${every}
   changes-written:
@@ -164,7 +164,7 @@ stocks:
     cumulative: true
     description: changes to the structure written through the pipeline (then verified), a running total
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: [written, verified]
       every: ${every}
   changes-reverted:
@@ -172,7 +172,7 @@ stocks:
     cumulative: true
     description: written changes that regressed and were reverted by policy, a running total
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: reverted
       every: ${every}
   fields-waiting:
@@ -190,47 +190,47 @@ stocks:
       every: ${every}
   candidates-folded:
     unit: candidates
-    description: candidate projections drafted and folded, waiting to be validated on the sample
+    description: candidate materializations drafted and folded, waiting to be validated on the sample
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       state: [suspected, keyed, folded]
       every: ${every}
   candidates-validated:
     unit: candidates
-    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    description: candidate materializations validated, waiting to be written (with the judge, or for you)
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       state: validated
       every: ${every}
   candidates-written:
     unit: candidates
     cumulative: true
-    description: candidate projections written into the model (inferred), a running total
+    description: candidate materializations written into the model (inferred), a running total
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       state: written
       every: ${every}
   unexplained-events:
     unit: events
-    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    description: events read that no materialization takes (ergostat's own, a materialization's published ones and the ignored left out)
     items:
-      projection: ergostat.unexplained
+      materialization: ergostat.unexplained
       state: [unexplained, judging, reviewing, sent-back, waiting, held]
     sensor:
       run: ${lib} modelling_kalman unexplained --backfill ${backfill}
       every: 1m
-      description: the record's new events read for what no projection takes
+      description: the record's new events read for what no materialization takes
   violations:
     unit: violations
-    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    description: violations the written materializations have on the newest sampled events (no key, refusals, rare transitions, splits)
     sensor:
       run: ${lib} modelling_kalman violations
       every: 1m
-  projections-drifting:
+  materializations-drifting:
     unit: candidates
-    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    description: written materializations whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       state: drifting
       every: 1m
   uncertainty:
@@ -239,17 +239,17 @@ stocks:
     sensor:
       run: ${lib} modelling_kalman uncertainty
       every: ${every}
-  projections-unsearched:
-    unit: projections
-    description: 'stage 2: written projections with states whose events are new, or grown by a quarter, since their states were searched for stocks and flows (none while the structure finder''s extra is not installed)'
+  materializations-unsearched:
+    unit: materializations
+    description: 'stage 2: written materializations with states whose events are new, or grown by a quarter, since their states were searched for stocks and flows (none while the structure finder''s extra is not installed)'
     sensor:
       run: ${lib} modelling_kalman flows-due
       every: ${flows-every}
   structure-found:
     unit: findings
-    description: 'stage 2: what the flow finder found in the written projections'' states over time and still finds (flows between states, a hidden stock, a drift): items of ergostat.discovery, inferred'
+    description: 'stage 2: what the flow finder found in the written materializations'' states over time and still finds (flows between states, a hidden stock, a drift): items of ergostat.discovery, inferred'
     sensor:
-      projection: ergostat.discovery
+      materialization: ergostat.discovery
       state: [found, still-found]
       every: ${flows-every}
 auxiliaries:
@@ -269,7 +269,7 @@ auxiliaries:
       every: ${every}
   unexplained-share:
     unit: "1"
-    description: the share of the events read that no projection takes
+    description: the share of the events read that no materialization takes
     driven-by: [+stock.unexplained-events]
     sensor:
       run: ${lib} modelling_kalman coverage
@@ -279,7 +279,7 @@ flows:
     to: changes-in-shadow
     description: changes the judge passed going into shadow
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: shadow
       over: 10m
   changes-simulated:
@@ -288,14 +288,14 @@ flows:
     function: simulate
     description: changes through their windows in shadow, none failed, and through the dry run
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: ready
       over: 10m
   changes-turned-down:
     from: changes-in-shadow
-    description: changes failed in shadow (a window simulated worse than the projections as they are)
+    description: changes failed in shadow (a window simulated worse than the materializations as they are)
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: failed
       over: 10m
   changes-landed:
@@ -304,7 +304,7 @@ flows:
     function: write
     description: ready changes written by the judge within the churn budget
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: written
       over: 10m
   changes-undone:
@@ -313,14 +313,14 @@ flows:
     function: check
     description: written changes verified regressed and reverted by policy
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: reverted
       over: 10m
   candidates-drafted:
     to: candidates-folded
-    description: candidate projections drafted by the candidate finder
+    description: candidate materializations drafted by the candidate finder
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: folded
       over: 10m
   candidates-passed:
@@ -328,23 +328,23 @@ flows:
     to: candidates-validated
     description: candidates the estimator validated (settled and passing)
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: validated
       over: 10m
   candidates-turned-away:
     from: candidates-folded
     description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: rejected
       over: 10m
-  projections-written:
+  materializations-written:
     from: candidates-validated
     to: candidates-written
     function: write
     description: validated candidates written into the model through the judge
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: written
       over: 10m
   evidence-arrived:
@@ -369,17 +369,17 @@ flows:
     sensor: {changes: falls, over: 10m, every: "${every}"}
   unexplained-arrived:
     to: unexplained-events
-    description: events arriving that no projection takes (the stock's rises)
+    description: events arriving that no materialization takes (the stock's rises)
     sensor: {changes: rises, over: 10m, every: 1m}
   events-taken:
     from: unexplained-events
     function: write
-    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    description: unexplained events a written materialization takes as it is written (each change's explained, as the judge counted it)
     driven-by:
       - +stock.unexplained-events
-      - {cause: +flow.projections-written, instant: true}
+      - {cause: +flow.materializations-written, instant: true}
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: accepted
       sum: explained
       over: 10m
@@ -387,18 +387,18 @@ flows:
     to: violations
     description: violations found on the newest events (the stock's rises)
     sensor: {changes: rises, over: 10m, every: 1m}
-  projections-healed:
-    from: projections-drifting
+  materializations-healed:
+    from: materializations-drifting
     function: check
-    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    description: drifting materializations repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: healed
       over: 10m
   drift-mended:
     from: violations
     function: check
-    description: violations gone as drifting projections are drafted again (the stock's falls)
+    description: violations gone as drifting materializations are drafted again (the stock's falls)
     driven-by: +stock.violations
     sensor: {changes: falls, over: 10m, every: 1m}
   uncertainty-added:
@@ -411,28 +411,28 @@ flows:
     description: uncertainty drained by each batch's evidence, and by candidates decided (the stock's falls)
     driven-by: +stock.uncertainty
     sensor: {changes: falls, over: 10m, every: "${every}"}
-  projections-grown:
-    to: projections-unsearched
-    description: written projections whose events grew by a quarter since their states were searched (the stock's rises)
+  materializations-grown:
+    to: materializations-unsearched
+    description: written materializations whose events grew by a quarter since their states were searched (the stock's rises)
     sensor: {changes: rises, over: 1h, every: "${flows-every}"}
-  projections-searched:
-    from: projections-unsearched
+  materializations-searched:
+    from: materializations-unsearched
     function: search
-    description: written projections whose states were searched for stocks and flows (the stock's falls)
-    driven-by: +stock.projections-unsearched
+    description: written materializations whose states were searched for stocks and flows (the stock's falls)
+    driven-by: +stock.materializations-unsearched
     sensor: {changes: falls, over: 1h, every: "${flows-every}"}
   structure-findings:
     to: structure-found
-    description: stocks and flows found in the projections' states (new findings)
+    description: stocks and flows found in the materializations' states (new findings)
     sensor:
-      projection: ergostat.discovery
+      materialization: ergostat.discovery
       entering: found
       over: 1h
   structure-gone:
     from: structure-found
     description: findings a newer search no longer finds
     sensor:
-      projection: ergostat.discovery
+      materialization: ergostat.discovery
       entering: gone
       over: 1h
 goals:
@@ -473,17 +473,17 @@ goals:
     stock: violations
     hold: "<= 0"
     tolerance: 0
-    description: the written projections hold on the newest events
+    description: the written materializations hold on the newest events
   flows-searched:
-    stock: projections-unsearched
+    stock: materializations-unsearched
     hold: "<= 0"
     tolerance: 0
-    description: 'stage 2: every written projection''s states searched for stocks and flows since its events last grew by a quarter'
+    description: 'stage 2: every written materialization''s states searched for stocks and flows since its events last grew by a quarter'
 blocks:
   change-pipeline:
     type: program
     function: simulate
-    description: the change pipeline - each change the judge passed folded in shadow beside the projections as they are, window by window, simulated (one window worse fails it), then dry-run on the whole model (refused, never written) to ready; the judge writes a ready one within the churn budget; each written one verified later, a regressed one reverted by policy (accept all, inferred) or its undoing put in the Inbox
+    description: the change pipeline - each change the judge passed folded in shadow beside the materializations as they are, window by window, simulated (one window worse fails it), then dry-run on the whole model (refused, never written) to ready; the judge writes a ready one within the churn budget; each written one verified later, a regressed one reverted by policy (accept all, inferred) or its undoing put in the Inbox
     goal: changes-through
     run: ${lib} modelling_kalman changes
     every: 1m
@@ -503,7 +503,7 @@ blocks:
   key-finder:
     type: program
     function: key
-    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, materializations) and writes each class's key as ergostat.key
     goal: keys-searched
     run: ${lib} modelling_kalman keys --fitness ${fitness} --process-noise ${process-noise} --measurement-noise ${measurement-noise} --gate ${gate} --drift-after ${drift-after} --settle ${uncertainty}
     every: ${every}
@@ -513,7 +513,7 @@ blocks:
   candidate-finder:
     type: program
     function: draft
-    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    description: drafts each inferred materialization as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's materializations
     goal: events-covered
     run: ${lib} modelling_kalman candidates
     every: ${every}
@@ -533,17 +533,17 @@ blocks:
   candidate-writer:
     type: program
     function: propose
-    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    description: proposes each validated candidate as a change to the materializations citing the unexplained events it takes; the judge decides and writes
     goal: candidates-placed
     run: ${lib} modelling_kalman write
     every: ${every}
     timeout: 5m
     in: +stock.candidates-validated
-    out: flow.projections-written
+    out: flow.materializations-written
   drift-checker:
     type: program
     function: check
-    description: the Kalman filter on the written projections (a settled estimate that stops passing is drifting), then the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    description: the Kalman filter on the written materializations (a settled estimate that stops passing is drifting), then the healer - holds the written materializations against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
     goal: no-drift
     run: ${lib} modelling_kalman drift --fitness ${fitness} --process-noise ${process-noise} --measurement-noise ${measurement-noise} --gate ${gate} --drift-after ${drift-after} --settle ${uncertainty}
     every: 1m
@@ -551,7 +551,7 @@ blocks:
     in: +stock.violations
     out: flow.drift-mended
   judge:
-    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted materialization judged on the events it takes
     function: test
     every: ${every}
     accept: ${accept}
@@ -560,10 +560,10 @@ blocks:
   flow-finder:
     type: program
     function: search
-    description: 'stage 2: each due written projection''s objects counted in each state over time (a stock a state), searched by the structure finder (sdlab''s kalman_lna, vendored, a program of its own; no AI, no money) for the flows between them, a hidden stock, a drift; each finding an item of ergostat.discovery (inferred), each strong, stable flow proposed to the judge as the two states'' stocks and the flow between them, each measured from the projection'
+    description: 'stage 2: each due written materialization''s objects counted in each state over time (a stock a state), searched by the structure finder (sdlab''s kalman_lna, vendored, a program of its own; no AI, no money) for the flows between them, a hidden stock, a drift; each finding an item of ergostat.discovery (inferred), each strong, stable flow proposed to the judge as the two states'' stocks and the flow between them, each measured from the materialization'
     goal: flows-searched
     run: ${lib} modelling_kalman flows --budget ${flows-budget} --points ${flows-points}
     every: ${flows-every}
     timeout: 15m
-    in: +stock.projections-unsearched
-    out: flow.projections-searched
+    in: +stock.materializations-unsearched
+    out: flow.materializations-searched

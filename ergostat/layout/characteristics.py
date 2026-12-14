@@ -469,7 +469,7 @@ def _drawing(a: dict, shape: str) -> dict:
     if shape == "control":
         out["rows"] = len(a.get("rows") or []) if isinstance(a.get("rows"), list) else 0
     if shape == "process":
-        out["projections"] = len(a.get("projections") or [])
+        out["materializations"] = len(a.get("materializations") or [])
     if isinstance(a.get("drawn"), dict):                  # (its drawing as the page laid it out: drawnSize.ts w h rw rh)
         out["drawn"] = {k: a["drawn"][k] for k in ("w", "h", "rw", "rh") if isinstance(a["drawn"].get(k), int | float)}
     return out

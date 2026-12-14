@@ -54,7 +54,7 @@ class Finding:
     facts: dict = field(default_factory=dict)        # what it found, as values (the Inbox says it in plain words)
 
     def as_dict(self) -> dict:
-        return {**({"facts": self.facts} if self.facts else {}), "pair": self.pair, "code": self.code, "projection": self.kind, "about": self.about, "id": f"{self.code}@{self.about}",
+        return {**({"facts": self.facts} if self.facts else {}), "pair": self.pair, "code": self.code, "materialization": self.kind, "about": self.about, "id": f"{self.code}@{self.about}",
                 "message": self.message, "fix": self.fix, "links": self.links, "level": self.level,
                 "file": str(self.where.file) if self.where else None, "line": self.where.line if self.where else None}
 
@@ -76,8 +76,8 @@ class Score:
 
 
 def goal_read(spec) -> set[str]:
-    """The projections a goal reads: those whose items a sensor of a goal's part counts or measures (its stock, flow or
-    auxiliary, ``items: {kind: K}``). Only these are asked for a chain (``projection-not-chained``): a goal first, then
+    """The materializations a goal reads: those whose items a sensor of a goal's part counts or measures (its stock, flow or
+    auxiliary, ``items: {kind: K}``). Only these are asked for a chain (``materialization-not-chained``): a goal first, then
     the chain it needs (docs/proposals/associations.md section 5)."""
     out: set[str] = set()
     for g in (getattr(spec, "goals", None) or {}).values():
@@ -88,7 +88,7 @@ def goal_read(spec) -> set[str]:
             items = getattr(x, "items", None)
             if isinstance(items, dict) and items.get("kind"):
                 out.add(str(items["kind"]))
-            q = getattr(x, "query", None)               # (a goal on a query: the projections its text names, by
+            q = getattr(x, "query", None)               # (a goal on a query: the materializations its text names, by
             text = str(q.get("sql") or q.get("promql") or "") if isinstance(q, dict) else str(q or "")   # name or view)
             if text:
                 import re
@@ -293,7 +293,7 @@ def compare(spec, events, since: float | None = None, until: float | None = None
     by: dict[str, dict[tuple, Counter]] = {k: {} for k in state_kinds}
     items: dict[str, set] = {k: set() for k in state_kinds}
     # an arrival whose first event moved it on at once: the states it passed through on the way (the item index and
-    # every sensor count it arriving in the projection's first state and moving on, on that one event)
+    # every sensor count it arriving in the materialization's first state and moving on, on that one event)
     via: dict[str, dict[str, set]] = {k: {} for k in state_kinds}
     initial: dict[str, Counter] = {k: Counter() for k in state_kinds}   # there when the record began: not arrivals
     starts = {k: _record_start(events, spec, k) for k in state_kinds} if w is not None else {}
@@ -362,8 +362,8 @@ def compare(spec, events, since: float | None = None, until: float | None = None
             if waits and waits <= set(stocked):
                 pass                                    # one state where they wait, and its stock: as chained as it can be
             elif need is None and n_moves:
-                found.append(Finding("process-dynamics", "projection-not-chained", k, f"projections.{k}",
-                                     f"projection {k}: {n_moves} moves of {n_items} items in the window, but "
+                found.append(Finding("process-dynamics", "materialization-not-chained", k, f"materializations.{k}",
+                                     f"materialization {k}: {n_moves} moves of {n_items} items in the window, but "
                                      + (f"only {', '.join(stocked)} has a stock" if stocked else "no stock counts its states")
                                      + ": the Dynamics view does not show how its items move. If they are work that waits "
                                      "and moves, give each state where they wait a stock (items: " + k + ", state: S) and "
@@ -394,8 +394,8 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                                  + ", but no block moves it and nothing measures it: the model does not say what moves "
                                  "this work, nor how much", f.where,
                                  fix=f"the block that moves it (out: flow.{f.name}, or one taking the items there: takes: "
-                                     f"{{projection: {k}, at: ...}}); if it is moved outside ergostat, an external block (type: "
-                                     f"external, out: flow.{f.name}) or a sensor that observes it (projection: {k}, entering: ...)"))
+                                     f"{{materialization: {k}, at: ...}}); if it is moved outside ergostat, an external block (type: "
+                                     f"external, out: flow.{f.name}) or a sensor that observes it (materialization: {k}, entering: ...)"))
         movers[k] = {f: ("block " + m[1] + (" (external)" if spec.blocks[m[1]].type == "external" else "")
                          if m[0] == "block" else "ergostat's leases" if m[0] == "lease" else f"outside ({m[1]})")
                      for f, m in moved_by.items() if m}
@@ -497,7 +497,7 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                                          fix=cf.fixes[0].said() if cf else "; ".join(fixes) if fixes else
                                          _fix_flow(spec, chains, k, None, b, s, f"items of {k} arriving in {s}"),
                                          links=link(cf.code, cf.about) if cf else [],
-                                         facts={"items": n, "projection": k, "state": s, "stock": b, "via": vs}))
+                                         facts={"items": n, "materialization": k, "state": s, "stock": b, "via": vs}))
                 continue
             if b is None and a is not None and s in finished:
                 ok = bool(ch.path(a, None)) or bool(ch.carrying(p, s))
@@ -548,8 +548,8 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                 unseen.append(f.name)
         if unseen or unexercised:
             names = unseen + unexercised
-            found.append(Finding("process-dynamics", "flow-not-seen", k, f"projections.{k}",
-                                 f"projection {k}: no item moved along {'this flow' if len(names) == 1 else 'these flows'} in the "
+            found.append(Finding("process-dynamics", "flow-not-seen", k, f"materializations.{k}",
+                                 f"materialization {k}: no item moved along {'this flow' if len(names) == 1 else 'these flows'} in the "
                                  f"window: {', '.join(names)}"
                                  + (f" ({', '.join(unexercised)}: not exercised by the record)" if unexercised else "")
                                  + ". Quiet is not absent: a path taken rarely (a retry, a dead letter, a step later than "
@@ -658,8 +658,8 @@ def compare(spec, events, since: float | None = None, until: float | None = None
                                      "$ERGOSTAT_CMD event --add during the run, so causedby names it); if something else "
                                      "does the work, the model should say so (that block's out:, or an external block)"))
         if idle:
-            found.append(Finding("blocks-process", "not-seen-acting", k, f"projections.{k}",
-                                 f"projection {k}: no work reached {'this block' if len(idle) == 1 else 'these blocks'} in the "
+            found.append(Finding("blocks-process", "not-seen-acting", k, f"materializations.{k}",
+                                 f"materialization {k}: no work reached {'this block' if len(idle) == 1 else 'these blocks'} in the "
                                  f"window (no item came to the states they take, nor moved along their flows), so none "
                                  f"was seen acting: {', '.join(idle)}", spec.items[k].where, level="note"))
             kinds_info[k]["idle"] = idle
@@ -668,7 +668,7 @@ def compare(spec, events, since: float | None = None, until: float | None = None
         a, c = scores[k].total()
         out_kinds[k] = {**info, "agree": a, "compared": c, "movers": movers.get(k, {}),
                         "pairs": {p: {"agree": scores[k].agree[p], "compared": scores[k].compared[p]} for p in PAIRS}}
-    return {"since": since, "until": until, "projections": out_kinds, "findings": [f.as_dict() for f in found],
+    return {"since": since, "until": until, "materializations": out_kinds, "findings": [f.as_dict() for f in found],
             "pairs": PAIRS, "most": {"moves": MIN_MOVES, "items": MIN_ITEMS},
             "capped": dict(w.capped) if w is not None else {}}
 
@@ -699,7 +699,7 @@ def _undeclared_fix(k: str, p: str | None, s: str, t, carriers: set[str]) -> str
     if p is None:
         return f"out: flow.{sorted(carriers)[0]}" if carriers else f"a flow from outside into {s}'s stock, as its out:"
     if t is None or t.kind != k:
-        return f"takes: {{projection: {k}, at: {p}, to: [{s}]}}{out}"
+        return f"takes: {{materialization: {k}, at: {p}, to: [{s}]}}{out}"
     if p in t.at:
         return f"add {s} to its takes: to:{out}"
     return f"add {p} to its takes: at: (and {s} to its to:){out}"
@@ -790,9 +790,9 @@ def score_line(k: str, x: dict) -> str:
 
 
 def lines(got: dict) -> list[tuple[str, str]]:
-    """The section as (style, line) pairs: each projection's score, then the findings grouped by pair."""
+    """The section as (style, line) pairs: each materialization's score, then the findings grouped by pair."""
     out: list[tuple[str, str]] = []
-    for k, x in got["projections"].items():
+    for k, x in got["materializations"].items():
         out.append(("ok" if x["agree"] == x["compared"] and not x.get("needs") else "warn" if x["compared"] else "dim",
                     score_line(k, x)))
     for pair, title in PAIRS.items():

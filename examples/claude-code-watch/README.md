@@ -38,7 +38,7 @@ land in your ergostat record: point it at a project whose prompts you are conten
 `--all`. `--since 2d` (sessions whose files changed in the last two days) and `--most 200` (sessions, the newest). Its
 first look at a busy project reads every recent transcript once (here: 558 MB in about 5 s); after that only new lines.
 
-The `parent` relation (its inverse `subagents`) is built into the session projection, so a session's page and the
+The `parent` relation (its inverse `subagents`) is built into the session materialization, so a session's page and the
 model query follow it: `all | item session/cc-5e551011 | items | follow subagents`.
 
 ## Running it on the made-up folder

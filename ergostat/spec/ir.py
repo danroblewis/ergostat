@@ -16,7 +16,7 @@ MACHINE = ("program", "ai", "person", "external", "emit")   # emit: an event rul
 FORMATS = ("image", "markdown", "code", "text", "json", "claude-session")   # how a file an item names is shown
 SETPOINT = re.compile(r"^\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)\s*$")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
-PROJECTION_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")    # a projection's name: a NAME, or with _ (an outside log's)
+MATERIALIZATION_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")    # a materialization's name: a NAME, or with _ (an outside log's)
 STATE = re.compile(r"^\S(?:.{0,62}\S)?$")             # a state: any case, kept as written, compared exactly
 REF = re.compile(r"^(stock|flow|auxiliary|variable|goal|block)\.([a-z][a-z0-9-]*)(?:\.([a-z][a-z0-9-]*))?$")
 OLD_KIND = {"variable": "auxiliary"}     # what a kind was called before (SPEC §7a): still read, with a finding
@@ -101,7 +101,7 @@ MODEL_MEASURES = {                 # the model's own quality (SPEC §12e), read 
     "ergostat.model.reviews-rejected": "changes the reviewer rejected over the last week",
     "ergostat.model.review-misses": "changes the reviewer passed that the prediction check later flagged for revert",
 }
-MODEL_CHANGE = "ergostat.model-change"   # the built-in projection: every change to the model, made, judged and decided
+MODEL_CHANGE = "ergostat.model-change"   # the built-in materialization: every change to the model, made, judged and decided
 MODEL_CHANGE_STATES = ["made", "checked", "testing",
                        "reviewing",               # the judge passed it; a reviewed kind waits for the reviewer's verdict
                        "passed", "accepted", "refused", "failed", "dismissed", "superseded",
@@ -111,24 +111,24 @@ MODEL_CHANGE_STATES = ["made", "checked", "testing",
 MODEL_CHANGE_FINISHED = ["accepted", "verified", "regressed", "refused", "failed", "rejected", "sent-back", "dismissed",
                          "superseded", "inconclusive"]   # where a change's life ends (a written one is scored again later)
 JUDGE_PORTS = ("testing", "passed", "failed", "accepted", "inconclusive")
-MODELLING_REQUEST = "ergostat.modelling-request"   # the built-in projection: work for modelling, raised from what check finds
+MODELLING_REQUEST = "ergostat.modelling-request"   # the built-in materialization: work for modelling, raised from what check finds
 MODELLING_REQUEST_STATES = ["open", "proposed", "held", "answered", "dismissed"]
-UNEXPLAINED = "ergostat.unexplained"   # the built-in projection: each group of events no projection takes (SPEC §12e)
+UNEXPLAINED = "ergostat.unexplained"   # the built-in materialization: each group of events no materialization takes (SPEC §12e)
 UNEXPLAINED_STATES = ["unexplained", "judging", "reviewing", "sent-back", "waiting", "explained", "held", "ignored"]
-FINDING = "ergostat.finding"      # the built-in projection: each thing check (or a model measure) finds (SPEC §12e)
-DISCOVERY = "ergostat.discovery"  # the built-in projection, under use: modelling with discover: what the structure finder infers
+FINDING = "ergostat.finding"      # the built-in materialization: each thing check (or a model measure) finds (SPEC §12e)
+DISCOVERY = "ergostat.discovery"  # the built-in materialization, under use: modelling with discover: what the structure finder infers
 DISCOVERY_STATES = ["found", "still-found", "gone"]
 FINDING_STATES = ["open", "resolved", "dismissed"]
 # the built-in measures that count findings, and which of them each counts: a stock read by one lists them (its items)
 FINDING_MEASURES = {"ergostat.model.open-findings": {"source": ["check"], "level": ["finding"]},
                     "ergostat.model.unidentified-loops": {"source": ["loops"]},
                     "ergostat.model.unexplained": {"source": ["residual"]}}
-CLAIM = "ergostat.claim"          # the built-in projection: what a block said it did, checked against the record (SPEC §12g)
+CLAIM = "ergostat.claim"          # the built-in materialization: what a block said it did, checked against the record (SPEC §12g)
 CLAIM_STATES = ["made", "verified", "contradicted", "unchecked"]
 CLAIM_CHECKS = ("tests", "changed", "state", "exit", "level")   # the built-in checks; a project's claims: adds more
-DECISION = "ergostat.decision"    # the built-in projections of the owner's intent (SPEC §5a): what was decided,
+DECISION = "ergostat.decision"    # the built-in materializations of the owner's intent (SPEC §5a): what was decided,
 CORRECTION = "ergostat.correction"   # and what the owner corrected (decisions/kinds.py)
-CONTEXT = "ergostat.context"      # the built-in projection: one use of a context recipe, and its outcome (SPEC §12j)
+CONTEXT = "ergostat.context"      # the built-in materialization: one use of a context recipe, and its outcome (SPEC §12j)
 CONTEXT_MEASURE = re.compile(r"^ergostat\.context\.([a-z][a-z0-9-]*)\.(outcome|cost|uses|succeeded|failed)$")
 CONTEXT_MEASURES = {               # how the work a recipe started turned out (SPEC §12j), over the last week
     "ergostat.context.RECIPE.outcome": "of the uses of the recipe whose outcome is known over the last week, the share "
@@ -149,7 +149,7 @@ TRUST_MEASURES = {                 # how far a block's claims hold (SPEC §12g),
     "ergostat.trust.claims": "claims made over the last week",
 }
 
-MESSAGE = "ergostat.message"      # the built-in projection: the owner's messages, routed to the work they concern (SPEC §12h)
+MESSAGE = "ergostat.message"      # the built-in materialization: the owner's messages, routed to the work they concern (SPEC §12h)
 MESSAGE_STATES = ["received", "unrouted", "routed", "delivered", "answered"]   # unrouted: routed by hand later
 MESSAGE_MEASURES = {               # how the owner's messages reach the work (SPEC §12h)
     "ergostat.messages.unrouted": "messages that reached no work, now (each needs attention)",
@@ -165,15 +165,15 @@ MESSAGE_MEASURES = {               # how the owner's messages reach the work (SP
                                  "is received)",
 }
 
-VERDICT = "ergostat.verdict"      # the built-in projection: the intent judge's verdict on a piece of work (SPEC §12i)
+VERDICT = "ergostat.verdict"      # the built-in materialization: the intent judge's verdict on a piece of work (SPEC §12i)
 VERDICT_STATES = ["asked", "met", "unmet", "contradicted", "unjudged", "overruled", "missed"]
 JUDGE_MODES = ("model", "intent")  # a judge block's judge: of changes to the model (SPEC §12e), or of work (§12i)
 INTENT_PORTS = ("judged", "met", "held")   # what an intent judge moved on a pass: judged, passed, held back
 INTENT = re.compile(r"^ergostat\.intent\.(false-done|false-done-tests|accepted|reopened|judged|met|unmet|contradicted|"
                     r"held|unjudged|overruled|cost)(?:@([A-Za-z0-9][A-Za-z0-9._/-]*))?$")   # ergostat.intent.false-done@hypothesis
-INTENT_MEASURES = {                # how far finished work holds to what the owner meant (SPEC §12i); @PROJECTION narrows them
+INTENT_MEASURES = {                # how far finished work holds to what the owner meant (SPEC §12i); @MATERIALIZATION narrows them
     "ergostat.intent.false-done": "of the work accepted over the last week, the share the owner later reopened, followed "
-                                  "up or corrected (0 while none is accepted); @PROJECTION for one projection",
+                                  "up or corrected (0 while none is accepted); @MATERIALIZATION for one materialization",
     "ergostat.intent.false-done-tests": "the same had the tests alone decided: of the work that reached its judged state "
                                         "over the last week, the share found not done as meant, by the intent judge (not "
                                         "overruled) or by the owner after it was accepted",
@@ -191,7 +191,7 @@ INTENT_MEASURES = {                # how far finished work holds to what the own
     "ergostat.intent.cost": "dollars the intent judge spent over the last week",
 }
 
-ACTION = "ergostat.action"        # the built-in projection: a gated action an AI session asked for (SPEC §12k)
+ACTION = "ergostat.action"        # the built-in materialization: a gated action an AI session asked for (SPEC §12k)
 ACTION_STATES = ["requested", "approved", "ran", "failed", "denied"]
 GATES = ("auto", "approve", "deny")   # an action's gate: run at once, held for the owner, or never run
 ACTIONS = re.compile(r"^ergostat\.actions\.(held|approved|auto|denied|ran|failed)(?:@([a-z][a-z0-9-]*))?$")
@@ -218,7 +218,7 @@ INBOX_MEASURES = {                 # what waits on a person (SPEC §12o)
     "ergostat.interventions.blocked-hours": "hours the interventions blocked their processes over the last day",
     "ergostat.interventions.top-share": "the share of the interventions over the window from the top class",
 }
-WORKSPACE = "ergostat.workspace"  # the built-in projection: one workspace of a pool, and whose it is (SPEC §12k)
+WORKSPACE = "ergostat.workspace"  # the built-in materialization: one workspace of a pool, and whose it is (SPEC §12k)
 WORKSPACE_STATES = ["free", "in-use", "held", "quarantined"]
 WORKSPACES = re.compile(r"^ergostat\.workspaces\.(free|in-use|held|quarantined)(?:@([a-z][a-z0-9-]*))?$")
 WORKSPACES_MEASURES = {            # the workspace pools, now (SPEC §12k); @POOL narrows them
@@ -243,8 +243,8 @@ COST_MEASURES = {                  # what the runs cost (SPEC §9.1), over the l
 
 
 LEASES = re.compile(r"^ergostat\.leases\.(held|expired|dead|overdue)(?:@([a-z][a-z0-9-]*))?$")   # ergostat.leases.dead@ticket
-LEASE_MEASURES = {                 # the leases on items (SPEC §9.5); @PROJECTION or @BLOCK narrows them
-    "ergostat.leases.held": "leases held now: items a run is working on; @PROJECTION or @BLOCK for one projection or block",
+LEASE_MEASURES = {                 # the leases on items (SPEC §9.5); @MATERIALIZATION or @BLOCK narrows them
+    "ergostat.leases.held": "leases held now: items a run is working on; @MATERIALIZATION or @BLOCK for one materialization or block",
     "ergostat.leases.expired": "leases that expired over the last day: a run silent past its TTL (each needs attention)",
     "ergostat.leases.dead": "dead letters now: items given up on after their attempts (each needs attention)",
     "ergostat.leases.overdue": "leases held now past their expiry, not yet expired: 0 while the watchdog keeps up",
@@ -387,7 +387,7 @@ def modelling_systems(spec) -> set[str]:
 
 
 # The fields ergostat's own events write a time into (seconds since the epoch: a fault's since, a run's started, an
-# Inbox entry's asked) and a duration into (a fault's lasted). Ergostat's projections declare no fields: their objects'
+# Inbox entry's asked) and a duration into (a fault's lasted). Ergostat's materializations declare no fields: their objects'
 # fields stay open, so their types are said here, once, by name. A value is read by its type only when it is one (a
 # number of the epoch's range, or ISO text; a number for a duration), never by its name alone.
 OWN_TIMES = frozenset({
@@ -399,9 +399,9 @@ OWN_DURATIONS = frozenset({"lasted", "seconds", "waited"})
 
 
 def own_type(kind: str, name: str, values) -> str | None:
-    """A field of ergostat's own projection ``kind`` as a time (``time``) or a duration (``duration``) when its name is
+    """A field of ergostat's own materialization ``kind`` as a time (``time``) or a duration (``duration``) when its name is
     one of ``OWN_TIMES`` / ``OWN_DURATIONS`` and every value it holds here (``values``) reads as one; None otherwise
-    (and for the model's own projections, which say their fields' types: ``fields:``)."""
+    (and for the model's own materializations, which say their fields' types: ``fields:``)."""
     if not (kind.startswith("ergostat.") or kind == SESSION):
         return None
     vs = [v for v in values if v is not None]
@@ -433,15 +433,15 @@ def modelling_request_kind() -> ItemKind:
 
 
 def unexplained_kind() -> ItemKind:
-    """A group of the events no projection takes (``numbers/unexplained.py``): by source and type (and shape), its
-    count now, first and last, a few example ids, and its progress toward a projection that takes it: unexplained,
+    """A group of the events no materialization takes (``numbers/unexplained.py``): by source and type (and shape), its
+    count now, first and last, a few example ids, and its progress toward a materialization that takes it: unexplained,
     judging, reviewing, sent-back (``round``), waiting (for the owner), explained, held (``why``) or ignored. The one
     thing the owner watches: each attempt an event of its own. Written by the tally's sync on a change alone."""
     on = {f"{UNEXPLAINED}.{s}": s for s in UNEXPLAINED_STATES}
     return ItemKind(UNEXPLAINED, f"{UNEXPLAINED}/*", list(UNEXPLAINED_STATES), on,
                     ["source", "type", "count", "round", "latest"], {}, None,
-                    "an unexplained-events item: the events of one source and type that no projection takes, its "
-                    "count, its examples, and its progress toward a projection that takes them: a draft with the "
+                    "an unexplained-events item: the events of one source and type that no materialization takes, its "
+                    "count, its examples, and its progress toward a materialization that takes them: a draft with the "
                     "judge, the reviewer or the owner, sent back, held, ignored or explained (built in, under use: "
                     "modelling)",
                     sealed=True, finished=["explained", "ignored"],
@@ -471,7 +471,7 @@ def discovery_kind() -> ItemKind:
     return k
 
 
-FIELD = "ergostat.field"           # the built-ins under use: modelling2 (projections inferred by programs, SPEC §12e2)
+FIELD = "ergostat.field"           # the built-ins under use: modelling2 (materializations inferred by programs, SPEC §12e2)
 FIELD_STATES = ["new", "profiled", "identifier", "value", "constant"]
 KEY = "ergostat.key"
 KEY_STATES = ["proposed", "grouped", "keyed", "rejected"]
@@ -505,11 +505,11 @@ def key_kind() -> ItemKind:
 
 
 def candidate_kind() -> ItemKind:
-    """A candidate projection inferred by modelling2: suspected, keyed, folded, validated, written, then drifting,
+    """A candidate materialization inferred by modelling2: suspected, keyed, folded, validated, written, then drifting,
     healed (a repair written: what and why) and written again, or retired; rejected from any step."""
     return _inferred_kind(CANDIDATE, CANDIDATE_STATES, ["key", "items", "events", "confidence", "fitness", "violations",
                                                         "why"],
-                          "a candidate projection inferred from the record: its key, event types, states, fields, "
+                          "a candidate materialization inferred from the record: its key, event types, states, fields, "
                           "its confidence (its posterior against its other variants and against leaving its events "
                           "unexplained, scored on held-out time), fitness and violations on the sampled events, who "
                           "drafted it and its rung (program); "
@@ -529,7 +529,7 @@ def pipeline_change_kind() -> ItemKind:
     k = _inferred_kind(PIPELINE_CHANGE, PIPELINE_CHANGE_STATES, ["class", "cost", "windows", "change", "why"],
                        "a change to the model's structure on its way through modelling's pipeline: its class "
                        "(additive, modify, split, merge, rekey, delete) and cost against the churn budget, its windows "
-                       "in shadow (live events folded beside the projections as they are, each simulated), the dry "
+                       "in shadow (live events folded beside the materializations as they are, each simulated), the dry "
                        "run, written, then verified or regressed and reverted; its model change (change)",
                        ["verified", "reverted", "failed", "refused"])
     k.relations = {"change": Relation("change", [MODEL_CHANGE])}
@@ -541,11 +541,11 @@ STRUCTURE_STATES = ["found", "waiting", "proposed", "written", "turned-down", "u
 
 
 def structure_kind() -> ItemKind:
-    """One piece of structure modelling3 inferred from the record (a projection's stocks and flows, a quantity, an
+    """One piece of structure modelling3 inferred from the record (a materialization's stocks and flows, a quantity, an
     observed loop): found, waiting for what it stands on, proposed to the judge, written or turned down; or
     unexpressed (the model cannot say it yet, and why)."""
     k = _inferred_kind(STRUCTURE, STRUCTURE_STATES, ["what", "says", "why", "change"],
-                       "a piece of structure inferred from the record by modelling3 (dyninfer): a projection's stocks "
+                       "a piece of structure inferred from the record by modelling3 (dyninfer): a materialization's stocks "
                        "and flows, a quantity, or an observed control loop (its controller, sensor, setpoint, valves "
                        "and rung); proposed through the judge as accept allows, or unexpressed with why",
                        ["written", "unexpressed"])
@@ -647,13 +647,13 @@ def collector(b) -> bool:
     return bool(b.params.get("daemon")) and not (b.every or b.cron or b.on or b.takes)
 
 
-SESSION = "session"              # the built-in projection for AI sessions, unless the model declares its own (SPEC §12h)
+SESSION = "session"              # the built-in materialization for AI sessions, unless the model declares its own (SPEC §12h)
 SESSION_STATES = ("running", "ran", "failed", "lost")
 
 
 def session_kind() -> ItemKind:
     """Every AI session a run starts (``ergostat session``): its transcript, shown as the conversation, its cost and turns.
-    Built in so that an ``ai`` block's sessions are items without the model declaring a projection for them."""
+    Built in so that an ``ai`` block's sessions are items without the model declaring a materialization for them."""
     on = {"session.started": "running", "session.ran": "ran", "session.failed": "failed", "session.lost": "lost"}
     k = ItemKind(SESSION, f"{SESSION}/*", list(SESSION_STATES), on, ["role", "model", "turns", "cost_usd", "seconds"],
                     {"transcript": "claude-session"}, None,
@@ -665,7 +665,7 @@ def session_kind() -> ItemKind:
     return k
 
 
-INBOX = "ergostat.inbox"            # the built-in projection: each thing the inbox asked of a person (SPEC §12o)
+INBOX = "ergostat.inbox"            # the built-in materialization: each thing the inbox asked of a person (SPEC §12o)
 INBOX_STATES = ["waiting", "approved", "denied", "done", "superseded"]   # superseded: no longer asked, unanswered
 
 
@@ -684,7 +684,7 @@ def inbox_kind() -> ItemKind:
     return k
 
 
-QUESTION = "ergostat.question"      # the built-in projection: each question the owner asked for a page (query/pagedrafter.py)
+QUESTION = "ergostat.question"      # the built-in materialization: each question the owner asked for a page (query/pagedrafter.py)
 QUESTION_STATES = ["asked", "drafted", "kept", "dropped"]
 
 
@@ -712,7 +712,7 @@ def question_kind() -> ItemKind:
 QUESTION_NAME_MOST = 80             # a question's words in its name, at most
 
 
-VISIT = "ergostat.visit"            # the built-in projections of the owner's use of the page, with modelling's
+VISIT = "ergostat.visit"            # the built-in materializations of the owner's use of the page, with modelling's
 ASK = "ergostat.ask"                # record-use: true (understanding.py; docs/research/user-understanding-metrics.md)
 
 
@@ -746,7 +746,7 @@ def ask_kind() -> ItemKind:
                     fold={"asked": "sum", "by_agent": "sum", "asked_after": "sum", "days": "union"})
 
 
-LADDER = "ergostat.ladder"          # the built-in projection: each role's moves down the ladder (the ladder package)
+LADDER = "ergostat.ladder"          # the built-in materialization: each role's moves down the ladder (the ladder package)
 LADDER_STATES = ["moving", "moved", "returned"]
 
 
@@ -762,7 +762,7 @@ def ladder_kind() -> ItemKind:
                     "approved or corrected, and each move or return the owner accepted (built in)")
 
 
-STEPTEST = "ergostat.steptest"      # the built-in projection: one step test of a loop, offered to its end (SPEC §12d)
+STEPTEST = "ergostat.steptest"      # the built-in materialization: one step test of a loop, offered to its end (SPEC §12d)
 STEPTEST_STATES = ["offered", "approved", "dismissed", "started", "stepped", "finished", "abandoned"]
 
 
@@ -780,8 +780,8 @@ def steptest_kind() -> ItemKind:
                     "SPEC §12d)", finished=["dismissed", "finished", "abandoned"], lost=["dismissed", "abandoned"])
 
 
-FIT = "ergostat.fit"                 # the built-in projection: one model version's fit to the record over time (SPEC §12e)
-PARAMETER = "ergostat.parameter"     # the built-in projection: one parameter's estimate from the record over time (SPEC §12e)
+FIT = "ergostat.fit"                 # the built-in materialization: one model version's fit to the record over time (SPEC §12e)
+PARAMETER = "ergostat.parameter"     # the built-in materialization: one parameter's estimate from the record over time (SPEC §12e)
 
 
 def fit_kind() -> ItemKind:
@@ -804,7 +804,7 @@ def parameter_kind() -> ItemKind:
                     "evidence (built in)", sealed=True)
 
 
-BYPASS = "ergostat.bypass"        # the built-in projection: the owner's bypass lease on a class (SPEC §12k)
+BYPASS = "ergostat.bypass"        # the built-in materialization: the owner's bypass lease on a class (SPEC §12k)
 
 
 def bypass_kind() -> ItemKind:
@@ -814,7 +814,7 @@ def bypass_kind() -> ItemKind:
                     "SPEC §12k)", sealed=True)
 
 
-INTERVENTION_CLASS = "ergostat.intervention-class"   # the built-in projection: a class of intervention to model away (SPEC §12p)
+INTERVENTION_CLASS = "ergostat.intervention-class"   # the built-in materialization: a class of intervention to model away (SPEC §12p)
 INTERVENTION_CLASS_STATES = ["open", "investing", "verifying", "suppressed", "resolved"]
 
 
@@ -845,7 +845,7 @@ def verdict_kind() -> ItemKind:
 
 @dataclass
 class IntentKind:
-    """What an intent judge holds one projection to (SPEC §12i): judged when an item enters ``at`` (the work says it
+    """What an intent judge holds one materialization to (SPEC §12i): judged when an item enters ``at`` (the work says it
     is done, its tests passed); counted as accepted when it enters one of ``accepted``; held to the confirmed decisions
     whose scope names one of ``scope`` (or that name no scope), the corrections for ``work`` (kinds of work), and the
     owner's messages about it; its change read from the git repository ``repo`` (its ``commit`` or ``branch`` field,
@@ -862,7 +862,7 @@ class IntentKind:
 
 @dataclass
 class IntentPolicy:
-    """An intent judge's policy (``judge: intent``, SPEC §12i): the projections it judges, how (``model``: an AI on that
+    """An intent judge's policy (``judge: intent``, SPEC §12i): the materializations it judges, how (``model``: an AI on that
     model, else ergostat's free stand-in), at most ``max_cost`` dollars a verdict, and what a verdict that the work is
     not done as meant does (``held``: ``attention``, the default, or ``reopen``)."""
     kinds: dict[str, IntentKind] = field(default_factory=dict)
@@ -877,8 +877,8 @@ class Messages:
     """How the owner's messages are handled (``messages:``, SPEC §12h). ``classifier``: a block that routes a message
     no id or name in it routes (else ergostat's stand-in, matching words); ``finished``: what a message about finished
     work does, ``follow-up`` (a new item linked to it), ``reopen`` (the item moves back) or ``attention`` (it waits for
-    the owner); ``follow_up``: the projection a follow-up is made as (else the finished item's own); ``reopen_to``: by kind,
-    the state reopening moves an item to (else its projection's first); ``done``: by kind, the states an item is finished in
+    the owner); ``follow_up``: the materialization a follow-up is made as (else the finished item's own); ``reopen_to``: by kind,
+    the state reopening moves an item to (else its materialization's first); ``done``: by kind, the states an item is finished in
     (else those the record shows no item leaving)."""
     classifier: str | None = None
     finished: str = "follow-up"
@@ -894,7 +894,7 @@ class ClaimCheck:
     """A check the project declares (``claims:``, SPEC §12g): ``tests``, the project's test command, which checks
     "tests pass"; any other name, a kind of claim of its own, checked by its command's exit code. ``in``: where the
     command runs (and the repository a claim's commit is taken from), from the model's folder; ``says``: a pattern
-    over what a claim says that makes it this projection."""
+    over what a claim says that makes it this materialization."""
     name: str
     run: str
     in_: str = "."
@@ -1086,8 +1086,8 @@ class Stock:
     inferred: str | None = None        # added by ergostat: the model change that added it (ergostat.model-change/<id>), or "true"
     where: Where | None = None
     observe: bool = False              # estimated between readings, its staleness watched (SPEC §9.6)
-    items: dict | None = None          # ``items: {projection, state}``: the items it holds, when its sensor is not a
-    #                                    projection's count (the unexplained events: a program counts, a projection lists)
+    items: dict | None = None          # ``items: {materialization, state}``: the items it holds, when its sensor is not a
+    #                                    materialization's count (the unexplained events: a program counts, a materialization lists)
 
 
 @dataclass
@@ -1212,7 +1212,7 @@ class Block:
     pool: int = 1                # the most runs of it at once, when it takes items (``pool: N``, or ``most:``)
     pool_now: Ref | None = None  # ``pool: {now: stock.S}``: the pool read from S at each dispatch, at most ``pool``
     pool_exact: bool = False     # ``exact: true``: S's item sensor counted again before each lease, not its last reading
-    lease: LeaseTerms = field(default_factory=lambda: LeaseTerms())   # its leases' terms, over its projection's and its tier's
+    lease: LeaseTerms = field(default_factory=lambda: LeaseTerms())   # its leases' terms, over its materialization's and its tier's
     on_stale: str | None = None  # what it does while a reading it reads is stale: act, hold or off (SPEC §9.6); None: not watched
     on: Trigger | None = None    # the event types that start it, a run per event (SPEC §9.3, *Started by an event*)
     # ``pacing: auto | clock``: auto, a block gated by a goal on a count from events re-checks its gate as the count
@@ -1237,7 +1237,7 @@ class Block:
     # away (invariant 11). Left out of its plain form while None.
     drafted: str | None = field(default=None, metadata={"unset": None})
     # ``affects: [goal.G, stock.S, ...]``: what its work moves by a path ergostat does not draw (events it prints that
-    # a projection folds, data an SQL sensor reads): the loop through it closes (SPEC §9.1, *Affects*). Left out of its
+    # a materialization folds, data an SQL sensor reads): the loop through it closes (SPEC §9.1, *Affects*). Left out of its
     # plain form while empty.
     affects: list = field(default_factory=list, metadata={"unset": []})
     # ``emit:`` compiled (spec/emitblock.py): an emit block (an event rule) that says one event, no process. Its raw map is in params
@@ -1311,12 +1311,12 @@ class Block:
         return out
 
 
-LEASE_EVENTS = "ergostat.lease."    # a lease's events (leases.PREFIX): each names the projection whose item it is on
-LEASED, DEAD = "leased", "dead"     # the states a taken projection gains (SPEC §9.5): held by a run; given up on after its attempts
+LEASE_EVENTS = "ergostat.lease."    # a lease's events (leases.PREFIX): each names the materialization whose item it is on
+LEASED, DEAD = "leased", "dead"     # the states a taken materialization gains (SPEC §9.5): held by a run; given up on after its attempts
 WORKED = ("ergostat.failure",)    # the built-in kinds a model's blocks may take and lease (SPEC §12r)
 
 
-def own_kind(name: str) -> bool:                    # a projection the model's blocks work on: its own, or one of WORKED
+def own_kind(name: str) -> bool:                    # a materialization the model's blocks work on: its own, or one of WORKED
     return not name.startswith("ergostat.") or name in WORKED
 
 
@@ -1348,7 +1348,7 @@ def block_rung(spec: "Spec", name: str) -> str | None:
 
 @dataclass
 class LeaseTerms:
-    """A lease's terms (SPEC §9.5), as written for a tier, a projection or a block: what is left out is taken from the next."""
+    """A lease's terms (SPEC §9.5), as written for a tier, a materialization or a block: what is left out is taken from the next."""
 
     ttl: float | None = None        # seconds a run may go silent before its lease expires
     attempts: int | None = None     # counted attempts before the item is a dead letter
@@ -1420,7 +1420,7 @@ class Level:
 
 @dataclass
 class Takes:
-    """What a block takes (SPEC §9.5): the items of a projection in a state, each leased to a run of its own."""
+    """What a block takes (SPEC §9.5): the items of a materialization in a state, each leased to a run of its own."""
 
     kind: str
     at: list[str]                   # the states it takes from (the first: where an item goes back to, by default)
@@ -1487,7 +1487,7 @@ class Frozen:
 
 @dataclass
 class ProcessStep:
-    """One step of a projection's work (spec/steps.py): its name (Draft), the states its items are worked in, the
+    """One step of a materialization's work (spec/steps.py): its name (Draft), the states its items are worked in, the
     states they wait in before it (its queue), and who fills it (a block, or the owner)."""
 
     name: str
@@ -1498,16 +1498,16 @@ class ProcessStep:
 
 @dataclass
 class Relation:
-    """A projection's typed relation to other items (SPEC §5a, *Relations*): a field holding the ids it relates to, folded as a
+    """A materialization's typed relation to other items (SPEC §5a, *Relations*): a field holding the ids it relates to, folded as a
     set. Never enforced: what it says is read, for derived state, the critical path and the Items page's views."""
 
     name: str                       # the field: blocked_by
-    kinds: list[str]                # the projections it may name (a target of another kind is still kept, and said)
+    kinds: list[str]                # the materializations it may name (a target of another kind is still kept, and said)
     precedence: bool = False        # its targets come first: this item is not ready until each is finished
     inverse: str = ""               # the other direction's name, derived (blocks, children)
     group: bool = False             # a parent: the Graph view groups by it
     remote: str = ""                # names a remote's kind (incidents-incident): the remote; never precedence (§4c)
-    there: str = ""                 # the projection's name at that remote (incident)
+    there: str = ""                 # the materialization's name at that remote (incident)
     # precedence: the target's states (not finished) in which it no longer blocks; the CPM stays finish-to-start
     starts_at: list[str] = field(default_factory=list)
     # a group's: a finished state of the item's: the fields it counts as done work in, for each group's progress
@@ -1550,7 +1550,7 @@ class Agent:
 
 @dataclass
 class ItemKind:
-    """A projection (SPEC §5a): which ids are this projection, the states they move through, and the
+    """A materialization (SPEC §5a): which ids are this materialization, the states they move through, and the
     event types that move them."""
 
     name: str
@@ -1631,16 +1631,16 @@ class ItemKind:
         return self.key is None
 
     def reads(self, e: dict) -> bool:
-        """Whether this projection reads event ``e``: its ``query:``; else (and ergostat's own events, a lease, a
+        """Whether this materialization reads event ``e``: its ``query:``; else (and ergostat's own events, a lease, a
         snapshot, always) its item matches ``id``."""
         s = e.get("source")
-        if isinstance(s, str) and s.startswith("projection:") and (self.query is None or s not in self.query.text):
-            return False                 # a projection's own events (SPEC §5a, *Emitted events*): read when named only
+        if isinstance(s, str) and s.startswith("materialization:") and (self.query is None or s not in self.query.text):
+            return False                 # a materialization's own events (SPEC §5a, *Emitted events*): read when named only
         if self.query is None or str(e.get("type") or "").startswith("ergostat."):
             item = e.get("item")
             if self.open and str(e.get("type") or "").startswith(LEASE_EVENTS):   # a lease on one of its items: it
-                d = e.get("data")                    # names it (no id glob tells an open projection's items)
-                if isinstance(d, dict) and d.get("projection") == self.name:
+                d = e.get("data")                    # names it (no id glob tells an open materialization's items)
+                if isinstance(d, dict) and d.get("materialization") == self.name:
                     return isinstance(item, str) and bool(item)
             import fnmatch
             return isinstance(item, str) and fnmatch.fnmatchcase(item, self.id)
@@ -1674,7 +1674,7 @@ class ItemKind:
             return True
 
     def keys_of(self, e: dict) -> list[str]:
-        """The objects event ``e`` belongs to in this projection (``each(...)`` in a key: several; none: it is not one
+        """The objects event ``e`` belongs to in this materialization (``each(...)`` in a key: several; none: it is not one
         of its objects, or no kind of event takes it)."""
         from .changes import form_of
         parts = None
@@ -1731,15 +1731,15 @@ class ItemKind:
                 **({"emit": dict(x.spec() for x in self.emit)} if self.emit else {})}
 
     def key_of(self, e: dict) -> str | None:
-        """The (first) object event ``e`` belongs to in this projection (None: none)."""
+        """The (first) object event ``e`` belongs to in this materialization (None: none)."""
         got = self.keys_of(e)
         return next(iter(got), None)
 
 
 @dataclass
 class EventKind:
-    """A projection's kind of event (SPEC §5a): its name, its ``when:``, its key solved from what it maps to the
-    projection's key fields (handlers.Value parts, in the key's order; None: the projection has no key, or the kind
+    """A materialization's kind of event (SPEC §5a): its name, its ``when:``, its key solved from what it maps to the
+    materialization's key fields (handlers.Value parts, in the key's order; None: the materialization has no key, or the kind
     does not tell ``untold`` of it), and what it tells, field → handlers.Value (``"..."``: a spread)."""
 
     name: str
@@ -1844,8 +1844,8 @@ class Dashboard:
     where: Where | None = None
     nav: str | None = None         # in the page's navigation, at /d/NAME: its link's words ("": its title)
     page: str | None = None        # the web page's own page it is drawn in place of (dashboards.PAGES)
-    projection: str | None = None  # a projection's own (projections.P.dashboards): named P.list or P.show
-    role: str | None = None        # of a projection's own: "list" (at /P) or "show" (each of its items, /P/REST)
+    materialization: str | None = None  # a materialization's own (materializations.P.dashboards): named P.list or P.show
+    role: str | None = None        # of a materialization's own: "list" (at /P) or "show" (each of its items, /P/REST)
     variables: dict = field(default_factory=dict)   # NAME → {values, default, title}: its variables (dashboards.py)
     rows: list[Row] = field(default_factory=list)    # its rows, in order; each panel's ``row`` an index of them
     density: str | None = None     # compact: its panels packed close (a part's detail); None: a page's spacing
@@ -1872,7 +1872,7 @@ class Spec:
     items: dict[str, ItemKind] = field(default_factory=dict)
     functions: dict = field(default_factory=dict, repr=False, compare=False)   # the model's fold functions (handlers.py)
     functions_hash: str = ""                # of their files' text: in the item index's cache key
-    model_reads: dict = field(default_factory=dict)   # the declared numbers the projections read (spec/modelvalues.py)
+    model_reads: dict = field(default_factory=dict)   # the declared numbers the materializations read (spec/modelvalues.py)
     model_reads_hash: str = ""              # of them: in the item index's cache key, so a change folds the record again
     model_refs: dict = field(default_factory=dict)    # every ${REF} and :param_ bind the model writes: ref → where
     auxiliaries: dict[str, Auxiliary] = field(default_factory=dict)
@@ -1906,9 +1906,9 @@ class Spec:
     pages: dict[str, Dashboard] = field(default_factory=dict)          # pages: the project's own default pages, by
     #                                                                    the page's name (spec/dashboards.py PAGE_KINDS)
     item_pages: dict[str, dict[str, Dashboard]] = field(default_factory=dict)   # one item's own page, by its
-    #             projection then its key (/P/KEY): under the projection's dashboards: items:, a built-in's under pages:
+    #             materialization then its key (/P/KEY): under the materialization's dashboards: items:, a built-in's under pages:
     kind_pages: dict[str, dict[str, Dashboard]] = field(default_factory=dict)   # the page of every item of a
-    #             kind, by projection then the kind (its key's first part: /P/KIND/REST): dashboards: kinds:, or pages:
+    #             kind, by materialization then the kind (its key's first part: /P/KIND/REST): dashboards: kinds:, or pages:
     outlive_engine: bool = False            # runs: outlive_engine: a run kept by its keeper, never stopped with us (§9.1)
 
     def lookups(self):

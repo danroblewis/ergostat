@@ -25,7 +25,7 @@ import type { DashboardDef, PanelDef } from "./types";
    is the owner accepting: POST /api/dashboards/save, numbers/display.py save); Cancel forgets the edit; Reset to
    ergostat's takes a saved one out (POST /api/dashboards/reset), so ergostat's own is drawn there again.
 
-   Where it is saved (``target``): a projection's own list or show ({projection, role}: under the projection's
+   Where it is saved (``target``): a materialization's own list or show ({materialization, role}: under the materialization's
    `dashboards:`, in the file it is defined in), or a dashboard under `dashboards:` by its name (a declared one where it
    is; a system's Overview, Goals, Agents and Events as `overview`, `goals`, `agents`, `events` of that `system`, in its
    file; an agent's page as the `page: agent` dashboard; a new one, named when it is saved, with `nav: true`, in the
@@ -44,25 +44,25 @@ import type { DashboardDef, PanelDef } from "./types";
    row; above everything or below everything, into none. Save writes each row holding its panels, as written. */
 
 export type SaveTarget =
-  | { projection: string; role: "list" | "show" }
+  | { materialization: string; role: "list" | "show" }
   | { name: string; page?: string | null; nav?: string | boolean | null; new?: boolean;
       /** the system it is saved for ("" or none: the top level, the main file) */
       system?: string };
 
 /** A page drawn from a default (lib/designs pageLevels), saved at either of two levels: for this one (`target`, where
  *  Save wrote before) or for every such page in the project (`pages:` in the main ergostat.yaml). `from`: the level it
- *  is drawn from, in words; `own`: the project has its own (so it can go back to the design's); `projection`: the
+ *  is drawn from, in words; `own`: the project has its own (so it can go back to the design's); `materialization`: the
  *  address's, for the words. */
-export type PageLevel = { page: PageName; from: string; own: boolean; projection?: string;
+export type PageLevel = { page: PageName; from: string; own: boolean; materialization?: string;
   /** the system it is drawn in, for the words (none: the save target's, else the project's name) */
   system?: string;
   /** this one's Save in words, when they are not the page's (a `page:` dashboard: every such page already) */
   one?: string;
-  /** an item's page: its projection and key, saved for this item only (under its projection, by its key); `own`: it
+  /** an item's page: its materialization and key, saved for this item only (under its materialization, by its key); `own`: it
    *  has its own now (drawn from it, so Revert drops it to the next level); `kind`: its key leads with a kind (an
-   *  Inbox entry's change/KEY), saved for every item of that kind too (under its projection, by the kind), `own`: the
+   *  Inbox entry's change/KEY), saved for every item of that kind too (under its materialization, by the kind), `own`: the
    *  kind has its page now */
-  item?: { projection: string; key: string; own: boolean; kind?: { name: string; own: boolean } } };
+  item?: { materialization: string; key: string; own: boolean; kind?: { name: string; own: boolean } } };
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -146,7 +146,7 @@ const FIRST_SCREEN = 650;    // px of panels on the first screen at 1280x900, un
  *  `$WORD`s and all); `saved`: it is the model's own, and ergostat has a page of its own there (so it can be reset);
  *  `start`: editing from the first (a new dashboard); `onDone`: after a save or a reset, with the name it was saved
  *  under. With no `target` (or on a public, read-only name) nothing is editable. `before`: what Save writes first (a
- *  projection's definition, edited beside its list); with it, the dashboard is saved only when its panels changed. */
+ *  materialization's definition, edited beside its list); with it, the dashboard is saved only when its panels changed. */
 export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level, investigate,
   hint, drafting: draftFirst = false, named = false, onTried }: {
   base: DashboardDef | null; target: SaveTarget | null; saved?: boolean; bind?: Record<string, string>; start?: boolean;
@@ -179,8 +179,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
 
   // a question answered with a page (lib/draftPage.ts): its panels shown in the edit, unsaved, known by their ids
   const location = useLocation();
-  const place = isNew ? "new" : level?.item ? `item:${level.item.projection}`
-    : target && "projection" in target ? `projection:${target.projection}` : target && "name" in target ? `dashboard:${target.name}`
+  const place = isNew ? "new" : level?.item ? `item:${level.item.materialization}`
+    : target && "materialization" in target ? `materialization:${target.materialization}` : target && "name" in target ? `dashboard:${target.name}`
     : level ? `page:${level.page}` : "";
   const asker = usePageDraft(location.pathname, place, bind?.system || "", bind || {});
   // the page's own words, and `$slice`: its address, the query the server resolves it to (docs/proposals/model-algebra.md 12.6)
@@ -535,13 +535,13 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     if (!(project || item || ofKind ? level : target)) return;
     setBusy(true);
     setError(null);
-    const where = ofKind ? { level: "kind", projection: level!.item!.projection, kind, name: undefined }
-      : item ? { level: "item", projection: level!.item!.projection, item: level!.item!.key, name: undefined }
+    const where = ofKind ? { level: "kind", materialization: level!.item!.materialization, kind, name: undefined }
+      : item ? { level: "item", materialization: level!.item!.materialization, item: level!.item!.key, name: undefined }
       : project || !target ? { level: "project", page: level!.page, name: undefined } : "name" in target
       ? { name: isNew ? name : target.name, page: target.page ?? undefined, new: isNew || undefined,
           system: target.system || undefined,
           nav: isNew ? true : target.nav === "" ? true : target.nav ?? undefined }
-      : { projection: target.projection, role: target.role };
+      : { materialization: target.materialization, role: target.role };
     const body = reset ? where : {
       ...where, title: isNew ? name : base?.title || undefined,       // (its name as written: never "Sre fleet" for sre-fleet)
       description: base?.description || undefined, since: base?.since ?? undefined, panels: savedOf(draft || [], named),
@@ -578,16 +578,16 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
 
   const words = level ? levelWords(level.page, level.system || (target && "name" in target && target.system) || status?.name || "the project",
-    level.projection, level.item?.key) : null;
+    level.materialization, level.item?.key) : null;
   /** Revert asks first, saying what it takes out and where that is drawn now (round 3: one click took a page out of
    *  every overview, with no word). */
   const revert = (item: boolean, ofKind = false) => {
     if (!level) return;
-    const what = ofKind && level.item ? `the page of every ${kind} item of ${level.item.projection}`
+    const what = ofKind && level.item ? `the page of every ${kind} item of ${level.item.materialization}`
       : item && level.item
       ? `this item's own page (${level.item.key}): drawn for it alone`
-      : `this project's ${PAGE_WORDS[level.page]}: drawn on every ${level.page === "projection" ? "projection's list"
-        : level.page === "item" ? "item of every projection" : PAGE_WORDS[level.page]} in every system of the project`;
+      : `this project's ${PAGE_WORDS[level.page]}: drawn on every ${level.page === "materialization" ? "materialization's list"
+        : level.page === "item" ? "item of every materialization" : PAGE_WORDS[level.page]} in every system of the project`;
     const then = item || ofKind ? "the next level's page is drawn for it again" : "ergostat's default is drawn there again";
     if (!window.confirm(`Take out ${what}? It is removed from the model's YAML, and ${then}.`)) return;
     send(true, !item && !ofKind, item, ofKind);
@@ -625,9 +625,9 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       {isNew && <label className="muted small">Name <input aria-label="Its name" value={name} placeholder="its address, /NAME"
         onChange={(e) => setName(e.target.value.toLowerCase().replace(/^\s*\/+/, ""))} /></label>}
       {words?.item && <Button data-save="item" disabled={busy || !panelCount} onClick={() => send(false, false, true)}
-        title="Write it under its projection in the model's YAML, by this item's key: drawn for this item alone">{words.item}</Button>}
+        title="Write it under its materialization in the model's YAML, by this item's key: drawn for this item alone">{words.item}</Button>}
       {words?.kind && kind && <Button data-save="kind" disabled={busy || !panelCount} onClick={() => send(false, false, false, true)}
-        title={`Write it under its projection in the model's YAML, by its kind: drawn for every ${kind} item, under an item's own`}>{words.kind}</Button>}
+        title={`Write it under its materialization in the model's YAML, by its kind: drawn for every ${kind} item, under an item's own`}>{words.kind}</Button>}
       {target && <Button className="primary" data-save="one" disabled={busy || !!unsaveable} onClick={() => send(false)}
         title={unsaveable || "Write it to the model's YAML, where it belongs"}>{words ? level?.one || words.one : "Save"}</Button>}
       {target && unsaveable && <span className="muted small" role="status" data-testid="why-not-saved">{unsaveable}</span>}

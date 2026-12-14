@@ -14,11 +14,11 @@ from ergostat.spec import items as its
 from ergostat.spec.engine import Engine
 from ergostat.store import Project
 from tests import iris_model as iris
-from tests.test_projection_computed import errors
+from tests.test_materialization_computed import errors
 
 MODEL = """
 name: refs
-projections:
+materializations:
   model:
     query: type == 'model.set'
     key: name
@@ -42,7 +42,7 @@ projections:
       seen: {when: "type == 'flower.seen'", flower: data.flower, x: data.x, model: data.model, state: set('waiting')}
       done: {when: "type == 'flower.done'", flower: data.flower, state: set('done')}
     relations:
-      model: {projection: model, cardinality: N:1}
+      model: {materialization: model, cardinality: N:1}
 BLOCKS
 """
 
@@ -50,7 +50,7 @@ BLOCK = """
 blocks:
   pick:
     type: program
-    takes: {projection: flower, at: waiting, where: {better: true}}
+    takes: {materialization: flower, at: waiting, where: {better: true}}
     pool: 2
     run: RUN
 """

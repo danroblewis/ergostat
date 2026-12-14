@@ -39,7 +39,7 @@ PAGE = [
     "all | blocks | where resident | sessions | where state = running | show id, key, state, holds, turns, context, "
     "cost | as table",
     "all | blocks | where resident | turns | as spans",
-    "all | projection ticket | items | show id, state, topic, origin, milestone, result | sort id | as table",
+    "all | materialization ticket | items | show id, state, topic, origin, milestone, result | sort id | as table",
     "all | blocks | where resident | turns | sort -started | first 30 | show started, block, key, session, items, "
     "waited, cost, error | as table",
     "all | item ticket/3 | items | show id, sessions n, runs n, cost | as document",
@@ -126,9 +126,9 @@ def test_the_lead_hands_out_and_gathers_and_a_reopened_ticket_goes_back(tmp_path
         t3 = [x for x in turns if "text" in x and "ticket/3 [" in x["text"]]
         assert "BACK to you" in t3[-1]["text"] and t3[-1]["session"] == t3[0]["session"]
         # the inflows told apart: customers' tickets and the lead's
-        assert {i["id"] for i in ask(p, "all | projection ticket | items | where origin = lead | as table")} == \
+        assert {i["id"] for i in ask(p, "all | materialization ticket | items | where origin = lead | as table")} == \
             {"ticket/4", "ticket/5"}
-        assert len(ask(p, "all | projection ticket | items | where origin = customer | as table")) == 3
+        assert len(ask(p, "all | materialization ticket | items | where origin = customer | as table")) == 3
         # ... and by the two flows' own sensors (entering open, each with its where: on origin): 3 customers' to the
         # lead's 2, over the same window
         flows = {x.of.name: x for x in p.model.spec.sensors() if x.items and x.of.kind == "flow"}
@@ -167,7 +167,7 @@ def test_the_lead_hands_out_and_gathers_and_a_reopened_ticket_goes_back(tmp_path
         assert w["runs n"] >= 2, w
         # (and those runs' other sessions are not its: only the login session worked ticket/1)
         assert w["sessions n"] == 1, w
-        assert {r["sessions n"] for r in ask(p, "all | projection ticket | items | show id, sessions n | as table")} \
+        assert {r["sessions n"] for r in ask(p, "all | materialization ticket | items | show id, sessions n | as table")} \
             == {1}
         # a resolved ticket is let go by the round that resolved it, not at the next wake
         held = [s for s in ask(p, "all | blocks | where name = desk and resident | sessions | where state = running "
@@ -190,7 +190,7 @@ def test_held_by_finds_the_session_holding_a_ticket(tmp_path):
                  data={"item": "ticket/3", "holds": ["ticket/3"], "held": ["ticket/3"]})
     got = ask(p, "all | item ticket/3 | items | follow held_by | as table")
     assert [r["id"] for r in got] == ["session/desk-login-1a2b3c4d"]
-    got = ask(p, "all | item session/desk-login-1a2b3c4d | items | follow holds | show id, projection, state | as table")
+    got = ask(p, "all | item session/desk-login-1a2b3c4d | items | follow holds | show id, materialization, state | as table")
     assert [r["id"] for r in got] == ["ticket/3"]
     # let go, the session still worked it: ticket/3's sessions (the inverse of held) name it, and its head counts it
     p.events.add("hold.released", item="session/desk-login-1a2b3c4d", source="ergostat",

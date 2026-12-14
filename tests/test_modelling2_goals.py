@@ -1,9 +1,9 @@
 """modelling2's control structure in the model (SPEC §12e2, *Its goals*): its knobs, its drift detection and its stuck
-loops written as ergostat's own feedback primitives, not in its programs. The written projections are healed through
+loops written as ergostat's own feedback primitives, not in its programs. The written materializations are healed through
 a goal with a ``drift:`` section (a CUSUM stepped once per healing window, ``ergostat.heal.scored``) on the worst
-projection's shortfall, the healer acting while that goal is off; the validator's batch is a setting a goal's
+materialization's shortfall, the healer acting while that goal is off; the validator's batch is a setting a goal's
 ``adapt:`` steps; the candidate finder stalls; every step waits for a fresh reading; the "a quarter more" rule is the
-template's ``regrow``. Healing by the goal repairs what the projection's own CUSUM repaired (tests/test_modelling2.py)."""
+template's ``regrow``. Healing by the goal repairs what the materialization's own CUSUM repaired (tests/test_modelling2.py)."""
 
 from __future__ import annotations
 
@@ -25,10 +25,10 @@ from .test_modelling2 import _drift_orders, again, orders, project
 def test_the_template_says_its_control_in_the_model(tmp_path):
     spec = project(tmp_path).model.spec
     g = spec.goals
-    d = spec.blocks["projections-hold-drift"]
-    assert d.type == "cusum" and d.goal == "projections-hold" and d.params["threshold"] == 0.15
+    d = spec.blocks["materializations-hold-drift"]
+    assert d.type == "cusum" and d.goal == "materializations-hold" and d.params["threshold"] == 0.15
     assert d.params["each"] == Ref("each", "event", m2.SCORED)
-    assert g["projections-hold"].tolerance == 0.05                  # the CUSUM's slack: heal.SLACK
+    assert g["materializations-hold"].tolerance == 0.05                  # the CUSUM's slack: heal.SLACK
     a = spec.blocks["candidates-checked-adapt"]
     assert a.type == "integral" and a.params["limits"] == [6, 60] and "validate-batch" in spec.stocks
     assert "stock.validate-batch" in {str(r) for r in spec.blocks["validator"].inputs.values()}
@@ -64,15 +64,15 @@ def test_the_validator_takes_the_batch_its_setting_says(tmp_path, monkeypatch, c
 
 
 class Goal:
-    """Goal projections-hold as the engine holds it, with the template's own cusum block: stepped once per
+    """Goal materializations-hold as the engine holds it, with the template's own cusum block: stepped once per
     ergostat.heal.scored, on the health sensor's reading after it; off once it fires, met again back within its
     tolerance."""
 
     def __init__(self, p):
         spec = p.model.spec
-        self.p, self.g = p, spec.goals["projections-hold"]
-        self.blk = bl.make(spec.blocks["projections-hold-drift"], spec)
-        self.sig = {"goal.projections-hold.off": 0.0, "goal.projections-hold": 0.0}
+        self.p, self.g = p, spec.goals["materializations-hold"]
+        self.blk = bl.make(spec.blocks["materializations-hold-drift"], spec)
+        self.sig = {"goal.materializations-hold.off": 0.0, "goal.materializations-hold": 0.0}
         self.events = 0
         self.readings = 0
         self.fired = False
@@ -84,13 +84,13 @@ class Goal:
     def read(self, value: float) -> str:
         self.events = len(self.p.events.query(n=None, type=m2.SCORED))
         self.readings += 1
-        self.sig.update({f"each.event.{m2.SCORED}": float(self.events), "auxiliary.projection-shortfall": value,
-                         "auxiliary.projection-shortfall.#readings": float(self.readings)})
+        self.sig.update({f"each.event.{m2.SCORED}": float(self.events), "auxiliary.materialization-shortfall": value,
+                         "auxiliary.materialization-shortfall.#readings": float(self.readings)})
         if self.blk.step(self.get, self.readings) == 1.0:
             self.fired = True
         elif self.fired and value <= self.g.tolerance:
             self.fired = False
-        self.sig["goal.projections-hold.off"] = 1.0 if self.fired else 0.0
+        self.sig["goal.materializations-hold.off"] = 1.0 if self.fired else 0.0
         return "off" if self.fired else "holding"
 
 
@@ -99,7 +99,7 @@ def _pass(goal: Goal, monkeypatch, capsys) -> str:
     capsys.readouterr()
     assert m2.main(["health"]) == 0
     status = goal.read(float(capsys.readouterr().out.strip()))
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"goals": {"projections-hold": {"status": status}}})))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"goals": {"materializations-hold": {"status": status}}})))
     assert m2.main(["drift", "--by-goal"]) == 0
     return status
 
@@ -129,7 +129,7 @@ def test_a_renamed_field_is_healed_once_the_goal_drifts(tmp_path, monkeypatch, c
     p, said = _healed_by_goal(tmp_path, monkeypatch, capsys, "rename")
     assert "off" in said, said
     drifted = [e["data"] for e in p.events.query(n=None, type="ergostat.candidate.drifting")]
-    assert drifted and "goal projections-hold drifted" in drifted[0]["why"], drifted
+    assert drifted and "goal materializations-hold drifted" in drifted[0]["why"], drifted
     assert "data.customer or data.customer_ref" in (tmp_path / "ergostat.yaml").read_text()
     healed = [e["data"] for e in p.events.query(n=None, type="ergostat.candidate.healed")]
     assert healed and healed[0]["what"] == "renamed-field" and healed[0]["kind"] == "additive", healed

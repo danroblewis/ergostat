@@ -41,7 +41,7 @@ CASES = [
     ("all | ‸", {"goals", "blocks", "goal", "block", "where", "during", "since", "as of", "loops through", "items",
                  "runs", "events", "against", "as"}, {"stays", "compare"}),
     # after | on rows: the conversions those rows take, and shaping; no slice step
-    ("all | projection task | items | ‸", {"stays", "compare", "events", "show", "where", "as", "against"},
+    ("all | materialization task | items | ‸", {"stays", "compare", "events", "show", "where", "as", "against"},
      {"goals", "goal", "during", "loops through"}),
     ("all | events | ‸", {"where", "show", "as"}, {"items", "goals", "during"}),
     # after a plural noun: the words for that kind
@@ -55,8 +55,8 @@ CASES = [
     ("chirp | block ‸", {"starter"}, {"drafter"}),
     ("all | goal pending-short | keep ‸", {"stock.tasks-pending", "block.starter"}, {"block.drafter"}),
     # after show or where on rows: the columns those rows have
-    ("all | projection task | items | show ‸", {"id", "state", "first", "last", "cost"}, {"rung"}),
-    ("all | projection task | states | where ‸", {"state", "items now", "median stay"}, {"rung"}),
+    ("all | materialization task | items | show ‸", {"id", "state", "first", "last", "cost"}, {"rung"}),
+    ("all | materialization task | states | where ‸", {"state", "items now", "median stay"}, {"rung"}),
     ("all | goals | where ‸", {"kind", "name", "state", "rung"}, set()),
     ("all | goals | where state = ‸", {"met", "stuck"}, set()),
     # after as: only the renderings the type allows, and of on a slice
@@ -90,7 +90,7 @@ def test_each_suggestion_says_what_it_is(chirp):
     one = next(o for o in got["options"] if o["label"] == "pending-short")
     assert "goal" in one["detail"] and "chirp" in one["detail"]          # (what it is, and the system it is in)
     assert got["held"] == "slice" and got["from"] == len("chirp | goal ")
-    steps = suggest(chirp.model, "all | projection task | items | ", {})
+    steps = suggest(chirp.model, "all | materialization task | items | ", {})
     assert steps["held"] == "rows:items" and all(o.get("detail") for o in steps["options"])
 
 
@@ -103,7 +103,7 @@ def test_a_completion_is_quick(chirp):
     """Within 50 ms on the fixture, the graph built once a model load (as the editor asks it on every key)."""
     suggest(chirp.model, "all | goal ", {})                       # (the graph, made once)
     for text in ("all | ", "chirp | goals | where state = ", "chirp | goal pending-short | keep ", "all | goals | as ",
-                 "all | projection task | items | show ", "modelling | goal "):
+                 "all | materialization task | items | show ", "modelling | goal "):
         t0 = time.perf_counter()
         suggest(chirp.model, text, {"system": "chirp"})
         assert (time.perf_counter() - t0) * 1000 < 50, text
@@ -114,7 +114,7 @@ def test_the_api_completes_and_checks_with_severities(chirp):
     got = _answer(live, "query/complete", {"text": ["chirp | goal "], "values": ['{"system": "chirp"}']}, chirp)
     assert [o["label"] for o in got["options"]][:1] == ["pending-short"]
     said = _answer(live, "query/check", {"source": ["model"],
-                                         "text": ["all | projection task | items | with runs | as table"]}, chirp)
+                                         "text": ["all | materialization task | items | with runs | as table"]}, chirp)
     assert [(d["severity"], d["code"]) for d in said["diagnostics"]] == [("warning", "widening")]
     assert "error" not in said
     alias = _answer(live, "query/check", {"source": ["model"], "text": ["all | where kind = goal | as table"]}, chirp)

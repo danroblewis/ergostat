@@ -1,9 +1,9 @@
 """modelling_gradient, modelling_spsa and modelling_kiefer_wolfowitz (numbers/relax.py): modelling2 with its inference's
 structure relaxed to real numbers and improved by a gradient. Each loads under its settings, never beside another
-modelling, brings modelling2's projections and no AI; the relaxation rounds to modelling2's own structure at its
+modelling, brings modelling2's materializations and no AI; the relaxation rounds to modelling2's own structure at its
 start; each method is deterministic given its seed, takes its own number of evaluations a step (the draws and the
 rounded one, two, two a weight), restarts its schedule when the data changes; and a stream of events becomes a written
-projection through the template's programs, as with modelling2."""
+materialization through the template's programs, as with modelling2."""
 
 from __future__ import annotations
 
@@ -96,10 +96,10 @@ def test_the_relaxation_rounds_to_modelling2_at_its_start_and_restores_the_infer
     assert (ks.FDR, ks.GAIN, jn.Q, jn.FLOOR, inf.SCORE_STATE, inf.DERIVED_SECOND) == before
     assert not inf.FORCE and not jn.OVERRIDE
     a = rx.loss(s, cfg)
-    assert a["projections"] >= 1 and a["explained"] > 0.5 and a["bits"] > 0
+    assert a["materializations"] >= 1 and a["explained"] > 0.5 and a["bits"] > 0
     assert rx.loss(s, cfg)["bits"] == a["bits"]                   # deterministic
     worse = rx.loss(s, {**cfg, "thresholds": {**cfg["thresholds"], "fitness": 1.0, "key-fdr": 1e-4}})
-    assert worse["bits"] >= a["bits"]                             # fewer projections kept: more left unexplained
+    assert worse["bits"] >= a["bits"]                             # fewer materializations kept: more left unexplained
 
 
 @pytest.mark.parametrize("method,per_step", [("gradient", None), ("spsa", 2), ("kiefer_wolfowitz", "2p")])
@@ -146,7 +146,7 @@ def _record(p: Project, evs: list[dict]) -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize("use", ["modelling_spsa"])
-def test_a_stream_becomes_a_written_projection_through_the_templates_programs(tmp_path, monkeypatch, capsys, use):
+def test_a_stream_becomes_a_written_materialization_through_the_templates_programs(tmp_path, monkeypatch, capsys, use):
     p = project(tmp_path, use, "{accept: all, steps: 2, sample: 1000}")
     _record(p, orders(60))
     monkeypatch.chdir(tmp_path)

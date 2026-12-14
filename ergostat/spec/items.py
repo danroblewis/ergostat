@@ -1,4 +1,4 @@
-"""Items (SPEC §5a): the record projected into things with an id, a kind, a state and fields.
+"""Items (SPEC §5a): the record materialized into things with an id, a kind, a state and fields.
 
 An item is every event about one id (``github/pull_request/4231``), replayed in order: each event is
 a changeset folded into the item's document, its ``fields`` (a JSON Patch, a whole new document, or
@@ -55,7 +55,7 @@ class Item:
     redone: bool = False             # a late state placed among its moves: its moves before this fold changed
 
     def as_dict(self, moves: bool = False, history: bool = False) -> dict:
-        d = {"id": self.id, "projection": self.kind, "state": self.state, "fields": self.fields, "first": self.first,
+        d = {"id": self.id, "materialization": self.kind, "state": self.state, "fields": self.fields, "first": self.first,
              "last": self.last, "entered": self.entered, "events": self.n, "latest": self.latest}
         if moves:
             d["moves"] = self.moves
@@ -82,28 +82,28 @@ def field_of(path: str) -> str:
     return path[1:].split("/", 1)[0].replace("~1", "/").replace("~0", "~")
 
 
-def projections_of(spec: Spec, id: str, open: bool = False) -> list[ItemKind]:
-    """Every projection that matches ``id`` (SPEC §5a): each folds its events into an item of its own. An event has no
-    projection; a projection is a way of looking at a set of events. ``open``: and those whose items no id glob tells
+def materializations_of(spec: Spec, id: str, open: bool = False) -> list[ItemKind]:
+    """Every materialization that matches ``id`` (SPEC §5a): each folds its events into an item of its own. An event has no
+    materialization; a materialization is a way of looking at a set of events. ``open``: and those whose items no id glob tells
     (``ItemKind.open``), which may have it."""
     return [k for k in (getattr(spec, "items", None) or {}).values() if k.matches(id) or (open and k.open)]
 
 
-def projection(spec: Spec, id: str, name: str | None = None) -> ItemKind | None:
-    """The projection ``name`` when it matches ``id`` (else None). With no name, for a caller with no projection in
+def materialization(spec: Spec, id: str, name: str | None = None) -> ItemKind | None:
+    """The materialization ``name`` when it matches ``id`` (else None). With no name, for a caller with no materialization in
     its context (a part of ergostat reading an item of its own by id): the first in the model's order that matches.
-    Whatever acts on a projection's items names the projection (a block's ``takes:``, a sensor's, a relation's)."""
+    Whatever acts on a materialization's items names the materialization (a block's ``takes:``, a sensor's, a relation's)."""
     if name is not None:
         k = (getattr(spec, "items", None) or {}).get(name)
         return k if k is not None and (k.open or k.matches(id)) else None
-    return next(iter(projections_of(spec, id)), None)
+    return next(iter(materializations_of(spec, id)), None)
 
 
-def projection_holding(events, spec: Spec, id: str) -> ItemKind | None:
-    """The projection of item ``id`` for a caller that has only the id (a model query's ``item I``): ``projection``'s,
-    else the first projection keyed by its events' data (no id glob tells its items: ``ItemKind.open``) whose items the
-    item index holds ``id`` among. An object a workbench projection keys (``i-0abc``) has no prefix that names it."""
-    k = projection(spec, id, None)
+def materialization_holding(events, spec: Spec, id: str) -> ItemKind | None:
+    """The materialization of item ``id`` for a caller that has only the id (a model query's ``item I``): ``materialization``'s,
+    else the first materialization keyed by its events' data (no id glob tells its items: ``ItemKind.open``) whose items the
+    item index holds ``id`` among. An object a workbench materialization keys (``i-0abc``) has no prefix that names it."""
+    k = materialization(spec, id, None)
     if k is not None:
         return k
     opened = [k for k in (getattr(spec, "items", None) or {}).values() if k.open]
@@ -115,10 +115,10 @@ def projection_holding(events, spec: Spec, id: str) -> ItemKind | None:
 
 
 def routes(spec: Spec, e: dict, left: list | None = None, every: list | None = None) -> list[tuple]:
-    """Every (projection, item) event ``e`` folds into (SPEC §5a): each projection that reads it (``match:``), into the
+    """Every (materialization, item) event ``e`` folds into (SPEC §5a): each materialization that reads it (``match:``), into the
     item its ``key:`` names; ``(None, id)`` when none reads it and it is about an item (an id with a ``/``). ``left``:
-    each projection that reads it and no kind of event of which takes it (its remainder) is added to it. ``every``:
-    each projection it is a broadcast of (``every()`` in its key: no item named, every one it reaches) is added to it,
+    each materialization that reads it and no kind of event of which takes it (its remainder) is added to it. ``every``:
+    each materialization it is a broadcast of (``every()`` in its key: no item named, every one it reaches) is added to it,
     for the caller to fold into the items it knows."""
     out, read = [], False
     from .runitems import MARK, RUN
@@ -145,19 +145,19 @@ def routes(spec: Spec, e: dict, left: list | None = None, every: list | None = N
                 continue
             if not keys and left is not None and k.left_over(e):
                 left.append(k)
-    if not read and "/" in str(e.get("item") or "") and not str(e.get("source") or "").startswith("projection:"):
+    if not read and "/" in str(e.get("item") or "") and not str(e.get("source") or "").startswith("materialization:"):
         out.append((None, e["item"]))
     return out
 
 
 def reads_all(spec: Spec) -> bool:
-    """Whether some projection keys its items by something other than the events' own item: the record's every event
+    """Whether some materialization keys its items by something other than the events' own item: the record's every event
     is read for it, not only those about an item."""
     return any(not k.by_item for k in (getattr(spec, "items", None) or {}).values())
 
 
 def events_for(events, k: ItemKind | None, id: str, until: float | None = None, skip=(), spec=None) -> list[dict]:
-    """The events projection ``k`` folds into its item ``id`` (``None``: every event about the id), oldest first.
+    """The events materialization ``k`` folds into its item ``id`` (``None``: every event about the id), oldest first.
     ``spec``: the model, for a goal's or agent's readings (what it says of them)."""
     from .runitems import RUN, events_of
     if k is not None and k.name == RUN:                      # a run's: derived from its block's events (runitems.py)
@@ -190,18 +190,18 @@ def _skipped(type_: str, skip) -> bool:
 
 
 def rollup_of(e: dict, kind: str | None) -> tuple[dict, dict]:
-    """A snapshot's roll-up and document for projection ``kind``: an id several projections fold keeps each one's fold
-    (``rollup.projections``, beside the first's, at its top)."""
+    """A snapshot's roll-up and document for materialization ``kind``: an id several materializations fold keeps each one's fold
+    (``rollup.materializations``, beside the first's, at its top)."""
     r = (e.get("data") or {}).get("rollup") or {}
-    mine = (r.get("projections") or {}).get(kind) if kind else None
+    mine = (r.get("materializations") or {}).get(kind) if kind else None
     return (mine, mine.get("set") or {}) if mine is not None else (r, e.get("set") or {})
 
 
 def _for(e: dict, key: str, kind) -> bool:
-    """Whether ergostat's move of an item (``reopened``, ``joined``) is this projection's: it names the projection it
-    moves (``projection``), and the others that see the id stay where they are; one naming none moves each."""
+    """Whether ergostat's move of an item (``reopened``, ``joined``) is this materialization's: it names the materialization it
+    moves (``materialization``), and the others that see the id stay where they are; one naming none moves each."""
     d = (e.get("data") or {}).get(key) if isinstance(e.get("data"), dict) else None
-    named = d.get("projection") if isinstance(d, dict) else None
+    named = d.get("materialization") if isinstance(d, dict) else None
     return named is None or named == kind.name
 
 
@@ -312,7 +312,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                 continue
             e = {**e, "data": {k: v for k, v in data.items() if k != "read"}}
         if e["type"].startswith(LEASE_PREFIX):             # a lease taken, renewed, ended (SPEC §9.5): ergostat's own
-            if not lease_fold.ours(it, e, kind):            # (another projection's lease on the same id)
+            if not lease_fold.ours(it, e, kind):            # (another materialization's lease on the same id)
                 continue
             to, why = lease_fold.apply(it, e, kind, history)
             if why is not None:
@@ -343,7 +343,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
         rule_of: dict = {}
         moved_to = None
         taken = e["type"]                                    # what moves-from names: its kind of event (else type)
-        if handled:                                          # the projection's handlers (handlers.py, SPEC §5a)
+        if handled:                                          # the materialization's handlers (handlers.py, SPEC §5a)
             done5, why, moved_to, taken = apply_event(kind, it, e)
             done = [d[:4] for d in done5]
             rule_of = {d[1]: d[4] for d in done5}
@@ -403,7 +403,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
 
 
 def passed(moves: list[dict], late: list[dict]) -> bool:
-    """States an object passed through, delivered after a later one (a projection that names its events' own time,
+    """States an object passed through, delivered after a later one (a materialization that names its events' own time,
     ``time:``): each placed among its ``moves`` (oldest first, changed in place) at its time, so its stays and moves
     are as they happened, not as they arrived. A state it was already in then, or that it entered next, is that stay
     begun earlier; one older than its arrival is when it arrived; one after its latest move (between entering its
@@ -461,8 +461,8 @@ def late_cap(ix, kind: str | None = None) -> int:
 
 def _late(ix, events, spec, kind: str | None, until: float | None, transcript: bool,
           keys: tuple | None = None) -> dict[tuple, Item] | None:
-    """The items (of ``kind``; else of every projection) with an event after ``until``, each folded again from the
-    record up to then (dropped when it had none by then), by item (``(projection, id)``); None when that is most of
+    """The items (of ``kind``; else of every materialization) with an event after ``until``, each folded again from the
+    record up to then (dropped when it had none by then), by item (``(materialization, id)``); None when that is most of
     them (a moment long past: the caller folds the record itself). With ``keys``, only those whose fields ``keys`` may
     have changed since (``Index.still``): the caller reads the rest from the index. Under the index's lock."""
     if until is None:
@@ -477,7 +477,7 @@ def _late(ix, events, spec, kind: str | None, until: float | None, transcript: b
     skip = () if transcript else (TRANSCRIPT_TYPES,)
     out = {}
     for i in ids:
-        for k in ([spec.items[kind]] if kind else projections_of(spec, i, open=True) or [None]):
+        for k in ([spec.items[kind]] if kind else materializations_of(spec, i, open=True) or [None]):
             evs = events_for(events, k, i, until, skip, spec=spec)
             if evs:
                 out[(k.name if k else None, i)] = fold(i, evs, k, transcript=transcript)
@@ -536,7 +536,7 @@ def fold_all(events, spec: Spec, kind: str | None, until: float | None, transcri
         for k, key in routes(spec, e, every=wide):
             if one_k is None or k is one_k:
                 by.setdefault((k.name if k else None, key), []).append(e)
-        for k in wide:                                       # a broadcast: every item of the projection made so far
+        for k in wide:                                       # a broadcast: every item of the materialization made so far
             if one_k is None or k is one_k:
                 for (name, _), es in by.items():
                     if name == k.name:
@@ -721,12 +721,12 @@ def moved_items(events, spec: Spec, kind: str, key: str, states, since: float, u
 
 
 def current(events, spec: Spec, ids, fields=()) -> dict[str, Item]:
-    """The items ``ids`` as they are now, by id (one with no event left out; of an id several projections see, the
-    one ``projection`` names), without their moves: read from the item index, which folds a transcript's events in only when
+    """The items ``ids`` as they are now, by id (one with no event left out; of an id several materializations see, the
+    one ``materialization`` names), without their moves: read from the item index, which folds a transcript's events in only when
     ``fields`` need them (``asks_transcript``), as every read of it does; for a record kept nowhere on disk, each
     folded from the record (``one``)."""
     ids = sorted({i for i in ids if i})
-    ks = {i: projection(spec, i) for i in ids}
+    ks = {i: materialization(spec, i) for i in ids}
     ix = _index(events, spec, asks_transcript([k for k in ks.values() if k], tuple(fields))) if ids else None
     if ix is None:
         return {i: it for i in ids if (it := one(events, spec, i)) is not None}
@@ -735,9 +735,9 @@ def current(events, spec: Spec, ids, fields=()) -> dict[str, Item]:
 
 
 def one(events, spec: Spec, id: str, kind: str | None = None) -> Item | None:
-    """The item ``id`` of projection ``kind`` (``projection``: with none named, the first that matches), folded from
+    """The item ``id`` of materialization ``kind`` (``materialization``: with none named, the first that matches), folded from
     the record now; None when nothing is recorded about it, or ``kind`` does not match it."""
-    k = projection(spec, id, kind)
+    k = materialization(spec, id, kind)
     if kind is not None and k is None:
         return None
     evs = events_for(events, k, id, spec=spec)
@@ -745,14 +745,14 @@ def one(events, spec: Spec, id: str, kind: str | None = None) -> Item | None:
 
 
 def relation_of(spec: Spec, id: str, rel: str):
-    """The relation ``rel`` an item of ``id`` holds: the one declared by a projection that matches it (the links are
+    """The relation ``rel`` an item of ``id`` holds: the one declared by a materialization that matches it (the links are
     kept by id and relation: SPEC §5a, *Relations*); None when none declares it."""
-    return next((k.relations[rel] for k in projections_of(spec, id) if rel in k.relations), None)
+    return next((k.relations[rel] for k in materializations_of(spec, id) if rel in k.relations), None)
 
 
 def one_each(items, spec: Spec, prefer=()) -> dict[str, Item]:
-    """Items by id, one each: of an id several projections see, the one of the first of ``prefer`` (a relation's
-    projections, the ones it names) it is in, else the first in the model's order."""
+    """Items by id, one each: of an id several materializations see, the one of the first of ``prefer`` (a relation's
+    materializations, the ones it names) it is in, else the first in the model's order."""
     order = {n: i for i, n in enumerate([*prefer, *(getattr(spec, "items", None) or {})])}
     out: dict[str, Item] = {}
     for it in items:
@@ -763,13 +763,13 @@ def one_each(items, spec: Spec, prefer=()) -> dict[str, Item]:
 
 
 def refused_by(events, spec: Spec, e: dict, every: bool = False) -> str | None:
-    """Why the event ``e`` (recorded) changed nothing: what a projection that folds it said in refusing it, the first
+    """Why the event ``e`` (recorded) changed nothing: what a materialization that folds it said in refusing it, the first
     in the model's order (``NAME: why`` when several see its id); None when each applied it, or none folds it. Plain
-    data is looked at only when a projection has fold rules (else nothing refuses it), unless ``every``."""
+    data is looked at only when a materialization has fold rules (else nothing refuses it), unless ``every``."""
     item = e.get("item")
     if not (isinstance(item, str) and "/" in item):
         return None
-    ks = projections_of(spec, item) if spec is not None else []
+    ks = materializations_of(spec, item) if spec is not None else []
     if not every and e.get("patch") is None and e.get("set") is None and not any(k.fold or k.handlers for k in ks):
         return None
     for k in ks or [None]:
@@ -913,8 +913,8 @@ NAME_MOST = 200         # an object's display name, cut
 
 
 def display_name(k, it: "Item") -> str | None:
-    """An object's name (SPEC §5a, *An object's name*): its projection's ``name:`` evaluated over its folded fields
-    (``key`` its key). None (the key is shown) when the projection writes none, or for this object it is empty, null,
+    """An object's name (SPEC §5a, *An object's name*): its materialization's ``name:`` evaluated over its folded fields
+    (``key`` its key). None (the key is shown) when the materialization writes none, or for this object it is empty, null,
     not text or a number, or raises."""
     v = getattr(k, "display", None) if k is not None else None
     if v is None:
@@ -966,17 +966,17 @@ def listing(events, spec, kind: str | None = None, state: str | None = None, unt
     from .grouptally import offered
     from .item_systems import OTHER, TITLES, groups, kind_systems
     where = kind_systems(spec)              # each kind's system (item_systems.py): the page groups by it
-    unprojected = sum(counts.get("", {}).values())
-    systems = groups(spec, {**where, **({"": {"system": OTHER}} if unprojected else {})})
+    unmaterialized = sum(counts.get("", {}).values())
+    systems = groups(spec, {**where, **({"": {"system": OTHER}} if unmaterialized else {})})
     for g in systems:
-        g["projections"] = [k for k in g["projections"] if k]
-    return {"projections": [{"name": k.name, "title": TITLES.get(k.name), "id": k.id, "states": k.states, "show": k.show, "formats": k.formats,
+        g["materializations"] = [k for k in g["materializations"] if k]
+    return {"materializations": [{"name": k.name, "title": TITLES.get(k.name), "id": k.id, "states": k.states, "show": k.show, "formats": k.formats,
                        "description": k.description, "system": where[k.name]["system"], "system_why": where[k.name]["why"],
                        "relations": {r: x.kinds for r, x in k.relations.items()},
                        "progress": [r for r, x in k.relations.items() if offered(k, x)],   # (grouptally.py)
                        "counts": counts.get(k.name, {}), "moves": moves(events, spec, k.name),
                        **finishes(events, spec, k.name)} for k in kinds.values()],
-            "systems": systems, "unprojected": unprojected,
+            "systems": systems, "unmaterialized": unmaterialized,
             "total": total, "offset": offset,
             "items": [_listed(i, kinds, where) for i in page]}
 
@@ -1148,13 +1148,13 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
     the id since. ``total``: how many there are (since ``after``); ``newest``: the newest one's seq, to ask after next.
     None when nothing is recorded about it, or ``kind`` does not match it."""
     from .runitems import RUN
-    k = projection(spec, id, kind)
+    k = materialization(spec, id, kind)
     if kind is not None and k is None:
         return None
     n, offset = max(1, min(int(n), LOG_MOST)), max(0, int(offset))
     if after is not None and (k is None or (k.by_item and k.name not in (RUN, "ergostat.episode", "ergostat.goal", "ergostat.agent"))) \
             and not events.query(n=1, item=id, after_seq=after, until=until):
-        return {"id": id, "projection": k.name if k else None, "log": [], "total": 0, "offset": 0, "newest": after}
+        return {"id": id, "materialization": k.name if k else None, "log": [], "total": 0, "offset": 0, "newest": after}
     evs = events_for(events, k, id, until, spec=spec)
     if not evs:
         return None
@@ -1164,12 +1164,12 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
     page = _kinds_named(k, newer[::-1][offset:offset + n])
     moves, changes, refused = _made(it, {e.get("id") for e in page})
     snap = next((e for e in evs if e["type"] == SNAPSHOT), None)
-    return {"id": id, "projection": it.kind, "total": len(newer), "offset": offset,
+    return {"id": id, "materialization": it.kind, "total": len(newer), "offset": offset,
             "newest": max((e.get("seq") or 0 for e in own), default=after or 0),
             "log": [{"event": e, "move": moves.get(e.get("id")), "changes": changes.get(e.get("id"), []),
                      "refused": refused.get(e.get("id"))} for e in page],
             "transcript_events": len(evs) - len(own),
-            "rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items() if k_ not in ("moves", "refused", "projections")}
+            "rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items() if k_ not in ("moves", "refused", "materializations")}
             if snap else None}
 
 
@@ -1198,9 +1198,9 @@ def _folded(events, spec, k, item: str, until: float | None) -> tuple[list[dict]
 
 def refused(events, spec, item: str, until: float | None = None) -> list[dict] | None:
     """One item's refused changes, newest first (``item I | items | refused``, the model query's): each changeset its
-    projection could not apply, so none of it did ({time, event, type, form, why}), from its fold as its history keeps
+    materialization could not apply, so none of it did ({time, event, type, form, why}), from its fold as its history keeps
     it (the roll-up snapshots' too); None when nothing is recorded about it."""
-    _evs, it = _folded(events, spec, projection_holding(events, spec, item), item, until)
+    _evs, it = _folded(events, spec, materialization_holding(events, spec, item), item, until)
     if it is None:
         return None
     return [dict(r) for r in reversed(it.refused)]
@@ -1217,11 +1217,11 @@ def _why_said(e: dict) -> str:
 
 def spans(events, spec, item: str, until: float | None = None) -> dict | None:
     """One item's states over time (``item I | items | spans``, the model query's): each state it entered, when, and
-    the event that moved it there (its kind, type, source and why), from its moves; an item with none (its projection
+    the event that moved it there (its kind, type, source and why), from its moves; an item with none (its materialization
     declares no states) from its ``state`` field's changes. The latest ``SPANS_MOST``, oldest first, with ``last`` (its
     latest event's time). From its fold as its history keeps it: that one item's events, never the record's. None when
     nothing is recorded about it."""
-    k = projection_holding(events, spec, item)
+    k = materialization_holding(events, spec, item)
     evs, it = _folded(events, spec, k, item, until)
     if it is None:
         return None
@@ -1242,15 +1242,15 @@ def spans(events, spec, item: str, until: float | None = None) -> dict | None:
         s["kind"] = e.get("kind")
         s["source"] = s.get("source") or e.get("source")
         s["why"] = _why_said(e) or None
-    return {"steps": steps, "last": it.last, "from": by, "projection": k.name if k else None}
+    return {"steps": steps, "last": it.last, "from": by, "materialization": k.name if k else None}
 
 
 def relations(events, spec, item: str, until: float | None = None) -> dict | None:
     """One item's relations both ways (``item I | items | relations``, the model query's): ``related`` of its fold
-    (what its fields name, what names it through the item index's links), each related item's projection, state, name,
-    title and whether it is done, what it waits on that is not, and each of its projection's relations' rule. None when
+    (what its fields name, what names it through the item index's links), each related item's materialization, state, name,
+    title and whether it is done, what it waits on that is not, and each of its materialization's relations' rule. None when
     nothing is recorded about it or it has none."""
-    k = projection_holding(events, spec, item)
+    k = materialization_holding(events, spec, item)
     _evs, it = _folded(events, spec, k, item, until)
     return None if it is None else related(events, spec, it, k)
 
@@ -1258,13 +1258,13 @@ def relations(events, spec, item: str, until: float | None = None) -> dict | Non
 def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int = 0,
             until: float | None = None) -> dict | None:
     """One item's history a page at a time, as a log's model query answers it (``item I | items | events``, the
-    Design Bible's C7 with ``changes`` and ``page``): the events its projection folds into it (events_for: a goal's,
+    Design Bible's C7 with ``changes`` and ``page``): the events its materialization folds into it (events_for: a goal's,
     an agent's and a run's derived ones too), those ``keep`` holds for, newest first from ``offset``, ``n`` of them,
     each with its kind, the move and the field changes it made and why it was refused. ``total``: how many ``keep``
     holds for; ``transcript_events``: its transcript's lines (claude.*) ``keep`` leaves out; ``rollup``: what is rolled
     up. Folded once and kept while the record holds nothing new of the id (as ``log`` does with ``after``); None when
     nothing is recorded about it."""
-    k = projection_holding(events, spec, item)
+    k = materialization_holding(events, spec, item)
     n, offset = max(1, min(int(n), 500)), max(0, int(offset))
     evs, it = _folded(events, spec, k, item, until)
     if it is None:
@@ -1280,7 +1280,7 @@ def history(events, spec, item: str, keep=None, n: int = LOG_PAGE, offset: int =
             "total": len(shown), "offset": offset,
             **({"transcript_events": left} if left else {}),
             **({"rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items()
-                           if k_ not in ("moves", "refused", "projections")}} if snap else {})}
+                           if k_ not in ("moves", "refused", "materializations")}} if snap else {})}
 
 
 def _made(it: Item, want: set) -> tuple[dict, dict, dict]:
@@ -1299,10 +1299,10 @@ def _made(it: Item, want: set) -> tuple[dict, dict, dict]:
 
 def made(events, spec, id: str, ids: list[str], until: float | None = None) -> dict[str, dict]:
     """Each of the events ``ids`` of one item with what it made of it (an item's history, the log shape's ``changes``:
-    the Design Bible's C7): event id → {kind (the projection's kind of event that took it), move ({from, to}),
+    the Design Bible's C7): event id → {kind (the materialization's kind of event that took it), move ({from, to}),
     changes (each field's before and after), refused}. The item's own events folded once (as its history's page is,
     never the record); an id it does not hold is left out."""
-    k = projection(spec, id, None)
+    k = materialization(spec, id, None)
     evs = events_for(events, k, id, until, spec=spec)
     if not evs:
         return {}
@@ -1320,11 +1320,11 @@ def made(events, spec, id: str, ids: list[str], until: float | None = None) -> d
 
 def detail(events, spec, id: str, until: float | None = None, history: int | None = HISTORY_SHOWN,
            kind: str | None = None) -> dict | None:
-    """An item in full, as it stood at ``until``: projection ``kind``'s fold of ``id`` (with none named, the first
-    that matches: ``projection``), its fields, its moves, each field's history (its latest ``history`` changes, and how
-    many there were), what was refused, and its record; ``projections``, every projection that sees the id. None when
+    """An item in full, as it stood at ``until``: materialization ``kind``'s fold of ``id`` (with none named, the first
+    that matches: ``materialization``), its fields, its moves, each field's history (its latest ``history`` changes, and how
+    many there were), what was refused, and its record; ``materializations``, every materialization that sees the id. None when
     nothing is recorded about it, or ``kind`` does not match it."""
-    k = projection(spec, id, kind) if kind is not None else projection_holding(events, spec, id)
+    k = materialization(spec, id, kind) if kind is not None else materialization_holding(events, spec, id)
     if kind is not None and k is None:      # (none named: also one keyed by its events' data, i-0abc or an ARN)
         return None
     evs = events_for(events, k, id, until, spec=spec)
@@ -1347,11 +1347,11 @@ def detail(events, spec, id: str, until: float | None = None, history: int | Non
         except Exception as e:
             d["risk_score"] = {"score": None, "why": [], "said": f"failed: {type(e).__name__}: {e}"[:300]}
     return {**d,
-            "rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items() if k_ not in ("moves", "refused", "projections")}
+            "rollup": {k_: v for k_, v in (snap["data"].get("rollup") or {}).items() if k_ not in ("moves", "refused", "materializations")}
             if snap else None,
             "record_total": len(own),
-            "projections": [x.name for x in projections_of(spec, id)],
-            "projection_of": {"name": k.name, "id": k.id, "states": k.states, "on": k.on, "show": k.show, "formats": k.formats,
+            "materializations": [x.name for x in materializations_of(spec, id)],
+            "materialization_of": {"name": k.name, "id": k.id, "states": k.states, "on": k.on, "show": k.show, "formats": k.formats,
                         "fold": k.fold, **k.definition()} if k else None,
             "transcript_events": len(evs) - len(own),
             "relations": related(events, spec, it, k),
@@ -1365,21 +1365,21 @@ def with_runs(events, spec, ds: list[dict], until: float | None = None) -> list[
     run (``runitems.open_runs``: the index's id range of the agent's runs), never added as a state of its own; a page
     says "running for 11m (since 14:03)" in its state's place. The others as they are."""
     from .modelitems import AGENT
-    want = [d["id"][len(AGENT) + 1:] for d in ds if d.get("projection") == AGENT and str(d.get("id", "")).startswith(AGENT + "/")]
+    want = [d["id"][len(AGENT) + 1:] for d in ds if d.get("materialization") == AGENT and str(d.get("id", "")).startswith(AGENT + "/")]
     if not want or spec is None:
         return ds
     from .runitems import open_runs
     got = open_runs(_index(events, spec, False), want, until)
     out = []
     for d in ds:
-        r = got.get(str(d.get("id", ""))[len(AGENT) + 1:]) if d.get("projection") == AGENT else None
+        r = got.get(str(d.get("id", ""))[len(AGENT) + 1:]) if d.get("materialization") == AGENT else None
         out.append({**d, "running_since": r["since"], "running_run": r["run"]} if r else d)
     return out
 
 
 def _kinds_named(k, evs: list[dict]) -> list[dict]:
-    """Its events, each named by the projection's kind of event that takes it (``kind``; none: the remainder), when
-    the projection declares its kinds (``events:``): what the item's events histogram stacks them by."""
+    """Its events, each named by the materialization's kind of event that takes it (``kind``; none: the remainder), when
+    the materialization declares its kinds (``events:``): what the item's events histogram stacks them by."""
     if k is None or k.handlers is None:
         return evs
     out = []
@@ -1418,11 +1418,11 @@ def related(events, spec, it: Item, k) -> dict | None:
     info = Kinds(spec, ix)
     title = lambda x: x.fields.get("title") if isinstance(x.fields.get("title"), str) else ""      # noqa: E731
     kinds = kinds_of(spec)
-    out["items"] = {i: {"projection": x.kind, "state": x.state, "title": title(x), "name": display_name(kinds.get(x.kind or ""), x),
+    out["items"] = {i: {"materialization": x.kind, "state": x.state, "title": title(x), "name": display_name(kinds.get(x.kind or ""), x),
                         "done": status(x, info[x.kind], []) == "done"} for i, x in seen.items()}
     prec = {r: rel for r, rel in (k.relations.items() if k else []) if rel.precedence}
     out["waiting"] = [i for r in prec for i in out["out"].get(r, []) if not (out["items"].get(i) or {}).get("done")
                       and not (i in seen and starts(seen[i], prec[r]))]
-    out["relations"] = {r: {"projections": rel.kinds, "precedence": rel.precedence, "inverse": rel.inverse, "group": rel.group,
+    out["relations"] = {r: {"materializations": rel.kinds, "precedence": rel.precedence, "inverse": rel.inverse, "group": rel.group,
                             "starts_at": rel.starts_at} for r, rel in (k.relations.items() if k else [])}
     return out

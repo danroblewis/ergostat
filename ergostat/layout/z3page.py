@@ -17,7 +17,7 @@ Layers:
    characterisation alone on the first screen (looks to its answer, where its answer starts, its large numbers).
    Everything here is a constant to the solver.
 2. **The variables**, declared first: ``included[p]``; ``at[p,r,w]`` (candidate p drawn with rendering r at span w: the
-   choice; ``ren[p,r]`` its projection); ``x[p]``, ``y[p]``, ``w[p]``, ``h[p]``.
+   choice; ``ren[p,r]`` its materialization); ``x[p]``, ``y[p]``, ``w[p]``, ``h[p]``.
 3. **The predicates**, each defined by a constraint: ``top[p]`` (wholly on the first screen), ``visible[p]`` (starts on
    it), ``legible[p]``, ``dense[p]`` (data-ink and density, functions of size and data), ``conveys[p,t]``,
    ``conveyed[t]``, ``conveyed_first[t]``; and the integer terms ``data_ink[p]``, ``template_ink[p]``, ``area[p]``,
@@ -245,7 +245,7 @@ def _graph_of(sections: list[dict], answers: dict) -> dict:
 def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,
              fold: int = 860, width: int | None = None, base: str = "", chrome: int = 0,
              drew_nothing: set | None = None, status: dict | None = None) -> dict:
-    """The page's instance from its sections (each ``{key, title, kind, section, label?, projection?}``: ``kind`` the
+    """The page's instance from its sections (each ``{key, title, kind, section, label?, materialization?}``: ``kind`` the
     component its configuration names) and their answers (by key), with the diagrams' drawn sizes (by key, drawnSize.ts
     ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
     t0 = time.perf_counter()
@@ -270,11 +270,11 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         if isinstance(dz, dict) and dz.get("empty"):
             ch = {**ch, "empty": True}           # (the canvas has nothing to draw: measured by the page)
         own = s.get("kind")
-        # (relevance: the subject's own whole-slice sections 0; a part of it (a scope, a projection's items) 1)
+        # (relevance: the subject's own whole-slice sections 0; a part of it (a scope, a materialization's items) 1)
         distance = 0 if s.get("section") in ("candidate", "generated") else 1 if (s.get("label") or
                                                                                   s.get("section") == "items") else 0
         if s.get("internal"):
-            distance = UNREACHED                     # (ergostat's own projection: not a part of the subject at all)
+            distance = UNREACHED                     # (ergostat's own materialization: not a part of the subject at all)
         # (a rendering the page drew with almost nothing in it, measured there (useMasonry: drawn far shorter than its
         # facts): a fact of this section, `KEY|RID`, so it is not offered again)
         rs = [r for r in G.renderings(ch, own, grid) if set(r["options"]) <= OPTIONS
@@ -317,7 +317,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         if span_cols:
             rs = [{**r, "options": {**r["options"], **span_cols}} if r["component"] == "spans" else r for r in rs]
         # (a takeaway about ergostat's own upkeep of the model (a modelling goal, its loop: content upkeep) is about no
-        # part of the subject, as ergostat's own projection is not (internal): out of reach, never asked for)
+        # part of the subject, as ergostat's own materialization is not (internal): out of reach, never asked for)
         tks = [{**t, "imp": round(float(t["importance"]), 2),
                 **({"distance": UNREACHED} if t.get("content") == "upkeep" else {})}
                for t in TK.takeaways_for({"id": s["key"], "query": s.get("query") or "", "answer": a, "chars": ch},
@@ -1626,7 +1626,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 if n:
                     says = M.says[f] + f" (it breaks it in {n} of its {sum(x['options'] for x in xs)} renderings and spans)"
                     if f == "relevant" and any(x["candidate"].get("internal") for x in xs):
-                        says = "it is ergostat's own projection, not a part of the subject (relevant)"
+                        says = "it is ergostat's own materialization, not a part of the subject (relevant)"
                     cs.append({"id": f, "says": says + _fact(f, xs), "kind": "hard"})
             conflicts.append({"panel": g, "what": "on the page", "constraints": cs})
         # (the questions, each "can it be": asked together first. A page with ANY of them is a witness for those it

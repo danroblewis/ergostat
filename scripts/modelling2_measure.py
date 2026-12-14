@@ -2,7 +2,7 @@
 `use: modelling2` with `accept: all` in place of modelling, `ergostat run` for some minutes; then how long after the
 start each kind of object of the simulators' answer key (examples/aws-sim/check_streams.py, read only here) first
 appeared as a candidate and as written, the folds' cost (each fold's seconds, kept in modelling2's state), and the
-written projections scored against the answer key over the whole record (research/projection-inference/score2.py's
+written materializations scored against the answer key over the whole record (research/materialization-inference/score2.py's
 score). Run it in the container:
 
     scripts/in_container.sh uv run python scripts/modelling2_measure.py --minutes 15
@@ -25,7 +25,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "research" / "projection-inference"))
+sys.path.insert(0, str(ROOT / "research" / "materialization-inference"))
 
 
 def main() -> int:
@@ -69,7 +69,7 @@ def main() -> int:
     own = [e for e in evs if str(e.get("type") or "").startswith("ergostat.candidate.")]
     world = [e for e in evs if not str(e.get("type") or "").startswith(("ergostat.", "agent.", "loop.", "sensor.",
                                                                          "controller.", "valve.", "block.", "run."))
-             and e.get("source") not in (None, "ergostat") and not str(e.get("source") or "").startswith("projection:")]
+             and e.get("source") not in (None, "ergostat") and not str(e.get("source") or "").startswith("materialization:")]
     print(f"{len(evs)} events in the record, {len(world)} from the collectors; ran {a.minutes:g} min")
     from ergostat.numbers.projinfer import store as st
     with st.opened(proj) as c:

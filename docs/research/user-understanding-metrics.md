@@ -1,11 +1,11 @@
 # Measuring whether a page helped: sensors of understanding for one owner
 
 > **Status: RESEARCH, 2026-11-30.** A document only; nothing here is built. It proposes events the page would record,
-> projections that fold them, and sensors over those projections, as inputs to the page designer
+> materializations that fold them, and sensors over those materializations, as inputs to the page designer
 > (`docs/bible/proposals/page-designer.md`). Every proposed name is a proposal.
 >
 > **Built, 2026-12-01 (section 7, items 1 to 4; record and show only):** modelling's `record-use: true` (off by
-> default); the two events, and `ergostat.query.kept` and `ergostat.query.chain-ended`; the projections `ergostat.visit`
+> default); the two events, and `ergostat.query.kept` and `ergostat.query.chain-ended`; the materializations `ergostat.visit`
 > and `ergostat.ask` (the research's `questions`: `ergostat.question` was taken by the questions asked for a page);
 > S1 `asked-again`, S2 `unresolved-chains`, S3 `asked-of-agents`, auxiliaries of modelling no goal holds
 > (`ergostat/understanding.py`, NOTES.md). Not yet: the one-tap question (item 5), S4 to S8, a question's `ignored`,
@@ -224,7 +224,7 @@ whitespace, the order of commutative stages, literal time windows (`last 1h`, `s
 `?`; for PromQL, the expression with its range removed; for a `!!make` comment, its lower-cased words without stop
 words. A signature is a hash of that normal form.
 
-### 5.2 The projections they fold into
+### 5.2 The materializations they fold into
 
 All sensors read folded objects, never the record: each event updates a fixed amount of state on one or two items
 (the project's rule, and the owner's warning about cost that grows with the record).
@@ -235,7 +235,7 @@ All sensors read folded objects, never the record: each event updates a fixed am
   from `from`), `lostness` (`from:` Smith's L, with R = 1).
 - **`questions`**, keyed by `signature`: `asked` (count), `days` (distinct days, kept as a capped list of dates),
   `first`, `last`, `from` (addresses it was asked from, capped), `on_a_page` (set when a saved panel has this
-  signature: the dashboards' compile knows each panel's signature, so a save writes an event the projection takes),
+  signature: the dashboards' compile knows each panel's signature, so a save writes an event the materialization takes),
   `answered_by` (the panel's address once accepted), `asked_after` (asks since `answered_by` was set), `text` (the
   latest text). Its `state` is computed: `new`, `repeated` (days ≥ 2, no panel), `findability` (repeated while
   `on_a_page`), `answered` (a panel, and no ask since), `still asked` (asked after it was answered).
@@ -246,7 +246,7 @@ All sensors read folded objects, never the record: each event updates a fixed am
 
 ### 5.3 The sensors
 
-Each is a stock or a flow of the page designer's system: a count over the projections above, kept as items change,
+Each is a stock or a flow of the page designer's system: a count over the materializations above, kept as items change,
 so its cost is per event.
 
 **S1. Asked again** (the owner's own idea). *Reads* `questions`. *Computed*: the count of questions in state
@@ -254,7 +254,7 @@ so its cost is per event.
 them (abstraction level), or a page shows it where they did not look (encoding level: `findability`). *Strength*:
 strong, and it names its own fix (the signature is the query of the panel to add, and `from` is the page it belongs
 on). Hassan 2013 and the owner's reasoning agree. *Misleads* when the owner re-asks deliberately: a one-off check
-that is genuinely ad hoc each time, or a query run to test a projection while building it. Counting *distinct days*
+that is genuinely ad hoc each time, or a query run to test a materialization while building it. Counting *distinct days*
 (not runs) removes most of the second; a decline with the reason "ad hoc" marks the signature ignored.
 
 **S2. Rephrased.** *Reads* `ergostat.query.ran` into `visits.chain`. *Computed*: a chain is a run of queries in one
@@ -307,7 +307,7 @@ need (S1 to S5). *Strength*: strong per event, since it is explicit; few events.
 accept whatever is first or skip when busy) and by comparing drafts that differ in several things at once; drafts
 for a comparison should differ in one choice.
 
-**S8. Never opened.** *Reads* `visits` folded per address (a small `pages` projection: last viewed, views in 14
+**S8. Never opened.** *Reads* `visits` folded per address (a small `pages` materialization: last viewed, views in 14
 days). *Computed*: pages and saved panels on pages not viewed in 14 days. *Says*: the page answers a question the
 owner does not have (domain-problem level). *Strength*: medium for a page, weak for a panel (a panel on a viewed page
 may still be read). *Misleads* for a page meant for rare use (an incident page): a page may say `rare: true` to be
@@ -361,7 +361,7 @@ of the fix is AI.
 **Build first:**
 
 1. The two events, `ergostat.page.viewed` and `ergostat.query.ran`, with the signature.
-2. The `questions` projection and **S1** (asked again, with `findability`).
+2. The `questions` materialization and **S1** (asked again, with `findability`).
 3. **S3**: agent queries in followed sessions added to `questions` (no turn classification yet: just the queries).
 4. **S2**: rephrase chains in `visits`.
 5. The one-tap question (section 8), sampled.

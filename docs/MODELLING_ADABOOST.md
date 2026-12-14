@@ -14,7 +14,7 @@ uses:
   modelling:
     use: modelling_adaboost
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes every modelling2 setting (`accept`, `fitness`, `coverage`, `backfill`, `ignore-events`, `every`), and these:
@@ -34,7 +34,7 @@ state (`ens.examples`, `ens.decisions`, `ens.adaboost`) is in the same file's me
 
 ## What you will see
 
-Everything modelling2 shows (the Projections pages for `ergostat.candidate`, `ergostat.key`, `ergostat.field`,
+Everything modelling2 shows (the Materializations pages for `ergostat.candidate`, `ergostat.key`, `ergostat.field`,
 `/ergostat.unexplained`, the Inbox), and on the modelling system's diagrams, besides modelling2's stocks, goals and
 blocks:
 
@@ -97,7 +97,7 @@ about. Nothing else differs: the same store, the same candidates, the same judge
 (each a few milliseconds to a second on the bounded sample). Set `teach: 0` and the vote falls back to what the
 stumps have learned. With no stumps it is modelling2's choice.
 
-On the bench (`research/projection-inference/bench`, `methods_adaboost:run`, with `budget_s` and `seed`; its anytime
+On the bench (`research/materialization-inference/bench`, `methods_adaboost:run`, with `budget_s` and `seed`; its anytime
 curve is the seconds, the teacher's evaluations, and the validated candidates' summed confidence):
 
 ```sh
@@ -106,5 +106,5 @@ uv run python bench.py run --suite tuning --method methods_adaboost:run
 
 ## Going back
 
-Change `use:` back to `modelling2` (and drop the settings above) or `modelling`. The projections it wrote stay in your
+Change `use:` back to `modelling2` (and drop the settings above) or `modelling`. The materializations it wrote stay in your
 model.

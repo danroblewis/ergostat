@@ -1,15 +1,15 @@
-"""A continuous relaxation of projection inference's structure, improved by a gradient (the modelling_gradient,
+"""A continuous relaxation of materialization inference's structure, improved by a gradient (the modelling_gradient,
 modelling_spsa and modelling_kiefer_wolfowitz templates: one family, three ways of getting the gradient, as the Iris
 models ``iris_gradient``, ``iris_spsa`` and ``iris_kiefer_wolfowitz`` get theirs).
 
 **What is relaxed.** modelling2's inference (``projinfer/infer.py``) makes discrete choices and compares numbers with
 thresholds. Here each is a real number ``theta``:
 
-- *thresholds*, through a sigmoid into their range: ``fitness`` (the share of its families' events a projection must
+- *thresholds*, through a sigmoid into their range: ``fitness`` (the share of its families' events a materialization must
   take), ``key-fdr`` and ``join-fdr`` (the Benjamini-Hochberg alpha of the key and join tests, on a log scale),
   ``key-gain`` (the effect-size floor a key needs beyond chance), ``join-overlap`` (the share of one side's values the
   other must hold for a join);
-- *switches*, a sigmoid each, on when ``theta > 0``: ``state-by-score`` (a projection's state field chosen by the
+- *switches*, a sigmoid each, on when ``theta > 0``: ``state-by-score`` (a materialization's state field chosen by the
   Bayesian score rather than by the fold's formula) and ``template-split`` (an id mined from a message template is a
   class's key only when none of its own fields is);
 - *a key choice per class* (the field domain that keys the family's objects), a softmax over the search's own choice
@@ -20,15 +20,15 @@ The *rounded* structure (``config``) is what is run and, in the end, written: mo
 thresholds and choices, then its candidates, validator, writer and judge, unchanged.
 
 **The loss** (``loss``): the bounded sample's description length in bits an event under the rounded structure, minus
-projinfer's shared score of a structure (``score.judge``, the one every strategy climbs): each kept projection's prior
+projinfer's shared score of a structure (``score.judge``, the one every strategy climbs): each kept materialization's prior
 (``score.prior``), every event's prequential code in one code (fitted on the first part of the events' time, scored on
-the later windows), every event no projection takes at its raw code, each event breaking an invariant (a key of few
+the later windows), every event no materialization takes at its raw code, each event breaking an invariant (a key of few
 values, a constant, records, objects born twice, two of modelling2's lifecycles merged or one cut, kinds whose objects
 never meet, a constraint of the fit broken) or of a kind predicting nothing of its new objects charged as unexplained
 and more, against modelling2's own structure at the defaults; plus ``VIOLATION_BITS`` for each of
 ``infer.validate``'s violations (two starts, events after a finished state, a transition seen once, an attribute
 changing).
-Projections short of the fitness threshold, of readings, or of one object are left out, their events unexplained. It
+Materializations short of the fitness threshold, of readings, or of one object are left out, their events unexplained. It
 is normalised by the same loss at modelling2's defaults (the anchor): 1.0 is modelling2, under 1.0 better.
 
 **The methods** differ only in how the gradient of the loss is had (``plan`` and ``update``):
@@ -323,7 +323,7 @@ def applied(cfg: dict):
 
 
 def _structure(sample: Sample, cfg: dict) -> dict:
-    """The rounded structure ``cfg`` run on the sample: its events as ``score.judge`` reads them (each kept projection's
+    """The rounded structure ``cfg`` run on the sample: its events as ``score.judge`` reads them (each kept materialization's
     events about its objects, every other event raw), its prior, and its counts."""
     from .projinfer import infer as inf
     from .projinfer import score as sc
@@ -335,7 +335,7 @@ def _structure(sample: Sample, cfg: dict) -> dict:
     ents = []
     prior, kept, dropped, viol = 0.0, 0, 0, 0
     nclasses = max(1, len(res["classes"]))
-    for n, pj in enumerate(res["projections"]):
+    for n, pj in enumerate(res["materializations"]):
         life = [c for c, v in pj["classes"].items() if not v["reading"]]
         if not life or pj["items"] < 2:
             continue
@@ -356,7 +356,7 @@ def _structure(sample: Sample, cfg: dict) -> dict:
         kept += 1
         taken.update(rows)
     ents += [sc.entry(i, sample.times[i], cls_of[i], vals=sample.vals[i]) for i in range(sample.n) if i not in taken]
-    return {"entries": ents, "prior": prior, "projections": kept, "dropped": dropped, "violations": viol,
+    return {"entries": ents, "prior": prior, "materializations": kept, "dropped": dropped, "violations": viol,
             "explained": len(taken)}
 
 
@@ -375,7 +375,7 @@ def loss(sample: Sample, cfg: dict) -> dict:
     j = sc.judge(got["entries"], got["prior"], ref)
     total = (j["bits"] - got["prior"]) / max(1, j["scored"]) * sample.n + got["prior"] \
         + VIOLATION_BITS * got["violations"]
-    return {"bits": round(total / max(1, sample.n), 5), "projections": got["projections"], "dropped": got["dropped"],
+    return {"bits": round(total / max(1, sample.n), 5), "materializations": got["materializations"], "dropped": got["dropped"],
             "violations": got["violations"], "constraints": sum((j.get("constraints") or {}).values()),
             "blunt": j["blunt"], "explained": round(got["explained"] / max(1, sample.n), 4),
             "seconds": round(time.perf_counter() - t0, 3)}

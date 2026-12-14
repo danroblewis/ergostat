@@ -56,7 +56,7 @@ def prepare(image, settings):
 
 MODEL = """
 name: t
-projections:
+materializations:
   change:
     query: key.startswith('change/')
     fields:
@@ -94,7 +94,7 @@ blocks:
     type: judge
     judge: intent
     every: 1h
-    projections:
+    materializations:
       change:
         at: review
         accepted: [merged]
@@ -348,12 +348,12 @@ def test_the_engine_runs_the_judge_on_its_clock_and_reports_its_ports(tmp_path):
 
 
 @pytest.mark.parametrize("bad,says", [
-    ("    projections: {nothing: {at: review}}\n", "a projection of the model's own"),
-    ("    projections: {change: {at: shipped}}\n", "'shipped' is not a state of change"),
-    ("    projections: {change: {at: review}}\n    held: ignore\n", "held: attention"),
+    ("    materializations: {nothing: {at: review}}\n", "a materialization of the model's own"),
+    ("    materializations: {change: {at: shipped}}\n", "'shipped' is not a state of change"),
+    ("    materializations: {change: {at: review}}\n    held: ignore\n", "held: attention"),
 ])
 def test_a_judge_written_wrong_is_refused(tmp_path, bad, says):
-    model = MODEL.split("    projections:")[0] + bad
+    model = MODEL.split("    materializations:")[0] + bad
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(model))
     with pytest.raises(mdl.ModelError, match=re.escape(says)):
         mdl.load(tmp_path)

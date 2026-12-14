@@ -15,7 +15,7 @@ from .test_leases import item, project, start, wait_for
 
 CASES = """
 name: s
-projections:
+materializations:
   case:
     query: key.startswith('case/')
     fields:

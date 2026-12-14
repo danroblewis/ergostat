@@ -47,7 +47,7 @@ def test_after_parts_the_selecting_steps_and_the_drawings_are_offered_never_a_lo
 
 @pytest.mark.parametrize("text, rows, has, hasnt", [
     ("chirp | runs", "runs", {"events", "where", "as"}, {"keep", "around", "runs", "items"}),
-    ("chirp | projection task | items", "items", {"follow", "stays", "events", "fields"}, {"keep", "states"}),
+    ("chirp | materialization task | items", "items", {"follow", "stays", "events", "fields"}, {"keep", "states"}),
     ("chirp | runs | events", "events", {"where", "show"}, {"events", "items", "keep"}),
     ("chirp | definition", "definition", {"where", "as"}, {"events", "keep"}),
 ])
@@ -59,8 +59,8 @@ def test_after_rows_only_the_steps_that_take_them(chirp, text, rows, has, hasnt)
 @pytest.mark.parametrize("text, has, hasnt", [
     ("chirp | runs | events", {"log", "series", "table"}, {"dynamics", "control", "graph", "response"}),
     ("chirp | runs", {"table", "distribution"}, {"log", "series", "dynamics"}),
-    ("chirp | projection task | moves", {"graph", "table"}, {"dynamics", "log"}),
-    ("chirp | projection task | states", {"series", "table"}, {"log", "control"}),
+    ("chirp | materialization task | moves", {"graph", "table"}, {"dynamics", "log"}),
+    ("chirp | materialization task | states", {"series", "table"}, {"log", "control"}),
 ])
 def test_each_shape_is_offered_only_for_the_rows_it_draws(chirp, text, has, hasnt):
     s = shapes(follows(chirp[0].model, text))
@@ -77,9 +77,9 @@ def test_as_document_needs_one_row_counted_on_the_graph(chirp):
     assert shapes(follows(m, "chirp | sort name | first 1"))["document"]["ok"] is True
     assert shapes(follows(m, "chirp | definition"))["document"]["ok"] is True
     assert shapes(follows(m, "chirp | item task/1 | items"))["document"]["ok"] is True
-    assert shapes(follows(m, "chirp | projection task | items | where id = task/1"))["document"]["ok"] is True
+    assert shapes(follows(m, "chirp | materialization task | items | where id = task/1"))["document"]["ok"] is True
     # rows only the answer can count: offered, with what it needs
-    d = shapes(follows(m, "chirp | projection task | items"))["document"]
+    d = shapes(follows(m, "chirp | materialization task | items"))["document"]
     assert d["ok"] is None and "(| where id = '…')" in d["hint"]
     # a variable with no value here: not counted, never an error
     assert follows(m, "$system")["count"] is None
@@ -94,7 +94,7 @@ def test_the_count_never_reads_the_record_a_store_or_the_snapshot(chirp, monkeyp
     got = _answer(live, "query/follows", {"text": ["$system | where kind = stock"], "values": ['{"system": "chirp"}']}, p)
     assert got["follows"]["count"] >= 1 and got["follows"]["rows"] is None
     # a step that would need the snapshot (an item's parts, a goal's state) is not counted, never asked
-    assert follows(p.model, "chirp | projection task")["count"] is None
+    assert follows(p.model, "chirp | materialization task")["count"] is None
     assert follows(p.model, "chirp | where state = stuck")["count"] is None
 
 

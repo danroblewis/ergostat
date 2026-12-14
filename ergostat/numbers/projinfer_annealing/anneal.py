@@ -1,4 +1,4 @@
-"""Simulated annealing over the structure of the inferred projections (the modelling_annealing template; docs/
+"""Simulated annealing over the structure of the inferred materializations (the modelling_annealing template; docs/
 MODELLING_ANNEALING.md). Everything but the search is projinfer's: the event classes, each class's candidate keys and
 the greedy first structure come from ``infer.infer`` (modelling2's key search), the energy is ``score.code`` (the
 prequential code length in bits) and ``score.prior``, and the best structure is drafted, validated, judged and healed
@@ -77,7 +77,7 @@ class Context:
             if c is not None:
                 self.cls[c].append(i)
         self.subj = res.get("subjects") or {}
-        self.reading = {c for pj in res["projections"] for c, v in pj["classes"].items() if v.get("reading")}
+        self.reading = {c for pj in res["materializations"] for c, v in pj["classes"].items() if v.get("reading")}
         self.classes = sorted(c for c in self.cls if c not in self.reading)
         self.n = max(1, sum(len(self.cls[c]) for c in self.classes))
         self.n_fields = len({p for i in inf.spread(range(len(rows)), 2000) for p in rows[i]})
@@ -292,14 +292,14 @@ class Context:
         return e
 
 
-# ---- the structure infer found (the seed), kept between passes, and the projections of the best
+# ---- the structure infer found (the seed), kept between passes, and the materializations of the best
 
 
 def seed_of(ctx: Context) -> tuple[list, list]:
-    """The greedy structure infer found: its kinds (each with a lifecycle class of its own), and the projections of
+    """The greedy structure infer found: its kinds (each with a lifecycle class of its own), and the materializations of
     readings alone (passed through as they are)."""
     kinds, fixed = [], []
-    for pj in ctx.res["projections"]:
+    for pj in ctx.res["materializations"]:
         own, via, read = {}, {}, {}
         for c, v in sorted(pj["classes"].items()):
             if v.get("via") == "reference":
@@ -557,21 +557,21 @@ def _strip(k: dict) -> dict:
     return {"own": k["own"], "via": k["via"], "read": k["read"], "state": k["state"]}
 
 
-# ---- the best structure as infer's projections (what modelling2's key search drafts)
+# ---- the best structure as infer's materializations (what modelling2's key search drafts)
 
 
 def apply(ctx: Context, best: list) -> dict:
-    """infer's result with its projections those of the best structure: a kind infer found as it is, passed through;
+    """infer's result with its materializations those of the best structure: a kind infer found as it is, passed through;
     any other folded afresh (``infer.fold``: attributes, states, start and finished) with the state the walk chose."""
     seed_k, fixed = seed_of(ctx)
-    by_sig = {sig(k): pj for k, pj in zip(seed_k, [pj for pj in ctx.res["projections"]
+    by_sig = {sig(k): pj for k, pj in zip(seed_k, [pj for pj in ctx.res["materializations"]
                                                     if any(not v.get("reading") and v.get("via") != "reference"
                                                            for v in pj["classes"].values())])}
     out = list(fixed)
     for n, k in enumerate(best):
         pj = by_sig.get(sig(k))
         out.append(pj if pj is not None else rebuild(ctx, k, f"a{n}"))
-    return {**ctx.res, "projections": out,
+    return {**ctx.res, "materializations": out,
             "unkeyed": [c for c in ctx.res.get("unkeyed") or [] if not any(c in k["own"] for k in best)]}
 
 
@@ -632,7 +632,7 @@ def rebuild(ctx: Context, k: dict, gid: str) -> dict:
 
 def searcher(state: dict, **kw):
     """An ``infer`` for modelling2's key search (``modelling2.search(p, path, infer_=...)``): infer's own pass, then
-    the walk from the kept structure, and the best structure's projections in place of the greedy ones."""
+    the walk from the kept structure, and the best structure's materializations in place of the greedy ones."""
     ux, vio = kw.pop("unexplained", UNEXPLAINED), kw.pop("violation", VIOLATION)
 
     def run(times, rows, vc=None, profiles=None, window=None):

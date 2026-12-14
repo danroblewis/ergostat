@@ -1,5 +1,5 @@
 """The joint score (ergostat/numbers/dyninfer/bits.py, stage 2 of the joint structure search): it ranks the true
-structure above the known traps on held-out time (research/projection-inference/bench/dyntraps.py), and its delta by
+structure above the known traps on held-out time (research/materialization-inference/bench/dyntraps.py), and its delta by
 the dependency cone is the full re-score's difference exactly. On small records of the dynamics bench's generator."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pytest
 
 from ergostat.numbers.dyninfer import bits as bt
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import dyngen  # noqa: E402
@@ -20,7 +20,7 @@ import dyntraps  # noqa: E402
 
 @pytest.fixture(scope="module")
 def made(tmp_path_factory):
-    """The truth of a few cases (the answer key's projections and loops on dyninfer's stocks and flows)."""
+    """The truth of a few cases (the answer key's materializations and loops on dyninfer's stocks and flows)."""
     out = {}
     root = tmp_path_factory.mktemp("dyn")
     for case in ("workqueue", "autoscale", "fulfil"):
@@ -28,9 +28,9 @@ def made(tmp_path_factory):
         dyngen.write(case, 101, d, 5000 if case == "fulfil" else 3000)    # (held is dormant over the bench's days)
         ds = dyntraps.Dataset(d)
         from ergostat.numbers.dyninfer.record import Record
-        step = bt.step_for(Record(ds.events, ds.projections(ds.rows), ds.cut))
+        step = bt.step_for(Record(ds.events, ds.materializations(ds.rows), ds.cut))
         m = dyntraps.truth_model(ds, ds.rows, step)
-        m["projection_bits"] = ds.projection_bits(ds.rows, "truth")
+        m["materialization_bits"] = ds.materialization_bits(ds.rows, "truth")
         sc = bt.Scorer(m["record"], step)
         out[case] = (ds, m, step, sc, sc.score(m))
     return out
@@ -45,7 +45,7 @@ def test_delta_by_the_cone_is_the_full_rescore(made):
     for case, (ds, m, step, sc, base) in made.items():
         n = 0
         for kind, label, t in dyntraps.traps(ds, m, step, case):
-            t.setdefault("projection_bits", m["projection_bits"])
+            t.setdefault("materialization_bits", m["materialization_bits"])
             d = sc.delta(m, t)
             assert d["delta"] == pytest.approx(_full(m, t, step, base), abs=1e-3), (case, kind, label)
             if kind in ("flip a loop's sign", "wrong lag", "remove a loop"):
@@ -105,7 +105,7 @@ def test_the_dormant_backlog_is_kept_by_the_extremes(made):
 
 def test_bits_add_up(made):
     ds, m, step, sc, base = made["autoscale"]
-    tot = base["data"] + base["projections"] + base["structure"] + base["extremes"]["bits"]
+    tot = base["data"] + base["materializations"] + base["structure"] + base["extremes"]["bits"]
     assert base["total"] == pytest.approx(tot, abs=0.01)
     assert base["data"] == pytest.approx(sum(base["parts"].values()), abs=0.05)
     assert base["by_layer"]["conservation"] == 0.0                    # the stocks conserve: their residual costs nothing

@@ -33,7 +33,7 @@ def test_an_item_s_history_is_its_whole_life_to_the_window_s_end(chirp):
     got = ask(chirp, HISTORY.replace("task/3", "task/2"))
     assert "task.started" in types(got)
     assert got.get("transcript_events", 0) == its.log(p.events, p.model.spec, "task/2")["transcript_events"]
-    p.events.add("claude.text", item="x/9", data={"text": "hi"}, at=NOW - 50)    # (an id no projection reads: each
+    p.events.add("claude.text", item="x/9", data={"text": "hi"}, at=NOW - 50)    # (an id no materialization reads: each
     p.events.add("feed.saw", item="x/9", source="ec2-feed", data={"a": 2}, at=NOW - 40)   # event about it its own)
     got = its.history(p.events, p.model.spec, "x/9", lambda e: not e["type"].startswith("claude."))
     assert [e["type"] for e in got["events"]] == ["feed.saw"] and got["total"] == 1

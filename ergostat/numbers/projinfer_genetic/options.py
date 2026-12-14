@@ -86,9 +86,9 @@ def augment(found: dict, drafts: dict) -> dict:
     for pj in parts:
         split_groups.setdefault(pj["_group"], []).append(pj)
     for g, ps in split_groups.items():
-        if len(ps) < 2 or g >= len(res.get("projections") or []):
+        if len(ps) < 2 or g >= len(res.get("materializations") or []):
             continue
-        whole = {**res["projections"][g], "_group": g}
+        whole = {**res["materializations"][g], "_group": g}
         try:
             _, entry = m2.draft_of(whole, 10_000 + g, evs, rows, pres, allc, vc)
         except Exception:                            # noqa: BLE001

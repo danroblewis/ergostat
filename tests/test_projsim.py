@@ -1,5 +1,5 @@
-"""A change to the projections simulated by the judge (SPEC §12e, *A change to the projections, simulated*): the same
-events replayed through the projections as they are and as the change leaves them, their objects compared, and a
+"""A change to the materializations simulated by the judge (SPEC §12e, *A change to the materializations, simulated*): the same
+events replayed through the materializations as they are and as the change leaves them, their objects compared, and a
 verdict with its reasons, in place of the structure-only judgement for a change that touches no stock."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ergostat.store import Project
 
 MODEL = """\
 name: t
-projections:
+materializations:
   deploy:
     query: type.startswith('deploy.')
     key: [service]
@@ -41,7 +41,7 @@ stocks:
   running-deploys:
     unit: deploys
     description: deploys under way
-    sensor: {projection: deploy, state: running, every: 2s}
+    sensor: {materialization: deploy, state: running, every: 2s}
 """
 
 OTHER = """\
@@ -86,9 +86,9 @@ def record(p: Project, made: float, finish: bool = True, builds: bool = False) -
             p.events.add("build.done", source="ci", data={"job": f"j{i}"}, at=t + 5)
 
 
-def change(p: Project, made: float, edit, title: str = "a change to the projections") -> str:
+def change(p: Project, made: float, edit, title: str = "a change to the materializations") -> str:
     raw = {"kind": "structure", "parts": ["items.deploy"], "title": title, "edit": edit,
-           "reasons": [{"says": "the projection read again", "evidence": "https://example.org/projection-note"}]}
+           "reasons": [{"says": "the materialization read again", "evidence": "https://example.org/materialization-note"}]}
     got = im.submit(p, "tester", raw, at=made)
     assert got["status"] == "proposed", got
     return got["id"]
@@ -107,14 +107,14 @@ def test_a_change_that_keys_nothing_fails_with_its_reasons_and_what_the_stock_wo
                            "with": FINISHED.replace("data.service", "data.nowhere")})
     x = judge(p, pid, made + 1.5 * H)
     v = x["verdict"]
-    assert x["state"] == "failed" and v["on"] == "projections", v
+    assert x["state"] == "failed" and v["on"] == "materializations", v
     ev = v["evidence"]
     assert ev["change"] == {"added": [], "changed": ["deploy"], "removed": []}
     assert ev["after"]["keyed_share"] < ev["before"]["keyed_share"]
-    assert ev["taken"]["lost_nowhere"] == 34 and "taken by no projection" in v["why"]
+    assert ev["taken"]["lost_nowhere"] == 34 and "taken by no materialization" in v["why"]
     assert "keys" in v["why"] and ev["held_out"] > 0
     stock = next(d for d in ev["dependents"] if d["ref"] == "stock.running-deploys")
-    assert stock["was"] == 0 or stock["was"] is not None     # it read the projection on both sides
+    assert stock["was"] == 0 or stock["was"] is not None     # it read the materialization on both sides
 
 
 def test_a_rewrite_that_merges_objects_passes_for_the_owner_when_it_moves_what_the_stock_reads(tmp_path):
@@ -151,7 +151,7 @@ def test_a_change_after_which_the_sensor_reads_nothing_fails(tmp_path):
     assert v["evidence"]["objects"]["state_changed"] == 6
 
 
-def test_removing_a_projection_others_cover_is_passed_and_left_for_the_owner(tmp_path):
+def test_removing_a_materialization_others_cover_is_passed_and_left_for_the_owner(tmp_path):
     dup = OTHER.replace("  build:\n", "  build2:\n")
     text = MODEL.replace("stocks:\n", dup + OTHER + "stocks:\n")
     p = project(tmp_path, text)
@@ -159,12 +159,12 @@ def test_removing_a_projection_others_cover_is_passed_and_left_for_the_owner(tmp
     record(p, made, builds=True)
     edit = {"file": "ergostat.yaml", "replace": dup, "with": ""}
     raw = {"kind": "structure", "parts": ["items.build2"], "title": "build2 duplicates build", "edit": edit,
-           "reasons": [{"says": "the same objects", "evidence": "https://example.org/projection-note"}]}
+           "reasons": [{"says": "the same objects", "evidence": "https://example.org/materialization-note"}]}
     got = im.submit(p, "tester", raw, at=made)
     assert got["status"] == "proposed", got
     x = judge(p, got["id"], made + 1.5 * H)
     v = x["verdict"]
-    assert x["state"] == "passed" and v["on"] == "projections", v
+    assert x["state"] == "passed" and v["on"] == "materializations", v
     assert v["evidence"]["taken"]["lost"] == 40 and v["evidence"]["taken"]["lost_nowhere"] == 0
     assert jd.owners(x, {"structure": "auto"})                    # a removal: the owner's
 
@@ -183,7 +183,7 @@ def test_simulate_on_events_given_says_states_moved_and_a_dependent_naming_a_los
     p = project(tmp_path / "a")
     after = project(tmp_path / "b", MODEL.replace("        state: set('done')\n", "        state: set('running')\n")
                     .replace("        values: [running, done]\n", "        values: [running]\n")).model.spec
-    ch = ps.projection_change(p.model.spec, after)
+    ch = ps.materialization_change(p.model.spec, after)
     assert ch == {"added": [], "changed": ["deploy"], "removed": []}
     t0 = 1.79e9
     evs = [{"id": f"e{i}", "time": t0 + i, "type": t, "data": {"service": "s1"}, "item": None, "seq": i + 1}
@@ -200,4 +200,4 @@ def test_simulate_on_events_given_says_states_moved_and_a_dependent_naming_a_los
 def test_a_change_to_a_stock_is_not_simulated(tmp_path):
     p = project(tmp_path / "a")
     after = project(tmp_path / "b", MODEL.replace("    unit: deploys\n", "    unit: rollouts\n")).model.spec
-    assert ps.projection_change(p.model.spec, after) is None
+    assert ps.materialization_change(p.model.spec, after) is None

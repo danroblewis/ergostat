@@ -1,16 +1,16 @@
-# modelling2: inferring projections from a raw event record
+# modelling2: inferring materializations from a raw event record
 
 > **Status: PROPOSAL, 2026-12-02.** The design the owner and the coordinator talked through on 2026-12-01/02, after
 > modelling2's first version (SPEC §12e2, docs/MODELLING2.md) and an independent review of its inference
 > (ergostat/numbers/projinfer). Nothing here is built. It replaces the inference core, not the template's shape: the
 > loops, the judge, the bounded first read and the `ergostat.field` / `ergostat.key` / `ergostat.candidate`
-> projections stay. Every step is scored on the benchmark in research/projection-inference/bench before it is kept.
+> materializations stay. Every step is scored on the benchmark in research/materialization-inference/bench before it is kept.
 
 ## 1. The problem
 
-Ergostat's record is a stream of events. A **projection** folds events into items: it says which events are about
+Ergostat's record is a stream of events. A **materialization** folds events into items: it says which events are about
 which object, what the object's key is, what states it goes through, which of its fields are attributes. The job is
-to go from the raw record to **a set of projections that may overlap** (one event can be about an order, a courier
+to go from the raw record to **a set of materializations that may overlap** (one event can be about an order, a courier
 and a vehicle at once), with programs only, fast, and keep improving them as events arrive.
 
 Three things make it hard, and the design takes each as a rule:
@@ -57,13 +57,13 @@ events, ergostat keeps:
 
 ## 3. The score: Bayesian
 
-Each candidate **set of projections** gets a posterior probability given the events seen:
+Each candidate **set of materializations** gets a posterior probability given the events seen:
 
-- **Prior: simplicity.** Fewer projections, fewer states, shorter keys start more likely. This is description
-  length: the bits needed to write the projections down.
+- **Prior: simplicity.** Fewer materializations, fewer states, shorter keys start more likely. This is description
+  length: the bits needed to write the materializations down.
 - **Likelihood: prediction of events it has not seen.** Given an object and its state, how well does the candidate
   predict the object's next event: its type, roughly when, and the values of its attributes (which it should already
-  know)? Scored on events after the ones it was fitted on (section 5). A good projection predicts well; a per-event
+  know)? Scored on events after the ones it was fitted on (section 5). A good materialization predicts well; a per-event
   key predicts nothing; two objects merged under one key predict a jumbled lifecycle; one object split in two
   predicts the second half of each lifecycle badly.
 - **Posterior** = prior × likelihood, updated as each window of events arrives. Yesterday's posterior is today's
@@ -75,14 +75,14 @@ Each candidate **set of projections** gets a posterior probability given the eve
 - *Invariants*: one birth per object, no move out of a finished state, events of an object in time order.
 
 **Signals shown, not optimised**: stability (the same keys inferred from this week and last), how well stocks and
-flows built on it fit the readings, and the owner's own actions (projections kept, reverted, given goals or pages).
+flows built on it fit the readings, and the owner's own actions (materializations kept, reverted, given goals or pages).
 
 ## 4. The search: a particle filter
 
-Keeping every possible set of projections in play is impossible, so ergostat keeps a small population of candidates
+Keeping every possible set of materializations in play is impossible, so ergostat keeps a small population of candidates
 and lets the evidence weigh them: a **particle filter**.
 
-- **Particles** are candidates: shadow projections that fold live events in the background. Nothing depends on them,
+- **Particles** are candidates: shadow materializations that fold live events in the background. Nothing depends on them,
   so they can change as often as the evidence says.
 - **Weights** are their posteriors.
 - **Moves** make new candidates from old ones, each small and quick:
@@ -95,7 +95,7 @@ and lets the evidence weigh them: a **particle filter**.
 | split one kind of event by a field | an `alert` event split by alert name, when each name has its own lifecycle |
 | link a child to a parent (1:N) | a CI run's steps to the run |
 | parse a string field into a template | `Job <*> started on <*>` |
-| drop a projection | it predicts nothing its parent doesn't |
+| drop a materialization | it predicts nothing its parent doesn't |
 
 - **Resampling** keeps the strong candidates and retires the weak; a move that lowers the posterior is undone.
 
@@ -113,7 +113,7 @@ and lets the evidence weigh them: a **particle filter**.
 
 ## 6. Promotion and self-healing
 
-Shadow candidates change freely. **Written projections change rarely**, because items, history, goals and pages
+Shadow candidates change freely. **Written materializations change rarely**, because items, history, goals and pages
 depend on them.
 
 **Promotion is a sequential test.** A candidate replaces what is written when the evidence ratio (the Bayes factor)
@@ -122,17 +122,17 @@ on what the change would cost:
 
 | Change | Kind | Bar, and how it is done |
 |---|---|---|
-| add an event type, field or state to a projection | additive: old items stay valid | low; written soon after it is proven |
+| add an event type, field or state to a materialization | additive: old items stay valid | low; written soon after it is proven |
 | a field renamed upstream | additive, with a mapping | low; found by values (below) |
-| a new projection | additive | low |
+| a new materialization | additive | low |
 | a different key, a split, a merge, a state removed | breaking: items' identity or history changes | high; written as a new version beside the old one, the old one retired later. Held for the owner unless `accept: all`, and never while a goal or page reads the old shape without a mapping |
 
-*Example, a renamed field:* upstream renames `owner` to `assignee`. The written `flag` projection's prediction score
+*Example, a renamed field:* upstream renames `owner` to `assignee`. The written `flag` materialization's prediction score
 drops (its attribute is suddenly missing), and a new field appears whose values are the same domain as the old one's.
 The cheapest repair, "map the new field to the old attribute", restores the score; it is additive, so it is written
 at once. Names played no part: the match is by values.
 
-**Healing is a control loop on each written projection:**
+**Healing is a control loop on each written materialization:**
 - *Sensor*: its predictive score on the latest window, plus conservation and invariants.
 - *Detection*: Bayesian online change-point detection on that score, so a real shift is told from noise.
 - *Repair*: the cheapest compatible move first (add the new event type; map the renamed field). Only if that does
@@ -142,18 +142,18 @@ at once. Names played no part: the match is by values.
 
 The template keeps its shape; the parts become:
 
-**Projections** (the template's own):
+**Materializations** (the template's own):
 - `ergostat.field`: each field and derived field, with its domain, shape, behaviour and the probability that it is
   an identifier.
 - `ergostat.key`: each key tried (single or composite), with its evidence and chance test.
-- `ergostat.candidate`: each candidate projection, with its posterior, its score on each window, and its state
+- `ergostat.candidate`: each candidate materialization, with its posterior, its score on each window, and its state
   (`shadow → leading → promoted → written`, `drifting`, `retired`). Shown **dashed until confident**, as discovery
   findings are.
 
 **Stocks**: fields with new evidence; moves waiting to be tried; candidates by state; unexplained share (events no
-candidate predicts well, in bits per event); violations; written projections drifting.
+candidate predicts well, in bits per event); violations; written materializations drifting.
 
-**Goals**: unexplained bits per event falling toward a floor; no written projection drifting for longer than a few
+**Goals**: unexplained bits per event falling toward a floor; no written materialization drifting for longer than a few
 windows; violations at 0.
 
 **Blocks**, each a program: the profiler (sketches and counts per batch), the template miner, the key searcher, the
@@ -161,11 +161,11 @@ mover (proposes moves), the scorer (windows), the promoter (the sequential test)
 repairs), and ergostat's judge, which writes under `accept:`.
 
 **AI, later, only as a proposer of moves**: it may suggest a move the programs would not think of, and its move is
-judged by the same score. It never writes a projection on its own.
+judged by the same score. It never writes a materialization on its own.
 
 ## 8. Evaluation
 
-Every step is scored on **research/projection-inference/bench** (its README says how to run it):
+Every step is scored on **research/materialization-inference/bench** (its README says how to run it):
 - **Synthetic cases with answer keys**: single, composite2, composite3, numeric, longlife, shared (1:N and a shared
   id space), overlap, logtext, and a mix of all of them; and two real records, aws-sim and ergostat's own.
 - **Two suites**: `tuning` (seed 101, aws-sim seed 6) to tune on, and `heldout` (seed 202, aws-sim seed 11, the dev
@@ -204,7 +204,7 @@ held-out suite without getting worse elsewhere.
 4. **Joins as inclusion dependencies, with overlap allowed** (an event about several objects). *Expected:* overlap,
    shared's 1:N. *Built 2026-12-02* (`projinfer/joins.py`): overlap's four kinds found and keyed right, F1 0.99 to
    1.00 on held-out under both conditions and both splits (0.42 to 0.84 before); shared's run and rollout apart (a
-   relation), F1 1.00. aws-sim's event precision slightly lower on some seeds (a spurious projection of Kubernetes
+   relation), F1 1.00. aws-sim's event precision slightly lower on some seeds (a spurious materialization of Kubernetes
    events about deployments, now kept apart from those about replica sets).
 5. **The score:** prior and windowed predictive likelihood, with conservation and invariants as constraints;
    candidates compared by it instead of thresholds. *Built 2026-12-02* (`projinfer/score.py`): a prequential code,
@@ -242,13 +242,13 @@ held-out suite without getting worse elsewhere.
    and its mining stops (bounded: 64 fields, 50 templates, 256 distinct values counted a field; kept in infer.db's meta).
    A message-like field `F` gives derived fields: `F~tpl` (its template, a discriminator) and `F~tplK.J` (token J of
    template K, an id inside the message), profiled, sampled, keyed and joined like any field (a slot's values are
-   handles when they recur in the value index, since each template says an id once). The projection language says
+   handles when they recur in the value index, since each template says an id once). The materialization language says
    them with what it has, no new function: `F.split()[J].strip(...)` for a token, each constant token and the length
    for a template. A class's key is an id inside its message only when none of its own fields passes (`infer.
    DERIVED_SECOND`: a Kubernetes Event about a ReplicaSet saying "Created pod: X" stays the ReplicaSet's). On the bench
    (small, the aws key of every kind): logtext found under both conditions and both splits, tuning and held-out (jobs
    right; users found but their logouts keyed by a random host); held-out types 100 -> 105 blind, 87 -> 93 names, keys
-   +4 each, event F1 0.741 -> 0.814 and 0.732 -> 0.803. Worse: aws-11 names (event F1 -0.02: its pods' projection
+   +4 each, event F1 0.741 -> 0.814 and 0.732 -> 0.803. Worse: aws-11 names (event F1 -0.02: its pods' materialization
    takes other events), aws-8 blind all (a ReplicaSet lost, -1 kind).
    *8b, 2026-12-02: objects reporting a status on a beat* (`infer.status_stats`, `reports_status`, `SAME_NAMES`). On
    aws-sim the autoscalers post a status every minute (most of its events about objects) and were taken for readings.
@@ -269,7 +269,7 @@ held-out suite without getting worse elsewhere.
    nothing changes. Measured and not kept: the redraft on any change of the draft's kinds (held-out states -3/-5,
    mix-202 time).
 9. **Healing:** change-point detection and the cheapest compatible repair. *Built 2026-12-02* (`projinfer/heal.py`;
-   `modelling2.heal_all`, run by the drift checker every minute). Each written projection is re-scored on the newest
+   `modelling2.heal_all`, run by the drift checker every minute). Each written materialization is re-scored on the newest
    window of the sample (fitness; each field still carried by the kinds of event reading it; events naming its objects
    by value in a family that did not when it was written, the orphans; objects born mid-life, by a kind no object was
    born by when written), one score, its level its score on the sample it was written on; a one-sided CUSUM finds a
@@ -284,7 +284,7 @@ held-out suite without getting worse elsewhere.
    `written` again. Hysteresis: two windows at its level to be healthy again, three windows before another repair,
    never a repair undone. No repair for two windows: drafted again in shadow, a new key a new version.
    On the bench (`bench/heal.py`: `gen.py --drift` changes the record halfway: a field renamed, the key's field renamed,
-   a new kind of event about the objects, the key's format; projections inferred on the first 40% of the record and
+   a new kind of event about the objects, the key's format; materializations inferred on the first 40% of the record and
    written, then 24 windows to the end, every repair written as `accept: all` writes it; tuning seeds 101, 103-105,
    held-out 202 run once at the end, five cases each): see the bench README for the tables. Every additive drift was
    repaired additively (nothing breaking), in the window of the change or the next; the key-format drift was repaired
@@ -308,6 +308,6 @@ it. The owner can use modelling2 throughout: each step changes what it finds, no
 2. **How cautious breaking changes should be under `accept: all`.** The design writes a breaking change as a new
    version beside the old one and retires the old one later. Should `accept: all` do that by itself, or should a
    breaking change always wait for you, even under `all`?
-3. **Ergostat's own events.** Today modelling2 skips ergostat's own events (its projections are built in). Should
-   inference also look at them, as a check that it rediscovers ergostat's built-in projections? It would be a good
-   live test, but it would draft projections you already have, which would be turned away as duplicates.
+3. **Ergostat's own events.** Today modelling2 skips ergostat's own events (its materializations are built in). Should
+   inference also look at them, as a check that it rediscovers ergostat's built-in materializations? It would be a good
+   live test, but it would draft materializations you already have, which would be turned away as duplicates.

@@ -72,7 +72,7 @@ AI sessions and programs: where they work and what they may do
 see it
   system         Draw a system (--blocks: each loop as a block diagram; --wiring: who talks to whom)
   loop           The feedback loops: what each holds, how far off, each part along it
-  item           The items (instance/i-0a1, order/12): each one's projection, state and fields, folded from its events; --search WORDS
+  item           The items (instance/i-0a1, order/12): each one's materialization, state and fields, folded from its events; --search WORDS
                  (ID --near [N], ID --path B, ID --about: what its relations and mentions reach, 2,000 items at most)
   why            Why an item is not done (why order/12): the cause followed to its root, who must act, the evidence
   lease          The leases on items: who holds what, until when, and the dead letters (ITEM --redrive)
@@ -232,23 +232,23 @@ def build() -> argparse.ArgumentParser:
                                                             "the whole record), --source to name the one source")
     e.add_argument("--runs", action="store_true", help="also each run's start and end (agent.started, agent.ran), left out by default")
     e.add_argument("--add", metavar="TYPE", help="record an event of this type (ticket.opened): what happened outside")
-    e.add_argument("--data", metavar="JSON", help="with --add: its data, a JSON object (folded by the projection's fold: rules)")
+    e.add_argument("--data", metavar="JSON", help="with --add: its data, a JSON object (folded by the materialization's fold: rules)")
     e.add_argument("--patch", metavar="JSON", help="with --add, in place of --data: a JSON Patch (RFC 6902) for its item, "
                                                   "applied whole or refused with why")
     e.add_argument("--set", dest="set_", metavar="JSON", help="with --add, in place of --data: its item's whole document")
     e.add_argument("--as", dest="by", metavar="SOURCE", help="with --add: who says so (default: the user; in an action's command, the block that asked for it)")
-    i = topic("item", cmd_item, "The items: the record folded by id, with each projection's states")
+    i = topic("item", cmd_item, "The items: the record folded by id, with each materialization's states")
     i.add_argument("-n", type=int, default=30, help="how many (default 30)")
-    i.add_argument("--projection", help="only items of this projection; with an id, that projection's item of it (an id "
-                                        "several projections see is an item of each)")
+    i.add_argument("--materialization", help="only items of this materialization; with an id, that materialization's item of it (an id "
+                                        "several materializations see is an item of each)")
     i.add_argument("--state", help="only items in this state")
     i.add_argument("--search", metavar="WORDS", help="only items whose fields' text contains every word (1 to 8; case "
                                                      "ignored; a plain substring, no ranking; the first 65,536 "
                                                      "characters of each item's text)")
-    i.add_argument("--groups", metavar="RELATION", help="with --projection: how far along each group its group relation names "
+    i.add_argument("--groups", metavar="RELATION", help="with --materialization: how far along each group its group relation names "
                                                        "is (done, in progress, waiting, stopped, of its total)")
     i.add_argument("--risk-score", dest="risk_score", action="store_true",
-                   help="with --projection: each item's risk score, learned from what failed before (the projection's risk-score:)")
+                   help="with --materialization: each item's risk score, learned from what failed before (the materialization's risk-score:)")
     i.add_argument("--backtest", action="store_true", help="with --risk-score: each attempt's score as it was given, "
                                                            "against what became of it: the failure rate per score band")
     i.add_argument("--history", nargs="?", const="", metavar="FIELD",

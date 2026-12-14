@@ -27,8 +27,8 @@ playwright = pytest.importorskip("playwright.sync_api")
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = "first-loop"
 ITEM = "ticket/1"
-PROJECTION = """
-projections:
+MATERIALIZATION = """
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -60,7 +60,7 @@ def project_with_items(d: Path) -> Project:
     """The first loop, with a few readings and three tickets on its record (one finished)."""
     shutil.copytree(ROOT / "tests" / "fixtures" / EXAMPLE, d, ignore=shutil.ignore_patterns("run", "__pycache__", "inbox"))
     f = d / "ergostat.yaml"
-    f.write_text(f.read_text() + PROJECTION)
+    f.write_text(f.read_text() + MATERIALIZATION)
     p = Project(mdl.load(d))
     now = time.time()
     for i in range(6):
@@ -173,9 +173,9 @@ def settled(pg, ms: int = 1500) -> list[str]:
 def test_the_header_names_the_pages_and_no_project_list(browser, site):
     pg = opened(browser, site + "/goals")
     pg.wait_for_selector("#nav a", timeout=WAIT)
-    pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)     # the model's projections, after a bar
+    pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)     # the model's materializations, after a bar
     assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "ticket"]
-    pg.locator("#nav a", has_text="Ticket").click()                      # each at /PROJECTION
+    pg.locator("#nav a", has_text="Ticket").click()                      # each at /MATERIALIZATION
     pg.wait_for_url("**/ticket", timeout=WAIT)
     assert pg.locator("select#project").count() == 0
     pg.wait_for_selector("#running", timeout=WAIT)          # the run state, from /api/status
@@ -202,7 +202,7 @@ def _only_panels(pg) -> list[str]:
 
 def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, site):
     """The Diagrams page draws only its dashboard: the diagram (its view's tabs and system its own controls), how to
-    read it, the view's own list, and how its projections relate (a graph, the same answer a table under it: approved
+    read it, the view's own list, and how its materializations relate (a graph, the same answer a table under it: approved
     2026-12-02); Edit shows every panel it is made of, each movable and removable."""
     pg = opened(browser, site + "/diagrams")
     heading(pg, "#diagram-caption")
@@ -210,29 +210,29 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     assert pg.locator(".panel.panel-diagram-controls .toolbar [aria-label='System']").count() == 1
     pg.locator(".panel-diagram-controls .diagram-legend[data-legend='dynamics'] .legend").wait_for(timeout=WAIT)
     pg.locator("[data-panel='feedback-loops']").wait_for(timeout=WAIT)        # the Dynamics view's own list
-    assert pg.locator("[data-panel='control-loops'], [data-panel='projections']").count() == 0
+    assert pg.locator("[data-panel='control-loops'], [data-panel='materializations']").count() == 0
     assert _only_panels(pg) == []
-    pg.locator("[data-panel='relate']").wait_for(timeout=WAIT)              # how the projections relate
+    pg.locator("[data-panel='relate']").wait_for(timeout=WAIT)              # how the materializations relate
     pg.get_by_role("tab", name="Blocks").click()
     pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
     pg.locator("[data-panel='control-loops']").wait_for(timeout=WAIT)
     pg.locator(".diagram-legend[data-legend='blocks']").wait_for(timeout=WAIT)   # its legend follows the address's view
     assert pg.locator("[data-panel='feedback-loops']").count() == 0
-    pg.get_by_role("tab", name="Process").click()                        # the process map's projections: a table
+    pg.get_by_role("tab", name="Process").click()                        # the process map's materializations: a table
     pg.wait_for_url("**/diagrams?view=process", timeout=WAIT)
-    projections = pg.locator("[data-panel='projections']")
-    projections.locator("tbody tr").first.wait_for(timeout=WAIT)
+    materializations = pg.locator("[data-panel='materializations']")
+    materializations.locator("tbody tr").first.wait_for(timeout=WAIT)
     # (its says: the count and since when the record was read, the answer's values alone)
-    assert re.search(r"\b\d+, read since \d+\s?\w+ ago", projections.inner_text()) and "states" in projections.inner_text()
-    assert projections.get_by_role("link", name="its map alone").first.get_attribute("href").startswith(
-        "/diagrams?view=process&projections=")
+    assert re.search(r"\b\d+, read since \d+\s?\w+ ago", materializations.inner_text()) and "states" in materializations.inner_text()
+    assert materializations.get_by_role("link", name="its map alone").first.get_attribute("href").startswith(
+        "/diagrams?view=process&materializations=")
     pg.get_by_role("tab", name="Blocks").click()
     pg.wait_for_url("**/diagrams?view=blocks", timeout=WAIT)
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("button", name="Add panel").wait_for(timeout=WAIT)
     removes = pg.locator(".panel-grid button[aria-label^='Remove ']")
     assert removes.evaluate_all("bs => bs.map(b => b.getAttribute('aria-label'))") == [
-        "Remove page-query", "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Projections", "Remove How they relate",
+        "Remove page-query", "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Materializations", "Remove How they relate",
         "Remove table"]
     pg.get_by_role("button", name="Cancel", exact=True).click()
     pg.wait_for_function("() => !document.querySelector(\"[data-panel='feedback-loops']\")", timeout=WAIT)
@@ -453,7 +453,7 @@ def test_each_view_of_the_diagram_draws(browser, site, view, caption, nodes):
 @pytest.mark.parametrize("path, title, content", [
     ("/goals", "Goals", "inbox-short"),
     ("/agents", "Agents", "worker"),
-    ("/ticket", "ticket", "ticket/2"),                    # a projection: its page at /PROJECTION
+    ("/ticket", "ticket", "ticket/2"),                    # a materialization: its page at /MATERIALIZATION
     ("/query?source=events", "Query", "ticket"),        # the top level's events: every event
 ])
 def test_each_list_page_draws_its_heading_and_its_rows(browser, site, path, title, content):
@@ -466,13 +466,13 @@ def test_each_list_page_draws_its_heading_and_its_rows(browser, site, path, titl
 
 
 @pytest.mark.parametrize("path", ["/ticket/1", f"/item/{quote(ITEM, safe='')}", "/items/ticket"])
-def test_an_item_page_draws_the_item_at_its_projections_address(browser, site, path):
+def test_an_item_page_draws_the_item_at_its_materializations_address(browser, site, path):
     pg = opened(browser, site + path)
-    if path == "/items/ticket":                             # an old address: the projection's own
+    if path == "/items/ticket":                             # an old address: the materialization's own
         pg.wait_for_url("**/ticket", timeout=WAIT)
         pg.close()
         return
-    pg.wait_for_url("**/ticket/1", timeout=WAIT)            # /item/ID of a projection: at its address
+    pg.wait_for_url("**/ticket/1", timeout=WAIT)            # /item/ID of a materialization: at its address
     assert heading(pg).split()[-1] == ITEM              # (its kind word, then its id: the head of its page)
     pg.wait_for_function("() => document.querySelector('#main').innerText.includes('working')", timeout=WAIT)
     assert settled(pg) == []
@@ -561,10 +561,10 @@ dashboards:
       - {panel: document, title: Read me, size: s, draw: {text: "What this board is **for**"}}
       - {panel: table, title: Goals, query: {model: "all | where kind = goal | show state | as table"}, size: m}
       - {panel: time-chart, title: Inbox, query: {model: "all | keep stock.inbox | as series"}, draw: {nulls: connect}, size: m}
-      - {panel: time-chart, title: Ticket states, query: {model: "all | projection ticket | states | show stage, items | as series"},
+      - {panel: time-chart, title: Ticket states, query: {model: "all | materialization ticket | states | show stage, items | as series"},
          draw: {style: stacked}, size: m}
-      - {panel: time-chart, title: Ticket cycle time, query: [{id: took, sql: "with fs as (select state from model_states where projection = :projection and finished = 1), f as (select id, min(entered) as at from item_spans where projection = :projection and state in (select state from fs) and entered > :since and entered <= :until group by id) select f.at as time, f.at - (select min(s.entered) from item_spans s where s.projection = :projection and s.id = f.id) as took from f where not exists (select 1 from item_spans e where e.projection = :projection and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) order by time", projection: ticket, unit: s, name: took}, {id: median, model: "all | where kind = projection and name = ticket | show median took | as table"}], draw: {style: points, steps: 1000, band: {query: median, label: median}, empty: "None finished in the window."}, says: {query: {model: "all | where kind = projection and name = ticket | show finished, median took | as table"}, text: ["{finished} finished in the window; the median took {median took|duration}"]}, size: m}
-      - {panel: table, title: Open tickets, query: {model: "all | projection ticket | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full}
+      - {panel: time-chart, title: Ticket cycle time, query: [{id: took, sql: "with fs as (select state from model_states where materialization = :materialization and finished = 1), f as (select id, min(entered) as at from item_spans where materialization = :materialization and state in (select state from fs) and entered > :since and entered <= :until group by id) select f.at as time, f.at - (select min(s.entered) from item_spans s where s.materialization = :materialization and s.id = f.id) as took from f where not exists (select 1 from item_spans e where e.materialization = :materialization and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) order by time", materialization: ticket, unit: s, name: took}, {id: median, model: "all | where kind = materialization and name = ticket | show median took | as table"}], draw: {style: points, steps: 1000, band: {query: median, label: median}, empty: "None finished in the window."}, says: {query: {model: "all | where kind = materialization and name = ticket | show finished, median took | as table"}, text: ["{finished} finished in the window; the median took {median took|duration}"]}, size: m}
+      - {panel: table, title: Open tickets, query: {model: "all | materialization ticket | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full}
       - {panel: diagram, title: Blocks, query: {model: "all | as control"}, size: full}
 """
 
@@ -648,7 +648,7 @@ dashboards:
     panels:
       - {panel: diagram, title: Its stocks and flows, query: {model: "all | drop edges information | as dynamics"}, size: m}
       - {panel: diagram, title: Its loop, query: {model: "all | goal inbox-short | as control"}, size: m}
-      - {panel: diagram, title: Its tickets, query: {model: "all | projection ticket | as process"}, size: full}
+      - {panel: diagram, title: Its tickets, query: {model: "all | materialization ticket | as process"}, size: full}
       - {panel: diagram, title: Around the inbox, query: {model: "all | around stock.inbox within 1 | as dynamics"},
          compact: true, size: m}
 """
@@ -672,7 +672,7 @@ def test_a_diagram_panel_draws_each_view_from_its_model_query(browser, tmp_path,
         server.server_close()
 
 
-# ---- a projection tried before it is written (SPEC §5a, Trying a projection): the nav bar's +, the Definition editor
+# ---- a materialization tried before it is written (SPEC §5a, Trying a materialization): the nav bar's +, the Definition editor
 
 GADGET = "query: type.startswith('gadget.')\nfields:\n  state:\n    values: [made, sold]\n  colour: text\nevents:\n  gadget-made:\n    when: type == 'gadget.made'\n    state: set('made')\n  other:\n    when: true\n    '...': data\n" \
          "    colour: data.colour\n"
@@ -698,13 +698,13 @@ def definition(pg, text: str) -> None:
     box.fill(text)
 
 
-def test_the_nav_bar_s_plus_makes_a_projection_tried_and_saved_on_its_page(browser, gadgets):
+def test_the_nav_bar_s_plus_makes_a_materialization_tried_and_saved_on_its_page(browser, gadgets):
     p, url = gadgets
     pg = opened(browser, url + "/goals")
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)
     pg.hover("#nav")
-    pg.get_by_role("button", name="New projection").click()
-    pg.get_by_label("The new projection's name").fill("gadget")
+    pg.get_by_role("button", name="New materialization").click()
+    pg.get_by_label("The new materialization's name").fill("gadget")
     pg.keyboard.press("Enter")
     pg.wait_for_url("**/gadget", timeout=WAIT)
     pg.locator(".wb-yaml .cm-content").wait_for(timeout=WAIT)
@@ -723,7 +723,7 @@ def test_the_nav_bar_s_plus_makes_a_projection_tried_and_saved_on_its_page(brows
     pg.close()
 
 
-def test_editing_a_projection_s_definition_tries_it_and_cancel_discards_it(browser, gadgets):
+def test_editing_a_materialization_s_definition_tries_it_and_cancel_discards_it(browser, gadgets):
     p, url = gadgets
     before = p.model.path.read_text()
     pg = opened(browser, url + "/ticket")
@@ -741,8 +741,8 @@ def test_editing_a_projection_s_definition_tries_it_and_cancel_discards_it(brows
     pg.close()
 
 
-def test_a_projection_edited_draws_the_drafts_states_in_its_graph(browser, gadgets):
-    """While its definition is edited, its graph of states (`projection P | moves | as graph`) draws the draft's states
+def test_a_materialization_edited_draws_the_drafts_states_in_its_graph(browser, gadgets):
+    """While its definition is edited, its graph of states (`materialization P | moves | as graph`) draws the draft's states
     and moves as tried, not the recorded ones (the owner, 2026-11-29: "the draft's states")."""
     p, url = gadgets
     pg = opened(browser, url + "/ticket")
@@ -974,7 +974,7 @@ def test_saved_queries_are_in_the_nav_bar_as_dashboards_and_a_proposal_is_accept
     accepted from its page into the nav bar; "Say…" records a remark to no one (ergostat/savedqueries.py)."""
     from ergostat import savedqueries as sq
     p = project_with_items(tmp_path / EXAMPLE)
-    q = "all | projection ticket | items | show id, state | as table"
+    q = "all | materialization ticket | items | show id, state | as table"
     iid = sq.looked(p, {"source": "model", "text": q, "dwell": 30, "first": True, "kind": "table"})["id"]
     p.events.add(sq.NAMED_BY_AI, item=iid, source="namer", data={"name": "Tickets by state", "named_by": "namer"})
     texts = ["all | goals | show name, state | as table", q]

@@ -23,7 +23,7 @@ def contexts(c, spec) -> None:
         what = f"context {name}"
         c.keys(m, RECIPE_KEYS, what)
         if name in RESERVED:
-            c.err(f"{what}: {name} is a built-in projection (ergostat context {name}); name the recipe something else",
+            c.err(f"{what}: {name} is a built-in materialization (ergostat context {name}); name the recipe something else",
                   m.where, "reserved-name")
             continue
         v = m.get("version", 1)
@@ -157,12 +157,12 @@ def blocks(c, spec) -> None:
                       b.where, "unknown-ref", f"context.{raw['recipe']}")
             else:
                 it = raw.get("item")
-                if it is not None and not (isinstance(it, str) or isinstance(it, dict) and isinstance(it.get("projection"), str)
-                                           and set(it) <= {"projection", "state", "pick"} and it.get("pick", "oldest") in PICKS):
+                if it is not None and not (isinstance(it, str) or isinstance(it, dict) and isinstance(it.get("materialization"), str)
+                                           and set(it) <= {"materialization", "state", "pick"} and it.get("pick", "oldest") in PICKS):
                     c.err(f"{what}.item: the item its run works on when its command names none: an id ({{item}} and "
-                          f"{{run}} filled in), or {{projection: P, state: [S, ...], pick: oldest|newest}}", b.where, "bad-context")
-                elif isinstance(it, dict) and it["projection"] not in spec.items:
-                    c.err(f"{what}.item.projection: {it['projection']!r} is not a projection" + c.suggest(it["projection"], spec.items),
+                          f"{{run}} filled in), or {{materialization: P, state: [S, ...], pick: oldest|newest}}", b.where, "bad-context")
+                elif isinstance(it, dict) and it["materialization"] not in spec.items:
+                    c.err(f"{what}.item.materialization: {it['materialization']!r} is not a materialization" + c.suggest(it["materialization"], spec.items),
                           b.where, "unknown-ref")
                 else:
                     if isinstance(it, dict) and isinstance(it.get("state"), str):

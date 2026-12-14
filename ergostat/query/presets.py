@@ -20,7 +20,7 @@ TEXTS = (*SOURCES, "events", "ergostat")   # a source whose query is text in its
 
 
 def generator(e) -> bool:
-    """Whether a query entry is a generator's (``{source: items, projection, field, ...}``, query/parse.py KEYS: the
+    """Whether a query entry is a generator's (``{source: items, materialization, field, ...}``, query/parse.py KEYS: the
     old query panel's shortcuts, kept as written), not text in a source's language."""
     return isinstance(e, dict) and e.get("preset") is None and not any(e.get(s) is not None for s in SOURCES) \
         and e.get("source") is not None and (e.get("source") not in TEXTS or (e["source"] == "events" and e.get("text") is None))

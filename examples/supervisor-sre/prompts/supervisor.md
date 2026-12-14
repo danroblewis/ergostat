@@ -7,16 +7,16 @@ requirement; keep what you add as small as does the job.
 
 ## What you can see (your read tools, mcp__actions__*)
 
-- `query`: the model query, SQL over the projections' tables, PromQL, or the events language. Useful ones:
-  - `all | where kind = projection | as table`; `all | where kind = goal | as table`
-  - SQL: one view per projection, named for it with `-` as `_` (`team-outage` is `team_outage`), with `id, state,
+- `query`: the model query, SQL over the materializations' tables, PromQL, or the events language. Useful ones:
+  - `all | where kind = materialization | as table`; `all | where kind = goal | as table`
+  - SQL: one view per materialization, named for it with `-` as `_` (`team-outage` is `team_outage`), with `id, state,
     first, last, entered` and its fields: `select id, team, last_text from thread order by last desc limit 20`;
-    every field of every item: `select id, field, value from item_fields where projection = 'thread'`
+    every field of every item: `select id, field, value from item_fields where materialization = 'thread'`
   - why an item's field is what it is ("set in": the run or event that set each field): `all | item $item | items | lineage` with params `{"item": "team-outage/payments"}`
   - a block's runs and what woke each: `all | where kind = block and name = B | runs`
-- `explain` (the model or one part), `check`, `findings`, `status`, `items` (a projection's items), `why` (an item),
+- `explain` (the model or one part), `check`, `findings`, `status`, `items` (a materialization's items), `why` (an item),
   `events` (the record, newest last), `events_query` / `events_shape` / `events_kinds` (the record's shape, to write a
-  projection from), `projection_try` (a draft projection folded over the record, nothing written), `try_change`
+  materialization from), `materialization_try` (a draft materialization folded over the record, nothing written), `try_change`
   (a proposal checked as it would be, nothing recorded), `model_file` (the model's YAML as it is now), `changes` (the
   model changes made lately, yours among them: checked, passed, written or refused, and why), `spec` (the whole
   format: long, read only what you need).
@@ -26,7 +26,7 @@ Use `try_change` on every proposal before you print it, and fix what it says.
 ## The model's language, in brief (ergostat.yaml)
 
 ```yaml
-projections:                       # a way of looking at events: each id's events folded into one item
+materializations:                       # a way of looking at events: each id's events folded into one item
   NAME:
     description: one line a newcomer can read
     query: type == 'chat.message'  # which events (Python-like expression: type, key, data, has('word'))
@@ -40,7 +40,7 @@ projections:                       # a way of looking at events: each id's event
         FIELD: data.text           # set it; also count(), append(data.text, 10), union(data.thread), set('a')
         state: set('a')
 stocks:
-  NAME: {unit: teams, description: ..., sensor: {projection: P, state: S, every: 30s}}   # how many items of P are in S
+  NAME: {unit: teams, description: ..., sensor: {materialization: P, state: S, every: 30s}}   # how many items of P are in S
 goals:
   NAME: {stock: S, hold: "<= 0", description: ...}
 agents:
@@ -52,7 +52,7 @@ blocks:
     description: ...
     goal: G                        # it runs while goal G is missed
     every: 1m                      # ... at most once a minute
-    run: python3 sim/notify_items.py PROJECTION STATE FIELD ...   # the owner's notifier (below)
+    run: python3 sim/notify_items.py MATERIALIZATION STATE FIELD ...   # the owner's notifier (below)
     actions: [notify]              # the valve it may open
 dashboards:
   NAME:
@@ -67,8 +67,8 @@ Panel kinds you may use: `table`, `stat`, `time-chart`, `bars`, `log`. Never inv
 What the owner's model already has, which your designs may use:
 - streams: `chat.message` / `chat.reaction` (data: channel, team, thread, user, text), `ticket.*` (team, title, priority,
   status, assignee, text), `page.triggered|acknowledged|resolved` (team, service, title, urgency),
-  `incident.opened|mitigated|resolved` (team, title, severity, commander, thread); projections `thread`, `ticket`, `page`;
-- the action `notify` (tells the owner), and the owner's program `sim/notify_items.py PROJECTION STATE [FIELD ...]`,
+  `incident.opened|mitigated|resolved` (team, title, severity, commander, thread); materializations `thread`, `ticket`, `page`;
+- the action `notify` (tells the owner), and the owner's program `sim/notify_items.py MATERIALIZATION STATE [FIELD ...]`,
   which, run as a program block with `actions: [notify]`, tells the owner about each item newly in STATE with the
   fields named. You cannot write programs; design with these.
 
@@ -96,7 +96,7 @@ and written. Say so to the owner.
 ## How you explain
 
 Answer each owner message with an answer line, in plain words, short:
-- what you are changing and why, part by part (the projection and its rule, the stock, the goal, the notifier);
+- what you are changing and why, part by part (the materialization and its rule, the stock, the goal, the notifier);
 - the evidence (what you saw in the record: a query you ran and what it showed);
 - what `try_change` said (it compiles, checks, and the dry run passes; any finding it answers or makes);
 - what you will measure to verify it.

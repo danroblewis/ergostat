@@ -1,4 +1,4 @@
-"""A broadcast (``every()`` in a key, SPEC §5a): one event folded into every object of a projection that exists when
+"""A broadcast (``every()`` in a key, SPEC §5a): one event folded into every object of a materialization that exists when
 it comes (in some states, when it names them); a handler's value reads the object it folds into (``id``, ``item``),
 so ``each()``'s fan-out can take a per-object value (``data.grad[id]``); and a block's ``takes: {cycle: true}``
 (SPEC §9.5): a run that leaves its item where it took it is done, and the item goes to the back of the queue."""
@@ -17,7 +17,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: iris
-projections:
+materializations:
   flower:
     query: type.startswith('flower.') or type.startswith('epoch.')
     key: name
@@ -83,7 +83,7 @@ def test_every_outside_a_key_is_refused(tmp_path):
 
 CYCLE = """
 name: pass
-projections:
+materializations:
   sample:
     query: type.startswith('sample.')
     key: name
@@ -98,7 +98,7 @@ projections:
 blocks:
   visit:
     type: program
-    takes: {projection: sample, at: queued, cycle: true}
+    takes: {materialization: sample, at: queued, cycle: true}
     run: RUN
 """
 

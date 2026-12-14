@@ -15,7 +15,7 @@ from ergostat.store import Project
 
 KINDS = """
 name: rs
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -34,12 +34,12 @@ projections:
         when: true
         '...': data
 stocks:
-  waiting: {unit: jobs, sensor: {projection: job, state: new, every: 1s}}
-  doing: {unit: jobs, sensor: {projection: job, state: doing, every: 1s}}
-  done: {unit: jobs, sensor: {projection: job, state: done, every: 1s}}
+  waiting: {unit: jobs, sensor: {materialization: job, state: new, every: 1s}}
+  doing: {unit: jobs, sensor: {materialization: job, state: doing, every: 1s}}
+  done: {unit: jobs, sensor: {materialization: job, state: done, every: 1s}}
 flows:
-  starting: {from: waiting, to: doing, sensor: {projection: job, entering: doing, over: 1h}}
-  ending: {from: doing, to: done, sensor: {projection: job, entering: done, over: 1h}}
+  starting: {from: waiting, to: doing, sensor: {materialization: job, entering: doing, over: 1h}}
+  ending: {from: doing, to: done, sensor: {materialization: job, entering: done, over: 1h}}
 """
 
 

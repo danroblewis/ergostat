@@ -5,10 +5,10 @@ import { EditableDashboard, useEditing, type PageLevel, type SaveTarget } from "
 import { normalizeDashboard } from "./normalize";
 import type { DashboardDef } from "./types";
 
-/* A dashboard the model declares (`dashboards:`, or a projection's own `dashboards:`; SPEC §4f), drawn as declared, each
+/* A dashboard the model declares (`dashboards:`, or a materialization's own `dashboards:`; SPEC §4f), drawn as declared, each
    panel asking for its own answer: at its own address (/NAME), in place of one of ergostat's pages, for each agent,
-   item or projection (`page:`), and a projection's own list and show at its addresses, where `bind` gives the
-   address's words (agent, item, projection) its panels' `$WORD` stands for. Edited where it is drawn
+   item or materialization (`page:`), and a materialization's own list and show at its addresses, where `bind` gives the
+   address's words (agent, item, materialization) its panels' `$WORD` stands for. Edited where it is drawn
    (EditableDashboard). */
 
 export const EVERY: Record<string, number> = { Off: 0, "10s": 10000, "30s": 30000, "1m": 60000, "5m": 300000 };
@@ -27,18 +27,18 @@ export function Refresh({ every, setEvery, onNow }: { every: string; setEvery: (
 export function useDeclared(name: string) {
   const got = useApi<any>(`dashboard/${encodeURIComponent(name)}`, { plain: 1 }, { window: false });
   const d: DashboardDef | null = got.data ? normalizeDashboard(got.data) : null;
-  return { d, error: got.error, refresh: got.refresh, projection: got.data?.projection as string | undefined,
+  return { d, error: got.error, refresh: got.refresh, materialization: got.data?.materialization as string | undefined,
     role: got.data?.role as "list" | "show" | undefined };
 }
 
-/** Where a declared dashboard is saved when it is edited where it is drawn: a projection's own under that projection,
+/** Where a declared dashboard is saved when it is edited where it is drawn: a materialization's own under that materialization,
  *  any other under its own name. */
-export function targetOf(name: string, d: DashboardDef | null, projection?: string, role?: "list" | "show"): SaveTarget {
-  return projection && role ? { projection, role } : { name, page: d?.page ?? null, nav: d?.nav ?? null };
+export function targetOf(name: string, d: DashboardDef | null, materialization?: string, role?: "list" | "show"): SaveTarget {
+  return materialization && role ? { materialization, role } : { name, page: d?.page ?? null, nav: d?.nav ?? null };
 }
 
 export function DeclaredDashboard({ name, bind, actions, every: everyFirst = "30s", resettable = false, level }: {
-  /** drawn in place of one of ergostat's pages (a system's overview, a projection's list or show, a `page:` one): its
+  /** drawn in place of one of ergostat's pages (a system's overview, a materialization's list or show, a `page:` one): its
    *  Save offers the project's level too, every such page (`pages:`) */
   level?: PageLevel;
   name: string; bind?: Record<string, string>;
@@ -48,13 +48,13 @@ export function DeclaredDashboard({ name, bind, actions, every: everyFirst = "30
   /** drawn in place of one of ergostat's own pages: Reset to ergostat's takes it out of the model again */
   resettable?: boolean;
 }) {
-  const { d, error, refresh, projection, role } = useDeclared(name);
+  const { d, error, refresh, materialization, role } = useDeclared(name);
   const [every, setEvery] = useState(everyFirst);
   const [refreshed, setRefreshed] = useState(0);
-  const ed = useEditing({ base: d, target: d ? targetOf(name, d, projection, role) : null, saved: resettable || !!projection,
+  const ed = useEditing({ base: d, target: d ? targetOf(name, d, materialization, role) : null, saved: resettable || !!materialization,
     bind, onDone: () => refresh(), level });
   return (
-    <Page title={d?.title || bind?.item || bind?.agent || bind?.projection || name} className="dash" actions={(
+    <Page title={d?.title || bind?.item || bind?.agent || bind?.materialization || name} className="dash" actions={(
       <span className="dash-actions">
         {!ed.editing && actions?.(d)}
         {!ed.editing && <Refresh every={every} setEvery={setEvery} onNow={() => setRefreshed((n) => n + 1)} />}

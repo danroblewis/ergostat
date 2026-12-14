@@ -95,14 +95,14 @@ def parts(pl, text, values=None):
 def test_the_graph_has_the_model_parts_only_and_its_five_kinds_of_edge(chirp):
     g = graph_of(chirp[0].model)
     kinds = {n.kind for n in g.nodes.values()}
-    assert {"stock", "flow", "sensor", "controller", "valve", "block", "goal", "projection", "budget"} <= kinds
+    assert {"stock", "flow", "sensor", "controller", "valve", "block", "goal", "materialization", "budget"} <= kinds
     assert {e.kind for e in g.edges} == set(EDGE_KINDS)
     assert graph_of(chirp[0].model) is g                                  # built once a model load
     e = {(x.source, x.target, x.kind) for x in g.edges}
     assert ("stock.tasks-pending", "flow.task-starts", "flow") in e and ("flow.task-starts", "stock.tasks-running", "flow") in e
     assert ("goal.pending-short", "controller.pending-short", "signal") in e
     assert ("block.starter", "valve.starter", "fills") in e
-    assert ("projection.task", "stock.tasks-pending", "counts") in e
+    assert ("materialization.task", "stock.tasks-pending", "counts") in e
     assert g.nodes["block.drafter"].props["rung"] == "ai" and g.nodes["budget.ai-daily"].props["cap"] == 10.0
 
 
@@ -144,7 +144,7 @@ def test_variables_are_values_bound_never_spliced(chirp):
         ask(chirp, "chirp | around $stock within 1", evil)
     assert "is not a part" in e.value.reason
     odd = {**VALUES, "item": "task/1' or 1=1 --"}
-    got = ask(chirp, "chirp | projection task | items | where id = $item | as table", odd)
+    got = ask(chirp, "chirp | materialization task | items | where id = $item | as table", odd)
     sql = next(c for c in got["compiled"] if c["source"] == "sql")
     assert ":w0" in sql["text"] and "1=1" not in sql["text"] and sql["params"]["w0"] == odd["item"]
     assert got["rows"] == []
@@ -176,11 +176,11 @@ def test_where_a_variable_is_all_or_none_chosen_filters_nothing(chirp):
     assert parts(chirp, "all | where kind = goal and name ~ $n", {"n": ALL}) == goals
     assert parts(chirp, "all | where kind = goal and name in (x, $n)", {"n": ALL}) == goals
     assert parts(chirp, "all | where kind = goal or name = $n", {"n": ALL}) == parts(chirp, "all", {})
-    items = ask(chirp, "chirp | projection task | items | where state = $s | as table", {"s": ALL})   # (asked as SQL)
+    items = ask(chirp, "chirp | materialization task | items | where state = $s | as table", {"s": ALL})   # (asked as SQL)
     assert sorted(r[0] for r in items["rows"]) == ["task/1", "task/2", "task/3"]
-    one = ask(chirp, "chirp | projection task | items | where state = $s | as table", {"s": "pending"})
+    one = ask(chirp, "chirp | materialization task | items | where state = $s | as table", {"s": "pending"})
     assert [r[0] for r in one["rows"]] == ["task/2"]
-    guide = "chirp | projection task | items | where state = $s | show id, state, last | sort -last | first 50 | as table"
+    guide = "chirp | materialization task | items | where state = $s | show id, state, last | sort -last | first 50 | as table"
     assert len(ask(chirp, guide, {"s": ALL})["rows"]) == 3 and len(ask(chirp, guide, {"s": "pending"})["rows"]) == 1
     for text, says in (("all | where name != $n", "would match nothing"), ("all | where not name = $n", "would match nothing"),
                        ("all | keep $n", "is all, or none is chosen")):
@@ -225,13 +225,13 @@ def test_around_counts_stocks_not_edges(loop):
     assert parts(loop, "all | around flow.drain within 1") >= {"stock.queue", "stock.done"}
 
 
-def test_goal_keep_budget_projection_and_loop(chirp):
+def test_goal_keep_budget_materialization_and_loop(chirp):
     got = parts(chirp, "chirp | goal pending-short")
     assert {"goal.pending-short", "controller.pending-short", "stock.tasks-pending", "valve.starter",
             "flow.task-starts", "block.starter"} <= got
     assert parts(chirp, "modelling | budget ai-daily") == {"budget.ai-daily"}
     assert parts(chirp, "chirp | keep flow.task-arrivals, block.ec2-feed") == {"flow.task-arrivals", "block.ec2-feed"}
-    assert "projection.task" in parts(chirp, "chirp | projection task") and "stock.tasks-pending" in parts(chirp, "chirp | projection task")
+    assert "materialization.task" in parts(chirp, "chirp | materialization task") and "stock.tasks-pending" in parts(chirp, "chirp | materialization task")
     assert parts(chirp, "chirp | item task/1") >= {"stock.tasks-pending"}
     label = ask(chirp, "all | as dynamics")["causalLoops"][0]
     assert parts(chirp, f"all | loop {label['name']!r}".replace("'", '"'))
@@ -262,12 +262,12 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
 
 # ---- the expand steps, each its own compiled query, which runs
 @pytest.mark.parametrize("text, source, columns", [
-    ("chirp | projection task | states", "sql", ["state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals",
+    ("chirp | materialization task | states", "sql", ["state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals",
                                                  "wip", "stay", "finished"]),
-    ("chirp | projection task | fields", "sql", ["field", "type", "key", "distinct", "empty"]),
-    ("chirp | projection task | items", "sql", ["id", "state", "first", "last"]),
-    ("chirp | projection task | items | stays", "sql", ["id", "lane", "start", "end"]),
-    ("chirp | projection task | moves", "sql", ["from", "to", "count", "median time"]),
+    ("chirp | materialization task | fields", "sql", ["field", "type", "key", "distinct", "empty"]),
+    ("chirp | materialization task | items", "sql", ["id", "state", "first", "last"]),
+    ("chirp | materialization task | items | stays", "sql", ["id", "lane", "start", "end"]),
+    ("chirp | materialization task | moves", "sql", ["from", "to", "count", "median time"]),
     ("modelling | keep block.drafter | runs", "sql", ["id", "block", "started", "ended", "woke", "did", "outcome", "cost", "session",
                                                      "rung", "took", "produced", "error", "tokens", "item", "lease",
                                                      "given back", "cpu", "memory", "said", "cost known", "note",
@@ -285,12 +285,12 @@ def test_each_expand_step_writes_its_query_and_it_runs(chirp, text, source, colu
     assert asked
     for c in asked:
         if source == "sql":
-            assert "projection = :projection" in c["text"] and "projection" in c["params"]
+            assert "materialization = :materialization" in c["text"] and "materialization" in c["params"]
             assert "'task'" not in c["text"] and "'ergostat.run'" not in c["text"]        # bound, never written in
 
 
 def test_states_answer_what_the_items_are_in(chirp):
-    got = ask(chirp, "chirp | projection task | states | show items now, median stay, p90 stay | as table")
+    got = ask(chirp, "chirp | materialization task | states | show items now, median stay, p90 stay | as table")
     rows = {r[0]: r for r in got["rows"]}
     assert [c["name"] for c in got["columns"]] == ["state", "items now", "median stay", "p90 stay"]
     assert rows["pending"][1] == 1 and rows["running"][1] == 1 and rows["stopped"][1] == 1
@@ -298,7 +298,7 @@ def test_states_answer_what_the_items_are_in(chirp):
 
 
 def test_definition_is_literal_and_a_document(chirp):
-    got = ask(chirp, "chirp | projection task | definition")
+    got = ask(chirp, "chirp | materialization task | definition")
     assert got["shape"] == "document" and got["format"] == "yaml" and "task.arrived" in got["text"]
     assert got["compiled"] == []
     block = ask(chirp, "chirp | keep block.starter | definition | as document")
@@ -319,7 +319,7 @@ def test_events_of_a_selection_that_kept_no_block_are_none_never_an_error(chirp)
     for step in ("runs", "sessions"):
         got = ask(chirp, f"chirp | where kind = block and name = no-such-block | {step} | as table")
         assert "error" not in got and got["rows"] == [], got
-    # goals kept, no block: their cover, the events their stocks' projection folds (the model algebra, 4.3, D3)
+    # goals kept, no block: their cover, the events their stocks' materialization folds (the model algebra, 4.3, D3)
     got = ask(chirp, "chirp | where kind = goal | events | as log")
     assert got["shape"] == "log" and "error" not in got
 
@@ -344,7 +344,7 @@ def test_series_distribution_graph_and_document(chirp):
     r = ask(chirp, "modelling | goal events-explained | show r, y, u | as series")
     assert {x["reading"] for x in r["series"]} == {"r", "y", "u"}
     assert next(x for x in r["series"] if x["reading"] == "r")["values"][0] == 0.0
-    d = ask(chirp, "chirp | projection task | states | show items now | as distribution")
+    d = ask(chirp, "chirp | materialization task | states | show items now | as distribution")
     assert d["shape"] == "distribution" and d["n"] == 3
     g = ask(chirp, "chirp | as graph")
     assert g["shape"] == "graph" and "stock.tasks-pending" in g["nodes"]["id"]
@@ -355,7 +355,7 @@ def test_series_distribution_graph_and_document(chirp):
     with pytest.raises(QueryError, match="expand to them first"):
         ask(chirp, "chirp | as log")
     with pytest.raises(QueryError, match="have no series"):
-        ask(chirp, "chirp | projection task | moves | as series")
+        ask(chirp, "chirp | materialization task | moves | as series")
 
 
 def test_a_goals_response_answers_r_y_e_u_each_its_role_with_the_band_and_the_runs(tmp_path):
@@ -405,7 +405,7 @@ def same(a: dict, b: dict) -> None:
     ({"view": "dynamics", "open": "*"}, "all | open all | as dynamics"),
     ({"view": "dynamics", "open": "modelling"}, "all | open modelling | as dynamics"),
     ({"view": "dynamics", "item": "task/1"}, "all | item task/1 | as dynamics"),
-    ({"view": "process", "projections": "task"}, "all | projection task | as process"),
+    ({"view": "process", "materializations": "task"}, "all | materialization task | as process"),
 ])
 def test_a_query_draws_what_its_address_drew(chirp, address, text):
     want = graph_of_address(chirp, **address)
@@ -438,7 +438,7 @@ def test_api_query_answers_a_model_query_with_what_it_compiled(chirp):
                          {"id": "c", "source": "model", "text": "$system | as control", "vars": {"x": ["1"]},
                           "params": {"system": ""}},
                          {"id": "e", "source": "model", "text": "$system | as control"},
-                         {"id": "d", "source": "model", "text": "chirp | projection task | as process"}]}
+                         {"id": "d", "source": "model", "text": "chirp | materialization task | as process"}]}
     q = base64.urlsafe_b64encode(json.dumps(asked).encode()).decode()
     got = {r["id"]: r for r in _answer(live, "query", {"q": [q]}, p)["results"]}
     assert got["a"]["shape"] == "table" and got["a"]["rows"][0][0] == "goal.pending-short"
@@ -461,8 +461,8 @@ SECTION_6 = [
     "modelling | goal $row | as control",
     "modelling | around flow.changes-made-by-drafter within 1",
     "modelling | item $item",
-    "modelling | projection ergostat.unexplained | as process",
-    "chirp | projection task | as process",
+    "modelling | materialization ergostat.unexplained | as process",
+    "chirp | materialization task | as process",
     "chirp | connecting stock.tasks-pending, stock.tasks-running",
     "modelling | connecting stock.unexplained-events, stock.accepted-changes",
     "modelling | path flow.unexplained-arrived to stock.accepted-changes",
@@ -474,13 +474,13 @@ SECTION_6 = [
 SECTION_12 = [
     "$system | where kind = goal | show state, keeps, value, acting | sort state | as table",
     "modelling | budget ai-daily | show spent, cap | as table",
-    "chirp | projection task | states | show items now, median stay, p90 stay | as table",
+    "chirp | materialization task | states | show items now, median stay, p90 stay | as table",
     "modelling | keep block.drafter | runs | show cost | as distribution",
-    "chirp | projection task | states | show items | as series",
+    "chirp | materialization task | states | show items | as series",
     "modelling | goal events-explained | show r, y, u | as series",
-    "chirp | projection task | items | where id = $item | stays | as table",
+    "chirp | materialization task | items | where id = $item | stays | as table",
     "chirp | keep block.ec2-feed | events | where unexplained | sort -time | first 50 | as log",
-    "chirp | projection task | definition | as document",
+    "chirp | materialization task | definition | as document",
     "modelling | keep block.drafter | sessions | where id = $session | events | as log",
     "$system | inbox | where state = waiting | sort -age | as table",
     "$system | keep $agent | show rung, model, spend today | as document",
@@ -587,22 +587,22 @@ def test_a_copy_keeps_the_pages_words_and_window_as_parameters_and_follows_the_p
     """Copy as a custom panel: the window and the page's words stay parameters, so the copy's answer follows the
     page; a value no page word holds is written in, and named."""
     p, live = chirp
-    c = _sql_copy(chirp, "$system | projection $projection | states | as table", {"system": "chirp", "projection": "task"})
-    assert c["copy"] == c["text"] and ":projection" in c["copy"] and ":until" in c["copy"] and "written_in" not in c
+    c = _sql_copy(chirp, "$system | materialization $materialization | states | as table", {"system": "chirp", "materialization": "task"})
+    assert c["copy"] == c["text"] and ":materialization" in c["copy"] and ":until" in c["copy"] and "written_in" not in c
 
     def asked(until):
         body = {"since": 3600, "until": until, "points": 4, "queries": [
-            {"id": "a", "source": "sql", "text": c["copy"], "params": {"projection": "task"}}]}
+            {"id": "a", "source": "sql", "text": c["copy"], "params": {"materialization": "task"}}]}
         q = base64.urlsafe_b64encode(json.dumps(body).encode()).decode()
         [r] = _answer(live, "query", {"q": [q]}, p)["results"]
         assert "error" not in r, r
         return r["rows"]
     assert asked(NOW) != asked(NOW - 120)                                # another window, another answer
-    lit = _sql_copy(chirp, "chirp | projection task | states | as table", {"system": "chirp"})
-    assert lit["written_in"] == ["projection"] and "l.projection = 'task'" in lit["copy"]
+    lit = _sql_copy(chirp, "chirp | materialization task | states | as table", {"system": "chirp"})
+    assert lit["written_in"] == ["materialization"] and "l.materialization = 'task'" in lit["copy"]
     assert ":until" in lit["copy"] and ":since" in lit["copy"]          # the window: always the page's
     runs = _sql_copy(chirp, "chirp | keep block.ec2-feed | show runs today | as table", {"system": "chirp"})
-    assert ":until - 86400" in runs["copy"] and runs["written_in"] == ["projection", "lo", "hi"]
+    assert ":until - 86400" in runs["copy"] and runs["written_in"] == ["materialization", "lo", "hi"]
 
 
 def test_a_promql_copy_keeps_the_window_a_variable():
@@ -643,7 +643,7 @@ def test_a_running_runs_session_is_among_its_blocks_sessions(tmp_path):
     got = ask((p, Live(p)), "all | where kind = block and name = drafter | sessions | as table")
     assert [r[0] for r in got["rows"]] == ["session/drafter-e02b"], got
 
-# ---- items carry their projection's fields; states over time and Little's law (the designs' SQL, as model queries)
+# ---- items carry their materialization's fields; states over time and Little's law (the designs' SQL, as model queries)
 UX = "ergostat.unexplained"
 
 
@@ -662,50 +662,50 @@ def ux(tmp_path_factory):
     return p, Live(p)
 
 
-def test_items_carry_the_fields_a_projection_declares_typed_as_declared(ux):
-    got = ask(ux, "chirp | projection task | items | show cost, state | sort -cost | as table")
+def test_items_carry_the_fields_a_materialization_declares_typed_as_declared(ux):
+    got = ask(ux, "chirp | materialization task | items | show cost, state | sort -cost | as table")
     assert [c["name"] for c in got["columns"]] == ["id", "cost", "state"]
     assert next(c for c in got["columns"] if c["name"] == "cost")["type"] == "number"
     assert [r[:2] for r in got["rows"]] == [["task/3", 3], ["task/2", 2], ["task/1", 1]]
     [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
     assert "item_fields" in sql["text"] and "'cost'" not in sql["text"] and "cost" in sql["params"].values()
     assert "order by" in sql["text"] and sql["text"].index("is null") < sql["text"].index("l.last desc")   # asked sorted
-    with pytest.raises(QueryError) as e:                         # a projection that declares its fields: those only
-        ask(ux, "chirp | projection task | items | show colour")
+    with pytest.raises(QueryError) as e:                         # a materialization that declares its fields: those only
+        ask(ux, "chirp | materialization task | items | show colour")
     assert "not a field of task" in e.value.reason and "cost" in e.value.reason and e.value.at == (39, 45)
 
 
-def test_a_built_in_projections_items_carry_its_fields_and_where_is_asked_of_the_source(ux):
-    got = ask(ux, f"all | projection {UX} | items | where state != explained and state != ignored "
+def test_a_built_in_materializations_items_carry_its_fields_and_where_is_asked_of_the_source(ux):
+    got = ask(ux, f"all | materialization {UX} | items | where state != explained and state != ignored "
                   "| show source, type, count, change, state | sort -count | as table")
     assert [c["name"] for c in got["columns"]] == ["id", "source", "type", "count", "change", "state"]
     assert next(c for c in got["columns"] if c["name"] == "count")["type"] == "number"     # untyped: read from its values
     assert [r[1] for r in got["rows"]] == ["rds-feed", "ec2-feed"]
     [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
     assert "'explained'" not in sql["text"] and {"explained", "ignored"} <= set(sql["params"].values())
-    one = ask(ux, f"all | projection {UX} | items | where source = $agent | show type, count | as table",
+    one = ask(ux, f"all | materialization {UX} | items | where source = $agent | show type, count | as table",
               {**VALUES, "agent": "ec2-feed"})
     assert one["rows"] == [[f"{UX}/ec2-feed", "aws.eventbridge", 1000]] and one["readings"]["count"] == "compiled"
-    head = ask(ux, f"all | projection {UX} | items | where id = $item | show state, source, count, first | as document",
+    head = ask(ux, f"all | materialization {UX} | items | where id = $item | show state, source, count, first | as document",
                {**VALUES, "item": f"{UX}/rds-feed"})
     assert head["format"] == "fields" and list(head["value"]) == ["state", "source", "count", "first"]   # its id: the word
     assert head["value"]["source"] == "rds-feed" and next(c for c in head["columns"] if c["name"] == "first")["type"] == "time"
-    none = ask(ux, f"all | projection {UX} | items | where id = $item | show state | as document",
+    none = ask(ux, f"all | materialization {UX} | items | where id = $item | show state | as document",
                {**VALUES, "item": f"{UX}/nowhere"})
     assert none["rows"] == [] and "error" not in none                   # not there yet: the panel's empty words
 
 
-def test_a_projection_the_model_has_not_is_no_rows_never_an_error(loop):
-    got = ask(loop, f"all | where kind = projection and name = {UX} | items | show source | sort entered | as table")
+def test_a_materialization_the_model_has_not_is_no_rows_never_an_error(loop):
+    got = ask(loop, f"all | where kind = materialization and name = {UX} | items | show source | sort entered | as table")
     assert got["rows"] == [] and [c["name"] for c in got["columns"]] == ["id", "source"]
-    s = ask(loop, f"all | where kind = projection and name = {UX} | states | show items | as series")
+    s = ask(loop, f"all | where kind = materialization and name = {UX} | states | show items | as series")
     assert s["series"] == [] and "not measurable yet" in s["empty"]
 
 
 def test_states_answer_littles_law_over_the_window(ux):
     """L (wip, the time-weighted mean in the state), λ (arrivals an hour) and W = L ÷ λ (stay), over the hour asked:
     task/1 was pending 10 s and runs 530 s; task/2 waits 480 s; task/3 was pending 10 s, ran 10 s, stopped 400 s ago."""
-    got = ask(ux, "chirp | projection task | states | show items now, arrivals, wip, stay | as table")
+    got = ask(ux, "chirp | materialization task | states | show items now, arrivals, wip, stay | as table")
     rows = {r[0]: dict(zip([c["name"] for c in got["columns"]], r, strict=True)) for r in got["rows"]}
     assert rows["pending"]["arrivals"] == pytest.approx(3.0) and rows["pending"]["wip"] == pytest.approx(500 / 3600)
     assert rows["pending"]["stay"] == pytest.approx(500 / 3)
@@ -716,7 +716,7 @@ def test_states_answer_littles_law_over_the_window(ux):
 
 
 def test_states_over_time_are_a_level_a_state_from_the_spans(ux):
-    got = ask(ux, "chirp | projection task | states | where state != stopped | show items | as series")
+    got = ask(ux, "chirp | materialization task | states | where state != stopped | show items | as series")
     assert [s["name"] for s in got["series"]] == ["pending", "running"]
     assert all(s["role"] == "level" for s in got["series"]) and got["unit"] == "items"
     pending, running = (s["values"] for s in got["series"])
@@ -736,10 +736,10 @@ def test_a_block_says_the_daemon_ergostat_runs_for_it(tmp_path):
     assert [r[0] for r in got["rows"]] == ["block.ecs-feed"]
 
 
-# ---- kinds: a projection's fold rules as rows (section 12, added 2026-11-29)
+# ---- kinds: a materialization's fold rules as rows (section 12, added 2026-11-29)
 FOLDS = """\
 name: folds
-projections:
+materializations:
   ticket:
     query: type.startswith('ticket.')
     key: number
@@ -784,8 +784,8 @@ def folds(tmp_path_factory):
     return p, Live(p)
 
 
-def test_kinds_are_a_projections_fold_rules_with_the_events_each_took(folds):
-    got = ask(folds, "all | projection ticket | kinds | as table")
+def test_kinds_are_a_materializations_fold_rules_with_the_events_each_took(folds):
+    got = ask(folds, "all | materialization ticket | kinds | as table")
     names = [c["name"] for c in got["columns"]]
     assert names == ["kind", "when", "moves to", "writes", "events"]
     assert {c["name"]: c["type"] for c in got["columns"]} == {"kind": "text", "when": "text", "moves to": "text",
@@ -802,48 +802,48 @@ def test_kinds_are_a_projections_fold_rules_with_the_events_each_took(folds):
     assert rest["when"] is None and rest["writes"] == []
     assert got["readings"]["events"] == "compiled" and got["readings"]["when"] == "literal"
     [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
-    assert "projection_events" in sql["text"] and "'ticket'" not in sql["text"] and sql["params"]["projection"] == "ticket"
+    assert "materialization_events" in sql["text"] and "'ticket'" not in sql["text"] and sql["params"]["materialization"] == "ticket"
 
 
-def test_a_projections_head_line_is_its_query_key_and_id_pattern(folds, chirp):
-    head = "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
-    got = ask(folds, head, {"projection": "ticket"})
+def test_a_materializations_head_line_is_its_query_key_and_id_pattern(folds, chirp):
+    head = "all | materialization $materialization | where kind = materialization | show query, key, id pattern | as document"
+    got = ask(folds, head, {"materialization": "ticket"})
     # (keyed by its fields: its id as routes write it all the same, 21.8; it was none)
     assert got["value"] == {"query": "type.startswith('ticket.')", "key": "number", "id pattern": "ticket/*"}
-    task = ask(chirp, head, {"projection": "task"})["value"]
+    task = ask(chirp, head, {"materialization": "task"})["value"]
     assert task == {"query": "key.startswith('task/')", "key": "each event's own item", "id pattern": "task/*"}
-    own = ask(chirp, head, {"projection": "ergostat.finding"})["value"]
+    own = ask(chirp, head, {"materialization": "ergostat.finding"})["value"]
     assert own["query"] is None and own["id pattern"] == "ergostat.finding/*"
 
 
-def test_a_built_in_projections_kinds_are_the_types_it_moves_on(chirp):
-    got = ask(chirp, "all | projection ergostat.finding | kinds | as table")
+def test_a_built_in_materializations_kinds_are_the_types_it_moves_on(chirp):
+    got = ask(chirp, "all | materialization ergostat.finding | kinds | as table")
     rows = [dict(zip([c["name"] for c in got["columns"]], r, strict=True)) for r in got["rows"]]
     assert rows[0] == {"kind": "ergostat.finding.opened", "when": "type == 'ergostat.finding.opened'", "moves to": "open",
                        "writes": ["each field of data"], "events": 0}
     assert rows[-1]["kind"] == "(the remainder)"
 
 
-def test_kinds_follow_one_projection(chirp):
-    # a slice that covers no projection: no rows, said in a note, never an error (the model algebra, 5.4 item 3)
+def test_kinds_follow_one_materialization(chirp):
+    # a slice that covers no materialization: no rows, said in a note, never an error (the model algebra, 5.4 item 3)
     got = ask(chirp, "chirp | keep block.starter | kinds")
-    assert got["rows"] == [] and any("no projection" in n for n in got.get("notes") or [])
+    assert got["rows"] == [] and any("no materialization" in n for n in got.get("notes") or [])
 
 
-def test_the_index_counts_the_remainder_of_a_projection_read_by_its_ids(tmp_path):
-    """A model whose projections all read by id (the index's quick route): the events of its ids no kind takes are its
+def test_the_index_counts_the_remainder_of_a_materialization_read_by_its_ids(tmp_path):
+    """A model whose materializations all read by id (the index's quick route): the events of its ids no kind takes are its
     remainder, counted as they are folded."""
     d = tmp_path / "ids"
     d.mkdir()
-    (d / "ergostat.yaml").write_text("name: ids\nprojections:\n  job:\n    fields:\n      state: {values: [new, done]}\n"
+    (d / "ergostat.yaml").write_text("name: ids\nmaterializations:\n  job:\n    fields:\n      state: {values: [new, done]}\n"
                                      "    events:\n      made:\n        when: type == 'job.made'\n        state: set('new')\n"
                                      "      finished:\n        when: type == 'job.finished'\n        state: set('done')\n")
     p = Project(mdl.load(d))
     for t in ("job.made", "job.finished", "job.poked", "job.poked"):
         p.events.add(t, item="job/1", data={}, at=NOW - 300)
-    got = ask((p, Live(p)), "all | projection job | kinds | as table", {})
+    got = ask((p, Live(p)), "all | materialization job | kinds | as table", {})
     assert [(r[0], r[-1]) for r in got["rows"]] == [("made", 1), ("finished", 1), ("(the remainder)", 2)]
-    head = ask((p, Live(p)), "all | projection job | where kind = projection | show query, key, id pattern | as document", {})
+    head = ask((p, Live(p)), "all | materialization job | where kind = materialization | show query, key, id pattern | as document", {})
     assert head["value"] == {"query": None, "key": "each event's own item", "id pattern": "job/*"}
 
 
@@ -854,7 +854,7 @@ def test_as_pivot_says_its_hierarchy_by_the_leading_shown_columns(chirp):
     assert got["measures"] == [{"name": "runs today", "agg": "sum", "unit": ""}] and got["totals"] is True
     assert [r[:2] for r in got["rows"]] == [["program", "ec2-feed"], ["program", "starter"],   # (by id: a program first,
                                             ["rule", "keep-pending-short"]]                   #  its two leaves together)
-    states = ask(chirp, "chirp | projection task | states | show finished, state, items now, median stay | as pivot")
+    states = ask(chirp, "chirp | materialization task | states | show finished, state, items now, median stay | as pivot")
     assert [m["agg"] for m in states["measures"]] == ["sum", "none"]          # a count is summed, a duration is not
     assert [r[1] for r in states["rows"]] == ["pending", "running", "stopped"]   # (each a leaf of its group)
     with pytest.raises(QueryError, match="needs a dimension before its measures"):
@@ -864,8 +864,8 @@ def test_as_pivot_says_its_hierarchy_by_the_leading_shown_columns(chirp):
 
 
 def test_as_schema_is_the_definition_beside_what_the_objects_hold(chirp):
-    got = ask(chirp, "chirp | projection task | as schema")
-    assert got["shape"] == "schema" and got["projection"] == "task" and got["items"] == 3 and got["pattern"] == "task/*"
+    got = ask(chirp, "chirp | materialization task | as schema")
+    assert got["shape"] == "schema" and got["materialization"] == "task" and got["items"] == 3 and got["pattern"] == "task/*"
     assert [(s["name"], s["ord"]) for s in got["states"]] == [("pending", 0), ("running", 1), ("stopped", 2)]
     f = {x["name"]: x for x in got["fields"]}
     assert f["cost"]["type"] == "number" and f["cost"]["declared"] and f["cost"]["empty"] == 0 and f["cost"]["distinct"] == 3
@@ -879,8 +879,8 @@ def test_as_schema_is_the_definition_beside_what_the_objects_hold(chirp):
     assert row["filled"] == 3 and row["empty"] == 0 and row["commonest"].endswith("33%")
     assert f["state"]["commonest"] == "pending 33%, running 33%"
     assert R.commonest([["a", 1]], 9, 9) == "each value once" and R.commonest(None, 0, 0) is None
-    assert all(c["source"] == "sql" and c["params"] == {"projection": "task"} for c in got["compiled"])
-    with pytest.raises(QueryError, match="draws one projection"):
+    assert all(c["source"] == "sql" and c["params"] == {"materialization": "task"} for c in got["compiled"])
+    with pytest.raises(QueryError, match="draws one materialization"):
         ask(chirp, "chirp | where kind = stock | as schema")
 
 
@@ -908,7 +908,7 @@ def test_as_points_pairs_two_stocks_in_time_x_the_first_named(measured):
     [s] = got["series"]
     assert s["part"] == "stock.tasks-pending" and len(s["xs"]) == len(s["values"]) == len(s["times"]) > 20
     assert s["times"] == sorted(s["times"]) and all(24 <= x <= 30 for x in s["xs"])
-    rows = ask(measured, "chirp | projection task | items | show cost, events | as points")
+    rows = ask(measured, "chirp | materialization task | items | show cost, events | as points")
     assert rows["x"] == {"type": "field", "label": "cost", "unit": "", "scale": "number"} and rows["order"] is None
     assert rows["series"][0]["ids"] == []                            # (no items in this record)
     with pytest.raises(QueryError, match="pairs two readings"):
@@ -945,7 +945,7 @@ def test_as_response_from_the_record_says_when_it_cannot_support_one(chirp):
         ask(chirp, "chirp | where kind = stock | as response")
 
 
-def test_a_projection_still_being_drafted_is_pending_never_failing(tmp_path):
+def test_a_materialization_still_being_drafted_is_pending_never_failing(tmp_path):
     """v1's Diagrams: each ergostat.unexplained item not yet explained or ignored is a pending frame of the system its
     source is in, saying what it is doing (from the item index), with its item; an explained one is not."""
     d = tmp_path / "chirp"
@@ -958,7 +958,7 @@ def test_a_projection_still_being_drafted_is_pending_never_failing(tmp_path):
         p.events.add(f"ergostat.unexplained.{state}", item=it, source="ergostat", at=NOW - 200, data=data)
     got = ask((p, Live(p)), "$system | drop where internal | as dynamics")
     drafting = [x for x in got["pending"] if x.get("item")]
-    assert drafting == [{"projection": "source: ec2-feed", "item": "ergostat.unexplained/ec2-feed",
+    assert drafting == [{"materialization": "source: ec2-feed", "item": "ergostat.unexplained/ec2-feed",
                          "type": "aws.eventbridge", "system": "chirp", "drafting": "sent-back",
                          "says": "drafting, round 2: sent back; the drafter is on it"}]
     narrowed = ask((p, Live(p)), "chirp | connecting stock.tasks-pending, stock.tasks-running | as dynamics")
@@ -984,8 +984,8 @@ def test_a_sensors_series_carries_what_it_measures_unit(chirp):
     assert said and all(units[n] == p.model.stocks[sensors[n].measures].unit for n in said), units
 
 
-# ---- the process map without ergostat's own projections; a map of ergostat's own work reads its two ends
-def test_as_process_drop_where_internal_leaves_ergostats_own_projections_out(tmp_path):
+# ---- the process map without ergostat's own materializations; a map of ergostat's own work reads its two ends
+def test_as_process_drop_where_internal_leaves_ergostats_own_materializations_out(tmp_path):
     d = tmp_path / "chirp"
     shutil.copytree(ROOT / "fixtures" / "model-query", d)
     p = Project(mdl.load(d))
@@ -995,18 +995,18 @@ def test_as_process_drop_where_internal_leaves_ergostats_own_projections_out(tmp
     p.events.add("session.ran", item="session/s1", source="drafter", data={"turns": 1}, at=NOW - 100)
     pl = (p, Live(p))
     whole = ask(pl, "all | as process", {})
-    assert "session" in {k["name"] for k in whole["projections"]}
+    assert "session" in {k["name"] for k in whole["materializations"]}
     got = ask(pl, "all | drop where internal | as process", {})
-    names = {k["name"] for k in got["projections"]}
+    names = {k["name"] for k in got["materializations"]}
     assert "task" in names and "session" not in names and not any(n.startswith("ergostat.") for n in names)
-    assert all(n.get("projection") in names for n in got["nodes"])
+    assert all(n.get("materialization") in names for n in got["nodes"])
     ids = {n["id"] for n in got["nodes"]}
     assert all(e["source"] in ids and e["target"] in ids for e in got["edges"])
     assert "session" not in got["states"]
 
 
 def test_as_process_of_ergostats_own_work_reads_its_sources_and_what_it_wrote(chirp):
-    got = ask(chirp, "modelling | projection ergostat.unexplained | as process")
+    got = ask(chirp, "modelling | materialization ergostat.unexplained | as process")
     assert [w["name"] for w in got["written"]] == ["task"] and got["written"][0]["objects"] == 3
     assert isinstance(got["sources"], list)
-    assert "written" not in ask(chirp, "chirp | projection task | as process")
+    assert "written" not in ask(chirp, "chirp | materialization task | as process")

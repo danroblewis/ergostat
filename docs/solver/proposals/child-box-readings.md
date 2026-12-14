@@ -27,9 +27,9 @@ Measured on the demo (aws-sim "chirp", main at e8c255364; `tickets` and `modelli
    uncoupled system as one row). Its output names the inside stock (`stock.unsolved-tickets`).
 2. **`$system | as dynamics`** draws `system:tickets` as one box whose ports name inside stocks with live values
    ("solved-tickets unexplained 1.51 tickets/min", the residual clouds `unsolved-tickets`, `unanswered-requests`).
-3. **The plan's items sections** are asked as `all | projection K | items ...` for each projection with items
-   (answer.py `_plan`), so the top level lists `ticket` items, the projection of the `tickets` child.
-   (The faults section, `all | projection ergostat.fault`, is ergostat's own and on every page by decision: not in
+3. **The plan's items sections** are asked as `all | materialization K | items ...` for each materialization with items
+   (answer.py `_plan`), so the top level lists `ticket` items, the materialization of the `tickets` child.
+   (The faults section, `all | materialization ergostat.fault`, is ergostat's own and on every page by decision: not in
    question here.)
 4. **The engine's `readers` step.** `$system | drop internal | readers | as table`, a generated candidate inside the
    slice by its text, answers the parts that read what the slice covers, and those include the child's inside:
@@ -58,7 +58,7 @@ parent, more than the decided "quiet count". The owner decides whether the value
 
 **B. Keep the parent to the count.** The control drawing's child row writes "1 goal stuck inside" (not the goal's
 name and setpoint); the dynamics box's ports keep their flows but not inside residuals; the plan's items sections ask
-`$system | projection K | items` (only projections the view covers); the header's stuck count stays (it is the
+`$system | materialization K | items` (only materializations the view covers); the header's stuck count stays (it is the
 install's), but the review's `[d]` check asks only for goals in the page's slice. The page then never wants what it
 cannot show. Cost: the top-level page no longer shows where the stuck goal is beyond its box; the owner opens the box.
 

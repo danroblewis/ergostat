@@ -1,8 +1,8 @@
 """The Process map's readings and options (the Design Bible's C11; the sheet K-Process; v3's proposals 1, 3 and 4): what
 the model query's ``as process`` answer carries for the map on its grid and the value stream (each declared state with
 the items in it now and the first of them, its median and p90 stay and its oldest wait, how often it was entered; the
-lead-time ladder's stays; each block's rung; a move's p90), all compiled SQL with the projection bound; a kept
-projection drawn; and the diagram panel's ``draw:`` options, checked and offered to the editor."""
+lead-time ladder's stays; each block's rung; a move's p90), all compiled SQL with the materialization bound; a kept
+materialization drawn; and the diagram panel's ``draw:`` options, checked and offered to the editor."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def ask(pl, text, values=None):
 
 
 def test_each_state_carries_its_items_stays_and_oldest_wait(pl):
-    got = ask(pl, "modelling | projection ergostat.unexplained | as process")
+    got = ask(pl, "modelling | materialization ergostat.unexplained | as process")
     rows = {r["state"]: r for r in got["states"][UX]}
     assert list(rows) == ["unexplained", "judging", "reviewing", "sent-back", "waiting", "explained", "held", "ignored"]
     assert rows["unexplained"]["now"] == 1 and rows["unexplained"]["ids"] == [f"{UX}/feed-2"]
@@ -51,46 +51,46 @@ def test_each_state_carries_its_items_stays_and_oldest_wait(pl):
     assert rows["explained"]["finished"] and rows["explained"]["oldest"] is None    # a finished state waits for nothing
     assert rows["held"]["entered"] == 0 and rows["reviewing"]["entered"] == 2       # not reached; reached twice
     sql = [c for c in got["compiled"] if c["source"] == "sql"]
-    mine = [c for c in sql if "projection_events" not in c["text"]]     # (the stream's written end: the model's own)
-    assert mine and all(c["params"].get("projection") == UX and f"'{UX}'" not in c["text"] for c in mine)
-    assert all(c["params"].get("projection") != UX for c in sql if c not in mine)
+    mine = [c for c in sql if "materialization_events" not in c["text"]]     # (the stream's written end: the model's own)
+    assert mine and all(c["params"].get("materialization") == UX and f"'{UX}'" not in c["text"] for c in mine)
+    assert all(c["params"].get("materialization") != UX for c in sql if c not in mine)
 
 
 def test_the_ladder_is_the_last_finished_and_the_longest_open_or_the_item_asked(pl):
-    got = ask(pl, "modelling | projection ergostat.unexplained | as process")
+    got = ask(pl, "modelling | materialization ergostat.unexplained | as process")
     ids = {r["id"] for r in got["ladder"]}
     assert ids == {f"{UX}/feed-1", f"{UX}/feed-2"}
     one = [r for r in got["ladder"] if r["id"] == f"{UX}/feed-1"]
     assert [r["state"] for r in one] == ["unexplained", "judging", "reviewing", "explained"] and one[-1]["left"] is None
-    mine = ask(pl, "modelling | projection ergostat.unexplained | as process", {"system": "modelling", "item": f"{UX}/feed-3"})
+    mine = ask(pl, "modelling | materialization ergostat.unexplained | as process", {"system": "modelling", "item": f"{UX}/feed-3"})
     assert {r["id"] for r in mine["ladder"]} == {f"{UX}/feed-3"}
 
 
 def test_a_move_says_its_median_and_p90_and_a_block_its_rung(pl):
-    got = ask(pl, "modelling | projection ergostat.unexplained | as process")
+    got = ask(pl, "modelling | materialization ergostat.unexplained | as process")
     move = next(e for e in got["edges"] if e["from"] == "unexplained" and e["to"] == "judging")
     assert move["count"] == 2 and move["median"] == pytest.approx(40) and move["p90"] == pytest.approx(40)
     assert got["blocks"]["modeller"] == {"rung": "ai", "model": "haiku"} and got["blocks"]["fixer"]["rung"] == "program"
 
 
-def test_a_kept_projection_is_drawn(pl):
-    got = ask(pl, "all | keep projection.ergostat.unexplained, projection.task | as process")
-    assert {k["name"] for k in got["projections"]} == {UX, "task"} and set(got["states"]) == {UX, "task"}
+def test_a_kept_materialization_is_drawn(pl):
+    got = ask(pl, "all | keep materialization.ergostat.unexplained, materialization.task | as process")
+    assert {k["name"] for k in got["materializations"]} == {UX, "task"} and set(got["states"]) == {UX, "task"}
 
 
 def test_known_moves_are_carried_whatever_the_window(pl):
-    """A window with no move in it still says the moves the projection is known to make (the owner, 2026-12-01: a
+    """A window with no move in it still says the moves the materialization is known to make (the owner, 2026-12-01: a
     fault's open and cleared drawn with nothing between them): all time from the item index, counted."""
     p, live = pl
-    got = answer(live, p, "modelling | projection ergostat.unexplained | as process", {"system": "modelling"},
+    got = answer(live, p, "modelling | materialization ergostat.unexplained | as process", {"system": "modelling"},
                  NOW - 120, NOW - 60, 60, time.monotonic() + 10)
     assert not [e for e in got["edges"] if e.get("kind") == "follows" and e["from"] != "^"]   # (none in that window)
-    known = {(m["from"], m["to"]): m for m in got["known"] if m["projection"] == UX}
+    known = {(m["from"], m["to"]): m for m in got["known"] if m["materialization"] == UX}
     assert known[("unexplained", "judging")]["n"] == 2 and known[("unexplained", "judging")]["how"] == "record"
     assert ("reviewing", "explained") in known and ("reviewing", "sent-back") in known
 
 
-def test_a_projection_with_no_move_recorded_is_known_by_its_declared_order(tmp_path):
+def test_a_materialization_with_no_move_recorded_is_known_by_its_declared_order(tmp_path):
     from ergostat.process import known_moves
     d = tmp_path / "plain"
     d.mkdir()

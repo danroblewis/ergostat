@@ -39,7 +39,7 @@ export function Canvas({ system, choice, onChoice, api, queued, onQueued, onInto
   const { list } = useDashboards();
   const { status } = useStatus();
   const who = system || status?.name || "this project";
-  const mine = (list || []).filter((d) => d.declared && !d.projection && !d.page && (d.system || "") === system
+  const mine = (list || []).filter((d) => d.declared && !d.materialization && !d.page && (d.system || "") === system
     && !(PAGES as readonly string[]).includes(d.name.split(".").pop() || ""));
   const options = [
     ...PAGES.map((p) => ({ value: `page:${p}`, label: `${who} · ${PAGE_TITLES[p]}` })),
@@ -89,11 +89,11 @@ function DesignedCanvas({ page, ...c }: Common & { page: "overview" | "goals" | 
 }
 
 function DeclaredCanvas({ name, page, ...c }: Common & { name: string; page?: "overview" | "goals" | "agents" }) {
-  const { d, error, refresh, projection, role } = useDeclared(name);
+  const { d, error, refresh, materialization, role } = useDeclared(name);
   if (error) return <>{c.head}<ErrorNote error={error} /></>;
   if (!d) return <>{c.head}<Loading /></>;
   const level: PageLevel | undefined = page ? { page, from: `its own dashboard, ${name}`, own: false, system: c.system || undefined } : undefined;
-  return <Body base={d} target={targetOf(name, d, projection, role)} level={level} address={page ? scopeHref(c.system, page) : dashboardHref(name, c.system)}
+  return <Body base={d} target={targetOf(name, d, materialization, role)} level={level} address={page ? scopeHref(c.system, page) : dashboardHref(name, c.system)}
     title={d.title || name} saved={!!page} onSaved={() => refresh()}
     slice={sliceOfChoice(page ? { kind: "page", page } : { kind: "dashboard", name }, c.system)} {...c} />;
 }

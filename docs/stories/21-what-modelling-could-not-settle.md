@@ -1,10 +1,10 @@
 # Story 21: what modelling could not settle
 
 Status: **first part built** (2026-12-06; the owner: "modelling halfway wins - yes? i dont know, do something with
-it"), on the recommended answers to *The owner's decisions* (one row word `assumptions` and one projection
+it"), on the recommended answers to *The owner's decisions* (one row word `assumptions` and one materialization
 `ergostat.assumption`; at most 3 open, by value; policy answers structure the record leans to, the owner the rest; the
 slip band's words as written). Built: the sensor question (Inbox kind `ask`, its answer kept by the next pass), and the
-lines on the projection page (*What modelling assumed*: ends, keys) and a controller's side panel (*Its loop, as
+lines on the materialization page (*What modelling assumed*: ends, keys) and a controller's side panel (*Its loop, as
 modelling found it*: law and slip band, sensor, an assumed setpoint), from `numbers/assumptions.py`; who answers is the
 modelling3 setting `asks` (structure, owner, all). The setpoint question is `numbers/assumed.py`'s (the model-language
 forms). Not yet: steps or mentions, identity, a typed field refusing events, clocks, the loop's two tests and re-check,
@@ -31,14 +31,14 @@ can); the Inbox holds only decisions (2026-11-28), with faults and status kept a
 
 **Done when:** for a drafted model, the owner (or an AI by policy) can see what modelling assumed about each part, and
 how sure it is. He is asked at most a few questions at a time, the ones whose answers change the most. An answer is
-written as a declared fact (invariant 11) that the next modelling pass keeps. The rest are lines on the projection,
+written as a declared fact (invariant 11) that the next modelling pass keeps. The rest are lines on the materialization,
 item and block pages, never Inbox entries.
 
 | # | I do | I expect to see | The question it answers |
 |---|---|---|---|
 | 1 | open the Inbox after a new source has run a day | at most 3 questions from modelling, each with its two readings side by side and what changes under each | What does modelling need from me? |
 | 2 | answer one ("only mentions the agent") | it is answered and recorded as mine. One answer covers every event of that kind from that source, and the next question takes its place | Did one answer cover the whole group? |
-| 3 | open a projection's page | *What modelling assumed*: each type, end, key, relation and clock as a yes/no line, marked settled, can't tell, or answered (by whom) | What is this projection built on, and what is shaky? |
+| 3 | open a materialization's page | *What modelling assumed*: each type, end, key, relation and clock as a yes/no line, marked settled, can't tell, or answered (by whom) | What is this materialization built on, and what is shaky? |
 | 4 | open a drafted controller's page | its loop's law, how often it slips from that law (the rung band), and its two tests: does it act, and does what it moves reach what it senses | Is this a real loop, and could a program do it? |
 | 5 | open an item page | *What it is taken to be*: its key, the events read as its steps and the ones that only mention it, and the events its typed fields refused | Is this one object, and is everything about it here? |
 | 6 | under `accept: all`, look at the Inbox's answered history | the structural questions an AI answered by policy (rung shown), and the setpoints and people's reactions still waiting for me | What did the AI decide for me, and what is still mine to answer? |
@@ -51,11 +51,11 @@ whose answer changes the model and that the data cannot settle. The rest are **l
 
 | From section 4 | What it says | Where | Who may answer |
 |---|---|---|---|
-| Types, ends, relations | "cancelled: nothing has left it in 412: an end" | line, projection page. Inbox only when *can't tell* (too few arrived) | AI by policy |
+| Types, ends, relations | "cancelled: nothing has left it in 412: an end" | line, materialization page. Inbox only when *can't tell* (too few arrived) | AI by policy |
 | Steps or mentions (askhuman's `own`) | "`item.started` names an agent under `data.agent`: a step in the agent's life, or only a mention?" | Inbox, one entry per (kind, source) group | AI by policy |
 | Identity | "Key by `pull_request.id`?" "Is (repo, number) the key?" | Inbox when the readings disagree on how many objects there are; else a line | AI by policy |
-| A clock per source | family, clock chosen, delay p10/p50/p90, candidates rejected | line, projection page (its kinds) | none: a fact. Inbox only when two clocks invert order on more than a set share of pairs |
-| A typed field refusing events | "`size` grew after it was typed a number: make it text?" | Inbox (it changes the projection) | AI by policy |
+| A clock per source | family, clock chosen, delay p10/p50/p90, candidates rejected | line, materialization page (its kinds) | none: a fact. Inbox only when two clocks invert order on more than a set share of pairs |
+| A typed field refusing events | "`size` grew after it was typed a number: make it text?" | Inbox (it changes the materialization) | AI by policy |
 | Writer refusals | "follows `waiting`, +1, lag 36 min, R² 0.98, no setpoint in range: write it with the median, 6?" | Inbox | the loop by policy; **the setpoint is the owner's** (below) |
 | Convergence and law | "live Pods per ReplicaSet reach spec.replicas 34/34, chance 24%, median 14 s" | line, controller's page | none: a fact |
 | Copy-lint | "equals currentReplicas 508/508: a copy, not a law" | line, beside the law it rejects | none: a program's check |
@@ -143,11 +143,11 @@ exists.
   folded counts, as today)
 ```
 
-### The projection page: *What modelling assumed* (under its kinds)
+### The materialization page: *What modelling assumed* (under its kinds)
 
 ```
 ┌ What modelling assumed ────────────────────────────────────────── Table (C1), grouped by about ──────────┐
-│  $slice | projection $p | assumptions | show about, says, reading, sure, by | sort sure                    │
+│  $slice | materialization $p | assumptions | show about, says, reading, sure, by | sort sure                    │
 │                                                                                                         │
 │  about        says                                                 reading   sure         by            │
 │  key          key is data.job_id (every event carries it, 0 reused) yes      settled      program       │
@@ -211,7 +211,7 @@ are the owner's to choose (decision 4).
    open. Columns: about (key, end, type, relation, steps, clock, sensor, setpoint, lag, gain, reaction, ...), says (in
    words), reading, alternatives (with what changes under each), sure (settled, can't tell, needs an excitation,
    answered, open), by (program, AI, owner, with rung), declared (bool), value. It is folded from modelling's events
-   into a projection, `ergostat.assumption` (CLAUDE.md: what the owner cares about is an object with a history and a
+   into a materialization, `ergostat.assumption` (CLAUDE.md: what the owner cares about is an object with a history and a
    page), never a JSON file of the run. One row word for all thirteen kinds, filtered by `where about = ...`, instead
    of a row word for each.
 2. **New columns on `loops`:** law, copy, slips, band, acts, closes, recheck.
@@ -234,14 +234,14 @@ For modelling agents (`ergostat help stories 21`):
 - **Keep what was answered.** A declared answer is a constraint, not a starting guess. Only a residual reopens it.
 - **Ask structure, fit numbers.** Lag, sign and gain are refitted at the declared sensor, not asked. The structure
   asked about is what docs/MODELLING-WELL.md section 2 asks of every loop (*One goal per loop, with a clear setpoint
-  and tolerance*; *A named collector and sensor on every feedback path*) and section 3 of every projection (*Declare
+  and tolerance*; *A named collector and sensor on every feedback path*) and section 3 of every materialization (*Declare
   the states*).
 
 ## The owner's decisions
 
-1. Is the mockup approved: the Inbox questions, *What modelling assumed* on the projection page, the loop's lines on
+1. Is the mockup approved: the Inbox questions, *What modelling assumed* on the materialization page, the loop's lines on
    the controller's page, and *What it is taken to be* on the item page?
-2. One row word `assumptions` and one projection `ergostat.assumption` for all thirteen kinds (recommended), or a row
+2. One row word `assumptions` and one materialization `ergostat.assumption` for all thirteen kinds (recommended), or a row
    word for each?
 3. At most 3 questions open at a time, ordered by value of information (recommended), or another number?
 4. Who answers under `accept: all`: AI by policy for structure (unanimous and re-checked), the owner for setpoints

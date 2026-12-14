@@ -8,9 +8,9 @@ loader (a model that does not load is redrawn by ``world(seed)``, never tested) 
 - 3 to 12 stocks spread over them, chained by flows, some flows across systems;
 - 0 to 4 goals, each on a stock with a valve block; sometimes a second goal shares the stock (the case that broke
   control drawings in 2026-12);
-- 0 to 3 projections, each counting one or two stocks by state; two sometimes take the same events (for overlap);
-- 200 to 2,000 events from two feed blocks over two hours, folding items through the projections' states; a tenth of
-  a type no projection takes (the complement); a few runs of the valve blocks.
+- 0 to 3 materializations, each counting one or two stocks by state; two sometimes take the same events (for overlap);
+- 200 to 2,000 events from two feed blocks over two hours, folding items through the materializations' states; a tenth of
+  a type no materialization takes (the complement); a few runs of the valve blocks.
 """
 
 from __future__ import annotations
@@ -56,8 +56,8 @@ class Drawn:
     goals: list[str] = field(default_factory=list)
     blocks: list[str] = field(default_factory=list)
     feeds: list[str] = field(default_factory=list)
-    projections: dict[str, list[str]] = field(default_factory=dict)   # name -> the item prefixes it takes
-    counted: dict[str, tuple[str, str]] = field(default_factory=dict)  # stock -> (projection, state)
+    materializations: dict[str, list[str]] = field(default_factory=dict)   # name -> the item prefixes it takes
+    counted: dict[str, tuple[str, str]] = field(default_factory=dict)  # stock -> (materialization, state)
 
 
 def draw(seed: int) -> Drawn:
@@ -80,29 +80,29 @@ def draw(seed: int) -> Drawn:
     st_sys = {k: r.choice(names) for k in stocks}
 
     n_proj = r.randint(0, 3)
-    projections: dict[str, list[str]] = {f"p{i}": [f"p{i}"] for i in range(n_proj)}
-    if n_proj >= 2 and r.random() < 0.5:                   # two projections taking the same events (overlap)
-        projections["p1"].append("p0")
+    materializations: dict[str, list[str]] = {f"p{i}": [f"p{i}"] for i in range(n_proj)}
+    if n_proj >= 2 and r.random() < 0.5:                   # two materializations taking the same events (overlap)
+        materializations["p1"].append("p0")
     counted: dict[str, tuple[str, str]] = {}
     free = list(stocks)
     r.shuffle(free)
-    for pj in projections:
+    for pj in materializations:
         for st in STATES[:r.randint(1, 2)]:
             if free:
                 counted[free.pop()] = (pj, st)
 
     doc: dict = {"name": f"gen-{seed}", "library": ["lib"], "systems": systems,
                  "uses": {"keeper": {"use": "keeper"}}, "stocks": {}, "flows": {}, "goals": {}, "blocks": {}}
-    if projections:
-        doc["projections"] = {}
-    for pj, prefixes in projections.items():
+    if materializations:
+        doc["materializations"] = {}
+    for pj, prefixes in materializations.items():
         q = " or ".join(f"key.startswith('{x}/')" for x in prefixes)
-        doc["projections"][pj] = {"query": q, "fields": {"state": {"values": list(STATES)}},
+        doc["materializations"][pj] = {"query": q, "fields": {"state": {"values": list(STATES)}},
                                   "events": {"moved": {"when": f"type == '{prefixes[0]}.moved'", "...": "data"}}}
     for k in stocks:
         s = {"system": st_sys[k], "unit": "things"}
         if k in counted:
-            s["sensor"] = {"projection": counted[k][0], "state": counted[k][1]}
+            s["sensor"] = {"materialization": counted[k][0], "state": counted[k][1]}
         doc["stocks"][k] = s
     flows: list[str] = []
     out_of: dict[str, str] = {}
@@ -148,7 +148,7 @@ def draw(seed: int) -> Drawn:
         if not doc[sec]:
             del doc[sec]
     return Drawn(seed=seed, yaml=_yaml(doc), systems=names, stocks=stocks, flows=flows, goals=goals,
-                 blocks=blocks + feeds, feeds=feeds, projections=projections, counted=counted)
+                 blocks=blocks + feeds, feeds=feeds, materializations=materializations, counted=counted)
 
 
 def _yaml(doc: dict) -> str:
@@ -165,18 +165,18 @@ def write(d: Drawn, dest: Path) -> Path:
 
 
 def record(p, d: Drawn, now: float) -> int:
-    """The record: items folded through their projection's states by the feeds over two hours, a tenth of the events a
-    type no projection takes, and a few runs of the valve blocks. Returns how many events it wrote."""
+    """The record: items folded through their materialization's states by the feeds over two hours, a tenth of the events a
+    type no materialization takes, and a few runs of the valve blocks. Returns how many events it wrote."""
     r = random.Random(d.seed * 7919 + 1)
     n = r.randint(200, 2000)
     t0 = now - 2 * 3600
     evs: list[dict] = []
-    prefixes = sorted({x for v in d.projections.values() for x in v}) or ["p-none"]
+    prefixes = sorted({x for v in d.materializations.values() for x in v}) or ["p-none"]
     live: dict[str, int] = {}
     for i in range(n):
         at = t0 + (i + r.random()) * (2 * 3600 - 60) / n
         src = r.choice(d.feeds)
-        if r.random() < 0.1 or not d.projections:
+        if r.random() < 0.1 or not d.materializations:
             evs.append({"type": "noise.ping", "item": f"noise/{r.randint(1, 30)}", "source": src,
                         "data": {"n": i}, "at": at})
             continue

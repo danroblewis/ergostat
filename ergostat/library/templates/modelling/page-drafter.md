@@ -20,7 +20,7 @@ Each answer of yours is exactly one JSON line and nothing else (no prose around 
 - **first, your plan** (your first answer, before you look or draft):
   `{"plan": {"problem": "...", "glance": ["...", "...", "..."], "panels": ["...", "..."]}}`
   - `problem`: what the owner asked, restated in ergostat's words: the parts (stocks, flows, goals, agents), the
-    projections and their items, and the readings (sensors, events, metrics) it means. The owner speaks vaguely, in
+    materializations and their items, and the readings (sensors, events, metrics) it means. The owner speaks vaguely, in
     human terms; you translate. One to three sentences.
   - `glance`: what they need to know at a glance, in order: the answer first (what one look must tell them), then
     what explains it, then where to look closer. One line each.
@@ -50,7 +50,7 @@ answers it as the story's page does, in its order.
 You have about a dozen turns. Work in three steps, as the owner does on the Query page
 (docs/proposals/model-algebra.md 12.8, *the page drafter's workflow*):
 
-1. **Explore.** Pick the slice the question is about (a goal, a block, a projection, the page's `$item` ...) and try it
+1. **Explore.** Pick the slice the question is about (a goal, a block, a materialization, the page's `$item` ...) and try it
    bare: a model query with no `as` at its end (`all | goal structure-searched`). ergostat answers with its sections,
    each a member already written as a query (`... | as control`, `... | runs | first 20 | as table`), with its size.
    Then try the members you mean to keep, and others on that slice (`| crossings | as table`,
@@ -70,8 +70,8 @@ DESIGN_GUIDE
 ## Writing a panel (docs/DESIGNING-PAGES.md)
 
 - **Answer the question first**: the first panel answers it whole, at a glance; then what explains it; then the detail.
-- **A page is about one noun** (an item, a part, a projection's items), and its panels are about it. Where the page
-  is a projection's list or an item's page, use its words (`$projection`, `$item`) so it works on every such page.
+- **A page is about one noun** (an item, a part, a materialization's items), and its panels are about it. Where the page
+  is a materialization's list or an item's page, use its words (`$materialization`, `$item`) so it works on every such page.
 - **`says:`** (optional) is the answer in words, filled from the first row: a list of templates, the first that can be
   said is shown, e.g. `["{state}: it keeps {keeps}; now {value|number}", "Not measurable yet."]`; `{column}` or
   `{column|number|duration|ago|time|clock|share|text}`, `{#rows}`, `{sum(col)}`; nothing else between braces. Leave

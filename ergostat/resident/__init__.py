@@ -11,7 +11,7 @@ engine supervises (``wrapper.py``), which gives the session the state of its wor
 - ``inbox.py``: a resident's questions, as Inbox entries.
 - ``api.py``: the page's reads (``GET /api/resident/NAME``).
 
-The resident's own object is ``ergostat.resident/NAME`` (the built-in projection ``ergostat.resident``): its sessions,
+The resident's own object is ``ergostat.resident/NAME`` (the built-in materialization ``ergostat.resident``): its sessions,
 turns, handoffs (with the state it wrote for its successor), asks and answers, folded. Its live state between events
 (busy or ready, the run it is on) is ``<state>/residents/NAME.json``, written by the wrapper."""
 
@@ -126,7 +126,7 @@ def started_many(p, b) -> dict:
         _, _, got = its.in_states(p.events, p.model.spec, SESSION, ["running"], where={"role": b.name}, items=True)
         live = sorted(i.id for i in got if i.fields.get("slot") and i.fields.get("holds"))
         r = b.resident
-        _, _, items = its.in_states(p.events, p.model.spec, r.projection, list(r.states) or None, items=True)
+        _, _, items = its.in_states(p.events, p.model.spec, r.materialization, list(r.states) or None, items=True)
         ids = sorted(i.id for i in items)
     except Exception as e:                       # (never a reason for a run not to start)
         return {"saw": {"error": f"{type(e).__name__}: {e}"[:300]}}

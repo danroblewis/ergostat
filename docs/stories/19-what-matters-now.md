@@ -13,7 +13,7 @@ Tests: tests/test_perspectives.py, tests/test_react_pages.py::test_a_removed_per
 
 **Who:** the owner, with too much on the page to read it all.
 **When:** something is off and he wants only what bears on it.
-**In their words (2026-12-05):** "what is important — maybe a focus query like `all | focus on (all | projection
+**In their words (2026-12-05):** "what is important — maybe a focus query like `all | focus on (all | materialization
 bottle)`".
 
 **Done when:** the Focus page narrows the system to its goals that are not met and what matters around them (their
@@ -27,7 +27,7 @@ query on the Query page.
 | 2 | read *What happened to it* | the timeline of only those parts, grouped by part | What happened to what matters? |
 | 3 | read *Where it is heading* | the forecast of only its stocks | Will it get better on its own? |
 | 4 | read *What it holds, ranked* | the parts under "named", "on its loops", "feeds or drains it", "a goal on it" | Why is each of these here? |
-| 5 | write `all \| focus on (all \| projection task) \| as control` on the Query page | that projection's loops and what feeds them | Can I focus on something else? |
+| 5 | write `all \| focus on (all \| materialization task) \| as control` on the Query page | that materialization's loops and what feeds them | Can I focus on something else? |
 
 ## The mockup
 

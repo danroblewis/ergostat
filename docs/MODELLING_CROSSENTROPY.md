@@ -1,7 +1,7 @@
-# modelling_crossentropy: projections inferred by the cross-entropy method
+# modelling_crossentropy: materializations inferred by the cross-entropy method
 
 `modelling_crossentropy` is modelling2 ([MODELLING2.md](MODELLING2.md)) with one part changed: the **structure** of
-the projections it infers (each kind of event's key, and which kinds of event are one kind of object) is chosen by a
+the materializations it infers (each kind of event's key, and which kinds of event are one kind of object) is chosen by a
 stochastic search, the **cross-entropy method**, rather than taken from the inference's own rules alone. Everything
 else is modelling2's: the fold of the record into a bounded sample, the field profiles, the key tests, the joins, the
 Bayesian score, the drafts, the validator, the judge, the healer. No AI, no money. It is one of several templates that
@@ -16,7 +16,7 @@ uses:
   modelling:
     use: modelling_crossentropy
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
       seed: 0                     # the same seed and data give the same structures
 ```
 
@@ -37,11 +37,11 @@ all of modelling2's settings (`accept`, `fitness`, `coverage`, `backfill`, `igno
 | `budget` | 20 | seconds one run's generations may take at most |
 
 Its state is its own, `<state>/modelling_crossentropy/infer.db` (the distribution under the meta key `cem`), never
-modelling2's. To go back, change the `use:` line again; projections it wrote stay in your model.
+modelling2's. To go back, change the `use:` line again; materializations it wrote stay in your model.
 
 ## What you will see
 
-Everything modelling2 shows (the projections pages, `/ergostat.unexplained`, the Inbox, `# inferred:` projections in
+Everything modelling2 shows (the materializations pages, `/ergostat.unexplained`, the Inbox, `# inferred:` materializations in
 your `ergostat.yaml`), and on the modelling system's diagrams (Dynamics, Blocks), beside modelling2's stocks, goals and
 blocks:
 
@@ -108,11 +108,11 @@ own evidence.
 
 ## The bench
 
-`research/projection-inference/bench/methods_crossentropy.py`: `run(events, apply_to=None, budget_s=60, seed=0,
+`research/materialization-inference/bench/methods_crossentropy.py`: `run(events, apply_to=None, budget_s=60, seed=0,
 log=None, curve=None)`, output as `methods.modelling2`'s; `curve(seconds, evaluations, best_bits)` after each
 generation.
 
 ```sh
-cd research/projection-inference/bench
+cd research/materialization-inference/bench
 uv run python bench.py run --method methods_crossentropy:run --only single,composite2 --conditions names
 ```

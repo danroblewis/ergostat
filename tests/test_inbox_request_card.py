@@ -12,7 +12,7 @@ def _request(**more) -> dict:
     return {"id": "r1", "source": "coherence", "code": "arrival-not-modelled", "about": "stock.tasks-active",
             "state": "held", "tier": "ai", "change": "61d4f208", "why": WHY,
             "says": "stock tasks-active: 15 items of task arrived in active in the window (their first event), ...",
-            "facts": {"items": 15, "projection": "task", "state": "active", "stock": "tasks-active", "via": []}, **more}
+            "facts": {"items": 15, "materialization": "task", "state": "active", "stock": "tasks-active", "via": []}, **more}
 
 
 def test_a_held_request_says_what_was_found_what_was_tried_and_what_each_button_does(tmp_path):

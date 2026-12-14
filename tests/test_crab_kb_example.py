@@ -38,10 +38,10 @@ def recording(path: Path) -> None:
     path.write_text("".join(json.dumps(x) + "\n" for x in lines))
 
 
-def items(root: Path, projection: str) -> dict[str, dict]:
-    p = ergostat(root, "item", "--projection", projection, "--json", "-n", "5000")
+def items(root: Path, materialization: str) -> dict[str, dict]:
+    p = ergostat(root, "item", "--materialization", materialization, "--json", "-n", "5000")
     assert p.returncode == 0, p.stderr
-    return {i["id"]: i for i in json.loads(p.stdout)["items"] if i["projection"] == projection}
+    return {i["id"]: i for i in json.loads(p.stdout)["items"] if i["materialization"] == materialization}
 
 
 def test_the_example_checks_clean(tmp_path):

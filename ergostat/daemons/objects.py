@@ -1,4 +1,4 @@
-"""``ergostat.daemon``, the built-in projection of daemons (SPEC §9.7, *A daemon is an object*): one object per daemon,
+"""``ergostat.daemon``, the built-in materialization of daemons (SPEC §9.7, *A daemon is an object*): one object per daemon,
 ``ergostat.daemon/<name>`` (a warm daemon's processes, NAME#i, are one daemon: each event says which ``process``),
 folded from what its supervisor records on change only:
 

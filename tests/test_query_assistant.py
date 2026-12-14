@@ -33,26 +33,26 @@ def project(tmp_path, ai: bool = False, assistant: str | None = "ask") -> Projec
     return p
 
 
-def ask(p, words: str, conv: str = "conv01", query: str = "all | projection pr | items | as table") -> dict:
+def ask(p, words: str, conv: str = "conv01", query: str = "all | materialization pr | items | as table") -> dict:
     a, code, out = qa.begin(Live(p), p, {"text": words, "conversation": conv, "context": {"query": query}}, 3600.0)
     assert code == 202, out
     qa.work(a)
     return next(x for x in qa.asks_of(p, p.model.spec, conv) if x["id"] == out["id"])
 
 
-def test_the_template_declares_the_role_its_blocks_and_its_projection(tmp_path):
+def test_the_template_declares_the_role_its_blocks_and_its_materialization(tmp_path):
     spec = project(tmp_path).model.spec
     assert qa.RULE in spec.blocks and qa.AI not in spec.blocks          # (ai: false: the program rung alone)
     assert {"asks-open", "changes-asked-waiting"} <= set(spec.stocks)
     assert {"asks-made", "asks-answered", "changes-asked", "changes-asked-applied", "changes-asked-denied",
             "asks-failed"} <= set(spec.flows)
-    assert qa.PROJECTION in spec.items
+    assert qa.MATERIALIZATION in spec.items
     from ergostat.claims.record import rung_of
     assert rung_of(spec, qa.RULE) == "program"
     with_ai = project(tmp_path / "ai", ai=True).model.spec
     assert rung_of(with_ai, qa.AI) == "ai" and "asks-answered-by-ai" in with_ai.flows
     off = project(tmp_path / "off", assistant=None).model.spec
-    assert qa.RULE not in off.blocks and qa.PROJECTION not in off.items and "asks-open" not in off.stocks
+    assert qa.RULE not in off.blocks and qa.MATERIALIZATION not in off.items and "asks-open" not in off.stocks
 
 
 def test_the_program_reads_its_forms_and_nothing_else(tmp_path):
@@ -60,14 +60,14 @@ def test_the_program_reads_its_forms_and_nothing_else(tmp_path):
     assert qa.read("set goal few-in-review to <= 1", spec) == {"what": "goal", "goal": "few-in-review", "op": "<=",
                                                                "value": 1.0}
     assert qa.read("goal few-in-review at 3", spec)["op"] == "<="           # (its own op kept)
-    assert qa.read("make pr.size a number", spec) == {"what": "field", "projection": "pr", "field": "size", "type": "number"}
+    assert qa.read("make pr.size a number", spec) == {"what": "field", "materialization": "pr", "field": "size", "type": "number"}
     assert qa.read("make size of pr an integer", spec)["type"] == "integer"
     assert qa.read("show it as table", spec) == {"what": "shape", "shape": "table"}
     assert qa.read("What is on this page?", spec) == {"what": "describe"}
     assert qa.read("set goal nope to 3", spec) is None                      # (a part the model does not have)
     assert qa.read("why is it slow", spec) is None
-    assert qa.with_shape("all | projection pr | items | as table", "series") == "all | projection pr | items | as series"
-    assert qa.with_shape("all | projection pr", "table") == "all | projection pr | as table"
+    assert qa.with_shape("all | materialization pr | items | as table", "series") == "all | materialization pr | items | as series"
+    assert qa.with_shape("all | materialization pr", "table") == "all | materialization pr | as table"
 
 
 def test_off_nothing_is_asked(tmp_path):
@@ -83,8 +83,8 @@ def test_what_the_page_shows_is_answered_in_a_session_by_the_program(tmp_path):
     p = project(tmp_path)
     x = ask(p, "what is on this page")
     assert x["state"] == "answered" and x["rung"] == "program" and x["block"] == qa.RULE
-    assert "all | projection pr | items | as table" in x["answer"] and "4 rows" in x["answer"]
-    assert x["answer"].startswith("*Given:* the query `all | projection pr | items | as table`, 1 section")
+    assert "all | materialization pr | items | as table" in x["answer"] and "4 rows" in x["answer"]
+    assert x["answer"].startswith("*Given:* the query `all | materialization pr | items | as table`, 1 section")
     assert not ask(p, "what is on this page")["answer"].startswith("*Given:*")    # (said once, first)
     # its conversation: a session, the owner's words and the answer as claude.* lines (the Transcript draws them)
     evs = p.events.query(n=None, item=qa.session_of("conv01"))
@@ -148,7 +148,7 @@ def test_the_ai_rung_answers_what_the_program_does_not_read_and_says_a_change_in
     x = ask(p, "how many are waiting?")
     assert x["state"] == "answered" and x["rung"] == "ai" and "Two prs wait" in x["answer"]
     said = prompts(f)
-    assert "## The page" in said[0] and "all | projection pr | items | as table" in said[0]
+    assert "## The page" in said[0] and "all | materialization pr | items | as table" in said[0]
     assert "few-in-review holds stock.in-review <= 2" in said[0] and "how many are waiting?" in said[0]
     y = ask(p, "make fewer wait")
     assert y["state"] == "previewed" and y["rung"] == "ai" and y["preview"][0]["how"] == "exact"

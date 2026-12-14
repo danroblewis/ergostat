@@ -1,17 +1,17 @@
 """How coupled two sets of parts are: the five signs of docs/proposals/model-algebra.md 10.3 (D15), each a cover
-reader the evaluator calls for ``overlap`` and ``shared``. A set of parts is the graph's node ids (``projection.task``,
+reader the evaluator calls for ``overlap`` and ``shared``. A set of parts is the graph's node ids (``materialization.task``,
 ``block.drafter``, ``stock.tasks-running``), as a slice holds them.
 
 | sign | what is counted | read from |
 |---|---|---|
-| ``events`` | the events both sets' projections fold | the item index's ``shared_events`` (window minutes) |
+| ``events`` | the events both sets' materializations fold | the item index's ``shared_events`` (window minutes) |
 | ``readings`` | the series both sets' sensors read | the model's selectors: names, no store read |
 | ``flows`` | the flows from a part of one to a part of the other | the graph's ``flow`` edges |
 | ``stocks`` | one set's stocks used by the other (an ``information`` or ``signal`` edge across) | the graph |
-| ``explained`` | the events one set's blocks send that none of its projections fold, and the other's do | ``shared_events`` |
+| ``explained`` | the events one set's blocks send that none of its materializations fold, and the other's do | ``shared_events`` |
 
 Every sign costs the model's size, or the window's minutes of ``shared_events`` (rows: minutes x the distinct
-sources and sets of projections active in them): never the record, so it does not grow as the record does.
+sources and sets of materializations active in them): never the record, so it does not grow as the record does.
 
 The plain API, for the evaluator::
 
@@ -19,11 +19,11 @@ The plain API, for the evaluator::
     c = Coupling(model, events)                       # the flat model (its .spec), and the record (p.events)
     c.overlap(a, b, since, until)                     # the five signs, one row each
     c.events(a, b, since, until); c.readings(a, b); c.flows(a, b); c.stocks(a, b); c.explained(a, b, since, until)
-    c.projections(a); c.blocks(a); c.series(a)        # a set's own cover: its projections, blocks, series
+    c.materializations(a); c.blocks(a); c.series(a)        # a set's own cover: its materializations, blocks, series
 
 Each sign is a ``Sign``: ``a`` and ``b`` (each set's count, where it has one), ``shared``, ``share`` (shared over
 either, a Jaccard index; None where the sign is a count of edges), and ``parts``, what the shared count is made of (the
-pairs of projections, the series, the flows, the edges)."""
+pairs of materializations, the series, the flows, the edges)."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def metrics_of(promql: str) -> set[str]:
 
 def sensor_series(s) -> set[str]:
     """What one sensor reads, as keys two sensors share when they read the same: a PromQL query's metric names (by its
-    source), a SQL query's text, an items sensor's projection and states; else its own series (shared with none)."""
+    source), a SQL query's text, an items sensor's materialization and states; else its own series (shared with none)."""
     q = getattr(s, "query", None) or {}
     if q.get("promql"):
         src = q.get("source") or "promql"
@@ -102,7 +102,7 @@ def sensor_series(s) -> set[str]:
     if it:
         states = it.get("state") or it.get("entering") or it.get("leaving") or ""
         states = ",".join(sorted(states)) if isinstance(states, list) else str(states)
-        return {f"items:{it.get('kind') or it.get('projection')}:{states}"}
+        return {f"items:{it.get('kind') or it.get('materialization')}:{states}"}
     return {f"sensor:{s.name}"}
 
 
@@ -124,8 +124,8 @@ class Coupling:
     def _of(self, parts, kind: str) -> set[str]:
         return {self.g.nodes[p].name for p in parts if p in self.g.nodes and self.g.nodes[p].kind == kind}
 
-    def projections(self, parts) -> set[str]:
-        return self._of(parts, "projection")
+    def materializations(self, parts) -> set[str]:
+        return self._of(parts, "materialization")
 
     def blocks(self, parts) -> set[str]:
         return self._of(parts, "block")
@@ -158,7 +158,7 @@ class Coupling:
 
     # ------------------------------------------------------------ the signs
     def events(self, a, b, since: float, until: float, counts=None) -> Sign:
-        pa, pb = self.projections(a), self.projections(b)
+        pa, pb = self.materializations(a), self.materializations(b)
         na = nb = shared = either = 0
         pairs: dict[tuple, int] = {}
         for _, ks, n in self._counts(since, until) if counts is None else counts:
@@ -172,7 +172,7 @@ class Coupling:
                     for y in ib:
                         pairs[(x, y)] = pairs.get((x, y), 0) + n
         return Sign("events", na, nb, shared, round(shared / either, 6) if either else None,
-                    [{"a": f"projection.{x}", "b": f"projection.{y}", "events": n}
+                    [{"a": f"materialization.{x}", "b": f"materialization.{y}", "events": n}
                      for (x, y), n in sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0]))])
 
     def readings(self, a, b) -> Sign:
@@ -216,9 +216,9 @@ class Coupling:
         return Sign("stocks", None, None, len(got), None, got)
 
     def explained(self, a, b, since: float, until: float, counts=None) -> Sign:
-        """What each set's blocks send that none of its own projections fold (its ``unexplained``, 10.2), and of that,
-        what the other's projections fold: ``a`` and ``b`` each set's unexplained events, ``shared`` both ways."""
-        pa, pb, ba, bb = self.projections(a), self.projections(b), self.blocks(a), self.blocks(b)
+        """What each set's blocks send that none of its own materializations fold (its ``unexplained``, 10.2), and of that,
+        what the other's materializations fold: ``a`` and ``b`` each set's unexplained events, ``shared`` both ways."""
+        pa, pb, ba, bb = self.materializations(a), self.materializations(b), self.blocks(a), self.blocks(b)
         na = nb = ab = bab = 0
         by: dict[tuple, int] = {}
         for src, ks, n in self._counts(since, until) if counts is None else counts:
@@ -227,16 +227,16 @@ class Coupling:
                 if ks & pb:
                     ab += n
                     for p in ks & pb:
-                        by[(f"block.{src}", f"projection.{p}", "a's by b")] = by.get((f"block.{src}", f"projection.{p}", "a's by b"), 0) + n
+                        by[(f"block.{src}", f"materialization.{p}", "a's by b")] = by.get((f"block.{src}", f"materialization.{p}", "a's by b"), 0) + n
             if src in bb and not ks & pb:
                 nb += n
                 if ks & pa:
                     bab += n
                     for p in ks & pa:
-                        by[(f"block.{src}", f"projection.{p}", "b's by a")] = by.get((f"block.{src}", f"projection.{p}", "b's by a"), 0) + n
+                        by[(f"block.{src}", f"materialization.{p}", "b's by a")] = by.get((f"block.{src}", f"materialization.{p}", "b's by a"), 0) + n
         either = na + nb
         return Sign("explained", na, nb, ab + bab, round((ab + bab) / either, 6) if either else None,
-                    [{"block": s, "projection": p, "way": w, "events": n} for (s, p, w), n in sorted(by.items())],
+                    [{"block": s, "materialization": p, "way": w, "events": n} for (s, p, w), n in sorted(by.items())],
                     {"a's by b": ab, "b's by a": bab})
 
     def overlap(self, a, b, since: float, until: float) -> list[Sign]:

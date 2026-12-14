@@ -1,21 +1,21 @@
-"""The events no projection explains (SPEC §12e, *Unexplained events*): the modelling subsystem's third loop, beside the
-fit and the requests. The blocks emit events; a projection turns them into items, stocks and flows. What no projection
+"""The events no materialization explains (SPEC §12e, *Unexplained events*): the modelling subsystem's third loop, beside the
+fit and the requests. The blocks emit events; a materialization turns them into items, stocks and flows. What no materialization
 takes is **unexplained**, a stock the goal ``events-explained`` holds at 0, and the drafter (an AI agent, ``ai: true``)
-drafts the projections that take it.
+drafts the materializations that take it.
 
-**What counts.** An event is unexplained when no projection of the model takes it: none reads it (``unread``), or one
+**What counts.** An event is unexplained when no materialization of the model takes it: none reads it (``unread``), or one
 reads it and no kind of event takes it (``remainder:P``, its residual's remainder), or a kind takes it and its key
-finds nothing (``no-key:P``). An event no projection reads is explained all the same when the model counts its family
+finds nothing (``no-key:P``). An event no materialization reads is explained all the same when the model counts its family
 as what it is, not objects (``read_as``): a part's PromQL over ``ergostat_events_total{source="S", type="T"}`` (an
 access log's requests, a log's lines: records; a metric stream's deliveries, its readings read beside them from its
 collector's metric series: invariant 10). Left out, counted nowhere: ergostat's own events, known by where ergostat marks them as
 its own (``own``): their source is ``ergostat``, or they are about one of its built-in items (``ergostat.KIND/ID``), or
 their type is one only ergostat may write (``runner.OWN_TYPES`` and ``block.``, ``person.``, ``sensor.``: refused from
 any agent, collector or tool), the record's own bookkeeping (an item's snapshot), or an integral block's step
-(``setting.stepped`` under an ``integral`` block's name: an adapt: goal stepping a setting, ``stepped``); and a projection's own published
-events (``source: projection:*``, SPEC §5a, *Emitted events*): they are not the world's. Never a guess from a type's
+(``setting.stepped`` under an ``integral`` block's name: an adapt: goal stepping a setting, ``stepped``); and a materialization's own published
+events (``source: materialization:*``, SPEC §5a, *Emitted events*): they are not the world's. Never a guess from a type's
 name: a user's ``run.started`` or ``session.opened`` is theirs (an AI session's own events are taken by the built-in
-``session`` projection, transcripts are never read here).
+``session`` materialization, transcripts are never read here).
 
 **Groups.** Never one request an event: by source and type, and, for a type that tells nothing (``GENERIC``: ``log``,
 ``event``, ``message``, an empty one...), by the envelope's shape too (its top-level data keys). Each group is one
@@ -30,15 +30,15 @@ inbox dismisses it too, in the record, until it is raised again.)
 
 **Kept incrementally** (never a scan of the record). A cursor (the record's ``seq``) and the groups are kept in
 ``<state>/modelling/unexplained.json``: each update reads only the events after the cursor (``CHUNK`` at most a run),
-counts them per group and day, and keeps the newest ``SAMPLES`` ids of each. When the model's projections change, each
+counts them per group and day, and keeps the newest ``SAMPLES`` ids of each. When the model's materializations change, each
 group is held again by its samples alone: a group none of whose samples is unexplained now is gone, one some of them
 are is scaled by that share (said ``estimated`` until it is counted on). When events are taken out (a prune, a
 roll-up: the record's generation moved), the days before the record's first event are dropped. Each unexplained
 event read is also a posting in the event-query index (``unexplained()`` in the Events query, eventquery.py).
 
-**The judge's rule for a change to the projections** (``judged``): the change applied beside the model, the events of
+**The judge's rule for a change to the materializations** (``judged``): the change applied beside the model, the events of
 the groups it cites (the newest ``JUDGE_MOST`` of each, by its indexed type) are counted unexplained before and after,
-and each projection it adds or changes is reviewed as the workbench reviews it (``spec/workbench.py``: its residual)
+and each materialization it adds or changes is reviewed as the workbench reviews it (``spec/workbench.py``: its residual)
 before and after. It passes only when the unexplained events it targets fall and it adds no event with no key, no
 refused event, no contradiction, no split and no finding of ``check``'s; else it fails, saying which."""
 
@@ -58,7 +58,7 @@ CODE = "events-unexplained"
 SOURCE = "events"
 TIER = "events"
 CHUNK = 20_000              # events read in one update at most (the rest the next)
-SAMPLES = 20                # the newest event ids kept a group, to hold it again when the projections change
+SAMPLES = 20                # the newest event ids kept a group, to hold it again when the materializations change
 EXAMPLES = 5                # example ids a request says
 GROUPS_MOST = 500           # groups kept; past this, the rest are counted in one (``OVERFLOW``)
 OVERFLOW = "~more"
@@ -73,15 +73,15 @@ VERSION = 1
 # ---- what counts
 
 def own(e: dict, spec=None) -> bool:
-    """Ergostat's own event, or a projection's published one: never unexplained, counted nowhere. Known by where
-    ergostat marks it as its own, never by guessing from a type's name: its source (``ergostat``, ``projection:*``),
+    """Ergostat's own event, or a materialization's published one: never unexplained, counted nowhere. Known by where
+    ergostat marks it as its own, never by guessing from a type's name: its source (``ergostat``, ``materialization:*``),
     an item of ergostat's built-in kinds (``ergostat.KIND/ID``), a type ergostat refuses from any agent, collector or
     tool (``runner.OWN_TYPES``, ``WRITTEN_ONLY_BY_ERGOSTAT``), or an item's snapshot. A user's ``run.started`` is
     theirs."""
     from ..runner import OWN_TYPES
     from ..spec.items import SNAPSHOT
     t, s = str(e.get("type") or ""), str(e.get("source") or "")
-    return (s == "ergostat" or s.startswith("projection:") or t == SNAPSHOT or t.startswith(OWN_TYPES)
+    return (s == "ergostat" or s.startswith("materialization:") or t == SNAPSHOT or t.startswith(OWN_TYPES)
             or t.startswith(WRITTEN_ONLY_BY_ERGOSTAT) or str(e.get("item") or "").startswith("ergostat.")
             or (spec is not None and stepped(spec, e)))
 
@@ -95,7 +95,7 @@ def stepped(spec, e: dict) -> bool:
     return b is not None and getattr(b, "type", None) == "integral"
 
 
-# ---- records and readings, read by the model's parts (no projection: they are not objects)
+# ---- records and readings, read by the model's parts (no materialization: they are not objects)
 
 EVENTS_TOTAL = "ergostat_events_total"
 _MATCH = re.compile(r'(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"')
@@ -113,7 +113,7 @@ def _promqls(spec):
 
 
 def read_as(spec) -> tuple[frozenset, frozenset]:
-    """What the model reads of the record beside its projections: ``(records, readings)``. A family counted by a part
+    """What the model reads of the record beside its materializations: ``(records, readings)``. A family counted by a part
     (PromQL over ``ergostat_events_total{source="S", type="T"}``: a log's lines, an access log's requests: records, one
     an occurrence, not objects) is in ``records`` as ``(S, T)``; a collector whose metric samples a part reads (PromQL
     over its free series, ``{ergostat_sensor="S"}``, SPEC §6 *Metric samples*) is in ``readings`` as ``S``: its
@@ -178,7 +178,7 @@ _QTY = re.compile(r"^-?\d+(\.\d+)?\s*([a-zA-Z%]{1,3})?$")
 
 
 def why(spec, e: dict) -> str | None:
-    """None when a projection of the model takes ``e``; else why not: ``unread``, ``remainder:P`` (P reads it, no kind
+    """None when a materialization of the model takes ``e``; else why not: ``unread``, ``remainder:P`` (P reads it, no kind
     of event takes it) or ``no-key:P`` (a kind takes it, its key finds nothing)."""
     said = None
     for name, k in (getattr(spec, "items", None) or {}).items():
@@ -193,7 +193,7 @@ def why(spec, e: dict) -> str | None:
         except Exception:                       # an event a query cannot read is not taken by it
             continue
         said = said or (f"remainder:{name}" if took is None else f"no-key:{name}")
-    if said is None:                            # read by no projection: perhaps records or readings the model counts
+    if said is None:                            # read by no materialization: perhaps records or readings the model counts
         if (str(e.get("source") or ""), str(e.get("type") or "")) in read_as(spec)[0]:
             return None
     return said or "unread"
@@ -297,7 +297,7 @@ def _bump(groups: dict, e: dict, reason: str) -> None:
 
 
 def _again(p, spec, groups: dict) -> None:
-    """The projections changed: each group held again by its samples alone."""
+    """The materializations changed: each group held again by its samples alone."""
     for k in list(groups):
         x = groups[k]
         evs = [e for i in x.get("samples") or [] if (e := p.events.get(i)) is not None]
@@ -319,7 +319,7 @@ def _again(p, spec, groups: dict) -> None:
 
 def update(p, spec=None, most: int = CHUNK) -> dict:
     """The tally brought up to the record: only the events after its cursor read (``most`` at most), the groups held
-    again when the projections changed, the days the record no longer holds dropped. Returns the kept state."""
+    again when the materializations changed, the days the record no longer holds dropped. Returns the kept state."""
     from ..spec.items import TRANSCRIPT_TYPES
     spec = spec or p.model.spec
     with _kept(p) as st:
@@ -398,7 +398,7 @@ def request_of(g: dict) -> dict:
     by = ", ".join(f"{n} {r}" for r, n in sorted(g["by"].items(), key=lambda kv: -kv[1])[:3])
     return {"source": SOURCE, "code": CODE, "about": f"events:{g['id']}", "level": "finding", "tier": TIER,
             "where": None, "group": {f: g[f] for f in ("source", "type", "shape") if f in g},
-            "says": f"events of {label(g)} that no projection takes: draft a projection for them, or add kinds of "
+            "says": f"events of {label(g)} that no materialization takes: draft a materialization for them, or add kinds of "
                     f"event to one that reads them (or ignore them in the modelling template's ignore-events)",
             "unexplained": {"count": g["count"], "first": g["first"], "last": g["last"], "examples": g["examples"],
                             "by": by, **({"estimated": True} if g.get("estimated") else {})}}
@@ -440,7 +440,7 @@ def sync(p, spec=None, now: float | None = None) -> dict:
     return {**got, "events": total(gs), "ignored": sum(g["count"] for g in gs if g.get("ignored")), "groups": len(found)}
 
 
-# ---- the groups as the built-in projection's objects: the one thing the owner watches a group's progress by
+# ---- the groups as the built-in materialization's objects: the one thing the owner watches a group's progress by
 
 STAGE = {"judge": "judging", "reviewer": "reviewing", "you": "waiting", "sent-back": "sent-back"}   # stuck.py's steps
 KEPT = ("state", "why", "request", "change", "round", "latest", "count", "last")
@@ -460,8 +460,8 @@ def _latest(kind: str, c: dict) -> str:
 
 
 def object_of(spec, g: dict, req: dict | None, cites: dict) -> dict:
-    """A group as the built-in projection's object (``ergostat.unexplained``): its fields, and its state, its progress
-    toward a projection that takes it, from its request and the latest change citing it (the changes store, as the
+    """A group as the built-in materialization's object (``ergostat.unexplained``): its fields, and its state, its progress
+    toward a materialization that takes it, from its request and the latest change citing it (the changes store, as the
     Goals row's stuck line reads them: ``stuck._kind_of``): judging (with the judge), reviewing (with the reviewer),
     sent-back (the reviewer sent it back, ``round``), waiting (passed, for the owner), held (tried and failed, or written
     and still unexplained: ``why``), ignored (``ignore-events``, or dismissed by the owner); else unexplained."""
@@ -510,7 +510,7 @@ def _moves(old: dict | None, new: dict) -> bool:
 
 
 def objects(p, spec, gs: list[dict], have: dict) -> dict:
-    """The groups written as the built-in projection's objects (``ergostat.unexplained.<state>``), each only when it
+    """The groups written as the built-in materialization's objects (``ergostat.unexplained.<state>``), each only when it
     moved since it was last written (kept beside the tally): a second sync with nothing changed writes nothing, and each
     attempt (a change made, judged, reviewed, sent back) is an event of the group's, in its history. A group no longer
     counted is explained. Returns ``{written, explained}``."""
@@ -551,7 +551,7 @@ def open_requests(p) -> list[dict]:
     return [r for r in rq.waiting(p, ("open", "held")) if r.get("source") == SOURCE and not r.get("owner")]
 
 
-# ---- what a change to the projections does, held beside the model
+# ---- what a change to the materializations does, held beside the model
 
 def _definition(k) -> str:
     try:
@@ -560,8 +560,8 @@ def _definition(k) -> str:
         return repr(k)
 
 
-def changed_projections(before, after) -> list[str]:
-    """The projections of the model's own a change adds or changes."""
+def changed_materializations(before, after) -> list[str]:
+    """The materializations of the model's own a change adds or changes."""
     out = []
     for n, k in (getattr(after, "items", None) or {}).items():
         if n.startswith("ergostat."):
@@ -573,9 +573,9 @@ def changed_projections(before, after) -> list[str]:
 
 
 def residual_counts(p, kind) -> dict:
-    """The workbench's residual of a projection over its events (``workbench.residual``), as counts; with what its
+    """The workbench's residual of a materialization over its events (``workbench.residual``), as counts; with what its
     objects hold (``fields``: each field's coverage and commonest values; ``states``: each state field's objects now and
-    its moves) and the mechanical findings on them (``findings``: ``projection_findings``)."""
+    its moves) and the mechanical findings on them (``findings``: ``materialization_findings``)."""
     from ..spec import workbench as wb
     q = kind.query.text if kind.query is not None else f"glob(key, {kind.id!r})"
     evs, _ = wb.events_for(p, q)
@@ -593,7 +593,7 @@ def residual_counts(p, kind) -> dict:
            "no_key": res["no_key"]["count"], "refused": res["refused"]["count"],
            "contradictions": res["contradictions"]["count"], "splits": res["splits"]["count"],
            "merges": res["merges"]["count"], "objects": len(items), "fields": fields, "states": states}
-    got["findings"] = projection_findings(kind, evs, took, got)
+    got["findings"] = materialization_findings(kind, evs, took, got)
     return got
 
 
@@ -620,8 +620,8 @@ def _failed(e: dict) -> str | None:
     return walk(e.get("data") if isinstance(e.get("data"), dict) else {}, ("data",), 0)
 
 
-def projection_findings(kind, evs: list[dict], took: dict, got: dict) -> list[dict]:
-    """What the review's numbers show mechanically wrong with a projection, each ``{check, says, level}``: ``fail`` when
+def materialization_findings(kind, evs: list[dict], took: dict, got: dict) -> list[dict]:
+    """What the review's numbers show mechanically wrong with a materialization, each ``{check, says, level}``: ``fail`` when
     it is clear (a field no event gives a value: it reads a path none has), ``warn`` for the reviewer and the owner to
     weigh (a state entered and never left, failed calls moving state, a state with no ``values:``, two writers of one
     field with no ``time:``, a key that looks like an event's id), ``note`` for its author alone (a field with no
@@ -705,7 +705,7 @@ def projection_findings(kind, evs: list[dict], took: dict, got: dict) -> list[di
             if len(writers) >= 2 and f not in (getattr(kind, "key", None) or []):
                 out.append({"check": "time", "level": "warn",
                             "says": f"{f} is written by {len(writers)} kinds of event ({', '.join(writers[:3])}) and the "
-                                    f"projection has no time:, so whichever arrives last wins; fold by the event's own "
+                                    f"materialization has no time:, so whichever arrives last wins; fold by the event's own "
                                     f"time (time: the path of the time the source stamped)"})
                 break
     # the key is the object's identity, not an event's
@@ -742,15 +742,15 @@ def targeted(p, spec, after, ids: list[str]) -> dict:
 
 
 def judged(p, x: dict, spec) -> tuple[str, str, dict]:
-    """A change to the projections judged on the record it reads: ``(verdict, why, evidence)``; ``TrialError`` when its
+    """A change to the materializations judged on the record it reads: ``(verdict, why, evidence)``; ``TrialError`` when its
     edit no longer applies."""
     from . import trial as tr
     after = tr.spec_after(p, tr.edits_of(x))
     t = targeted(p, spec, after, list(x.get("explains") or []))
-    ev: dict = {"targeted": t, "projections": {}, "findings": [], "blamed": [], "local": True}
+    ev: dict = {"targeted": t, "materializations": {}, "findings": [], "blamed": [], "local": True}
     worse = []
-    blamed = ev["blamed"]           # the projections whose own review fails it: a change of several turned away for
-    for n in changed_projections(spec, after):
+    blamed = ev["blamed"]           # the materializations whose own review fails it: a change of several turned away for
+    for n in changed_materializations(spec, after):
         try:
             a = residual_counts(p, after.items[n])
         except Exception as e:                      # its residual cannot be worked out: no evidence for it
@@ -763,7 +763,7 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
                 b = residual_counts(p, spec.items[n])
             except Exception:
                 b = None
-        ev["projections"][n] = {"before": b, "after": a}
+        ev["materializations"][n] = {"before": b, "after": a}
         for f in WORSE:
             was = int((b or {}).get(f) or 0)
             if a[f] > was:
@@ -773,14 +773,14 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
         for g in a.get("findings") or []:            # the mechanical findings it adds: the clear ones fail it, the
             if (g["check"], g["says"].split(":")[0]) in had:  # rest go with it to the reviewer and the owner
                 continue
-            ev["findings"].append({"projection": n, **g})
+            ev["findings"].append({"materialization": n, **g})
             if g["level"] == "fail":
                 worse.append(f"{n}: {g['says']}"[:300])
                 blamed.append(n)
     ev["blamed"] = sorted(set(blamed))
     new = (x.get("findings") or {}).get("new") or []
     if new:
-        ev["local"] = False                     # (check's findings are the model's: no one projection's)
+        ev["local"] = False                     # (check's findings are the model's: no one materialization's)
         worse.append(f"{len(new)} new finding{'s' if len(new) > 1 else ''} of check's ({', '.join(new[:3])})")
     fell = t["before"] - t["after"]
     said = (f"of {t['read']} events it targets, {t['before']} unexplained before and {t['after']} with it")
@@ -792,17 +792,17 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
     warns = [g for g in ev["findings"] if g["level"] == "warn"]
     return "passed", f"{said}: it explains {fell}, and adds no event with no key, no refusal, contradiction, split " \
                      f"or finding" + (f"; {len(warns)} for the reviewer: " + "; ".join(
-                         f"{g['projection']}: {g['says']}" for g in warns[:2]) if warns else ""), ev
+                         f"{g['materialization']}: {g['says']}" for g in warns[:2]) if warns else ""), ev
 
 
 # ---- the drafter's edit: a draft put into the model
 
 def draft_edit(p, spec, name: str, body: str) -> dict:
-    """The edit that puts a drafted projection body in the model (in place of the one of that name, or at the end of
-    ``projections:``), in the review queue's form."""
+    """The edit that puts a drafted materialization body in the model (in place of the one of that name, or at the end of
+    ``materializations:``), in the review queue's form."""
     from ..spec import trying
     from .structural import PENDING
-    said = f"# inferred: {PENDING} (drafted by the modelling subsystem for events no projection took)\n"
+    said = f"# inferred: {PENDING} (drafted by the modelling subsystem for events no materialization took)\n"
     edit, _, _ = trying.placed(p, spec, name, said + body)   # what it adds says so (invariant 11): stamped with the
     return {"files": [edit.as_dict()]}                       # change's id when it is recorded
 
@@ -815,10 +815,10 @@ def proposal_of(p, spec, d: dict) -> dict:
     name, body = trying.body_of(name, body)
     ids = [str(i).removeprefix("ergostat.modelling-request/") for i in (d.get("requests") or [])]
     rv = d.get("review") if isinstance(d.get("review"), dict) else {}
-    says = str(d.get("says") or f"a projection {name} takes events no projection explains")
+    says = str(d.get("says") or f"a materialization {name} takes events no materialization explains")
     if rv:
         says += " (its review: " + ", ".join(f"{k} {v}" for k, v in list(rv.items())[:8]) + ")"
-    from . import systemdraft as sd                 # a new projection drafted into a system (SPEC §12e)
+    from . import systemdraft as sd                 # a new materialization drafted into a system (SPEC §12e)
     try:
         placed = sd.place(p, spec, name, body)
     except Exception:                               # a body that cannot be read here: placed by the rule tier later
@@ -832,12 +832,12 @@ def proposal_of(p, spec, d: dict) -> dict:
         from .chaindraft import _section_edits, items_word
         f = edit["files"][0]
         mine = ye.Edit.from_dict({k: v for k, v in f.items() if k != "diff"})
-        entry = [[f"  {placed['system']}:", f"    description: the {items_word(name)} of projection {name}, drafted "
-                  f"for events no projection took; " + placed["why"]] +
+        entry = [[f"  {placed['system']}:", f"    description: the {items_word(name)} of materialization {name}, drafted "
+                  f"for events no materialization took; " + placed["why"]] +
                  ([f"    within: {placed['within']}"] if placed.get("within") else [])]
         edit = {"files": [ye.merge([*_section_edits(Path(mine.file), {"systems": entry}), mine]).as_dict()]}
     return {"kind": "structure", "parts": [f"items.{name}"] if name in (spec.items or {}) else [],
-            "title": str(d.get("title") or (f"projection {name}" + (" changed" if name in (spec.items or {}) else " drafted"))),
+            "title": str(d.get("title") or (f"materialization {name}" + (" changed" if name in (spec.items or {}) else " drafted"))),
             "edit": edit, "drafted": {name: body},
             "reasons": [{"says": says, "evidence": f"request:{i}"} for i in ids] or [{"says": says, "evidence": "none"}],
             "confidence": d.get("confidence") if isinstance(d.get("confidence"), (int, float)) else 0.6}

@@ -1,4 +1,4 @@
-"""The end-to-end modelling bench (research/projection-inference/bench/e2e): the scorer on a small finished run made
+"""The end-to-end modelling bench (research/materialization-inference/bench/e2e): the scorer on a small finished run made
 here (a home with a render farm's record, the model changes and structure items modelling3 records, and a model that
 wrote the farm's stocks, flows and dispatcher loop), and each truth adapter (the farm's truth.json, a dyngen case's
 dynamics.json laid on its own events, aws-sim's loops.yaml)."""
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-E2E = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench" / "e2e"
+E2E = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench" / "e2e"
 sys.path.insert(0, str(E2E))
 sys.path.insert(0, str(E2E.parent))
 
@@ -40,9 +40,9 @@ blocks:
     in: goal.job-started-held
     out: flow.job-submitted-to-started
     identify: {input: stock.job-started, output: flow.job-submitted-to-started}
-projections:
+materializations:
   job:
-    # inferred: ergostat.model-change/c0000001 (drafted by modelling2's programs for events no projection took)
+    # inferred: ergostat.model-change/c0000001 (drafted by modelling2's programs for events no materialization took)
     query: (source == 'farm-feed' and type == 'job.submitted') or (source == 'farm-feed' and type == 'job.started') or (source == 'farm-feed' and type == 'job.rendered')
     key: job
     fields:
@@ -53,8 +53,8 @@ projections:
       started: {when: "source == 'farm-feed' and type == 'job.started'", job: data.job, state: "set('started')"}
       rendered: {when: "source == 'farm-feed' and type == 'job.rendered'", job: data.job, state: "set('rendered')"}
 stocks:
-  job-submitted: {inferred: ergostat.model-change/c0000002, unit: objects, sensor: {projection: job, state: submitted}}
-  job-started: {inferred: ergostat.model-change/c0000002, unit: objects, sensor: {projection: job, state: started}}
+  job-submitted: {inferred: ergostat.model-change/c0000002, unit: objects, sensor: {materialization: job, state: submitted}}
+  job-started: {inferred: ergostat.model-change/c0000002, unit: objects, sensor: {materialization: job, state: started}}
   dispatch-decision-recorded:
     inferred: ergostat.model-change/c0000004
     cumulative: true
@@ -63,17 +63,17 @@ flows:
   job-new-to-submitted:
     inferred: ergostat.model-change/c0000002
     to: job-submitted
-    sensor: {projection: job, entering: submitted, from: outside, over: 1h}
+    sensor: {materialization: job, entering: submitted, from: outside, over: 1h}
   job-submitted-to-started:
     inferred: ergostat.model-change/c0000002
     from: job-submitted
     to: job-started
     driven-by: -stock.job-started
-    sensor: {projection: job, entering: started, from: submitted, over: 1h}
+    sensor: {materialization: job, entering: started, from: submitted, over: 1h}
   job-started-to-rendered:
     inferred: ergostat.model-change/c0000002
     from: job-started
-    sensor: {projection: job, entering: rendered, from: started, over: 1h}
+    sensor: {materialization: job, entering: rendered, from: started, over: 1h}
 goals:
   job-started-held: {inferred: ergostat.model-change/c0000003, stock: job-started, hold: ">= 20", tolerance: 2}
 agents:
@@ -135,7 +135,7 @@ def finished(tmp_path_factory):
             change("c0000004", 7, 8) + change("c0000005", 9, 9.5, "failed", False, "of 30 events it targets: worse") +
             [own(3, "ergostat.model-change.refused", "ergostat.model-change/c0000006",
                  why="the same change is waiting already: ergostat.model-change/c0000001"),
-             own(5.5, "ergostat.structure.found", st_stocks, what="stocks", projection="job"),
+             own(5.5, "ergostat.structure.found", st_stocks, what="stocks", materialization="job"),
              own(6, "ergostat.structure.proposed", st_stocks, change="ergostat.model-change/c0000002"),
              own(15.1, "ergostat.structure.written", st_stocks, change="ergostat.model-change/c0000002"),
              own(10, "ergostat.structure.waiting", st_loop, what="loop", says=loop_says, block="observed-dispatch-decision",
@@ -168,7 +168,7 @@ def test_the_record_is_read_as_files(finished):
     assert run.pdir.name == "render-farm-0000"
     assert run.sources() == {"farm-feed"}
     assert all(e["source"] == "farm-feed" for e in run.world())
-    assert run.projection_changes() == {"job": "c0000001"}
+    assert run.materialization_changes() == {"job": "c0000001"}
     mc = run.folds(record.MC)
     assert mc["c0000003"]["state"] == "accepted" and mc["c0000005"]["state"] == "failed"
     assert not (finished / "home" / "render-farm-0000" / "repo.json").exists()     # (nothing written there)
@@ -181,7 +181,7 @@ def test_what_was_written_is_matched_to_the_truth_by_series(finished):
     assert set(r["detail"]["stocks"].items()) == {("job-submitted", "backlog"), ("job-started", "rendering")}
     assert d["flows_found"] == 3 and d["flows_P"] == 1.0            # submit, admit, render (no fails or cancels here)
     assert d["conserv"] < 0.01                                      # (events on a bin's edge)
-    assert r["written"] == {"projections": 1, "stocks": 2, "flows": 3, "loops": 1, "records": 1, "other": 0}
+    assert r["written"] == {"materializations": 1, "stocks": 2, "flows": 3, "loops": 1, "records": 1, "other": 0}
     lp = r["loops"]["dispatcher"]
     assert (lp["sign"], lp["setpoint"], lp["setpoint_err"], lp["lag_ratio"], lp["rung"]) == (-1, 20.0, 0.0, 1.0,
                                                                                                "program")
@@ -191,7 +191,7 @@ def test_what_was_written_is_matched_to_the_truth_by_series(finished):
 def test_timeline_friction_coverage_and_cost(finished):
     r = score(finished)
     tl = r["timeline"]
-    assert (tl["projection"], tl["stock_first"], tl["stocks_all"], tl["flow_first"]) == (5.0, 15.0, 15.0, 15.0)
+    assert (tl["materialization"], tl["stock_first"], tl["stocks_all"], tl["flow_first"]) == (5.0, 15.0, 15.0, 15.0)
     lo = tl["loops"]["dispatcher"]
     assert (lo["found"], lo["proposed"], lo["judged"], lo["verdict"], lo["written"]) == (10.0, 16.0, 30.0, "passed",
                                                                                         30.0)
@@ -200,7 +200,7 @@ def test_timeline_friction_coverage_and_cost(finished):
     assert (fr["made"], fr["accepted"], fr["refused"], fr["failed"]) == (6, 4, 1, 1)
     assert fr["reasons"]["refused"][0][0] == "the same change is waiting already"
     cv = r["coverage"]
-    assert cv["unexplained_end"] == 0.0 and cv["curve"][0][1] > 0.8     # nothing read before the projection was
+    assert cv["unexplained_end"] == 0.0 and cv["curve"][0][1] > 0.8     # nothing read before the materialization was
     co = r["cost"]
     assert co["block_runs"] == 30 and 29 <= co["runs_per_sim_h"] <= 31 and co["cpu_s_per_sim_h"] == 36.0
 
@@ -283,7 +283,7 @@ def test_aws_loops_match_by_behaviour():
                      "observed-nothing": {"decides": "x-feed/x.thing", "every_s": 60.0, "lag_s": 30.0}}}
     m = e2escore.match_loops_by_behaviour(t, got, 1.0)
     assert set(m) == {"observed-scaler"} and m["observed-scaler"] in {"replicaset", "rolling-update", "hpa"}
-    # (the kind of record it decides by, its projection's kind, says which of the loops k8s.watch shows it is, at any
+    # (the kind of record it decides by, its materialization's kind, says which of the loops k8s.watch shows it is, at any
     #  lag: round 10B's ReplicaSet loop at a 30 s lag was scored hpa)
     for lag in (3.0, 30.0, 90.0):
         got = {"loops": {"rs": {"decides": "k8s-feed/k8s.watch/event-2.replica-set", "every_s": 55.0, "lag_s": lag}}}
@@ -365,7 +365,7 @@ def test_aws_pods_split_by_app_are_drafted_as_one_lifecycle(tmp_path):
            for i, r in enumerate(recs) if r["source"] == "k8s-feed"]
     rows = [flat.flatten(e) for e in evs]
     res = inf.infer([e["time"] for e in evs], rows)
-    pj = max(res["projections"], key=lambda p: sum("[kind=Pod]" in c and v["key"][0] == "data.object.metadata.name"
+    pj = max(res["materializations"], key=lambda p: sum("[kind=Pod]" in c and v["key"][0] == "data.object.metadata.name"
                                                     for c, v in p["classes"].items()))
     pods = [c for c in pj["classes"] if "[kind=Pod]" in c]
     assert any("serviceAccountName=" in c for c in pods), pods       # (split by app: the case this is about)
@@ -379,7 +379,7 @@ def test_aws_pods_split_by_app_are_drafted_as_one_lifecycle(tmp_path):
     for k, ev in body["events"].items():
         assert "serviceAccountName" not in ev["when"], (k, ev)
         assert ev.get("state") != "data.type", (k, ev)
-    (tmp_path / "ergostat.yaml").write_text("name: t\nprojections:\n  pod:\n" + textwrap.indent(d["yaml"], "    "))
+    (tmp_path / "ergostat.yaml").write_text("name: t\nmaterializations:\n  pod:\n" + textwrap.indent(d["yaml"], "    "))
     kind = mdl.load(tmp_path).spec.items["pod"]
     watch = [e for e in evs if e["type"] == "k8s.watch" and e["data"]["object"].get("kind") == "Pod"]
     items, *_ = wb.fold_all(kind, evs)
@@ -418,14 +418,14 @@ def test_foreign_events_absorbed_and_types_are_graded():
     t = {"objects": {"kinds": {"job": {"job.submitted": {"key": "data.job", "state": "submitted"},
                                        "job.done": {"key": "data.job", "state": "done"}},
                                "agent": {"agent.on": {"key": "data.agent", "state": "on"}}}},
-         "projections": {"job": {"states": ["submitted", "done"], "finished": ["done"]}}, "stocks": {}, "flows": {},
+         "materializations": {"job": {"states": ["submitted", "done"], "finished": ["done"]}}, "stocks": {}, "flows": {},
          "loops": {}, "sinks": {}}
     evs = []
     for i in range(20):
         evs += [{"source": "s", "type": "job.submitted", "time": i, "data": {"job": f"j{i}", "frames": i}},
                 {"source": "s", "type": "job.done", "time": i + .5, "data": {"job": f"j{i}", "agent": f"a{i % 2}"}},
                 {"source": "s", "type": "agent.on", "time": i + .1, "data": {"agent": f"a{i % 2}"}}]
-    doc = {"projections": {
+    doc = {"materializations": {
         "job": {"key": "job", "finished": ["done"], "fields": {"frames": {"type": "number"}},
                 "relations": {"agent": "agent"},
                 "events": {"s": {"when": "source == 's' and type == 'job.submitted'", "job": "data.job",
@@ -436,7 +436,7 @@ def test_foreign_events_absorbed_and_types_are_graded():
             "on": {"when": "source == 's' and type == 'agent.on'", "agent": "data.agent", "state": "set('on')"},
             "d": {"when": "source == 's' and type == 'job.done'", "agent": "data.agent", "state": "set('busy')"}}}}}
     g = parts.grade(doc, evs, t)
-    p = g["detail"]["projections"]["per"]
+    p = g["detail"]["materializations"]["per"]
     assert p["job"]["clean"] == 1.0 and p["job"]["ends"] == 1.0 and p["job"]["types"] == 1.0
     assert p["job"]["relations"] == 1.0
     assert p["agent"]["clean"] == 0.5 and p["agent"]["foreign"] == ["s/job.done"]
@@ -447,7 +447,7 @@ def test_fast_replay_of_the_farm(tmp_path):
     fast.record(tmp_path, only=["farm"])
     r = fast.run("farm", out=tmp_path / "m", streams=tmp_path)
     assert r["parts"]["proj.found"] == 1.0 and r["parts"]["stocks.R"] == 1.0 and r["parts"]["loops.found"] == 1.0
-    o = fast.run("farm", projections="oracle", dynamics="oracle", out=tmp_path / "o", streams=tmp_path)
+    o = fast.run("farm", materializations="oracle", dynamics="oracle", out=tmp_path / "o", streams=tmp_path)
     assert o["parts"]["proj.states"] == 1.0 and o["parts"]["proj.ends"] == 1.0 and o["parts"]["proj.types"] == 1.0
     assert o["parts"]["stocks.R"] == 1.0 and o["parts"]["flows.R"] == 1.0
 
@@ -541,7 +541,7 @@ def test_case_specs_record_seeds_decoys_and_heldout(tmp_path):
     assert {e["type"] for e in ev} - {e["type"] for e in plain} == {"plan.decision", "batch.opened", "batch.closed"}
     assert t["decoys"]["injected-sched"]["family"] == "ops/plan.decision"
     ev, t = fast.case_inputs("held-gen1", tmp_path)
-    assert len(ev) > 1000 and t["loops"] and t["projections"] and not t["series"]
+    assert len(ev) > 1000 and t["loops"] and t["materializations"] and not t["series"]
     assert all(x["decides"] and x["shows"] for x in t["loops"].values())
     import parts
     objs = parts.true_objects(t, ev)
@@ -550,7 +550,7 @@ def test_case_specs_record_seeds_decoys_and_heldout(tmp_path):
 
 def test_a_work_sim_world_is_a_case_graded_part_by_part(tmp_path):
     """The work simulator's package world (examples/work-sim, the rules arm, about a second) recorded as a case
-    (worksimcase.py): its events keyed by their own item, its truth.json in the common form, and the true projections
+    (worksimcase.py): its events keyed by their own item, its truth.json in the common form, and the true materializations
     and stocks (fast.py's oracle stages) graded whole: the adapter and the grader agree on what the world is."""
     import fast
     import parts
@@ -559,13 +559,13 @@ def test_a_work_sim_world_is_a_case_graded_part_by_part(tmp_path):
     assert got and got["events"] > 400
     events, t = fast.case_inputs("work-package", tmp_path)
     assert any(e["item"] and e["item"].startswith("comment/") for e in events)
-    assert {"comment", "section"} <= set(t["projections"]) and t["stocks"]["untriaged"]["of"] == \
+    assert {"comment", "section"} <= set(t["materializations"]) and t["stocks"]["untriaged"]["of"] == \
         {"type": "comment", "state": "received"}
     assert t["loops"]["responder"]["decides"] == "workspace/comment.answered"
     objs = parts.true_objects(t, events)
     kinds = parts.true_kinds(t, events, objs)
     assert kinds["comment"]["families"][("workspace", "comment.received")]["key"] == parts.ITEM
-    doc = {"projections": fast.oracle_projections(events, t), **fast.oracle_dynamics(events, t)}
+    doc = {"materializations": fast.oracle_materializations(events, t), **fast.oracle_dynamics(events, t)}
     g = parts.grade(doc, [e for e in events if e["source"] != "score"], t)["parts"]
     assert g["proj.key"] >= 0.66 and g["proj.clean"] >= 0.66 and g["stocks.R"] == 1.0, g
     assert worksim.is_worksim("work-pr@3") and not worksim.is_worksim("farm")

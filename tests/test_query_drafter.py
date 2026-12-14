@@ -20,7 +20,7 @@ from .test_series import MODEL
 FAKE = Path(__file__).with_name("fake_ai.py")
 AI = "uses:\n  modelling:\n    use: modelling\n    with:\n      ai: true\n      ai-daily: 5\n"
 ASK = "# a histogram of the open prs !!make\n"
-GOOD_SQL = "select id, events from item_list where projection = 'pr'"
+GOOD_SQL = "select id, events from item_list where materialization = 'pr'"
 
 
 def project(tmp_path, ai: bool | None = True) -> Project:
@@ -55,7 +55,7 @@ def test_the_request_is_the_make_line_and_the_comment_stays():
 def test_it_tries_drafts_is_told_why_a_draft_fails_and_keeps_the_one_that_passes(tmp_path, monkeypatch):
     p = project(tmp_path)
     f = scripted(tmp_path, monkeypatch, [
-        {"try": {"source": "model", "query": "all | projection pr | states | as table"}},
+        {"try": {"source": "model", "query": "all | materialization pr | states | as table"}},
         {"draft": {"source": "sql", "query": "select nonsense from nowhere", "kind": "distribution"}},
         {"draft": {"source": "sql", "query": "select id, state from item_list", "kind": "distribution"}},
         {"draft": {"source": "sql", "query": GOOD_SQL, "kind": "distribution", "draw": {"value": "events", "nope": 1},
@@ -67,7 +67,7 @@ def test_it_tries_drafts_is_told_why_a_draft_fails_and_keeps_the_one_that_passes
     assert got["text"] == "# a histogram of the open prs\n" + GOOD_SQL        # the comment stays, without !!make
     assert got["turns"] == 4 and got["cost_usd"] == pytest.approx(0.04) and got["rung"] == dr.RUNG
     said = prompts(f)
-    assert "a histogram of the open prs" in said[0] and "projection `pr`" in said[0]
+    assert "a histogram of the open prs" in said[0] and "materialization `pr`" in said[0]
     assert "ergostat ran it: shape table" in said[1]                       # the try's answer, shown to it
     assert "error:" in said[2] and "It does not pass" in said[2]           # the bad SQL's error
     assert "a distribution needs a number" in said[3]                      # the wrong shape for its kind

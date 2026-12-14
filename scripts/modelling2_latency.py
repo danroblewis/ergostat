@@ -1,4 +1,4 @@
-"""How long a new kind of object takes to become a projection folded on the page under modelling2, step by step: a
+"""How long a new kind of object takes to become a materialization folded on the page under modelling2, step by step: a
 copy of examples/aws-sim (AI off) with `use: modelling2, accept: all` runs; once its first wave of candidates has
 settled (--warm minutes), a new kind (parcels: created, picked, shipped, delivered, keyed by parcel_id) is pushed
 (POST /api/events), two events a second; then each step is timed from the parcels' first event: their 30th event, the
@@ -115,7 +115,7 @@ def main() -> int:
                 if n in page:
                     continue
                 q = {"since": 3600 * 24 * 30, "points": 10, "queries": [{"id": "q0", "source": "sql", "text":
-                     f"SELECT count(*) AS n FROM item_list WHERE projection = '{n}'"}]}
+                     f"SELECT count(*) AS n FROM item_list WHERE materialization = '{n}'"}]}
                 enc = base64.urlsafe_b64encode(json.dumps(q).encode()).decode().rstrip("=")
                 w0 = time.time()
                 try:

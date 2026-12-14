@@ -1,7 +1,7 @@
 """The joint score (docs/proposals/joint-structure-search.md sections 3 and 15; owner's decision 1, 2026-12-03: bits are
 the one score): one code of the record, in bits, on held-out time, plus the bits to state the structure. Fewer is
 better. Stage 2 of the joint structure search: a score that ranks the true structure above the wrong ones (the trap
-test, research/projection-inference/bench/dyntraps.py), with no search.
+test, research/materialization-inference/bench/dyntraps.py), with no search.
 
 **What is coded**, on a grid of ``step`` seconds, over the bins after the cut, prequentially: the held-out bins are cut
 into ``WINDOWS`` windows, and each window is coded with what was fitted on every bin before it (the training bins and
@@ -11,9 +11,9 @@ the windows already coded). Each thing is coded once, by the one part of the str
   flows that count them expect (each flow's law, below) and of what the family's events no flow counts expect by a law
   of their own (a cloud flow of the family's). *What they do*, of the events flows count: the state each moves its
   object into, coded by the flows' shares of what is expected in place of the shares they have over the training
-  record (what the projection layer's frequency code pays for the same split). Flows into one state are one category
+  record (what the materialization layer's frequency code pays for the same split). Flows into one state are one category
   (which of them it was says which object, not what the event did), and whether an event is counted at all is not
-  coded here (it says which object it is about: the projection layer's). An event no projection, stock or flow
+  coded here (it says which object it is about: the materialization layer's). An event no materialization, stock or flow
   explains is paid for here, never dropped (invariant 7).
 - **laws** (``flow:F``, no bits of their own): a law's terms are the structure's, never chosen here. An input from
   outside (a flow from the cloud) by its recent amount over its ``window`` (its time scale) and its time of day; an
@@ -21,28 +21,28 @@ the windows already coded). Each thing is coded once, by the one part of the str
   structure names as its drivers, and for a loop's valve the loop's error (its sensor at its lag, or the gauge of a
   sum its controller logs, less its setpoint: a constant, or the value an outer loop hands it), oriented by the loop's
   sign and the valve's direction, its weight held to 0 or above (a loop flipped explains nothing). What an outflow
-  expects is never more than its stock held and took in. A quantity flow's units are values the projection layer
+  expects is never more than its stock held and took in. A quantity flow's units are values the materialization layer
   codes: its law is fitted (the extremes run it) and codes nothing. **A gated outflow** (a law's form, stage 3: the
   flow's ``gate``, ``laws.gates``) takes what is there only while another stock is stocked (a flow as much as is
   there) or only while it is empty (backorders while the shelf is empty): its source's level times the gate, the gate
   a stock named in the structure (``gate_value``).
-- **series** (``series:FAMILY:PATH``): every number of the families no projection takes, at its own samples, by a
+- **series** (``series:FAMILY:PATH``): every number of the families no materialization takes, at its own samples, by a
   Gaussian of its last value (persistence: the floor) and what the structure says drives it: the stocks it reads (a
   stock at its delay, the sum of two, or a gauge of a sum of stocks: owner's decision 7), else, for one of a loop's
   decisions, the loop's error (oriented, held to the sign), and a setpoint handed down a cascade (the outer loop's
   value). A reading is coded given what it tracks, so it costs the same in any structure that keeps that stock.
 - **conservation** (``stock:S``): what a stock's change its flows leave unexplained, coded as a cloud flow of its own
   (invariant 7): 0 bits when the stocks and flows conserve.
-- **projections**: the projection layer's code (``projinfer.score.judge``: which object an event is about, its kind
-  given its state, its values; an event in several projections coded once, under its most specific object), handed in
-  as ``model["projection_bits"]``; this module never codes it again.
+- **materializations**: the materialization layer's code (``projinfer.score.judge``: which object an event is about, its kind
+  given its state, its values; an event in several materializations coded once, under its most specific object), handed in
+  as ``model["materialization_bits"]``; this module never codes it again.
 
 Every code is mixed with a wide one (``MIX``), so no bin is ever priced as impossible. The parameters are fitted on
 what came before (the training bins, then each window) and never charged: the prequential code prices a parameter by
 what it costs to learn (section 3).
 
-**The structure** (``Scorer.prior``): what is chosen, given what the projections already say. Each live state of a
-projection is a stock or not (a bit); the flows between stocks are its transitions (implied), each law naming its
+**The structure** (``Scorer.prior``): what is chosen, given what the materializations already say. Each live state of a
+materialization is a stock or not (a bit); the flows between stocks are its transitions (implied), each law naming its
 drivers; an input its time scale; a quantity stock its definition; a reading the stocks it tracks and its delay; a loop
 its sensor, lag, sign, valves, decisions (a bit each: its orientation) and setpoint, less ``b_loop`` when it regulates
 (``polarity``: its action comes back to what it senses with the sign that pushes it back; owner's decision 2, tuned on
@@ -59,7 +59,7 @@ dormant backlog sends the orders it would hold to the cloud when the carrier fai
 
 **Each part's cone** (``Scorer``): every part's bits are a function of its signature (the series it codes and the
 series and settings its terms read), so a change re-scores only the parts whose signature it changes (its dependency
-cone: a projection, the stocks counted from it, the flows touching those, the loops sensing or acting on them, their
+cone: a materialization, the stocks counted from it, the flows touching those, the loops sensing or acting on them, their
 cascade), and ``Scorer.delta`` equals the full re-score's difference exactly. The prior and the extremes are sums
 over the structure, recomputed whole: arithmetic and a short run.
 
@@ -241,7 +241,7 @@ def expected(rows, ys, wins, held=(), caps=None) -> tuple[list[float], list[floa
 
 class Scorer:
     """The joint score of structures of one record: ``score(model)`` in full, ``delta(old, new)`` by the cone (each part
-    whose signature is unchanged keeps its bits). A rebuilt structure of the same events (other projections) is scored
+    whose signature is unchanged keeps its bits). A rebuilt structure of the same events (other materializations) is scored
     by the same scorer: the grid, the cut and the families are the record's."""
 
     def __init__(self, rec, step: float | None = None, b_loop: float = B_LOOP, b_cascade: float = B_CASCADE,
@@ -472,9 +472,9 @@ class Scorer:
         flows' laws expect (each its share: the flow's events that are this family's) and of what its events no flow
         counts expect by a law of their own (their recent count, their time of day: a cloud flow of the family's).
         **What they do**, of the events flows count (the state each moves its object into; flows into one state are
-        one, of whichever projection: which of them it is says which object it was, not what the event did; whether an
+        one, of whichever materialization: which of them it is says which object it was, not what the event did; whether an
         event is counted at all says which object it is about): the flows' shares of what is expected, in place of the shares they have over
-        the training record, which is what the projection layer's frequency code pays for the same split. A flow earns
+        the training record, which is what the materialization layer's frequency code pays for the same split. A flow earns
         there where it says when its kind of event comes (an invitation as the controller decides)."""
         tot = binned([self.rec.when[e] for e in ids], None, self.t0, self.step, self.n)
         rest = binned([self.rec.when[e] for e in ids if e not in owner], None, self.t0, self.step, self.n)
@@ -513,7 +513,7 @@ class Scorer:
                 wins.append(self.win(j))
             mr, _ = expected(rows, ys, wins, (), None)
             # the split's categories: the destinations of the events flows count (whether an event is counted at all
-            # says which object it is about, which the projection layer codes)
+            # says which object it is about, which the materialization layer codes)
             keys = cats
             cnt = ncat
             tr = {c: sum(cnt[c][self.lo + 1:self.ntrain]) + 0.5 for c in keys}
@@ -610,7 +610,7 @@ class Scorer:
     # --- scoring
 
     def score(self, model: dict, use_cache: bool = False) -> dict:
-        """The total: the data's held-out bits (each part), the projections' (handed in), the structure's, the
+        """The total: the data's held-out bits (each part), the materializations' (handed in), the structure's, the
         extremes'. ``use_cache``: parts whose signature was scored before keep their bits (``delta``)."""
         memo = self.cache if use_cache else {}
 
@@ -625,13 +625,13 @@ class Scorer:
         names = {"flow": "events", "family": "events", "series": "series", "stock": "conservation"}
         for k, v in got.items():
             layer[names[k.split(":", 1)[0]]] += v["bits"]
-        proj = float(model.get("projection_bits") or 0.0)
+        proj = float(model.get("materialization_bits") or 0.0)
         laws = {k[5:]: v["law"] for k, v in got.items() if k.startswith("flow:")}
         prior = self.prior(model, laws)
         ext = self.extremes(model, laws)
         data = sum(layer.values())
         total = data + proj + prior["bits"] + ext["bits"]
-        return {"total": round(total, 3), "data": round(data, 3), "projections": round(proj, 3),
+        return {"total": round(total, 3), "data": round(data, 3), "materializations": round(proj, 3),
                 "structure": round(prior["bits"], 3), "extremes": ext,
                 "by_layer": {k: round(v, 3) for k, v in layer.items()} | {k: round(v, 3) for k, v in prior["by"].items()},
                 "parts": {k: round(v["bits"], 3) for k, v in got.items() if not k.startswith("flow:")},
@@ -739,20 +739,20 @@ class Scorer:
         return None
 
     def prior(self, model: dict, laws: dict) -> dict:
-        """The structure's bits: what is chosen given what the projections already say. Each live state of a
-        projection is a stock or not (a bit); the flows between them are its transitions (implied), each naming the
+        """The structure's bits: what is chosen given what the materializations already say. Each live state of a
+        materialization is a stock or not (a bit); the flows between them are its transitions (implied), each naming the
         stocks its law reads; a quantity stock names its definition; a reading the stocks it tracks and its delay; a
         loop its sensor, lag, sign, valves, decisions (a bit each: its orientation) and setpoint, less ``b_loop`` when
         it regulates (balancing: ``polarity``) and ``b_cascade`` when its outer loop does too."""
-        rec = model.get("record") or self.rec            # (a structure on other projections carries its own)
+        rec = model.get("record") or self.rec            # (a structure on other materializations carries its own)
         stocks, flows = model["stocks"], model["flows"]
         S = len(stocks)
         F = len(flows)
         nser = len(model.get("readings") or {})
         dormant = {s for s, x in stocks.items() if x.get("dormant")}
-        cands = sum(len(p["states"]) for p in rec.projections) + sum(1 for x in stocks.values()
+        cands = sum(len(p["states"]) for p in rec.materializations) + sum(1 for x in stocks.values()
                                                                      if x["kind"] == "quantity")
-        st_bits = float(sum(len(p.get("live") or ()) for p in rec.projections))
+        st_bits = float(sum(len(p.get("live") or ()) for p in rec.materializations))
         st_bits += sum(math.log2(max(2, cands)) for s, x in stocks.items() if x["kind"] != "count" and s not in dormant)
         fl_bits = 0.0
         quiet = []
@@ -814,7 +814,7 @@ class Scorer:
         if x.get("to") is not None or not x.get("into") or x.get("sink"):
             return False
         rec = model.get("record") or self.rec
-        p = next((p for p in rec.projections if p["name"] == x.get("projection")), None)
+        p = next((p for p in rec.materializations if p["name"] == x.get("materialization")), None)
         if p is None or x["into"] not in (p.get("live") or ()):
             return False
         return (p.get("stay") or {}).get(x["into"], 0.0) >= rec.secs(MIN_RESIDENCE)

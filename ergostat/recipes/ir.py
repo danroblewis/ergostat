@@ -7,7 +7,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
-from ..spec.ir import CONTEXT  # noqa: F401  (the built-in projection: one use of a recipe, and its outcome)
+from ..spec.ir import CONTEXT  # noqa: F401  (the built-in materialization: one use of a recipe, and its outcome)
 from ..spec.load import Where
 
 CONTEXT_STATES = ["started", "succeeded", "failed"]

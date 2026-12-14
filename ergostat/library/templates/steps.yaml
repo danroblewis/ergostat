@@ -1,5 +1,5 @@
 template: steps
-description: A projection worked through a list of steps in order, each step a block that takes the items at its state, one run per item, each leased; an item that fails every try is a dead letter, set aside for a person.
+description: A materialization worked through a list of steps in order, each step a block that takes the items at its state, one run per item, each leased; an item that fails every try is a dead letter, set aside for a person.
 reading: |
   System dynamics: an aging chain (Sterman ch. 12) with a work-in-progress stage at every step: a stock of the
   items waiting at the step, drained by the step taking them into a stock of the items it is working on, drained in
@@ -27,14 +27,14 @@ example: |
             run: ./bin/reproduce.sh
           - name: draft-fix                 # nothing to run: a stand-in that does nothing
 params:
-  projection:
+  materialization:
     type: name
     default: ${name}
-    description: the projection; ids PROJECTION/<id>; each step moves it with PROJECTION.<step>-done
+    description: the materialization; ids MATERIALIZATION/<id>; each step moves it with MATERIALIZATION.<step>-done
   steps:
     type: list
     required: true
-    description: 'the steps in order, each a name (lowercase, not done) or a map: {name, run} a program step, run its command, given the item on standard input (none: a stand-in that does nothing); {name, prompt} an AI agent step, prompt its prompt (a file or the text), which ends its work by saying {"event": "PROJECTION.<step>-done"} (or gives the item back, {"nack": "why"}), with model, tools (Claude Code''s tools it may use) and actions (the names of actions it may ask for) when wanted'
+    description: 'the steps in order, each a name (lowercase, not done) or a map: {name, run} a program step, run its command, given the item on standard input (none: a stand-in that does nothing); {name, prompt} an AI agent step, prompt its prompt (a file or the text), which ends its work by saying {"event": "MATERIALIZATION.<step>-done"} (or gives the item back, {"nack": "why"}), with model, tools (Claude Code''s tools it may use) and actions (the names of actions it may ask for) when wanted'
   command:
     type: command
     stand-in: a made-up feed
@@ -88,9 +88,9 @@ params:
   unstick:
     default: Items were set aside after a step failed on them every try. Look at each, fix its cause, then give it another go (ergostat lease ITEM --redrive), or finish it yourself.
     description: what a person is asked about the dead letters; false for nobody
-projections:
-  ${projection}:
-    query: key.startswith('${projection}/')
+materializations:
+  ${materialization}:
+    query: key.startswith('${materialization}/')
     description: an item worked through the steps
     fields:
       state:
@@ -102,7 +102,7 @@ projections:
       each:
         each: steps
         key: ${it.name}-done
-        value: {when: "type == '${projection}.${it.name}-done'", '...': data, state: "set('${it.next}')"}
+        value: {when: "type == '${materialization}.${it.name}-done'", '...': data, state: "set('${it.next}')"}
       other: {when: true, '...': data}
     show: [title, error, failed_at]
 workspaces:
@@ -126,7 +126,7 @@ stocks:
     unit: items
     description: items waiting at step ${it.name}
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: ${it.name}
       every: 10s
   ${it.name}-working:
@@ -134,7 +134,7 @@ stocks:
     unit: items
     description: items step ${it.name} is working on, each leased to a run
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: leased
       where:
         lease.back: ${it.name}
@@ -144,14 +144,14 @@ stocks:
     cumulative: true
     description: items through every step
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: done
       every: 30s
   stuck:
     unit: items
     description: dead letters, set aside after a step failed on them every try
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: dead
       every: 10s
 flows:
@@ -159,7 +159,7 @@ flows:
     to: ${steps.first}
     description: items arriving, as the collector sees them
     sensor:
-      run: ${lib} collect --name ${name} --projection ${projection} ${command:arg} ${url:arg} ${headers:arg} --id-field ${id-field:quote} --stand-in ${stand-in-rate} --window 600
+      run: ${lib} collect --name ${name} --materialization ${materialization} ${command:arg} ${url:arg} ${headers:arg} --id-field ${id-field:quote} --stand-in ${stand-in-rate} --window 600
       every: ${poll}
       averages: 10m
   ${it.name}-taken:
@@ -168,7 +168,7 @@ flows:
     to: ${it.name}-working
     description: items step ${it.name} took, each leased to a run
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: leased
       where:
         lease.back: ${it.name}
@@ -179,7 +179,7 @@ flows:
     to: ${it.next}
     description: items through step ${it.name}
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: ${it.next}
       over: 10m
   ${it.name}-retried:
@@ -188,7 +188,7 @@ flows:
     to: ${it.name}
     description: items step ${it.name} gave back, or lost to a silent run, to be taken again
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: ${it.name}
       where:
         lease.back: ${it.name}
@@ -199,7 +199,7 @@ flows:
     to: stuck
     description: items set aside at step ${it.name}, after every try
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: dead
       where:
         lease.back: ${it.name}
@@ -209,7 +209,7 @@ flows:
     from: stuck
     description: dead letters a person gave another go (back to their step) or finished
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       leaving: dead
       over: 10m
 goals:
@@ -232,7 +232,7 @@ blocks:
       else: program
     goal: ${it.name}-clear
     takes:
-      projection: ${projection}
+      materialization: ${materialization}
       at: ${it.name}
       to: ${it.next}
     pool: ${pool}
@@ -244,7 +244,7 @@ blocks:
       attempts: ${tries}
     run:
       unless: ${it.prompt}
-      value: ${lib} each --projection ${projection} --state ${it.name} --done ${it.name}-done --run ${it.run:quote} --timeout ${timeout:seconds} --flow flow.${it.name}-done
+      value: ${lib} each --materialization ${materialization} --state ${it.name} --done ${it.name}-done --run ${it.run:quote} --timeout ${timeout:seconds} --flow flow.${it.name}-done
     timeout:
       if: ${it.prompt}
       value: ${ai-timeout}

@@ -51,7 +51,7 @@ const QUERY_BUDGET = 20000;
    there when it is let go over it (Enter: at its end). */
 
 export type Section = { section: string; query: string; heading: string | null; keep: string; narrow: string[];
-  ask: string; projection?: string; projections?: number;
+  ask: string; materialization?: string; materializations?: number;
   /** a drawing section cut by the scope graph (the plan's `scoped`): the part's name, and its scope, a solver fact */
   label?: string; scope?: { id: string; view: string; elements: string[]; parts: string[] };
   /** one of the plan's candidates (today's candidate generation, modelquery/candidates.py), offered to the constraint
@@ -97,9 +97,9 @@ function defOf(s: Section, i: number, fork: boolean, bind: Record<string, string
 }
 
 
-/** A section's name in the index and over it: its word, an Items section's projection, a fork's member as written. */
-const nameOf = (s: { section: string; projection?: string; label?: string; cand?: { says?: string; id: string } }, fork: boolean) =>
-  s.cand ? s.cand.says || s.cand.id : fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : `${WORDS[s.section] || s.section}${s.label ? `: ${s.label}` : ""}`;
+/** A section's name in the index and over it: its word, an Items section's materialization, a fork's member as written. */
+const nameOf = (s: { section: string; materialization?: string; label?: string; cand?: { says?: string; id: string } }, fork: boolean) =>
+  s.cand ? s.cand.says || s.cand.id : fork ? s.section : s.section === "items" && s.materialization ? `Items: ${s.materialization}` : `${WORDS[s.section] || s.section}${s.label ? `: ${s.label}` : ""}`;
 const anchor = (i: number) => `slice-section-${i}`;
 
 /** A figure's caption, as a textbook labels one: its subject in data terms (the parts what it conveys is about, else its
@@ -128,12 +128,12 @@ function takeawayCaption(p: { component?: string; about?: string[]; takeaways?: 
   return said;
 }
 
-/** Each section's key, which its place is remembered by: its section (an Items section's projection with it), or a
+/** Each section's key, which its place is remembered by: its section (an Items section's materialization with it), or a
  *  fork's member as written; a second of the same numbered. */
 function keysOf(plan: Plan): string[] {
   const seen = new Map<string, number>();
   return plan.sections.map((s) => {
-    const k = s.cand ? `candidate:${s.cand.id}` : plan.shape === "fork" ? s.section : s.projection ? `${s.section}:${s.projection}` : s.section;
+    const k = s.cand ? `candidate:${s.cand.id}` : plan.shape === "fork" ? s.section : s.materialization ? `${s.section}:${s.materialization}` : s.section;
     const n = seen.get(k) || 0;
     seen.set(k, n + 1);
     return n ? `${k}#${n + 1}` : k;
@@ -277,7 +277,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const [drewNothing, setDrewNothing] = useState<string[]>([]);
   const modelInput = useMemo<ModelInput | null>(() => {
     if (!backend || !band || !all || !drawn || drawn.key !== key) return null;
-    const params = Object.fromEntries(Object.entries(bind).filter(([k, v]) => v && ["system", "projection", "item", "agent", "goal", "session"].includes(k)));
+    const params = Object.fromEntries(Object.entries(bind).filter(([k, v]) => v && ["system", "materialization", "item", "agent", "goal", "session"].includes(k)));
     // (what the slice view draws with each panel beside its rendering: no heading over it now, its caption line under
     // it, one small line, measured on the probe drawn as a caption is: the model adds it to a panel that conveys a
     // takeaway, the one it says)
@@ -289,7 +289,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
         const q = (d.query || {}) as Record<string, unknown>;
         const words = Object.fromEntries(PARAMS.filter((w) => typeof q[w] === "string").map((w) => [w, String(q[w])]));
         return { key: k, title: nameOf(s0, fork), kind: d.panel, params: words,
-        query: typeof q.model === "string" ? q.model : s0.query, ...(s0.ask ? { ask: s0.ask } : {}), section: s0.section, ...(s0.label ? { label: s0.label } : {}), ...(s0.projection ? { projection: s0.projection } : {}),
+        query: typeof q.model === "string" ? q.model : s0.query, ...(s0.ask ? { ask: s0.ask } : {}), section: s0.section, ...(s0.label ? { label: s0.label } : {}), ...(s0.materialization ? { materialization: s0.materialization } : {}),
         ...(d.draw && typeof d.draw === "object" && Object.keys(d.draw).length ? { draw: d.draw as Record<string, unknown> } : {}) }; }) };
   }, [backend, band?.band, all, key, drawn, drewNothing]); // eslint-disable-line react-hooks/exhaustive-deps
   const model = useModelSolve(modelInput);

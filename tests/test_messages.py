@@ -23,7 +23,7 @@ PY = sys.executable
 
 BASE = """
 name: t
-projections:
+materializations:
   review:
     query: key.startswith('review/')
     fields:
@@ -83,16 +83,16 @@ projections:
         '...': data
 stocks:
   to-brief:
-    sensor: {projection: review, state: requested, every: 5s}
+    sensor: {materialization: review, state: requested, every: 5s}
   ramps-pending:
-    sensor: {projection: ramp, state: pending, every: 5s}
+    sensor: {materialization: ramp, state: pending, every: 5s}
 flows:
   briefing:
     from: to-brief
-    sensor: {projection: review, entering: briefed, over: 10m}
+    sensor: {materialization: review, entering: briefed, over: 10m}
   researching:
     from: ramps-pending
-    sensor: {projection: ramp, entering: briefed, over: 10m}
+    sensor: {materialization: ramp, entering: briefed, over: 10m}
 """
 
 
@@ -182,7 +182,7 @@ def test_a_classifier_block_routes_what_nothing_names(tmp_path):
         raw = sys.stdin.read()
         ctx = json.loads(raw[raw.rfind(chr(10) + "{") + 1:])   # its input, after its prompt
         m = ctx["message"]
-        pick = [c["id"] for c in ctx["candidates"] if c["projection"] == "ramp"]
+        pick = [c["id"] for c in ctx["candidates"] if c["materialization"] == "ramp"]
         print(json.dumps({"route": {"message": m["id"], "to": pick, "why": "it is about rollouts"}}))
     """))
     p = project(tmp_path, BRIEFER + f"""

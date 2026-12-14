@@ -1,5 +1,5 @@
-"""An item a projection keys by its events' data (an EC2 instance id, an ECS task's ARN: no id glob names its
-projection) is found by its id alone: its page's answer (GET /api/items/ID, no projection asked), `ergostat item ID`
+"""An item a materialization keys by its events' data (an EC2 instance id, an ECS task's ARN: no id glob names its
+materialization) is found by its id alone: its page's answer (GET /api/items/ID, no materialization asked), `ergostat item ID`
 and the engine's `item` call each give its state and history, never "no item"."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 T0 = time.time() - 600
 
 INSTANCE = """
-projections:
+materializations:
   instance:
     query: source == 'ec2'
     key: instance_id
@@ -56,8 +56,8 @@ def ec2(tmp_path):
 def test_an_item_keyed_by_its_data_is_found_by_its_id_alone(ec2, capsys):
     d, p = ec2
     got = its.detail(p.events, p.model.spec, "i-322a1da6703d915d3")
-    assert got is not None and got["projection"] == "instance" and got["state"] == "stopping" and got["events"] == 3
-    page = _answer(Live(p), "items/i-322a1da6703d915d3", {}, p)        # the item page asks with no projection
+    assert got is not None and got["materialization"] == "instance" and got["state"] == "stopping" and got["events"] == 3
+    page = _answer(Live(p), "items/i-322a1da6703d915d3", {}, p)        # the item page asks with no materialization
     assert page["state"] == "stopping" and [m["to"] for m in page["moves"]][-1] == "stopping"
     assert main(["-C", str(d), "item", "i-322a1da6703d915d3"]) == 0
     assert "stopping" in capsys.readouterr().out
@@ -73,5 +73,5 @@ def test_an_ecs_task_s_arn_is_found_by_its_id_alone(tmp_path):
     arn = its.listing(p.events, p.model.spec, kind="task")["items"][0]["id"]
     assert ":" in arn and "/" in arn
     page = _answer(Live(p), f"items/{quote(arn, safe='')}", {}, p)    # as the page asks it
-    assert page["projection"] == "task" and page["state"] and page["events"] > 1 and page["moves"]
+    assert page["materialization"] == "task" and page["state"] and page["events"] > 1 and page["moves"]
     assert main(["-C", str(tmp_path / "chirp"), "item", arn]) == 0

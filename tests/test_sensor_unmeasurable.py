@@ -70,7 +70,7 @@ def test_a_fit_with_no_stocks_is_unmeasurable_not_failing(tmp_path):
 
 
 def test_no_modelling_request_while_nothing_is_read_yet(tmp_path):
-    """A projections-first model at its start: the fit is unmeasurable for want of a stock read, and that is nothing
+    """A materializations-first model at its start: the fit is unmeasurable for want of a stock read, and that is nothing
     for the owner or the AI tier to do yet, so no fit-unknown request is raised."""
     from ergostat.numbers import requests as rq
     p = project(tmp_path)

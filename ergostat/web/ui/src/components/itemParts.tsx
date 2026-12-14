@@ -12,12 +12,12 @@ import { Empty, Note } from "./ui";
 
 // ---- its history: each event, newest first, with what it changed
 
-/** An event's name on an item's page: the projection's kind of event that took it, else its type (less the
- *  projection's name, when the type begins with it: `ergostat.modelling-request.proposed` is `proposed`). */
-export function eventName(e: any, projection?: string | null): string {
+/** An event's name on an item's page: the materialization's kind of event that took it, else its type (less the
+ *  materialization's name, when the type begins with it: `ergostat.modelling-request.proposed` is `proposed`). */
+export function eventName(e: any, materialization?: string | null): string {
   if (e?.kind) return String(e.kind);
   const t = String(e?.type || "event");
-  return projection && t.startsWith(projection + ".") ? t.slice(projection.length + 1) : t;
+  return materialization && t.startsWith(materialization + ".") ? t.slice(materialization.length + 1) : t;
 }
 
 export interface Change { field: string; path: string; op: string; before: unknown; after: unknown }
@@ -139,7 +139,7 @@ function FoldedEntry({ e, via, opened }: { e: any; via?: string; opened?: (e: an
 
 /** Its history, a page of it (`log`, newest first; the server pages it, `pager` its pages): each event, when, its kind,
  *  who wrote it, the move it made (from → to) and each field it changed (old → new); one that changed nothing says so;
- *  the event itself, whole, when opened. `d`: the answer's head (id, projection, how many, its transcript's, its
+ *  the event itself, whole, when opened. `d`: the answer's head (id, materialization, how many, its transcript's, its
  *  roll-up). */
 export function ItemHistory({ d, log, pager, opened, order, via }: { d: any; log: LogEntry[]; pager?: ReactNode;
   /** a work log's session or run row opened in place: what draws it (C7 `open`) */
@@ -167,7 +167,7 @@ export function ItemHistory({ d, log, pager, opened, order, via }: { d: any; log
               <li key={e.id} id={`event-${e.id}`} className={`history-entry${nothing(x) ? " quiet" : ""}`} data-event={e.id}>
                 <div className="history-head">
                   <span className="history-when nowrap">{n > 1 ? `${stamp(x.evs[n - 1].time)} to ${stamp(e.time)}` : stamp(e.time)}</span>{" "}
-                  <b className="history-kind" title={e.type}>{eventName(e, d.projection)}</b>
+                  <b className="history-kind" title={e.type}>{eventName(e, d.materialization)}</b>
                   {n > 1 && <span className="muted"> ×{n}</span>}
                   {e.source && <span className="muted history-by"> by {e.source}</span>}
                   {x.move && <span className="history-move" data-from={x.move.from || ""} data-to={x.move.to}>{" "}

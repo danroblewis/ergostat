@@ -10,7 +10,7 @@ import threading
 import time
 from collections import deque
 
-from ..spec import projections
+from ..spec import materializations
 from . import core
 
 N = 50                       # agreement is said over the last N sampled
@@ -93,7 +93,7 @@ def step(s: dict, e: dict) -> None:
 
 
 def made(s: dict, eff: dict) -> None:
-    """What the runs made, agreement kept per field (``PROJECTION.FIELD``: how often the candidate's fold of it
+    """What the runs made, agreement kept per field (``MATERIALIZATION.FIELD``: how often the candidate's fold of it
     matched) and per part (items, drafts, actions), over the phase (effects.py)."""
     for f, kn in (eff.get("fields") or {}).items():
         c = s["fields"].setdefault(f, [0, 0])
@@ -124,7 +124,7 @@ def fold(p, role: str) -> dict:
         s = _CACHE.get(key)
         if s is None or s["seq"] > top:                                 # (a record replaced under us: again)
             s = _CACHE[key] = blank()
-        for e in projections.query(p, "ladder.*", n=None, item=core.item_of(role), after_seq=s["seq"] or None):
+        for e in materializations.query(p, "ladder.*", n=None, item=core.item_of(role), after_seq=s["seq"] or None):
             step(s, e)
         s["seq"] = max(s["seq"], top)
         return s

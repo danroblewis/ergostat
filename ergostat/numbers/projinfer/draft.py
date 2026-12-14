@@ -1,8 +1,8 @@
-"""An inferred projection (``infer.infer``'s) as a projection definition in the workbench's syntax (SPEC §5a): its
+"""An inferred materialization (``infer.infer``'s) as a materialization definition in the workbench's syntax (SPEC §5a): its
 ``query:`` (the families its classes come from), ``key:`` (each kind's key path as an expression), ``fields:`` (the
 state, with its values in order, and the attributes and changing fields), ``events:`` (one kind of event a class, its
 ``when:`` the class's source, type and discriminators) and ``finished:``; and its validation on the sample (``fitness``:
-the share of its events the drafted projection takes with a key; ``violations``: events with no key, refused, rare
+the share of its events the drafted materialization takes with a key; ``violations``: events with no key, refused, rare
 transitions and splits, as the judge counts them)."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from . import templates as tp
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED = {"true", "false", "null", *keyword.kwlist}    # (data.from does not parse: data["from"])
 TOP = {"data": "data", "item": "key", "source": "source", "type": "type"}
-# Field names only label what was found here (field_name, name_of, kind_word, family_word: the projection's and its
+# Field names only label what was found here (field_name, name_of, kind_word, family_word: the materialization's and its
 # fields' names): what is a key, what joins and what is drafted is decided from the values alone (infer.py).
 LEAF_GENERIC = {"id", "name", "key", "uid", "arn", "number", "value", "ref"}
 FIELDS_MOST = 12
@@ -214,7 +214,7 @@ def family_word(cls: list[str]) -> str | None:
 
 
 def states_of(p: dict) -> set:
-    """The words of the projection's states (its state field's values, or its kinds of event), as names are slugged."""
+    """The words of the materialization's states (its state field's values, or its kinds of event), as names are slugged."""
     out = set()
     for st in (p.get("states") or {}, p.get("class_states") or {}):
         for k in ("first", "last"):
@@ -258,7 +258,7 @@ def _conditions(c: str, all_classes: list[str], attrs: frozenset = frozenset()) 
 
 
 def _template_conditions(path: str, v, depth: int, label: tuple, fam: str, all_classes: list[str]) -> list[str] | None:
-    """A class's template (``F~tpl`` = ``tK``) as conditions of the projection language; ``(other)``: none of its
+    """A class's template (``F~tpl`` = ``tK``) as conditions of the materialization language; ``(other)``: none of its
     siblings' templates."""
     base = expr_of(path[:-4])
     tpls = tp.ACTIVE.get(path[:-4]) or {}
@@ -311,7 +311,7 @@ ALL_FIELDS = True           # every plain data field most events of one of its k
 
 
 def field_type(rows: list[dict], classes: set, path: str, most: int = 3000, closed: bool = True):
-    """A drafted field's type read off its values in the rows of the projection's classes (``fields.narrowest``):
+    """A drafted field's type read off its values in the rows of the materialization's classes (``fields.narrowest``):
     ``{"type": T}``, or ``{"values": [...]}`` for text with few values each seen often (20 or fewer, each 5 times on
     average); None when there are none or they mix kinds."""
     from ...spec import fields as fl
@@ -340,13 +340,13 @@ def field_type(rows: list[dict], classes: set, path: str, most: int = 3000, clos
 
 
 def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str], variant: str = "full") -> dict | None:
-    """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``kinds`` (its states its kinds
+    """The drafted materialization of one inferred materialization ``p`` (``variant``: ``full``, ``kinds`` (its states its kinds
     of event, not its state field), ``nostate`` (no state), or ``main`` (its largest class alone)): ``{name, yaml, body,
     key, families, kinds, ...}``; None when it cannot be said."""
     classes = {c: v for c, v in p["classes"].items() if not v["reading"]}
     if not classes:
         return None
-    # (the kinds of event keyed by the objects' own key first: they name the projection; then those naming its objects
+    # (the kinds of event keyed by the objects' own key first: they name the materialization; then those naming its objects
     # beside their own, an assignment's courier, each([from, to]) for two of them)
     order = sorted(classes, key=lambda c: (classes[c].get("via") == "reference", -classes[c]["rows"]))
     if variant == "main":
@@ -358,7 +358,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         # that does not say them all is left out
         arity = len(keyp)
         for c in [c for c in order if len(classes[c]["key"]) != arity]:
-            SKIPPED.append((c, f"its key is not the projection's {arity} fields", classes[c]["key"]))
+            SKIPPED.append((c, f"its key is not the materialization's {arity} fields", classes[c]["key"]))
         order = [c for c in order if len(classes[c]["key"]) == arity]
     else:                       # a key refined by a second field in some kinds: the fields every kind says
         arity = min(1 if classes[c].get("any") else len(classes[c]["key"]) for c in order)
@@ -403,7 +403,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     # about a pod, by their involvedObject) leaves it as it was; a kind ending their lives (a watch's DELETED) is their
     # end, whatever state its field still says: ``infer.own_kinds``)
     own = set(p.get("own") or order)
-    # (another kind: events that are objects of their own, carrying the field the projection's objects are named by
+    # (another kind: events that are objects of their own, carrying the field the materialization's objects are named by
     #  for their own name, a kubelet Event's metadata.name, and naming ours in another, its involvedObject)
     naming = {c for c in order if c not in own and classes[c].get("via") != "reference"
               and (cls_rows.get(c) or {}).get(keyp[0], 0) >= 0.5}
@@ -585,7 +585,7 @@ def _watch_kinds(p, order, classes, cls_rows, all_classes, own, arity, key_field
     """The end of a watch's objects (``p["watch"]``, ``infer.watch_of``) as a kind of event of its own, its word's
     (an end state), the when: the objects' own kinds of the watch share and the word; and what their making's kinds
     say (``make``: its condition; ``makes``: the kinds holding it). None when it cannot be said, or would take another
-    of the projection's kinds' events."""
+    of the materialization's kinds' events."""
     w = p.get("watch")
     if not w:
         return None
@@ -603,7 +603,7 @@ def _watch_kinds(p, order, classes, cls_rows, all_classes, own, arity, key_field
     verbs = {f"{wexpr} == {lit(v)}" for v in w.get("seen") or ()} | {end_c}
     common = [x for x in conds[0] if all(x in c_ for c_ in conds[1:]) and x not in verbs
               and not x.startswith(f"{wexpr} not in ")]
-    for c in order:                       # (the projection's other kinds of the same stream: never taken from them)
+    for c in order:                       # (the materialization's other kinds of the same stream: never taken from them)
         if c in mine:
             continue
         other = _conditions(c, all_classes, frozenset(p["attributes"]))
@@ -642,7 +642,7 @@ MEASURED = {"parent": "N:1", "1:1": "1:1"}
 
 
 def related(text: str, links: list[dict]) -> str:
-    """A drafted projection's YAML with its links to the model's projections (``links``: each ``{field, to}``, the
+    """A drafted materialization's YAML with its links to the model's materializations (``links``: each ``{field, to}``, the
     field of its own that holds the other's ids: a run's rollout named by its run, a step's run, a pod's node) said as
     relations (SPEC §5a, *Relations*: no precedence, only that the field names the other's items), each an association
     stamped inferred (invariant 11; docs/proposals/associations.md section 4): its role in words, its cardinality where
@@ -661,7 +661,7 @@ def related(text: str, links: list[dict]) -> str:
             if name in fields or name in rel:
                 name = f"{name}_named"
             if name not in rel:
-                rel[name] = {"projection": x["to"], "role": "named with", "from": x["from"], "inferred": PENDING}
+                rel[name] = {"materialization": x["to"], "role": "named with", "from": x["from"], "inferred": PENDING}
             continue
         if x["field"] in fields and x["field"] not in rel:
             if TYPES:                                           # (a relation's field holds its links: no type of its own)
@@ -669,7 +669,7 @@ def related(text: str, links: list[dict]) -> str:
             for ev in (body.get("events") or {}).values():       # (its links text: an id may be a number)
                 if isinstance(ev, dict) and isinstance(ev.get(x["field"]), str):
                     ev[x["field"]] = texted(ev[x["field"]])
-            r = {"projection": x["to"], "precedence": False, "inferred": PENDING}
+            r = {"materialization": x["to"], "precedence": False, "inferred": PENDING}
             card = MEASURED.get(x.get("relation")) or ("1:1" if "(1:1)" in str(x.get("why") or "")
                                                        or "one each" in str(x.get("why") or "") else None)
             if card:
@@ -700,7 +700,7 @@ def presence(rows: list[dict], cls_of_row: list) -> dict:
 
 def validate(kind, evs: list[dict], target_ids: set, state_path: str | None = None, held: bool = False,
              flat_of: dict | None = None) -> dict:
-    """The drafted projection held against the sample's events, as the workbench reviews a draft: ``fitness`` (the
+    """The drafted materialization held against the sample's events, as the workbench reviews a draft: ``fitness`` (the
     share of the target events it takes with a key), ``violations`` (no key, refused, rare transitions, splits, and
     merges: a field it folds by ``first`` given two values in one object), its objects and events. With ``held``, also
     its ``score`` (``held_out``) on the events of its families: fitted on the sample's earlier events, scored on its
@@ -721,8 +721,8 @@ def validate(kind, evs: list[dict], target_ids: set, state_path: str | None = No
 
 
 def stream(evs: list[dict], by_key: dict, took: dict, items: dict, flat_of: dict | None = None) -> tuple[list[tuple], set]:
-    """The events as ``score.code`` reads them under a folded projection: each its time, its object (its first key;
-    None when the projection does not take it), its kind of event, the object's state after it, its values; and the
+    """The events as ``score.code`` reads them under a folded materialization: each its time, its object (its first key;
+    None when the materialization does not take it), its kind of event, the object's state after it, its values; and the
     fields that name the objects (their values the key's, or a part of it, in nine events of ten that hold them)."""
     from . import flat
     key_of: dict = {}
@@ -748,13 +748,13 @@ def stream(evs: list[dict], by_key: dict, took: dict, items: dict, flat_of: dict
             for p, x in vals.items():
                 held[p] += 1
                 named[p] += x in parts
-        # (an object the projection gives no state is in none: its kinds of event are predicted with nothing of its life)
+        # (an object the materialization gives no state is in none: its kinds of event are predicted with nothing of its life)
         out.append((float(e.get("time") or 0.0), k, kn, state.get(k, "") if k is not None else None, vals))
     return out, {p for p, n in named.items() if n >= 0.9 * held[p]}
 
 
 def held_out(kind, evs, by_key, took, items, state_path=None, flat_of: dict | None = None) -> dict:
-    """The projection's score on held-out time (``score.code``): its bits an event scored, the same events' bits left
+    """The materialization's score on held-out time (``score.code``): its bits an event scored, the same events' bits left
     unexplained (raw), its prior, what it saves an event over raw, and the constraints counted on them."""
     from . import score as sc
     st, keys = stream(evs, by_key, took, items, flat_of)

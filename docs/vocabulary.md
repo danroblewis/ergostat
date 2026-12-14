@@ -178,8 +178,8 @@ causes in the dynamics view.
 
 ## Items and leases
 
-A **projection** is a way of looking at a set of events, declared under `projections:`: it folds the events whose ids
-it matches into its own table, and one id's row is an **item** (a projection's items). Several projections may look
+A **materialization** is a way of looking at a set of events, declared under `materializations:`: it folds the events whose ids
+it matches into its own table, and one id's row is an **item** (a materialization's items). Several materializations may look
 at the same events. Three words, fixed for what follows:
 
 - a goal is **holding** (or off);

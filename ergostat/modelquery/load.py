@@ -31,12 +31,12 @@ def _range(block: str) -> dict:
 def busy(a, block: str) -> float | None:
     """The share of the window its runs ran (module doc); None when it is a collector or nothing of it runs here."""
     span = max(1.0, a.until - a.since)
-    got = a.sql("select sum(cast(f.value as real)), count(*) from item_list l join item_fields f on f.projection = "
-                "l.projection and f.id = l.id and f.field = 'seconds' where l.projection = :projection and l.id >= :lo "
-                "and l.id < :hi and l.first > :since and l.first <= :until", {"projection": RUN, **_range(block)})
+    got = a.sql("select sum(cast(f.value as real)), count(*) from item_list l join item_fields f on f.materialization = "
+                "l.materialization and f.id = l.id and f.field = 'seconds' where l.materialization = :materialization and l.id >= :lo "
+                "and l.id < :hi and l.first > :since and l.first <= :until", {"materialization": RUN, **_range(block)})
     total = float(got[1][0][0] or 0.0) if got and got[1] else 0.0
-    opened = a.sql("select min(first) from item_list where projection = :projection and id >= :lo and id < :hi and "
-                   "state = 'running'", {"projection": RUN, **_range(block)})
+    opened = a.sql("select min(first) from item_list where materialization = :materialization and id >= :lo and id < :hi and "
+                   "state = 'running'", {"materialization": RUN, **_range(block)})
     since = opened[1][0][0] if opened and opened[1] else None
     if since is not None:
         total += max(0.0, a.until - max(float(since), a.since))

@@ -42,9 +42,9 @@ rate is the rung's signal (about 0: a program could do this; 0.2 to 0.5: a perso
 mostly), or unmeasured.
 
 **Closure untested, never refused, where the model is incomplete.** A way back the model does not hold cannot be
-shown missing: when the record holds the lives of objects no projection takes (a family no projection reads whose
+shown missing: when the record holds the lives of objects no materialization takes (a family no materialization reads whose
 records name objects, a value new on half its records or more that other families' records name too: the tickets of
-a support desk the front end found no states for) that name objects of the projections the loop acts on or senses
+a support desk the front end found no states for) that name objects of the materializations the loop acts on or senses
 (``touches``), a loop not shown closed is ``untested``, and its other tests decide.
 
 Standard library only."""
@@ -113,7 +113,7 @@ def closure(m: dict, lp: dict, step: float | None = None) -> str:
         miss = [f for f in unmodelled(rec) if fam_name(f) != lp.get("decides")   # (never its own records)
                 and touches(rec, m, f, valves, sens)]
         if miss:
-            return (f"untested: the record holds the lives of objects no projection takes ({len(miss)} kind(s) of "
+            return (f"untested: the record holds the lives of objects no materialization takes ({len(miss)} kind(s) of "
                     f"event, as {fam_name(miss[0])}): the way back may run through them")
         return "open"
     f, st, gain = found
@@ -125,7 +125,7 @@ def closure(m: dict, lp: dict, step: float | None = None) -> str:
 
 
 def unmodelled(rec) -> list[tuple]:
-    """The families no projection takes whose records name objects other records name too: a text field carried by
+    """The families no materialization takes whose records name objects other records name too: a text field carried by
     nine records of ten, a value new on ``OBJECTS`` of them or more (an object's id, not a setting's), half its values
     or more seen in another family's records. The lives of objects the model does not hold."""
     cache = rec.__dict__.setdefault("_unmodelled", {})
@@ -163,14 +163,14 @@ def unmodelled(rec) -> list[tuple]:
 
 
 def touches(rec, m: dict, fam: tuple, valves: list[str], sens: set) -> bool:
-    """Whether a family the model does not hold names objects of the projections the loop acts on or senses (``LEAST``
-    of its records at least): only there can the way back run through it. A backorder no projection takes says
+    """Whether a family the model does not hold names objects of the materializations the loop acts on or senses (``LEAST``
+    of its records at least): only there can the way back run through it. A backorder no materialization takes says
     nothing of a scheduler's batches; a ticket's assignment naming the agents a supervisor calls does."""
     from .record import texts
-    projs = {((m["stocks"].get(s) or {}).get("of") or {}).get("projection") for s in sens}
-    projs |= {(m["flows"].get(v) or {}).get("projection") for v in valves}
+    projs = {((m["stocks"].get(s) or {}).get("of") or {}).get("materialization") for s in sens}
+    projs |= {(m["flows"].get(v) or {}).get("materialization") for v in valves}
     ids: set = set()
-    for p in rec.projections:
+    for p in rec.materializations:
         if p["name"] in projs:
             ids |= set(p["objects"])
     if not ids:

@@ -18,10 +18,10 @@ type Def = { id?: string; panel: string; title?: string; inRow?: string; quiet?:
   tall?: boolean; note?: unknown; says?: unknown; axis?: string;
   draw?: Record<string, unknown>; on?: Record<string, unknown>; [k: string]: unknown };
 
-const PART = /^(stock|flow|sensor|controller|valve|block|goal|projection|auxiliary|parameter)\.[^\s]+$/;
+const PART = /^(stock|flow|sensor|controller|valve|block|goal|materialization|auxiliary|parameter)\.[^\s]+$/;
 const TIMEY = new Set(["time", "start", "end", "first", "last", "when", "started", "ended", "arrived", "latest", "entered"]);
-const SINGULAR: Record<string, string> = { systems: "system", goals: "goal", projections: "projection", blocks: "block", items: "item" };
-const GLOBAL = new Set(["field", "system", "goal", "projection", "block"]);
+const SINGULAR: Record<string, string> = { systems: "system", goals: "goal", materializations: "materialization", blocks: "block", items: "item" };
+const GLOBAL = new Set(["field", "system", "goal", "materialization", "block"]);
 /** Columns that hold a row's values, not what it is about: never a filter's dimension (a change's from and to, a
  *  field's value, a lane's own name, a link). */
 const VALUES = new Set(["from", "to", "value", "lane", "link", "now", "op", "event", "past", "finished", "declared", "why", "title",
@@ -37,7 +37,7 @@ export function modelText(q: unknown): string | null {
 /** What a query's rows are: the word of its last step that turns parts into rows (`items`, `goals`, `changes` ...). */
 function entityOf(text: string): string {
   const segs = splitPipes(text).map((s) => s.trim());
-  const shape = /^(show|sort|first|as|where|count|say|drop|keep|between|during|since|item|goal|projection|with|follow)\b/;
+  const shape = /^(show|sort|first|as|where|count|say|drop|keep|between|during|since|item|goal|materialization|with|follow)\b/;
   for (let i = segs.length - 1; i > 0; i--) if (!shape.test(segs[i])) return segs[i].split(/[\s,]+/)[0];
   return "";
 }
@@ -495,8 +495,8 @@ function importanceOf(def: Def, kind: string, cols: string[], rows: number, enti
   else if (kind === "bars") x = [1.0, "bars"];
   else x = [0.8, kind];
   if (folded) x = [x[0] * 0.3, `${x[1]}, in a folded row`];
-  // (the items of ergostat's own projections after the world's: a slice's tickets before its modelling requests;
+  // (the items of ergostat's own materializations after the world's: a slice's tickets before its modelling requests;
   // a PLACEHOLDER rule of thumb, as the rest here)
-  if (/\bprojection ergostat\./.test(modelText(def.query) || "") && /\|\s*items\b/.test(modelText(def.query) || "")) x = [x[0] * 0.8, `${x[1]}, ergostat's own items`];
+  if (/\bmaterialization ergostat\./.test(modelText(def.query) || "") && /\|\s*items\b/.test(modelText(def.query) || "")) x = [x[0] * 0.8, `${x[1]}, ergostat's own items`];
   return { importance: x[0], why: x[1] };
 }

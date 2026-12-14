@@ -22,7 +22,7 @@ from tests.ports import free_port
 
 MODEL = """
 name: pushed
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:

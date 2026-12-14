@@ -27,8 +27,8 @@ pytestmark = [pytest.mark.slow, pytest.mark.skipif(not web.server.STATIC.joinpat
 
 ROOT = Path(__file__).resolve().parent
 ASK = "# a histogram of the tasks' events !!make"
-SQL = "select id, events from item_list where projection = 'task'"
-ANSWERS = [{"try": {"source": "model", "query": "chirp | projection task | states | as table"}},
+SQL = "select id, events from item_list where materialization = 'task'"
+ANSWERS = [{"try": {"source": "model", "query": "chirp | materialization task | states | as table"}},
            {"draft": {"source": "sql", "query": SQL, "kind": "distribution", "why": "each task's events, spread"}}]
 
 

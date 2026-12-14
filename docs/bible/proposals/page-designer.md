@@ -17,7 +17,7 @@ rendered in some way by every chart type ... you would continue adjusting it unt
 ## 1. What it is
 
 A **page designer**: a block of the modelling template that drafts pages as YAML and proposes them to the owner, the
-way the drafter drafts projections today.
+way the drafter drafts materializations today.
 
 - **Its rung.** It starts as an AI agent (rung 1), `type: ai`, like the drafter and the reviewer. Section 3 says which
   parts move down the ladder.
@@ -38,8 +38,8 @@ way the drafter drafts projections today.
   (rung 4), so the measure itself is not AI.
 - **What it drafts, all as YAML the owner already writes:**
   - a page at any of the Save levels the page editor has: **for this one** (an owner's dashboard, or one
-    projection's list), **for every such page in the project** (`pages:` in the main `ergostat.yaml`, commit
-    2ffc67603), and **the item level** (a projection's items, in progress);
+    materialization's list), **for every such page in the project** (`pages:` in the main `ergostat.yaml`, commit
+    2ffc67603), and **the item level** (a materialization's items, in progress);
   - a new dashboard (`dashboards:`, with `nav: true` if asked);
   - a panel: a query, a Bible component and its `draw:` options.
 
@@ -64,7 +64,7 @@ dashboards:
 
 - **The stories** (`docs/stories/` in ergostat; in an owner's project, the pages' `questions:`): who reads the page,
   what they just did, the question they bring.
-- **The model**, through the model query: its systems, stocks, flows, goals and blocks; its projections and their
+- **The model**, through the model query: its systems, stocks, flows, goals and blocks; its materializations and their
   schemas (fields, types, values); what the record holds, probed with small queries (`... | as table`, a few rows).
 - **The page as it is now**, and which level it is drawn from (owner's, project's, design's).
 - **The declines** on this page before (section 3), with their reasons.
@@ -82,14 +82,14 @@ linked from the place named.
 | **The order of a page** | Answer first (a stat, a diagram, a sentence), then the evidence for it (the series, the breakdown), then detail (tables to look things up). Six to twelve panels; more is a second page. | §2a (moves DASHBOARDS §2's layout here) |
 | **Data-ink** (invariant 13) | Every mark carries data. One series: no legend. Label lines at their end, not in a box. No second axis: two units are two panels. Stack only parts of a whole. Bars start at zero. Many series: small multiples, not one tangle. Nothing drawn twice. | §2 *The look*, items 9 onward |
 | **Choosing a component from the answer** | "How many now?" a stat. "Over time?" a time chart. "Which is biggest?" bars. "Which ones?" a table. "How long?" bars of ranges, or a distribution. "When, for how long?" spans. "How does it flow, what drives what?" a diagram. "What happened?" a log. "What must I decide?" decisions. | §3, before the shapes table |
-| **Captions that say the answer** | Every panel that answers a question has `says:`: a conclusion with its number ("3 sources' events no projection takes yet"), not a description ("Events by source"). Last in its list, the words for when nothing can be said. | §1, under `says:` |
+| **Captions that say the answer** | Every panel that answers a question has `says:`: a conclusion with its number ("3 sources' events no materialization takes yet"), not a description ("Events by source"). Last in its list, the words for when nothing can be said. | §1, under `says:` |
 | **When to say "not measurable yet"** | No rows, no reading yet, a sensor too new, a part the record has not exercised (MODELLING §9, quiet is not absent). Every panel has `empty:` words, in grey. Never a 0 for "no data", never red. | §2 *The words* |
 
 The checks of section 3 become DESIGNING-PAGES §7's list, so "done" means the same for a person and the designer.
 
 ## 3. The loop
 
-The same loop as a drafted projection, with a page in place of the projection:
+The same loop as a drafted materialization, with a page in place of the materialization:
 
 1. **Drafted.** The designer writes a draft for one page: its questions, its panels, why each panel answers its
    question. One open draft per page at a time.
@@ -166,7 +166,7 @@ it.
   owner, unless a policy says so (question 4). A draft made against a page that has since changed is superseded, as a
   model change is today. A page the owner saved by hand is drafted only when they ask on it.
 - **Pages churning.** One open draft per page. No new draft of a page after a decline without something new: a new
-  question, a new projection, a model change the page reads, or the owner asking.
+  question, a new materialization, a model change the page reads, or the owner asking.
 - **Gaming the measure.** A panel can "answer" a question trivially. So the count is a floor, and the reviewer and the
   owner judge whether it really answers.
 - **Sameness.** Every page drafted to one guide may look alike. That is mostly wanted (a textbook is consistent); the
@@ -213,7 +213,7 @@ The owner: *"We have `accept: all` and `pages: ask`. Why is it ask? Can I do `pa
 block `page-designer` (a program, every 10 minutes; ergostat/query/pagedesigner.py), each draft down the ladder as an
 asked one and recorded as a question asked by the page designer, never as the owner's:
 
-1. **A page where there is none**: a projection's list and item pages, an Inbox entry kind's page, a goal's page, once
+1. **A page where there is none**: a materialization's list and item pages, an Inbox entry kind's page, a goal's page, once
    each.
 2. **Investigations**: each new Inbox entry, and each goal stuck (at most once a day), investigated at once, so its
    panels are drawn when the owner opens it (unsaved; their Save keeps it).

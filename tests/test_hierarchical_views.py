@@ -75,7 +75,7 @@ def test_a_top_level_with_its_own_parts_opens_no_child_and_one_with_nothing_open
     bare.write_text(text)
     spec, problems = read(bare)
     assert not [x for x in problems if x.level == "error"], problems
-    assert transparent(spec, None)                                                # ... collectors and projections only
+    assert transparent(spec, None)                                                # ... collectors and materializations only
     assert default_open(spec, None) == {"sessions"} and seen_through(spec, None) == ["sessions"]
 
 
@@ -107,12 +107,12 @@ def test_a_goal_the_parent_depends_on_crosses_into_its_goal_table_and_attention(
     assert ("goal sessions-few", "") in {(r["what"], r["system"]) for r in att}
 
 
-def test_the_projections_at_a_glance_are_the_systems_own_with_no_hand_patch(sim):
+def test_the_materializations_at_a_glance_are_the_systems_own_with_no_hand_patch(sim):
     q = panel("overview", "work")
     assert "drop where name = session" not in json.dumps(DESIGN)
     top = names(sim, q.replace("| where objects ", ""))
-    assert top == []                     # ergostat's own (session is the sessions' projection: internal) left out
-    every = names(sim, "all | where kind = projection | show name | as table")
+    assert top == []                     # ergostat's own (session is the sessions' materialization: internal) left out
+    every = names(sim, "all | where kind = materialization | show name | as table")
     assert "session" in every and any(n.startswith("ergostat.") for n in every)
     assert names(sim, q.replace("| where objects ", ""), "review") == []
 
@@ -134,7 +134,7 @@ def test_story1_top_level_and_chirp_are_seen_through_to_tasks(tmp_path):
 
 # ---- phase 2: one meaning of "this system": the start is the system's view
 
-KINDS = {"stocks": "stock", "flows": "flow", "auxiliaries": "auxiliary", "goals": "goal", "projections": "projection"}
+KINDS = {"stocks": "stock", "flows": "flow", "auxiliaries": "auxiliary", "goals": "goal", "materializations": "materialization"}
 
 
 def contains(spec, system: str) -> set[str]:
@@ -150,7 +150,7 @@ def contains(spec, system: str) -> set[str]:
 
 
 def started(p, system: str) -> set[str]:
-    got = table(ask(p, "$system | where kind in (stock, flow, auxiliary, goal, projection, system) | as table",
+    got = table(ask(p, "$system | where kind in (stock, flow, auxiliary, goal, materialization, system) | as table",
                     {"system": system}))
     return {r["id"] for r in got}
 

@@ -21,7 +21,7 @@ systems:
   desk:
     description: where tickets wait
     show: [stock.queue]
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -43,14 +43,14 @@ stocks:
   queue:
     system: desk
     sensor:
-      projection: ticket
+      materialization: ticket
       state: [open, doing]
 flows:
   closed:
     system: desk
     from: queue
     sensor:
-      projection: ticket
+      materialization: ticket
       entering: done
 goals:
   short-queue:
@@ -65,7 +65,7 @@ dashboards:
     panels:
       - {panel: log, query: {events: "key == 'short-queue'"}, size: full}
       - {panel: time-chart, query: {model: "all | keep stock.queue, flow.closed | as series"}, size: m}
-      - {panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}
+      - {panel: bars, query: {preset: materialization-stays, materialization: ticket}, size: m}
       - {panel: log, query: {events: "key == 'short-queue'"}, note: its events}
       - {panel: log, query: {events: "key == 'ticket/1'"}, size: s}
       - {panel: log, query: {events: "key == 'ticket/2'"}}
@@ -122,14 +122,14 @@ def test_a_dashboard_loads_validates_and_round_trips(tmp_path):
     assert list(v.iter_errors(bad))
 
 
-def test_a_spec_naming_a_projection_nope_fails_check_with_unknown_ref_at_its_line(tmp_path, capsys):
-    text = MODEL.replace("projection-stays, projection: ticket}", "projection-stays, projection: nope}")
+def test_a_spec_naming_a_materialization_nope_fails_check_with_unknown_ref_at_its_line(tmp_path, capsys):
+    text = MODEL.replace("materialization-stays, materialization: ticket}", "materialization-stays, materialization: nope}")
     write(tmp_path, text)
-    line = next(i for i, x in enumerate(text.splitlines(), 1) if "projection: nope" in x)
+    line = next(i for i, x in enumerate(text.splitlines(), 1) if "materialization: nope" in x)
     assert main(["-C", str(tmp_path), "check", "--json"]) == 1
     found = [x for x in json.loads(capsys.readouterr().out)["found"] if x["level"] == "error"]
     assert [(x["code"], x["about"], Path(x["file"]).name, x["line"]) for x in found] == \
-        [("unknown-ref", "projections.nope", "ergostat.yaml", line)], found
+        [("unknown-ref", "materializations.nope", "ergostat.yaml", line)], found
 
 
 LOG = "{panel: log, query: {events: \"key == 'short-queue'\"}, size: full}"
@@ -138,9 +138,9 @@ LOG = "{panel: log, query: {events: \"key == 'short-queue'\"}, size: full}"
 @pytest.mark.parametrize("old, new, code, about", [
     (LOG, "{panel: pie, size: full}", "bad-dashboard", ""),
     (LOG, LOG.replace("size: full", "colour: red"), "unknown-key", ""),
-    ("{panel: bars, query: {preset: projection-stays, projection: ticket}, size: m}",
-     "{panel: bars, query: {preset: projection-stays, projection: tickets}}",
-     "unknown-ref", "projections.tickets"),
+    ("{panel: bars, query: {preset: materialization-stays, materialization: ticket}, size: m}",
+     "{panel: bars, query: {preset: materialization-stays, materialization: tickets}}",
+     "unknown-ref", "materializations.tickets"),
     ("{panel: time-chart, query: {model: \"all | keep stock.queue, flow.closed | as series\"}, size: m}",
      "{panel: chart, refs: [stock.queue]}", "bad-dashboard", ""),
     ("    window: 2h", "    window: 90d", "bad-dashboard", ""),
@@ -209,7 +209,7 @@ def _separate(live, panel: dict, at: float):
     for k in [k for k in params if "{" + k + "}" in path]:     # (a path naming one thing: loops/{goal})
         path = path.replace("{" + k + "}", __import__("urllib.parse").parse.quote(str(params.pop(k)), safe=""))
     got = api(live, path, {"since": ["7200.0"], "at": [str(at)], **query(params)})
-    if panel["panel"] == "projection-model":          # (asked alone it also carries its body as written, for the editor)
+    if panel["panel"] == "materialization-model":          # (asked alone it also carries its body as written, for the editor)
         got.pop("yaml", None)
     return got
 

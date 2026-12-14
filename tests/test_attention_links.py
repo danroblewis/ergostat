@@ -56,6 +56,6 @@ def test_a_held_group_of_unexplained_events_links_to_its_object_not_its_request(
         "/item/ergostat.modelling-request/fit-poor@stock.q"
 
 
-def test_the_interventions_projection_is_named_for_what_it_holds():
+def test_the_interventions_materialization_is_named_for_what_it_holds():
     from ergostat.spec import ir
     assert ir.INTERVENTION_CLASS == "ergostat.intervention-class" and not hasattr(ir, "MODEL_REQUEST")

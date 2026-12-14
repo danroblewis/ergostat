@@ -20,17 +20,17 @@ ENV = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1
 COUNTER = """template: counter
 description: counts the waiting
 params:
-  projection: {type: name, default: "${name}"}
-projections:
-  ${projection}:
-    query: key.startswith('${projection}/')
+  materialization: {type: name, default: "${name}"}
+materializations:
+  ${materialization}:
+    query: key.startswith('${materialization}/')
     fields:
       state:
         values: [new, done]
 stocks:
   waiting:
     unit: items
-    sensor: {projection: "${projection}", state: new}
+    sensor: {materialization: "${materialization}", state: new}
 """
 RUNNER = """template: runner
 description: runs its own command

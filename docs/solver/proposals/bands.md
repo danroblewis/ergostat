@@ -111,7 +111,7 @@ a fixed order.
 ## A/B (offline on captured bodies, internal marked as the server marks it; live through the tunnel)
 
 Offline (2026-12-07): the same captured bodies (`$system` and the program page from review cycle 23, the goal page
-from cycle 19, the projection, stocks and `$system` at 390 captured at a986c7294), each solved with no previous layout,
+from cycle 19, the materialization, stocks and `$system` at 390 captured at a986c7294), each solved with no previous layout,
 ergostat's own sections marked internal as the server marks them (`layout_solve.mark_internal`), by the code at
 a986c7294; the measures from the solve's own ledger (`review.compare` with the model's places as drawn). First-screen
 importance drawn; of the ten most important takeaways (not existence, not upkeep) how many on the first screen; the
@@ -128,7 +128,7 @@ screen); the solve's seconds; the packer's rounds; families given up; the page's
 | | bands | 71.25 | 7 | 43.7 % | 1.9 % | 112 | 1 | none | 6,950 |
 | program | masonry | 67.6 | 7 | 40.8 % | 12.4 % | 1.0 | 14 (holes) | none | 363 |
 | | bands | 67.6 | 7 | 31.7 % | 8.9 % | 1.1 | 10 (holes) | none | 667 |
-| projection | masonry | 73.25 | 7 | 45.3 % | 2.3 % | 4.2 | 3 | none | 1,387 |
+| materialization | masonry | 73.25 | 7 | 45.3 % | 2.3 % | 4.2 | 3 | none | 1,387 |
 | | bands | 73.9 | 7 | 62.3 % | 3.4 % | 24.5 | 2 (holes) | none | 1,710 |
 | stocks | masonry | 74.9 | 8 | 42.4 % | 4.5 % | 3.7 | 3 (2 proved) | none | 4,549 |
 | | bands | 74.9 | 8 | 40.0 % | 4.6 % | 2.1 | 1 | none | 5,220 |
@@ -136,11 +136,11 @@ screen); the solve's seconds; the packer's rounds; families given up; the page's
 What it says: the same importance on the first screen (within 2.3 on `$system`, where two more of the top ten are on
 it), holes about the same or fewer, and no first screen ever refused by the packer (its rounds are only the holes'
 levels). The cost: the master's checks are honest, so its preference and why-not checks are slower (`$system` 115 ->
-166 s, the goal page 52 -> 112 s, the projection 4 -> 25 s), and the pages are 6-32 % longer: below the fold a span the
+166 s, the goal page 52 -> 112 s, the materialization 4 -> 25 s), and the pages are 6-32 % longer: below the fold a span the
 master chose for masonry (a 3 with no 9 left) stands in a band with an empty side.
 
 Why the fit must be exact in the master (measured): the band packer under masonry's relaxations alone
-(`ERGOSTAT_BANDS_EXACT=0`) ran the projection page's forty rounds out, every one a first screen no band arrangement
+(`ERGOSTAT_BANDS_EXACT=0`) ran the materialization page's forty rounds out, every one a first screen no band arrangement
 holds, gave up "fits" and drew holes of 35 %. Two variants measured and left off (switches in the code): the fit's
 linear relaxation beside it made `$system` 166 -> 65 s but its coverage aspirations ran out of work (85.7 -> 59.0); the
 page's length exact in bands bound where masonry's area never has (its pages run 5.5 screens under a length of 4) and
@@ -160,7 +160,7 @@ the first screen's uncovered share measured on the drawn boxes; agreement is the
 | | bands | 49.2 | 3 | 21 % | 0 / 0 % | 0.98 | 11 | 1 |
 | goal | masonry | 47.1 | 5 | 23 % | 4.6 / 4.8 % | 0.80 | 78 | 4 |
 | | bands | 54.7 | 6 | 28 % | 3.0 / 5.2 % | 0.77 | 27 | 1 |
-| projection | masonry | 52.0 | 7 | 65 % | 4.0 / 5.0 % | 0.68 | 51 | 1 (28 in another look) |
+| materialization | masonry | 52.0 | 7 | 65 % | 4.0 / 5.0 % | 0.68 | 51 | 1 (28 in another look) |
 | | bands | 52.8 | 7 | 56 % | 4.6 / 7.5 % | 0.71 | 6 | 1 |
 | program | masonry | 1.2 | 0 | 100 % | 4.4 / 21 % | 0.69 | 15 | 6 |
 | | bands | 19.9 | 1 | 62 % | 4.2 / 18 % | 0.94 | 6 | 1 |

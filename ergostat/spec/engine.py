@@ -194,7 +194,7 @@ class Engine:
         from .joins import Joins
         self.joins = Joins(self)                      # parents moved on by their children (SPEC §5a, Join)
         from .emit import Emitter
-        self.emitter = Emitter(self)                  # what projections publish from their objects (SPEC §5a, emit:)
+        self.emitter = Emitter(self)                  # what materializations publish from their objects (SPEC §5a, emit:)
         from ..faults import Faults
         self.faults = Faults(project, say)            # its own faults, recorded on change (SPEC §9.1)
         from ..runguard import Guard
@@ -1513,11 +1513,11 @@ class Engine:
         if item:                                                 # the item it holds, and its lease (SPEC §9.5)
             lease = ctx.get("lease") or {}
             env.update({"ERGOSTAT_ITEM": item, "ERGOSTAT_LEASE": str(fence or ""),
-                        "ERGOSTAT_PROJECTION": b.takes.kind if getattr(b, "takes", None) else "",
+                        "ERGOSTAT_MATERIALIZATION": b.takes.kind if getattr(b, "takes", None) else "",
                         "ERGOSTAT_LEASE_TTL": f"{float(lease.get('ttl') or 0):g}",
                         "ERGOSTAT_LEASE_EXPIRES": f"{float(lease.get('expires') or 0):.3f}"})
         else:                                                    # none: not one inherited from where ergostat was started
-            for k in ("ERGOSTAT_ITEM", "ERGOSTAT_PROJECTION", "ERGOSTAT_LEASE", "ERGOSTAT_LEASE_TTL", "ERGOSTAT_LEASE_EXPIRES"):
+            for k in ("ERGOSTAT_ITEM", "ERGOSTAT_MATERIALIZATION", "ERGOSTAT_LEASE", "ERGOSTAT_LEASE_TTL", "ERGOSTAT_LEASE_EXPIRES"):
                 env.pop(k, None)
         if (ctx.get("command") or {}).get("review"):             # a review asked of it: the ask is answered by this run
             with self.lock:
@@ -2430,12 +2430,12 @@ class Engine:
             for part, look in (("joins", self.joins.look), ("emit", self.emitter.look), ("triggers", self.triggers.look),
                                ("levels", self.triggers.timed), ("sampling", self.sampling.look)):
                 try:                                             # joins: parents their children moved on; emit: what
-                    look()                                       # projections publish, their outboxes recorded;
+                    look()                                       # materializations publish, their outboxes recorded;
                     self.faults.ok(part)                         # triggers: blocks started by an event
                 except Exception as e:
-                    names = getattr(e, "projections", None)
-                    self.faults.failed(part, e, f"emit for projection {', '.join(names)}" if names else part,
-                                       {"projection": names[0]} if part == "emit" and names and len(names) == 1 else None)
+                    names = getattr(e, "materializations", None)
+                    self.faults.failed(part, e, f"emit for materialization {', '.join(names)}" if names else part,
+                                       {"materialization": names[0]} if part == "emit" and names and len(names) == 1 else None)
             tick = mono - last_eval >= TICK                      # the clock moves schedules, timers, delays
             if tick:
                 last_eval = mono
@@ -2673,7 +2673,7 @@ class Engine:
         if not self.leads() or vclock.replaying():               # (the lead's alone: SPEC §9.8; a replay's recording
             return                                               # is the world)
         if self.ingester is not None:
-            self.ingester.spec = self.spec                       # (swapped: it reads the new model's projections)
+            self.ingester.spec = self.spec                       # (swapped: it reads the new model's materializations)
             return
         ing = transcripts.Ingester(self.p, self.spec)
         if ing.kinds():                                          # sessions whose transcripts become events (SPEC §5a)
@@ -2990,7 +2990,7 @@ class Said:
     def _fenced(self) -> str | None:
         from ..leases.fold import held
         from .items import one
-        takes = getattr(self.b, "takes", None)   # the lease's own projection's item (ERGOSTAT_PROJECTION): an id
+        takes = getattr(self.b, "takes", None)   # the lease's own materialization's item (ERGOSTAT_MATERIALIZATION): an id
         it = one(self.e.p.events, self.e.spec, self.item, takes.kind if takes else None)   # a keyed one matches no glob
         lease = held(it.fields) if it else None
         if lease and lease.get("holder") == self.run_id and lease.get("fence") == self.fence:

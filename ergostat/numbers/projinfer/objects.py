@@ -1,5 +1,5 @@
 """Objects extracted from identifier values, name-blind, in one batch over the sample (no search, no AI): the front end
-of projection inference (docs/MODELLING2.md, *The object-centric front end*; the insight hunt's wave2-2 cards 1 and 3).
+of materialization inference (docs/MODELLING2.md, *The object-centric front end*; the insight hunt's wave2-2 cards 1 and 3).
 
 Where each identifier value is born and which events mention it says what the record's objects are, which family of
 events each kind of object owns, and which families only refer to it. From that, per kind of object: its key, its
@@ -31,7 +31,7 @@ The stages, each small and countable:
                 follows them agrees), and kinds whose every activity recurs on a fixed period per object (snapshot or
                 metric streams sharing a name) set apart as entities.
 
-``extract(events)`` returns the object model; ``drafts(events)`` the drafted projections modelling2's candidate finder
+``extract(events)`` returns the object model; ``drafts(events)`` the drafted materializations modelling2's candidate finder
 takes (each with its YAML, families, target events, keys and links). Standard library and yaml only.
 """
 
@@ -67,7 +67,7 @@ VALUES_MOST = 20             # a closed list of values: this many or fewer
 WRITE_ENDS = False           # end states written as ``finished:``. Off: declared, check's wait-unexplained asks the model
 #                              to say why items wait in the first state, and the judge fails every such draft (no
 #                              inferred lifecycle can say it); the ends are said on the candidate (``finished``) until the
-#                              owner decides how an inferred projection may declare them
+#                              owner decides how an inferred materialization may declare them
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -913,7 +913,7 @@ def extract(events: list[dict], extra: dict | None = None) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Drafting: each kind of object as a projection, in modelling2's draft form
+# Drafting: each kind of object as a materialization, in modelling2's draft form
 
 
 def _slug(s: str) -> str:
@@ -975,7 +975,7 @@ def _expr(path: str) -> str | None:
 
 
 def _cond(path: str, v) -> str | None:
-    """``path == v`` in the projection language; a message's template (``F~tpl`` = ``tK``) as its constant tokens
+    """``path == v`` in the materialization language; a message's template (``F~tpl`` = ``tK``) as its constant tokens
     and its length; None when it cannot be said."""
     from . import templates as tp
     if tp.is_template(path):
@@ -1020,7 +1020,7 @@ def _periodic(ts: list[float]) -> bool:
 
 
 def drafts(events: list[dict], oc: dict | None = None, extra: dict | None = None) -> dict:
-    """The record's kinds of object drafted as projections, ``{ident: draft}`` in modelling2's form (``search``'s
+    """The record's kinds of object drafted as materializations, ``{ident: draft}`` in modelling2's form (``search``'s
     drafts: ``name``, ``why`` (None, or why it is no candidate: readings, records), ``variants`` (``full``: its YAML;
     ``nostate`` when it has states), ``key``, ``families``, ``kinds``, ``states``, ``fields``, ``items``, ``events``,
     ``target`` (its events' ids), ``keys`` (its objects' keys), ``links`` (``{field, path, to, relation, why}``:

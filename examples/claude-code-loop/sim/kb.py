@@ -43,9 +43,9 @@ def main() -> int:
     ev = given.get("event") or {}
     f = (ev.get("data") or {}).get("fields") or {}
     owner = str(ev.get("item") or "process/unknown").split("/", 1)[-1]
-    f = {**f, **fields_of(ask("item", f"process/{owner}", "--projection", "process"))}
-    def items(projection: str) -> list[dict]:
-        got = ask("item", "--projection", projection, "--since", "1d", "-n", "500")
+    f = {**f, **fields_of(ask("item", f"process/{owner}", "--materialization", "process"))}
+    def items(materialization: str) -> list[dict]:
+        got = ask("item", "--materialization", materialization, "--since", "1d", "-n", "500")
         return [i for i in (got or {}).get("items") or [] if isinstance(i, dict)
                 and str((i.get("fields") or {}).get("session") or "").endswith(owner)]
 

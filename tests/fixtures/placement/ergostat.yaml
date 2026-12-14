@@ -12,7 +12,7 @@ agents:
   feed:
     kind: program
 
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     finished: [closed]
@@ -32,29 +32,29 @@ projections:
 stocks:
   tickets-new:
     unit: tickets
-    sensor: {projection: ticket, state: new}
+    sensor: {materialization: ticket, state: new}
   tickets-open:
     unit: tickets
-    sensor: {projection: ticket, state: triaged}
+    sensor: {materialization: ticket, state: triaged}
   notes:
     unit: notes
-    sensor: {projection: note, state: written}
+    sensor: {materialization: note, state: written}
 
 flows:
   tickets-opened:
     to: tickets-new
     description: a disturbance, the users' asks
-    sensor: {projection: ticket, entering: new}
+    sensor: {materialization: ticket, entering: new}
   tickets-triaged:
     from: tickets-new
     to: tickets-open
-    sensor: {projection: ticket, entering: triaged}
+    sensor: {materialization: ticket, entering: triaged}
   tickets-closed:
     from: tickets-open
-    sensor: {projection: ticket, entering: closed}
+    sensor: {materialization: ticket, entering: closed}
   notes-written:
     to: notes
-    sensor: {projection: note, entering: written}
+    sensor: {materialization: note, entering: written}
 
 goals:
   none-open:
@@ -71,13 +71,13 @@ blocks:
     type: ai
     agent: desk
     prompt: triage the ticket
-    takes: {projection: ticket, at: new, to: [triaged]}
+    takes: {materialization: ticket, at: new, to: [triaged]}
     out: flow.tickets-triaged
   fixer:
     type: ai
     agent: desk
     prompt: fix the ticket
-    takes: {projection: ticket, at: triaged, to: [closed]}
+    takes: {materialization: ticket, at: triaged, to: [closed]}
     pool: 2
     out: flow.tickets-closed
     affects: [goal.none-open]

@@ -67,7 +67,7 @@ What the owner said (and nothing more about anyone else's system):
   first corpus.
 
 **The frame.** In ergostat's words a knowledge base is work: change in the world over time (what is known, and how
-well), seen as stocks and flows. The sources, notes, claims and questions are items the owner defines as projections
+well), seen as stocks and flows. The sources, notes, claims and questions are items the owner defines as materializations
 (invariant 1: ergostat ships no unit of work, so all of this would be the owner's model or a template, never
 built in). Sensors count and score items; controllers decide what to research, re-check, merge or retire; valves are
 the only way anything is written outside the record (a note to a wiki, a message in a channel). Agents fill those
@@ -98,12 +98,12 @@ roles at the lowest rung that does the work well, and the design should make eac
 
 ### 2.2 Notes on the shapes
 
-- **One object, one projection.** A claim is not a field of a note; the owner wants each claim tied to its primary
+- **One object, one materialization.** A claim is not a field of a note; the owner wants each claim tied to its primary
   sources, so the claim is the object and the note is where it is said. A note can carry many claims; a claim can be
   said in several notes (which is one signal of duplication).
 - **A vote is an event, not an item.** Votes fold into the note's or article's fields (`up: add`, `down: add`, and
   `voters: union`), so no vote is a stock of one (invariant 10: the event is kept as it was; the counts are a fold).
-- **Name clash to avoid.** `ergostat.claim` is a built-in projection already (SPEC §12, *Every claim is an item*: a
+- **Name clash to avoid.** `ergostat.claim` is a built-in materialization already (SPEC §12, *Every claim is an item*: a
   block's claims, checked and scored as trust). A knowledge base's claim needs another name in the model (`assertion`,
   `kb-claim`, or under a system's prefix). The idea overlaps usefully, though: ergostat already checks claims and keeps
   a trust measure per block and per rung. The knowledge base could reuse that measure for its own extractors.
@@ -111,11 +111,11 @@ roles at the lowest rung that does the work well, and the design should make eac
   program inferred (`similar_to`, a topic from clustering) are kept as different relations, the inferred one marked
   as inferred, so a later improvement to the inference rewrites nothing a person said.
 
-### 2.3 A sketch of three projections
+### 2.3 A sketch of three materializations
 
 ```yaml
-# sketch: the projections of a knowledge base; field names are invented for this sketch
-projections:
+# sketch: the materializations of a knowledge base; field names are invented for this sketch
+materializations:
   source:
     description: something that says something, as found
     query: type.startswith('kb.source.')
@@ -135,7 +135,7 @@ projections:
       ingested:  {when: type == 'kb.source.ingested', state: set('ingested'), fingerprint: data.minhash}
       extracted: {when: type == 'kb.source.extracted', state: set('extracted')}
 
-  assertion:                            # a claim; not "claim", which is ergostat's own projection
+  assertion:                            # a claim; not "claim", which is ergostat's own materialization
     description: one checkable statement, tied to its sources
     query: type.startswith('kb.assertion.')
     fields:
@@ -149,9 +149,9 @@ projections:
       up: {type: integer, fold: add}
       down: {type: integer, fold: add}
     relations:
-      evidence: {projection: source, from: kb.evidence.linked, facts: [stance, weight]}   # an association with facts
+      evidence: {materialization: source, from: kb.evidence.linked, facts: [stance, weight]}   # an association with facts
       in_note: note
-      contradicts: {projection: assertion, precedence: false}
+      contradicts: {materialization: assertion, precedence: false}
     events:
       made:      {when: type == 'kb.assertion.made', says: data.says, kind: data.kind, state: set('made')}
       verified:  {when: type == 'kb.assertion.verified', verified_at: time, state: set('supported')}
@@ -170,8 +170,8 @@ projections:
       topic: text
       best_score: number                # the retrieval score of the best match (BM25)
     relations:
-      answered_by: {projection: [note, article], precedence: false}
-      same_as: {projection: question, precedence: false}
+      answered_by: {materialization: [note, article], precedence: false}
+      same_as: {materialization: question, precedence: false}
     final: [accepted, unanswerable]
 ```
 
@@ -198,7 +198,7 @@ projections:
            [merge proposals] ──merge──▶ (notes merged)        [articles stale] ──revise / retire──▶ (retired)
 ```
 
-Every box is a **count across objects** (items of a projection in a state, or matching a condition), never a stock
+Every box is a **count across objects** (items of a materialization in a state, or matching a condition), never a stock
 of one object. The stocks of one object's quantities (a note's votes) are fields of the item and become aggregates
 (sums, shares, percentiles) before they are stocks.
 
@@ -219,7 +219,7 @@ of one object. The stocks of one object's quantities (a note's votes) are fields
 | empty ACH cells | `evidence-link` in `empty` (for open hypotheses) | cells |
 | articles stale | `article` whose `built_from` notes changed since it was written, or whose claims went stale | articles |
 | AI budget left today | ergostat's `budget` | USD |
-| research items open | the research projection's open items (whatever the owner names them) | items |
+| research items open | the research materialization's open items (whatever the owner names them) | items |
 
 ### 3.3 Flows
 
@@ -406,18 +406,18 @@ search.
 | **See the evidence behind a claim** | the claim's page lists its sources by stance and kind; each source opens; "why does it think this" goes from a field to the run that set it | item pages, relations with facts, `lineage` per field `set in` and the run's trace (SPEC §9, the trace) | nothing new for the record; a stance-grouped evidence table is a configured Table panel |
 | **Build a predictive model from claims** | claims of kind `number` or `behaviour` about entities become parameters or relations in a model; predictions are items scored by Brier | ergostat's own models have parameters with provenance (declared, estimated, not known), and modelling drafts structure from the record | a claim that becomes a parameter would carry its claim's id as its provenance: a link, not a copy |
 | **Review merge and trim proposals** | a short list in the Inbox, each with both candidates side by side and one choice each: keep A, keep B, keep both | the Inbox (decisions answerable on the page), `accept:` policies | proposals as decisions of the owner's model (they act only on the record, so `accept: all` could answer them by policy if the owner wants) |
-| **See coverage gaps** | a dashboard: questions unanswered by topic; empty ACH cells; topics by demand vs supply; claims stale and contested | dashboards of panels with model queries (`projection question \| states`, `items \| where`), goals with `per:` | the divergence and entropy measures as the owner's auxiliaries computed by a program, or as model-query aggregates if those grow to it |
+| **See coverage gaps** | a dashboard: questions unanswered by topic; empty ACH cells; topics by demand vs supply; claims stale and contested | dashboards of panels with model queries (`materialization question \| states`, `items \| where`), goals with `per:` | the divergence and entropy measures as the owner's auxiliaries computed by a program, or as model-query aggregates if those grow to it |
 | **Show value to a manager** | one page: answer rate, time to answer, repeat incidents that a note covered, minutes saved (estimated), AI dollars, cost per useful note; with its history | dashboards; the page designer can draft one from a question (`!!make`); history and time travel | a monthly report, written by AI once a month from the numbers (metered) |
 
 ### 6.2 The parts of ergostat each piece uses
 
 | Piece | Ergostat part | Where it is described |
 |---|---|---|
-| sources, notes, claims, questions, hypotheses, articles | projections with states, fields, folds, computed fields | SPEC §5a |
+| sources, notes, claims, questions, hypotheses, articles | materializations with states, fields, folds, computed fields | SPEC §5a |
 | sources ↔ claims, notes ↔ notes, questions ↔ answers | `relations:`; associations with facts (`from:`, `facts:`) for evidence links; `item('ID')` reads through a relation in a computed field | SPEC §5a, *Relations*; *A computed field that reads another item* |
 | the incident, ticket and chat corpus | collectors as daemons; webhooks through `intake: hooks:` | SPEC §5c; `ergostat/intake/` |
 | one event in, one event out (mark a claim due when its entity changes; open a research item for an empty cell) | `type: emit` blocks, on an event, a taken item, or a goal's miss | SPEC §9.3, *Saying an event* |
-| counted stocks and goals per item and per group | `sensor: {projection, state}`, `measure: oldest`, `per: item`, `per: parent` | SPEC §8 |
+| counted stocks and goals per item and per group | `sensor: {materialization, state}`, `measure: oldest`, `per: item`, `per: parent` | SPEC §8 |
 | hysteresis on trimming | `onoff` with `until:`, a goal's `tolerance:` | docs/CONTROL-PATTERNS.md, *Hysteresis* |
 | adapting thresholds, keeping champions, reopening on drift | `adapt:`, `champion:`, `drift:`, `anneal:` | docs/CONTROL-PATTERNS.md; SPEC §8, *Goal types* |
 | a queue of research items worked one at a time | `takes:` with a lease, `order:`, `to:` | SPEC §9.5 |
@@ -516,8 +516,8 @@ postmortem has those sections), finished by a person; matching by BM25; stalenes
 hard extraction of long threads only, under a small cap.
 
 ```yaml
-# sketch: design A; the collectors and the incident projection are assumed to exist as in examples/supervisor-sre
-projections:
+# sketch: design A; the collectors and the incident materialization are assumed to exist as in examples/supervisor-sre
+materializations:
   incident-note:
     description: one note per resolved incident, drafted from a template and finished by a person
     query: type.startswith('kb.note.')
@@ -529,7 +529,7 @@ projections:
       verified_at: time
     relations:
       incident: page                   # the incident it was written from
-      links: {projection: incident-note, precedence: false}
+      links: {materialization: incident-note, precedence: false}
 
 stocks:
   incidents-without-note:
@@ -537,10 +537,10 @@ stocks:
     sensor: {run: python3 kb/count_unnoted.py, every: 10m}    # resolved incidents with no note naming them
   questions-open:
     unit: questions
-    sensor: {projection: question, state: [asked, unanswered, researching]}
+    sensor: {materialization: question, state: [asked, unanswered, researching]}
   question-age:
     unit: hours
-    sensor: {projection: question, state: [asked, unanswered, researching], measure: oldest}
+    sensor: {materialization: question, state: [asked, unanswered, researching], measure: oldest}
 
 goals:
   every-incident-noted: {stock: incidents-without-note, hold: "<= 0", tolerance: 2}
@@ -557,7 +557,7 @@ blocks:
     type: program
     agent: kb-programs
     run: python3 kb/match.py
-    takes: {projection: question, at: asked, to: [matched, unanswered]}
+    takes: {materialization: question, at: asked, to: [matched, unanswered]}
   mark-due:                            # feedforward: a deploy of a service makes its notes due for a look
     type: emit
     on: {event: deploy.finished}
@@ -587,11 +587,11 @@ per useful note ≤ $0.25; the matching threshold adapted to hold false matches 
 sources the program found (no open web) and must cite each claim; synthesis by AI, only on flagged clusters.
 
 ```yaml
-# sketch: design B's control parts; the projections are as in section 2.3
+# sketch: design B's control parts; the materializations are as in section 2.3
 stocks:
   unanswered-by-topic:
     unit: questions
-    sensor: {projection: question, state: [unanswered, researching]}
+    sensor: {materialization: question, state: [unanswered, researching]}
   false-match-share:
     unit: share
     sensor: {run: python3 kb/false_matches.py --days 14, every: 1h}
@@ -600,7 +600,7 @@ goals:
   topics-answered:
     stock: unanswered-by-topic
     hold: "<= 3"
-    per: topic                         # each topic held apart: a field the question projection folds (SPEC §8)
+    per: topic                         # each topic held apart: a field the question materialization folds (SPEC §8)
   matching-honest:
     stock: false-match-share
     hold: "<= 0.10"
@@ -624,7 +624,7 @@ blocks:
     type: ai
     agent: kb-writer                   # kind: ai; its rung shown
     prompt: prompts/synthesise.md      # write from these notes only; cite each claim by note id
-    takes: {projection: cluster, at: wanted, to: [drafted]}
+    takes: {materialization: cluster, at: wanted, to: [drafted]}
     affects: goal.topics-answered
 budget: {daily: 1, max-cost: 0.2}
 ```
@@ -649,7 +649,7 @@ move the posterior); cells judged by a person, or by a small model on primary te
 
 ```yaml
 # sketch: design C; evidence links are an association with facts, folded from kb.cell.judged events
-projections:
+materializations:
   hypothesis:
     query: type.startswith('kb.hypothesis.')
     fields:
@@ -658,7 +658,7 @@ projections:
       log_odds: {type: number, fold: add}       # each judged cell adds its log likelihood ratio
     relations:
       for: question
-      evidence: {projection: [source, assertion], from: kb.cell.judged, facts: [stance, weight]}
+      evidence: {materialization: [source, assertion], from: kb.cell.judged, facts: [stance, weight]}
 
 stocks:
   valuable-empty-cells:
@@ -729,7 +729,7 @@ Ranked by how much each is worth for the least AI and the least building, for an
 
 Build design A as a model of the owner's, **with no AI**, on a copy of the SRE example's collectors:
 
-1. Three projections: `incident-note` (a note per resolved incident, from a template a program fills), `assertion`
+1. Three materializations: `incident-note` (a note per resolved incident, from a template a program fills), `assertion`
    (the claims in it, each with its source), and `question`.
 2. Two programs: one drafts a note when an incident resolves; one matches each question by BM25 over notes. Both
    standard-library Python.

@@ -8,7 +8,7 @@ Its nodes are model parts only, each ``kind.name`` as the model names it:
   ``inbox.main``, a goal's controller by the goal's name, a valve by the block that moves its flow);
 - ``block``: an agent, with its rung (``person``, ``ai``, ``narrow-ai``, ``decision``, ``program``, ``rule``) and the
   daemon ergostat runs for it (``daemon``: a collector's), if any;
-- ``goal``, ``projection`` and ``budget`` (a cap the model declares: ``budget.daily`` the model's own day budget, and a
+- ``goal``, ``materialization`` and ``budget`` (a cap the model declares: ``budget.daily`` the model's own day budget, and a
   template's caps, modelling's ``ai-daily`` and ``draft-budget``, with the blocks each covers);
 - ``daemon`` (a long-lived runner the model declares, ``daemons:``, with the blocks it serves) and ``system`` (a system
   the model declares, in itself and the systems it is within): parts for their readings only (the engine's state of a
@@ -17,16 +17,16 @@ Its nodes are model parts only, each ``kind.name`` as the model names it:
 Its edges, each of one kind: ``flow`` (a stock to its outflow, an inflow to its stock), ``information`` (what a flow or
 an auxiliary is driven by, with its sign; a parameter its equation names), ``signal`` (a stock or flow to its sensor,
 the sensor to the controller reading it, the controller to the valve it sets, the valve to its flow, a goal to its
-controller), ``fills`` (a block to the role it fills) and ``counts`` (a projection to the stock or flow it counts).
+controller), ``fills`` (a block to the role it fills) and ``counts`` (a materialization to the stock or flow it counts).
 
-What a view draws beside these (clouds, gaps, desired levels, shadows, summing junctions, a projection's states) is
+What a view draws beside these (clouds, gaps, desired levels, shadows, summing junctions, a materialization's states) is
 derived after the query, never selectable."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-NODE_KINDS = ("stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block", "goal", "projection",
+NODE_KINDS = ("stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block", "goal", "materialization",
               "budget", "daemon", "system")
 EDGE_KINDS = ("flow", "information", "signal", "fills", "counts")
 RUNG_WORDS = {"narrow": "narrow-ai", "narrow_ai": "narrow-ai"}
@@ -139,7 +139,7 @@ def build(model) -> ModelGraph:
     from ..spec.item_systems import OTHER, kind_systems
     where = kind_systems(sp) if sp is not None else {}
     for n in kinds:                       # (one nothing places, the Items page's "other": in no system, at the top)
-        g.add("projection", n, (lambda s: None if s == OTHER else s)((where.get(n) or {}).get("system")))
+        g.add("materialization", n, (lambda s: None if s == OTHER else s)((where.get(n) or {}).get("system")))
     for n, s in model.sensors.items():
         tgt = model.stocks.get(s.measures) or model.flows.get(s.measures)
         g.add("sensor", n, sys_of(tgt) if tgt is not None else sys_of(s), measures=s.measures, implied=s.implied,
@@ -194,15 +194,15 @@ def build(model) -> ModelGraph:
         for n, x in t.items():                        # fills: a block → the role it fills
             if x.agent:
                 g.link(f"block.{x.agent}", f"{kind}.{n}", "fills")
-    if sp is not None and kinds:                      # counts: a projection → what it counts
+    if sp is not None and kinds:                      # counts: a materialization → what it counts
         for s in sp.sensors():
             k = (s.items or {}).get("kind") if s.items else None
             if k and (m := at(s.of.name)):
-                g.link(f"projection.{k}", m, "counts")
+                g.link(f"materialization.{k}", m, "counts")
         for n, x in stocks.items():
             k = (getattr(x, "items", None) or {}).get("kind")      # (a stock's items: {kind, state}, as compiled)
             if k and (m := at(n)):
-                g.link(f"projection.{k}", m, "counts")
+                g.link(f"materialization.{k}", m, "counts")
     for nid, x in g.nodes.items():
         g.chains[nid] = list(sp.chain(x.system)) if sp is not None and x.system else ([x.system] if x.system else [])
     return g

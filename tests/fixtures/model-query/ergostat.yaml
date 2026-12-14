@@ -6,7 +6,7 @@ systems:
   chirp:
     description: what arrives, waits, runs and stops
 
-projections:
+materializations:
   task:
     query: key.startswith('task/')
     fields:
@@ -33,13 +33,13 @@ stocks:
     system: chirp
     unit: tasks
     sensor:
-      projection: task
+      materialization: task
       state: pending
   tasks-running:
     system: chirp
     unit: tasks
     sensor:
-      projection: task
+      materialization: task
       state: running
 
 flows:
@@ -47,20 +47,20 @@ flows:
     system: chirp
     to: tasks-pending
     sensor:
-      projection: task
+      materialization: task
       entering: pending
   task-starts:
     system: chirp
     from: tasks-pending
     to: tasks-running
     sensor:
-      projection: task
+      materialization: task
       entering: running
   task-stops:
     system: chirp
     from: tasks-running
     sensor:
-      projection: task
+      materialization: task
       entering: stopped
 
 goals:

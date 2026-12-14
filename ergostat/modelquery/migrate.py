@@ -14,7 +14,7 @@ the doc's tables:
 | ``where kind = X and state = S`` (a rung, ``failing``, ``not internal`` ...) | ``Xs S`` (words after the noun) | 7.3 |
 | ``where kind = X and scope = S`` | ``Xs in S`` | 7.3, 7.6 |
 | ``where kind = X and`` a comparison or pattern | ``Xs \\| where …`` | 7.4 |
-| ``where kind = X and name = V`` (goal, projection, block, item, loop, budget, system) | ``X V`` (the singular) | 7.2 |
+| ``where kind = X and name = V`` (goal, materialization, block, item, loop, budget, system) | ``X V`` (the singular) | 7.2 |
 | ``where kind = X and name = V`` (any other kind, V a literal) | ``keep X.V`` | 7.5 |
 | ``X V \\| where kind = X \\| …`` (after the singular) | ``X V \\| …`` (its focus) | 16 |
 | ``where id = $V`` | ``keep $V`` | 7.5 |
@@ -33,7 +33,7 @@ A ``where`` on rows (after a converting step) is never touched: it keeps its mea
   its nine parts (the corpus found 5 saved tables that change so: tests/model_algebra/goldens/saved.json). Its
   ``where kind = …`` stays (an alias for good, D13);
 - the singular before a converting step that reads more than its focus (``goal X | events`` is the loop's cover,
-  ``projection P | events`` its parts' too: 4.3);
+  ``materialization P | events`` its parts' too: 4.3);
 - a condition with ``or``, brackets, or a quoted ``and``; a step the rules do not know.
 
 Neither the parser nor the evaluator is asked: this works on the text, step by step (a step is the text between
@@ -47,9 +47,9 @@ from dataclasses import dataclass, field
 
 KIND_NOUN = {"goal": "goals", "block": "blocks", "stock": "stocks", "flow": "flows", "sensor": "sensors",
              "valve": "valves", "controller": "controllers", "auxiliary": "auxiliaries", "parameter": "parameters",
-             "projection": "projections", "system": "systems", "budget": "budgets", "daemon": "daemons"}
+             "materialization": "materializations", "system": "systems", "budget": "budgets", "daemon": "daemons"}
 NOUN_KIND = {v: k for k, v in KIND_NOUN.items()}
-SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system")
+SINGULAR = ("goal", "materialization", "block", "item", "loop", "budget", "system")
 STATES = ("met", "correcting", "stuck", "unmeasured")               # a goal's state words (7.3)
 RUNGS = ("person", "ai", "narrow-ai", "decision", "program", "rule")  # a block's rung words
 READINGS = ("internal", "inferred", "failing", "daemon", "alarm", "quiet", "ran", "drawn")   # yes-or-no readings
@@ -63,14 +63,14 @@ EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessi
           # (section 21's converting steps: a where after them tests their rows, never parts)
           "count", "rate", "sum", "mean", "min", "max", "p50", "p90", "say")
 DRAWINGS = ("dynamics", "control", "process", "blocks", "diagram")
-SELECTING = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop")
+SELECTING = ("connecting", "path", "around", "goal", "loop", "item", "about", "materialization", "budget", "keep", "drop")
 # what a singular hands its focus to (7.2, 20.2): a one-row answer or a reading, and the converting steps that read
 # only the focus. Any other converting step reads the whole submodel's cover (a goal's events are its loop's: 4.3).
 FOCUS_SHAPES = ("document", "series")
 FOCUS_STEPS = {
     "goal": ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals", "progress"),
     "block": ("runs", "sessions", "made", "compared", "definition", "events"),
-    "projection": ("items", "states", "moves", "fields", "kinds", "counted"),
+    "materialization": ("items", "states", "moves", "fields", "kinds", "counted"),
 }
 LEFT_FOCUS = "left: a singular here would answer its whole submodel, not the one part (7.2; the corpus's saved tables)"
 

@@ -4,7 +4,7 @@
   {
    "name": "factory",
    "files": {
-    "ergostat.yaml": "name: routes\ninclude: [factory.yaml, intake.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  qa: {within: factory, description: checks the work}\n  delivery: {within: factory, description: ships it}\nprojections:\n  ticket: {fields: {state: {values: [new, shipped]}}, system: intake}\n  note: {fields: {state: {values: [open]}}, system: qa}\n  report: {query: \"glob(key, 'report/*')\", fields: {state: {values: [sent]}}, system: delivery}\n  run: {query: \"glob(key, 'run/*')\", fields: {state: {values: [going]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {projection: ticket, state: new}}\n  shipped: {system: delivery, unit: tickets, sensor: {projection: ticket, state: shipped}}\n  notes-open: {system: qa, unit: notes, sensor: {projection: note, state: open}}\n  reports-sent: {unit: reports, sensor: {projection: report, state: sent}}\n  runs: {unit: runs, sensor: {projection: run, state: going}}\nflows:\n  take-in: {system: intake, to: arrived}\ngoals:\n  full: {system: intake, stock: arrived, hold: \"<= 50\"}\nblocks:\n  gate: {system: intake, type: program, run: echo 1, in: goal.full, out: flow.take-in, agent: ops}\nagents:\n  ops: {kind: program}\ndashboards:\n  weekly:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.runs | as series\"}}\n",
+    "ergostat.yaml": "name: routes\ninclude: [factory.yaml, intake.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  qa: {within: factory, description: checks the work}\n  delivery: {within: factory, description: ships it}\nmaterializations:\n  ticket: {fields: {state: {values: [new, shipped]}}, system: intake}\n  note: {fields: {state: {values: [open]}}, system: qa}\n  report: {query: \"glob(key, 'report/*')\", fields: {state: {values: [sent]}}, system: delivery}\n  run: {query: \"glob(key, 'run/*')\", fields: {state: {values: [going]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {materialization: ticket, state: new}}\n  shipped: {system: delivery, unit: tickets, sensor: {materialization: ticket, state: shipped}}\n  notes-open: {system: qa, unit: notes, sensor: {materialization: note, state: open}}\n  reports-sent: {unit: reports, sensor: {materialization: report, state: sent}}\n  runs: {unit: runs, sensor: {materialization: run, state: going}}\nflows:\n  take-in: {system: intake, to: arrived}\ngoals:\n  full: {system: intake, stock: arrived, hold: \"<= 50\"}\nblocks:\n  gate: {system: intake, type: program, run: echo 1, in: goal.full, out: flow.take-in, agent: ops}\nagents:\n  ops: {kind: program}\ndashboards:\n  weekly:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.runs | as series\"}}\n",
     "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  board:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.shipped | as series\"}}\n  overview:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.arrived | as series\"}}\n",
     "intake.yaml": "defaults:\n  system: intake\ndashboards:\n  ticket:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.arrived | as series\"}}\n"
    },
@@ -103,10 +103,10 @@
      "/factory/qa/note",
      {
       "scope": "qa",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "note"
      },
-     "a projection's list in a nested system"
+     "a materialization's list in a nested system"
     ],
     [
      "/factory/qa/note/7",
@@ -121,7 +121,7 @@
     [
      "/factory/note",
      null,
-     "a projection that does not cross: the shorter address is absent"
+     "a materialization that does not cross: the shorter address is absent"
     ],
     [
      "/factory/note/7",
@@ -153,7 +153,7 @@
      "/factory/delivery/ticket",
      {
       "scope": "delivery",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket",
       "redirect": "/factory/ticket"
      },
@@ -165,9 +165,9 @@
       "scope": "intake",
       "kind": "dashboard",
       "name": "intake.ticket",
-      "projection": "ticket"
+      "materialization": "ticket"
      },
-     "dashboards before projections: the model's dashboard is the projection's list there"
+     "dashboards before materializations: the model's dashboard is the materialization's list there"
     ],
     [
      "/factory/delivery/report/r/9",
@@ -194,10 +194,10 @@
      "/run",
      {
       "scope": "",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "run"
      },
-     "a top-level projection"
+     "a top-level materialization"
     ],
     [
      "/factory/board",
@@ -300,7 +300,7 @@
    "href": [
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket"
      },
      null,
@@ -308,7 +308,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket"
      },
      "intake",
@@ -316,7 +316,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "note"
      },
      null,
@@ -324,7 +324,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "note"
      },
      "intake",
@@ -332,7 +332,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "run"
      },
      null,
@@ -340,7 +340,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "report"
      },
      "delivery",
@@ -358,7 +358,7 @@
      {
       "kind": "item",
       "id": "factory/qa/note/7",
-      "projection": "note"
+      "materialization": "note"
      },
      null,
      "/factory/qa/note/7"
@@ -474,7 +474,7 @@
   {
    "name": "order",
    "files": {
-    "ergostat.yaml": "name: order\ninclude: [factory.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  ticket: {within: factory, description: a subsystem named as a projection}\n  work: {within: factory, description: named as a top-level projection}\nprojections:\n  ticket: {fields: {state: {values: [new]}}, system: intake}\n  work: {query: \"glob(key, 'work/*')\", fields: {state: {values: [a]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {projection: ticket, state: new}}\n  seen: {unit: tickets, sensor: {projection: ticket, state: new}}\n  doing: {unit: things, sensor: {projection: work, state: a}}\n  held: {system: work, unit: things, sensor: {manual: true}}\nflows:\n  pull: {system: intake, from: doing, to: arrived}\n",
+    "ergostat.yaml": "name: order\ninclude: [factory.yaml]\nsystems:\n  factory: {description: makes things}\n  intake: {within: factory, description: takes work in}\n  ticket: {within: factory, description: a subsystem named as a materialization}\n  work: {within: factory, description: named as a top-level materialization}\nmaterializations:\n  ticket: {fields: {state: {values: [new]}}, system: intake}\n  work: {query: \"glob(key, 'work/*')\", fields: {state: {values: [a]}}}\nstocks:\n  arrived: {system: intake, unit: tickets, sensor: {materialization: ticket, state: new}}\n  seen: {unit: tickets, sensor: {materialization: ticket, state: new}}\n  doing: {unit: things, sensor: {materialization: work, state: a}}\n  held: {system: work, unit: things, sensor: {manual: true}}\nflows:\n  pull: {system: intake, from: doing, to: arrived}\n",
     "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  intake-board:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.arrived | as series\"}}\n"
    },
    "resolve": [
@@ -485,7 +485,7 @@
       "kind": "system",
       "name": "ticket"
      },
-     "3 before 4: a subsystem before a projection"
+     "3 before 4: a subsystem before a materialization"
     ],
     [
      "/factory/ticket/1",
@@ -496,10 +496,10 @@
      "/ticket",
      {
       "scope": "",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket"
      },
-     "the shadowed projection, at the top-most scope where its name is free"
+     "the shadowed materialization, at the top-most scope where its name is free"
     ],
     [
      "/factory/intake/ticket/1",
@@ -519,22 +519,22 @@
       "kind": "system",
       "name": "work"
      },
-     "a subsystem named as a top-level projection"
+     "a subsystem named as a top-level materialization"
     ],
     [
      "/work",
      {
       "scope": "",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "work"
      },
-     "the projection where it is defined"
+     "the materialization where it is defined"
     ],
     [
      "/factory/intake/work",
      {
       "scope": "intake",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "work",
       "redirect": "/work"
      },
@@ -562,7 +562,7 @@
    "href": [
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket"
      },
      null,
@@ -570,7 +570,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket"
      },
      "intake",
@@ -578,7 +578,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "ticket"
      },
      "factory",
@@ -594,7 +594,7 @@
     ],
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "work"
      },
      "intake",
@@ -618,7 +618,7 @@
       "ticket"
      ],
      [
-      "projection",
+      "materialization",
       "ticket"
      ]
     ],
@@ -630,7 +630,7 @@
       "work"
      ],
      [
-      "projection",
+      "materialization",
       "work"
      ]
     ]
@@ -691,7 +691,7 @@
   {
    "name": "unreachable",
    "files": {
-    "ergostat.yaml": "name: unreachable\ninclude: [factory.yaml]\nsystems:\n  factory: {}\n  review: {within: factory}\n  goals: {within: factory}\n  api: {}\nprojections:\n  query: {query: \"glob(key, 'ev/*')\", fields: {state: {values: [a]}}}\n  static: {query: \"glob(key, 'st/*')\", fields: {state: {values: [a]}}}\nstocks:\n  seen: {unit: events, sensor: {projection: query, state: a}}\n  waiting: {system: review, unit: things, sensor: {manual: true}}\n",
+    "ergostat.yaml": "name: unreachable\ninclude: [factory.yaml]\nsystems:\n  factory: {}\n  review: {within: factory}\n  goals: {within: factory}\n  api: {}\nmaterializations:\n  query: {query: \"glob(key, 'ev/*')\", fields: {state: {values: [a]}}}\n  static: {query: \"glob(key, 'st/*')\", fields: {state: {values: [a]}}}\nstocks:\n  seen: {unit: events, sensor: {materialization: query, state: a}}\n  waiting: {system: review, unit: things, sensor: {manual: true}}\n",
     "factory.yaml": "defaults:\n  system: factory\ndashboards:\n  review:\n    panels:\n      - {panel: time-chart, query: {model: \"all | keep stock.waiting | as series\"}}\n"
    },
    "resolve": [
@@ -731,7 +731,7 @@
    "href": [
     [
      {
-      "kind": "projection",
+      "kind": "materialization",
       "name": "query"
      },
      null,
@@ -753,11 +753,11 @@
      "api"
     ],
     [
-     "projection",
+     "materialization",
      "query"
     ],
     [
-     "projection",
+     "materialization",
      "static"
     ]
    ]
@@ -765,7 +765,7 @@
   {
    "name": "keyed",
    "files": {
-    "ergostat.yaml": "name: keyed\nsystems:\n  cloud: {description: runs instances}\nprojections:\n  instance:\n    system: cloud\n    query: data.source == 'ec2'\n    key: [account, region, instance_id]\n    fields:\n      account: text\n      region: text\n      instance_id: text\n      state: {values: [running, stopped]}\n    events:\n      change:\n        when: \"true\"\n        account: data.account\n        region: data.region\n        instance_id: data.id\n        state: data.state\n  ticket: {query: \"glob(key, 'ticket/*')\", fields: {state: {values: [new, done]}}}\n"
+    "ergostat.yaml": "name: keyed\nsystems:\n  cloud: {description: runs instances}\nmaterializations:\n  instance:\n    system: cloud\n    query: data.source == 'ec2'\n    key: [account, region, instance_id]\n    fields:\n      account: text\n      region: text\n      instance_id: text\n      state: {values: [running, stopped]}\n    events:\n      change:\n        when: \"true\"\n        account: data.account\n        region: data.region\n        instance_id: data.id\n        state: data.state\n  ticket: {query: \"glob(key, 'ticket/*')\", fields: {state: {values: [new, done]}}}\n"
    },
    "resolve": [
     [
@@ -776,16 +776,16 @@
       "name": "instance",
       "id": "acct-1/us-east-1/i-0abc"
      },
-     "a keyed projection's item: its key's parts are the address, its id unchanged"
+     "a keyed materialization's item: its key's parts are the address, its id unchanged"
     ],
     [
      "/cloud/instance",
      {
       "scope": "cloud",
-      "kind": "projection",
+      "kind": "materialization",
       "name": "instance"
      },
-     "the keyed projection"
+     "the keyed materialization"
     ],
     [
      "/ticket/4",
@@ -803,7 +803,7 @@
      {
       "kind": "item",
       "id": "acct-1/us-east-1/i-0abc",
-      "projection": "instance"
+      "materialization": "instance"
      },
      null,
      "/cloud/instance/acct-1/us-east-1/i-0abc"

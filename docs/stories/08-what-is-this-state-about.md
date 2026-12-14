@@ -51,9 +51,9 @@ For modelling agents (`ergostat help stories 8`). What the panel reads, so a str
   relation (`relations: {incident: thread}`). The cause is then one hop, read from the item's own fold, and it
   survives events that fall out of the record's window. Without it the panel follows the event's data and
   `causedby` (below), slower and bounded.
-- **Each projection says its items in words**: `name:` over a field that reads as a title or summary (a thread's
+- **Each materialization says its items in words**: `name:` over a field that reads as a title or summary (a thread's
   `first_message`, folded `first`; an incident's `title`), never an id; with none, it is inferred (G2 below).
-- **Ids held as the other projection's key** (`thread: T-881`, not a URL or a channel-qualified string), so a value
+- **Ids held as the other materialization's key** (`thread: T-881`, not a URL or a channel-qualified string), so a value
   in an event's data is found as an item (story 6: a field naming another object holds that object's id).
 - **Who, as a field**: a thread's `started_by`, an incident's `owner`, folded from the events (a person's id or
   name); else the panel says the writer and its rung (invariant 4).
@@ -107,7 +107,7 @@ quiet line instead: "quiet since 09:40, set by classify-team: no thread in 40 mi
 | Box | Component | Query | Options | Exists? |
 |---|---|---|---|---|
 | 0 title | panel `says:` | `["{state} since {when\|clock}"]` from 0a's first row (hop 0) | title replaced by its words | yes (`says`) |
-| 0a the cause, a line a hop | C1 Table, `quiet`, `size: full` | `all \| item $item \| items \| where matters \| cause of state within 3 \| show when, how, projection, said, about, who, item \| first 4 \| as table` | columns `when` (`clock`), one `text` column `{how} {projection} "{said}" {about} {who}` (`flex`), `item` (`link to item`, drawn as the line's link); no heads | **G1** `cause of`, **G2** `said`, **G3** `matters`; heads titled "": **check** |
+| 0a the cause, a line a hop | C1 Table, `quiet`, `size: full` | `all \| item $item \| items \| where matters \| cause of state within 3 \| show when, how, materialization, said, about, who, item \| first 4 \| as table` | columns `when` (`clock`), one `text` column `{how} {materialization} "{said}" {about} {who}` (`flex`), `item` (`link to item`, drawn as the line's link); no heads | **G1** `cause of`, **G2** `said`, **G3** `matters`; heads titled "": **check** |
 | 0b more | C1 Table, `quiet`, the same answer's rows past 4 | the same query, `first 10`, rows 5 on | one line: "{#rows} more: ..." as `says:`, folded | G1 |
 | 1a, 1b, 2 to 7 | as story 7 | as story 7 | as story 7 | yes |
 
@@ -127,14 +127,14 @@ thing reached, walking back from the event that last set FIELD (lineage's `event
 - hop 0: that event: `when`, `how` ("moved to incident by"), `who` (its writer and rung; its run's block);
 - hop 1: the items that event reaches, in this order: a relation field it set with the state (the reason carried,
   above: read from the fold, no lookup); a value in its data, at a path its kind's handler reads, that is another
-  projection's key (`data.thread` is `thread/T-881`: one item-index lookup a value); its `causedby` chain (as
+  materialization's key (`data.thread` is `thread/T-881`: one item-index lookup a value); its `causedby` chain (as
   `causes`: through a run's start and events about no item, not counted as hops, said in `how`: "by classify-team
   (narrow AI), from a message in");
 - hops 2 and 3: from each item reached, its relations both ways (`relations`) and, when it is not finished, its
   newest event (`how`: "its latest message"), never its whole history;
 - columns: `hop`, `when` (the event's time, else the item's first), `how` (the words of the link: a relation's
-  name, "names", "caused", "latest"), `item`, `projection`, `state`, `said` (G2), `about` (its representative fields,
-  story 6's `its fields`, a line: "sev2 · opened 14:05 · owner j.mendes"), `who` (its `by` field when its projection
+  name, "names", "caused", "latest"), `item`, `materialization`, `state`, `said` (G2), `about` (its representative fields,
+  story 6's `its fields`, a line: "sev2 · opened 14:05 · owner j.mendes"), `who` (its `by` field when its materialization
   says one, else its writer and rung), `way` (carried, named, caused, related);
 - sorted by hop, then carried before named before caused, then newest; at most 10 items a hop, 50 lookups in all,
   said in the answer's notes when cut. The same item reached twice is one row, at its first hop.
@@ -144,14 +144,14 @@ added; `causes` and `caused` are unchanged. An alternative spelling the owner ma
 
 **G2, `said`: an item in its own words**, a column of every row naming an item (`items`, `relations`, `causes`,
 `caused`, `neighbours`, `made`'s `title`, `cause of`). Its `name:` when that reads as words (not its key); else
-inferred: the field of its projection whose values are text (letters and spaces, 12 to 300 characters typical),
+inferred: the field of its materialization whose values are text (letters and spaces, 12 to 300 characters typical),
 distinct in at least 90% of its items, set by its first event and rarely changed after (lineage's `changes` 0 in
 most), in its index's per-field statistics (as story 6's G1 reads them); else its key. Said as inferred in the
 answer's notes and on its column (invariant 11), with "declare `name:` to choose". A thread's is its
 `first_message`; an incident's its `title`; a team's (its key is its words) its name.
 
 **G3, `matters`: a state worth explaining**, a column of `items` (true or false), for `where matters` and the
-panel's `quiet`. True when its state is in its projection's declared `matters:` (question 2), or a `lost:` state, or
+panel's `quiet`. True when its state is in its materialization's declared `matters:` (question 2), or a `lost:` state, or
 an alarm on it is raised; inferred when nothing is declared: a state its items spend under 10% of their time in
 (`states`' stays), not its first state, entered in the window. A team in `incident` matters (rare); `quiet` does not
 (most of its time).
@@ -162,7 +162,7 @@ The panel walks to the cause; a model can put it next to the state, so the walk 
 and holds after the message event leaves the window:
 
 ```yaml
-projections:
+materializations:
   team:
     key: [team]
     fields:
@@ -184,14 +184,14 @@ projections:
 ```
 
 **How modelling2 could propose it** (a drafted change, through the judge and the Inbox as its others are): for each
-kind of event that moves a projection's state into a value, look at the paths of that kind's data whose values are
-contained in another projection's key values (the containment test it already runs for relations, SPEC section 12e2),
+kind of event that moves a materialization's state into a value, look at the paths of that kind's data whose values are
+contained in another materialization's key values (the containment test it already runs for relations, SPEC section 12e2),
 and that are present on most events moving into that state and rarely on others. Each is drafted as a field set with
-the state (named for the other projection: `thread`), and its relation, stamped `# inferred`. The draft says why in
+the state (named for the other materialization: `thread`), and its relation, stamped `# inferred`. The draft says why in
 the Inbox: "92% of the events that move a team into incident carry a thread's key; carry it with the state so the
 team's page can say what the incident is about."
 
-**How a projection says its words**: `name:` already is the declaration (an expression over its fields, display
+**How a materialization says its words**: `name:` already is the declaration (an expression over its fields, display
 only). modelling2 drafts one where it has none, from G2's test: `name: first_message` on `thread` (with
 `first_message: {fold: first}`), `name: title` on `incident`. Until it is written, G2 infers it at query time.
 
@@ -209,7 +209,7 @@ only). modelling2 drafts one where it has none, from G2's test: `name: first_mes
    "state quiet, entered 09:40" says enough), or one quiet line: "quiet since 09:40, set by classify-team: no thread
    in 40 minutes". Recommended: nothing; the line only for a state that matters.
 2. **What makes a state matter?** Inferred only (a state its items spend under 10% of their time in, a `lost:` one,
-   or an alarm raised), or also declared on the projection: `matters: [incident]`? The inference would also flag a
+   or an alarm raised), or also declared on the materialization: `matters: [incident]`? The inference would also flag a
    ticket in a rare but dull state (`on-hold`), and would miss a common state that matters (a team busy every
    afternoon). Recommended: both, the declaration winning, as `show:` and its inference do.
 3. **The words of an item: `name:` or a new key?** `name:` is what the page calls an item (its heading). A thread
@@ -220,8 +220,8 @@ only). modelling2 drafts one where it has none, from G2's test: `name: first_mes
    threads would show one and say "4 more". Or should the incident's newest activity always be its own line, as the
    thread's latest message is in the mockup?
 5. **Carry the reason: modelling2 drafts it, or the panel's walk is enough?** The field is quicker to read and
-   survives the record's window, but it is one more field on every projection with a state that matters. Should
+   survives the record's window, but it is one more field on every materialization with a state that matters. Should
    modelling2 draft it (waiting in the Inbox, or written under `accept: all`), or only say it as a suggestion on the
-   projection's page?
+   materialization's page?
 6. **The step's name:** `cause of state within 3`, or `why state within 3`? (`why` already is a column of `items`:
    why an item is not done.)

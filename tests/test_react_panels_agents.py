@@ -104,11 +104,11 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     ids = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('data-panel'))")
     # Now, History and what it made (story 14) each on the page; where each sits is the solver's
     assert {"agent", "now", "its-runs", "what-it-made"} <= set(ids), ids
-    pg.locator("[data-panel=what-it-made-by-projection] .group-head", has_text="ticket").wait_for(timeout=WAIT)
+    pg.locator("[data-panel=what-it-made-by-materialization] .group-head", has_text="ticket").wait_for(timeout=WAIT)
     head = pg.locator("[data-panel=agent]")
     head.locator(".general-fields").wait_for(timeout=WAIT)
     assert "rung" in head.inner_text() and "program" in head.inner_text()     # its rung, always (invariant 4)
-    summary = pg.locator("[data-panel=summary] [data-field=projection]")        # its object's: a document of its row
+    summary = pg.locator("[data-panel=summary] [data-field=materialization]")        # its object's: a document of its row
     summary.wait_for(timeout=WAIT)
     assert "ergostat.agent" in summary.inner_text()
     pg.locator("[data-panel=fields]").wait_for(timeout=WAIT)

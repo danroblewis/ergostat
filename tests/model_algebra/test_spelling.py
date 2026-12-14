@@ -14,7 +14,7 @@ REWRITES = [
     ("all | where kind = goal and state in (stuck, correcting) | show name | as table",
      "all | goals stuck, correcting | show name | as table"),
     ("all | where kind = block and rung = ai and failing | as table", "all | blocks ai failing | as table"),
-    ("all | where kind = projection and not internal | as table", "all | projections not internal | as table"),
+    ("all | where kind = materialization and not internal | as table", "all | materializations not internal | as table"),
     ("all | where kind = block and scope = $system | as table", "all | blocks in $system | as table"),
     ("all | where kind = block and daemon | sort name | as table", "all | blocks daemon | sort name | as table"),
     ("all | where kind = block and exception ~ 'behind*' | as table",
@@ -38,14 +38,14 @@ REWRITES = [
     # left: a singular before as table would answer its whole submodel (the corpus's 5 saved tables)
     ("all | where kind = goal and name = events-explained | as table",
      "all | where kind = goal and name = events-explained | as table"),
-    ("all | where kind = projection and name = $projection | show name | as table",
-     "all | where kind = projection and name = $projection | show name | as table"),
+    ("all | where kind = materialization and name = $materialization | show name | as table",
+     "all | where kind = materialization and name = $materialization | show name | as table"),
     ("all | where kind = goal and name = x | events | as log", "all | where kind = goal and name = x | events | as log"),
     ("all | where kind = goal and name = x | as control", "all | where kind = goal and name = x | as control"),
     # a where on rows stays
-    ("all | projection task | items | where kind = goal | as table", "all | projection task | items | where kind = goal | as table"),
-    ("all | projection task | items | where state = running | as table",
-     "all | projection task | items | where state = running | as table"),
+    ("all | materialization task | items | where kind = goal | as table", "all | materialization task | items | where kind = goal | as table"),
+    ("all | materialization task | items | where state = running | as table",
+     "all | materialization task | items | where state = running | as table"),
 ]
 
 

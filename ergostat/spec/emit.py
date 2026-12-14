@@ -1,7 +1,7 @@
-"""What a projection publishes from its own objects (SPEC §5a, *Emitted events*): ``emit:`` under a projection.
+"""What a materialization publishes from its own objects (SPEC §5a, *Emitted events*): ``emit:`` under a materialization.
 
 ```yaml
-projections:
+materializations:
   instance:
     fields:
       state: {values: [pending, running, stopping, stopped]}
@@ -13,16 +13,16 @@ projections:
 
 - **Per object, per change.** After each event is folded into an object, each entry's value is worked out again over
   the object's fields (``key`` its key, ``state`` its state; never the event) and compared with what it was before
-  the event: a ``transitions`` entry publishes ``<projection>.<field>-changed`` when the field's value changed; a
-  condition publishes ``<projection>.<name>`` when it became true and ``<projection>.<name>-cleared`` when it stopped
+  the event: a ``transitions`` entry publishes ``<materialization>.<field>-changed`` when the field's value changed; a
+  condition publishes ``<materialization>.<name>`` when it became true and ``<materialization>.<name>-cleared`` when it stopped
   (null, or an expression that raises, is not true). Edge-triggered: nothing while it stays as it was.
 - **Live only.** The item index (``itemindex.py``) writes what an event makes it publish into its outbox (``emits``) in
   the transaction that folds the event, for events past its mark (``emit_from``: the record's last ``seq`` when the
   index was made, so a rebuild, after the definition changed, publishes nothing for the past); the engine
-  (``Emitter.look``, woken by the write) records them. Each one's id is made from (projection, version, object,
+  (``Emitter.look``, woken by the write) records them. Each one's id is made from (materialization, version, object,
   entry, causing event), so a crash and a replay never records it twice.
-- **Inferred.** Its envelope's ``source`` is ``projection:NAME``: what says it was inferred, not observed
-  (invariant 11). No projection reads such events unless its ``query:`` names that source (``ItemKind.reads``)."""
+- **Inferred.** Its envelope's ``source`` is ``materialization:NAME``: what says it was inferred, not observed
+  (invariant 11). No materialization reads such events unless its ``query:`` names that source (``ItemKind.reads``)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ import json
 import re
 from dataclasses import dataclass
 
-SOURCE = "projection:"           # an emitted event's source: projection:NAME
+SOURCE = "materialization:"           # an emitted event's source: materialization:NAME
 TRANSITIONS = "transitions"
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 DRAIN = 1000                     # emitted events recorded per look (the rest at the next)
@@ -47,23 +47,23 @@ class Entry:
     value: object = None             # handlers.Value: the condition
     reads: tuple = ()                # the fields the condition reads
 
-    def types(self, projection: str) -> list[str]:
+    def types(self, materialization: str) -> list[str]:
         if self.field is not None:
-            return [f"{projection}.{self.field}-changed"]
-        return [f"{projection}.{self.name}", f"{projection}.{self.name}-cleared"]
+            return [f"{materialization}.{self.field}-changed"]
+        return [f"{materialization}.{self.name}", f"{materialization}.{self.name}-cleared"]
 
     def spec(self):
         return (self.name, TRANSITIONS if self.field is not None else self.value.text)
 
 
 def emitted(e: dict) -> bool:
-    """Whether an event was published by a projection (its source ``projection:NAME``)."""
+    """Whether an event was published by a materialization (its source ``materialization:NAME``)."""
     s = e.get("source")
     return isinstance(s, str) and s.startswith(SOURCE)
 
 
 def types_of(kind) -> list[str]:
-    """Every type a projection emits."""
+    """Every type a materialization emits."""
     return [t for x in getattr(kind, "emit", None) or [] for t in x.types(kind.name)]
 
 
@@ -132,12 +132,12 @@ def compile_emit(c, m, what: str, declared: dict, states: list) -> list[Entry]:
 
 
 def check(c, kind, at) -> None:
-    """Two entries publishing one type, or a type the projection's own query would read (a loop), are errors."""
+    """Two entries publishing one type, or a type the materialization's own query would read (a loop), are errors."""
     seen: dict[str, str] = {}
     for x in kind.emit:
         for t in x.types(kind.name):
             if t in seen:
-                c.err(f"projection {kind.name}.emit.{x.name}: {t} is published by {seen[t]} too; rename one", at,
+                c.err(f"materialization {kind.name}.emit.{x.name}: {t} is published by {seen[t]} too; rename one", at,
                       "emit-collision")
             seen.setdefault(t, x.name)
     for t in seen:
@@ -147,7 +147,7 @@ def check(c, kind, at) -> None:
         except Exception:                                # noqa: BLE001 - a query that cannot read it does not
             loop = False
         if loop:
-            c.err(f"projection {kind.name}.emit: its query reads {t}, which it publishes itself: a loop (leave "
+            c.err(f"materialization {kind.name}.emit: its query reads {t}, which it publishes itself: a loop (leave "
                   f"source {SOURCE}{kind.name} out of its query)", at, "emit-loop")
             return
 
@@ -197,7 +197,7 @@ def changes(kind, before: dict, it, e: dict, version_: str) -> list[dict]:
             fields = it.fields if isinstance(it.fields, dict) else {}
             at = own_time(kind, e)
             at = at if isinstance(at, (int, float)) else e.get("time")
-            head = {"projection": kind.name, "id": it.id,
+            head = {"materialization": kind.name, "id": it.id,
                     "key": {f: fields.get(f) for f in kind.key} if kind.key else {},
                     "name": display_name(kind, it), "cause": {"id": e.get("id"), "time": at}, "version": version_}
         eid = hashlib.sha1(json.dumps([kind.name, version_, it.id, x.name, e.get("id")]).encode()).hexdigest()[:32]
@@ -257,7 +257,7 @@ class Emitter:
     def look(self) -> int:
         spec = self.e.spec
         names = {k.name for k in spec.items.values() if getattr(k, "emit", None)
-                 and self.e.own(f"projection.{k.name}", spec)}
+                 and self.e.own(f"materialization.{k.name}", spec)}
         if not names:
             return 0
         top = self.e.p.events.last_seq()
@@ -269,20 +269,20 @@ class Emitter:
             return 0
         try:
             n = drain(ix, self.e.p.events, names)
-        except Exception as e:                              # which projections' outboxes, for the engine's fault
-            e.projections = sorted(names)
+        except Exception as e:                              # which materializations' outboxes, for the engine's fault
+            e.materializations = sorted(names)
             raise
         self.top = -1 if n else top
         return n
 
 
 def drain(ix, events, names=None) -> int:
-    """The index's outbox recorded (``names``: only these projections'), and taken out of it: each event once, by
+    """The index's outbox recorded (``names``: only these materializations'), and taken out of it: each event once, by
     its id, however often this runs."""
     with ix.lock:
         only = sorted(names) if names is not None else []
-        where = f"where projection in ({','.join('?' * len(only))}) " if names is not None else ""
-        mine = ix.guard(lambda: ix.db.execute(f"select n, projection, ev from emits {where}order by n limit ?",
+        where = f"where materialization in ({','.join('?' * len(only))}) " if names is not None else ""
+        mine = ix.guard(lambda: ix.db.execute(f"select n, materialization, ev from emits {where}order by n limit ?",
                                               (*only, DRAIN)).fetchall())
         if not mine:
             return 0

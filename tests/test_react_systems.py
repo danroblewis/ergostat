@@ -1,6 +1,6 @@
-"""The page scoped by systems (SPEC §4f; docs/roadmap/systems-and-projections.md, steps 5 to 7): the System tree top
-left, the nav bar the chosen system's (its default dashboards, a bar, the projections it contains, an ancillary one
-greyer), every address read one segment at a time (a nested system's overview, a subsystem's projection and item), a
+"""The page scoped by systems (SPEC §4f; docs/roadmap/systems-and-materializations.md, steps 5 to 7): the System tree top
+left, the nav bar the chosen system's (its default dashboards, a bar, the materializations it contains, an ancillary one
+greyer), every address read one segment at a time (a nested system's overview, a subsystem's materialization and item), a
 deeper address redirected to the top-most, a system's Events only those behind what it contains, and a system's
 Overview edited in place saved into that system's file.
 
@@ -29,7 +29,7 @@ systems:
   intake: {within: factory, description: takes work in}
   qa: {within: factory, description: checks the work}
   delivery: {within: factory, description: ships it}
-projections:
+materializations:
   ticket:
     fields:
       state:
@@ -46,10 +46,10 @@ projections:
       state:
         values: [going]
 stocks:
-  arrived: {system: intake, unit: tickets, sensor: {projection: ticket, state: new}}
-  shipped: {system: delivery, unit: tickets, sensor: {projection: ticket, state: shipped}}
-  notes-open: {system: qa, unit: notes, sensor: {projection: note, state: open}}
-  runs: {unit: runs, sensor: {projection: run, state: going}}
+  arrived: {system: intake, unit: tickets, sensor: {materialization: ticket, state: new}}
+  shipped: {system: delivery, unit: tickets, sensor: {materialization: ticket, state: shipped}}
+  notes-open: {system: qa, unit: notes, sensor: {materialization: note, state: open}}
+  runs: {unit: runs, sensor: {materialization: run, state: going}}
 goals:
   few-notes: {system: qa, stock: notes-open, hold: "<= 5"}
   some-runs: {stock: runs, hold: "<= 9"}
@@ -111,7 +111,7 @@ def test_the_system_tree_navigates_and_the_nav_bar_is_the_chosen_systems(browser
 
 def test_choosing_another_system_keeps_the_page_when_it_has_one(browser, plant):
     """On a default page (Query, Goals, ...), choosing another system lands on the same page there; on a page
-    only one system has (a projection's list), on its Overview."""
+    only one system has (a materialization's list), on its Overview."""
     _, url = plant
     pg = opened(browser, url + "/query")
     tree = pg.locator(".system-menu .menu-btn")
@@ -127,7 +127,7 @@ def test_choosing_another_system_keeps_the_page_when_it_has_one(browser, plant):
     pg.close()
 
 
-def test_a_nested_systems_overview_and_its_ancillary_projection(browser, plant):
+def test_a_nested_systems_overview_and_its_ancillary_materialization(browser, plant):
     _, url = plant
     pg = opened(browser, url + "/factory/intake/overview")
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('intake')", timeout=WAIT)
@@ -141,18 +141,18 @@ def test_a_nested_systems_overview_and_its_ancillary_projection(browser, plant):
     ticket.wait_for(timeout=WAIT)
     assert "ancillary" in ticket.get_attribute("class") and ticket.get_attribute("title") == "defined in intake"
     assert pg.locator("#nav a", has_text="Note").count() == 0               # qa's own stays in qa
-    pg.locator("[data-panel='counts:projection.ticket']").wait_for(timeout=WAIT)   # its row on factory's Overview too
+    pg.locator("[data-panel='counts:materialization.ticket']").wait_for(timeout=WAIT)   # its row on factory's Overview too
     assert settled(pg) == []
     pg.close()
 
 
-def test_a_projection_and_its_item_in_a_subsystem_and_a_deeper_address_redirects(browser, plant):
+def test_a_materialization_and_its_item_in_a_subsystem_and_a_deeper_address_redirects(browser, plant):
     _, url = plant
     pg = opened(browser, url + "/factory/qa/note")
     pg.locator(".panel-kind-table:has(input[type=search]) table tbody tr", has_text="factory/qa/note/7").wait_for(timeout=WAIT)
     pg.close()
     pg = opened(browser, url + "/factory/qa/note/7")
-    assert heading(pg) == "note factory/qa/note/7"                         # its projection, then its key (story 4)
+    assert heading(pg) == "note factory/qa/note/7"                         # its materialization, then its key (story 4)
     pg.close()
     pg = opened(browser, url + "/factory/intake/ticket/1")                  # in factory too: its top-most address
     pg.wait_for_url(lambda u: u.endswith("/factory/ticket/1"), timeout=WAIT)

@@ -1,5 +1,5 @@
-"""An object's name on the page (SPEC §5a, *An object's name*): a projection's list shows each item's name with its key
-small, and the item's page names it in its head: its projection and key in the heading, its name under it (story 4's
+"""An object's name on the page (SPEC §5a, *An object's name*): a materialization's list shows each item's name with its key
+small, and the item's page names it in its head: its materialization and key in the heading, its name under it (story 4's
 item page, docs/stories/04-item-work-log.md)."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import pytest
 from ergostat import web
 from ergostat.web import server as ws
 
-from tests.test_projection_name import project, recorded
+from tests.test_materialization_name import project, recorded
 from tests.test_react_pages import WAIT, browser, heading, opened, settled  # noqa: F401  (browser: the module's fixture)
 
 pytestmark = pytest.mark.skipif(not (ws.STATIC / "app" / "index.html").is_file(), reason="the React page is not built")
@@ -40,7 +40,7 @@ def test_the_list_shows_the_name_and_the_key(site, browser):
 def test_the_item_page_is_titled_by_its_name(site, browser):
     pg = opened(browser, site + "/instance/eu/i-1")
     pg.wait_for_function("() => document.querySelector('#main [data-under]')?.textContent === 'web-1'", timeout=WAIT)
-    assert heading(pg) == "instance eu/i-1"                              # its projection, then its key (story 4)
+    assert heading(pg) == "instance eu/i-1"                              # its materialization, then its key (story 4)
     assert settled(pg) == []
     pg.close()
 

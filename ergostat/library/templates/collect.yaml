@@ -6,7 +6,7 @@ reading: |
   and other sensors count them. It never acts on what it reads.
   System dynamics: the inflow of whatever the source holds, into a stock: its own running total of items seen
   (`collected`), or a stock of yours (`into`), so that another template (or your own parts) drains it. A record
-  that names an event (`event-field`) moves its item to the state the projection's `events:` kind that takes it sets.
+  that names an event (`event-field`) moves its item to the state the materialization's `events:` kind that takes it sets.
 example: |
   uses:
     deploys:
@@ -18,10 +18,10 @@ example: |
         fields: [service, version, finished_at, status]
         poll: 5m
 params:
-  projection:
+  materialization:
     type: name
     default: ${name}
-    description: the projection; ids PROJECTION/<the record's id>, events PROJECTION.<event>
+    description: the materialization; ids MATERIALIZATION/<the record's id>, events MATERIALIZATION.<event>
   command:
     type: command
     stand-in: a made-up feed
@@ -38,7 +38,7 @@ params:
     description: the field of a record that names it
   event:
     default: arrived
-    description: the event a new record is (PROJECTION.arrived)
+    description: the event a new record is (MATERIALIZATION.arrived)
   event-field:
     default: event
     description: a record's field that names its event instead (answered, closed), when it has one
@@ -59,7 +59,7 @@ params:
   changes:
     type: bool
     default: false
-    description: record a record seen again with different fields, as PROJECTION.changed
+    description: record a record seen again with different fields, as MATERIALIZATION.changed
   poll:
     type: duration
     default: 1m
@@ -71,21 +71,21 @@ params:
   states:
     type: list
     default: [new]
-    description: the projection's states; a new item starts in the first
+    description: the materialization's states; a new item starts in the first
   events:
     type: map
-    description: "the projection's kinds of event, each with its when: and what it tells (closed: {when: \"type == 'PROJECTION.closed'\", '...': data, state: \"'closed'\"}); none given: every record's data folds in"
+    description: "the materialization's kinds of event, each with its when: and what it tells (closed: {when: \"type == 'MATERIALIZATION.closed'\", '...': data, state: \"'closed'\"}); none given: every record's data folds in"
   into:
     type: name
     description: a stock of yours (its whole name) the arrivals flow into, instead of the running total collected
-  declare-projection:
+  declare-materialization:
     type: bool
     default: true
-    description: false when the projection is declared elsewhere (by your parts, or another template)
-projections:
-  ${projection}:
-    if: ${declare-projection}
-    query: key.startswith('${projection}/')
+    description: false when the materialization is declared elsewhere (by your parts, or another template)
+materializations:
+  ${materialization}:
+    if: ${declare-materialization}
+    query: key.startswith('${materialization}/')
     description: what the collector ${name} saw
     fields:
       state: {values: "${states}"}
@@ -97,13 +97,13 @@ stocks:
     cumulative: true
     description: every item the collector has seen, a running total
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       every: 30s
 flows:
   arriving:
     to: ${into|collected}
     description: new items, as the collector sees them (per hour, over ten minutes)
     sensor:
-      run: ${lib} collect --name ${name} --projection ${projection} ${command:arg} ${url:arg} ${headers:arg} --id-field ${id-field:quote} --event ${event:quote} --event-field ${event-field:quote} ${cursor-field:arg} ${path:arg} ${fields:arg} ${changes:arg} ${mirror:arg} --position ${position:quote} --stand-in ${stand-in-rate} --window 600
+      run: ${lib} collect --name ${name} --materialization ${materialization} ${command:arg} ${url:arg} ${headers:arg} --id-field ${id-field:quote} --event ${event:quote} --event-field ${event-field:quote} ${cursor-field:arg} ${path:arg} ${fields:arg} ${changes:arg} ${mirror:arg} --position ${position:quote} --stand-in ${stand-in-rate} --window 600
       every: ${poll}
       averages: 10m

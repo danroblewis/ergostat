@@ -1,12 +1,12 @@
 """The ``associations`` step (story 9, docs/stories/09-how-do-my-kinds-of-things-relate.md; docs/proposals/associations.md):
-the projections a select step leaves as entities, and the associations between them, a row each, with their role in
+the materializations a select step leaves as entities, and the associations between them, a row each, with their role in
 words, their cardinality and the multiplicity at each end, their source, whether they were declared or inferred and
-how many links they hold now. ``as graph`` draws it as an entity-relationship diagram (S5: a node a projection, an edge
+how many links they hold now. ``as graph`` draws it as an entity-relationship diagram (S5: a node a materialization, an edge
 an association), ``as table`` as rows.
 
-Read from the model (each projection's ``relations:``, with ``role:``, ``cardinality:``, ``from:`` and ``inferred:``)
+Read from the model (each materialization's ``relations:``, with ``role:``, ``cardinality:``, ``from:`` and ``inferred:``)
 and the item index's kept counts (the SQL view ``association_counts``: one read for every association, never a count
-over its links), and each projection's items (``item_list``, one count a projection). Never the event record."""
+over its links), and each materialization's items (``item_list``, one count a materialization). Never the event record."""
 
 from __future__ import annotations
 
@@ -45,12 +45,12 @@ def source_words(k: str, r) -> str:
 
 def _objects(a, name: str) -> int | None:
     from .rows import _one_number
-    got = _one_number(a, "select count(*) from item_list where projection = :projection", {"projection": name})
+    got = _one_number(a, "select count(*) from item_list where materialization = :materialization", {"materialization": name})
     return None if got is None else int(got)
 
 
 def _counts(a) -> dict[tuple[str, str], dict]:
-    got = a.sql("select projection, relation, links, from_linked, to_linked, from_most, to_most "
+    got = a.sql("select materialization, relation, links, from_linked, to_linked, from_most, to_most "
                 "from association_counts", {})
     out = {}
     for p, r, links, fl, tl, fm, tm in (got[1] if got else []):
@@ -60,15 +60,15 @@ def _counts(a) -> dict[tuple[str, str], dict]:
 
 
 def associations(a, g, parts: set[str], at) -> Rows:
-    """A row an association with either end among the projections ``parts`` hold (its far end a stub when outside),
-    each once, declared from the projection whose ``relations:`` names it."""
+    """A row an association with either end among the materializations ``parts`` hold (its far end a stub when outside),
+    each once, declared from the materialization whose ``relations:`` names it."""
     cols = [col("from", role="link", cls=LITERAL), col("role", role="dim", cls=LITERAL), col("to", role="link", cls=LITERAL),
             col("inverse", cls=LITERAL), col("cardinality", role="dim", cls=COMPUTED), col("from end", cls=COMPUTED),
             col("to end", cls=COMPUTED), col("source", cls=LITERAL), col("declared", role="dim", cls=LITERAL),
             col("links", "number", "measure"), col("from linked", "number", "measure"),
             col("to linked", "number", "measure"), col("most", cls=COMPILED), col("relation", cls=LITERAL),
             col("system", role="dim", cls=LITERAL), col("link", cls=COMPUTED)]
-    kept = sorted({g.nodes[i].name for i in parts if g.nodes[i].kind == "projection"})
+    kept = sorted({g.nodes[i].name for i in parts if g.nodes[i].kind == "materialization"})
     items = getattr(a.spec, "items", None) or {} if a.spec is not None else {}
     if not kept:
         return Rows("associations", cols, [])
@@ -107,7 +107,7 @@ def associations(a, g, parts: set[str], at) -> Rows:
         if r.cardinality and not (c and links):          # (written, nothing counted yet: its letters say how many)
             left, right = r.cardinality.split(":")
             from_many, to_many = left != "1", right != "1"
-        node = g.nodes.get(f"projection.{name}")
+        node = g.nodes.get(f"materialization.{name}")
         rows.append({"from": name, "role": _words(r.role or r.name), "to": t, "inverse": _words(r.inverse),
                      "cardinality": card, "from end": _end(from_zero, from_many), "to end": _end(to_zero, to_many),
                      "source": source_words(name, r), "declared": "inferred" if r.inferred else "declared",
@@ -119,7 +119,7 @@ def associations(a, g, parts: set[str], at) -> Rows:
 
 
 def _scope(start: str | None, system: str) -> tuple[str, str | None]:
-    """Where a projection of ``system`` is drawn from ``start``: its group (the subsystem one level in, "" the start's
+    """Where a materialization of ``system`` is drawn from ``start``: its group (the subsystem one level in, "" the start's
     own), and the deeper subsystem it is folded into (None: drawn as itself)."""
     base = [] if not start or start == "all" else start.split("/")
     parts = [x for x in (system or "").split("/") if x]
@@ -133,7 +133,7 @@ def _scope(start: str | None, system: str) -> tuple[str, str | None]:
 
 
 def graph(a, g, rows: Rows, start: str | None) -> dict:
-    """The S5 graph of the associations' rows: a node a projection (its name, how many items and how many open, its
+    """The S5 graph of the associations' rows: a node a materialization (its name, how many items and how many open, its
     key, its system, its states: "" for one with none), an edge an association with its columns as fields (words as
     text); a subsystem one level in grouped, a deeper one folded into one node ("N kinds of thing")."""
     from ..datasources._frames import _graph
@@ -141,20 +141,20 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
     items = getattr(a.spec, "items", None) or {} if a.spec is not None else {}
     names = list(dict.fromkeys([*rows.of, *(x for r in rows.rows for x in (r["from"], r["to"]))]))
     folded: dict[str, list[str]] = {}
-    where: dict[str, str] = {}                         # a projection → its node's id
+    where: dict[str, str] = {}                         # a materialization → its node's id
     group: dict[str, str] = {}
     for p in names:
-        n = g.nodes.get(f"projection.{p}")
+        n = g.nodes.get(f"materialization.{p}")
         grp, fold = _scope(start, (n.system if n is not None else None) or "")
         if fold is not None:
             folded.setdefault(fold, []).append(p)
             where[p] = f"system.{fold}"
             group[f"system.{fold}"] = grp
         else:
-            where[p] = f"projection.{p}"
-            group[f"projection.{p}"] = grp
+            where[p] = f"materialization.{p}"
+            group[f"materialization.{p}"] = grp
     ids = list(dict.fromkeys(where[p] for p in names))
-    read = READINGS["projection"]
+    read = READINGS["materialization"]
     nums = {f: [] for f in NODE_FIELDS}
     words = {f: [] for f in ("name", "key", "system", "states", "says", "link")}
     for i in ids:
@@ -169,7 +169,7 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
             words["says"].append(f"{len(ps)} kind{'' if len(ps) == 1 else 's'} of thing")
             words["link"].append(f"/{quote(sysname)}/diagrams")
             continue
-        p = i[len("projection."):]
+        p = i[len("materialization."):]
         node = g.nodes.get(i)
         k = items.get(p)
         for f in NODE_FIELDS:
@@ -190,7 +190,7 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
     eids = [f"{r['from']}.{r['relation']}->{r['to']}" for r in es]
     text = lambda name: {"name": name, "type": "text", "values": [r.get(name) for r in es]}    # noqa: E731
     full = {"kind": "model",
-            "nodes": {"id": ids, "label": words["name"], "type": ["system" if i.startswith("system.") else "projection"
+            "nodes": {"id": ids, "label": words["name"], "type": ["system" if i.startswith("system.") else "materialization"
                                                                   for i in ids],
                       "group": [group[i] for i in ids],
                       "fields": [*({"name": f, "values": nums[f]} for f in NODE_FIELDS),
@@ -206,7 +206,7 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
             "semantics": {"paths_real": False}, "time": {"mode": "snapshot"},
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     out = panel(_graph(full), {})
-    kinds = sum(1 for i in ids if i.startswith("projection.")) + sum(len(v) for v in folded.values())
+    kinds = sum(1 for i in ids if i.startswith("materialization.")) + sum(len(v) for v in folded.values())
     inferred = sum(1 for r in es if r["declared"] == "inferred")
     out["said"] = [*out.get("said", []), f"{kinds} kind{'' if kinds == 1 else 's'} of thing, {len(es)} "
                    f"association{'' if len(es) == 1 else 's'}" + (f", {inferred} inferred" if inferred else "")]
@@ -229,7 +229,7 @@ __all__ = ["COLUMNS", "associations", "graph", "source_words", "COMPUTED"]
 
 MOST_SHOWN = 10          # an association's linked items listed on an item's page; the rest counted, with a link to all
 MOST_READ = 2000         # links of one item read at most
-ITEM_COLUMNS = ("association", "role", "projection", "way", "count", "cardinality", "source", "declared", "item",
+ITEM_COLUMNS = ("association", "role", "materialization", "way", "count", "cardinality", "source", "declared", "item",
                 "said", "state", "facts", "more", "link")
 
 
@@ -252,7 +252,7 @@ def _value(v) -> str:
 
 
 def _said(a, ids: list[str]) -> dict[str, tuple[str | None, str | None, str | None]]:
-    """Each item's projection, state and what it is in a few words: its name, else its representative fields'
+    """Each item's materialization, state and what it is in a few words: its name, else its representative fields'
     values (node.representative), read for those ids alone."""
     from .node import describe, representative
     got = describe(a, ids)
@@ -260,16 +260,16 @@ def _said(a, ids: list[str]) -> dict[str, tuple[str | None, str | None, str | No
     want: dict[str, list[str]] = {}
     for i in ids:
         x = got.get(i) or {}
-        out[i] = (x.get("projection"), x.get("state"), x.get("name"))
-        if not x.get("name") and x.get("projection"):
-            want.setdefault(x["projection"], []).append(i)
+        out[i] = (x.get("materialization"), x.get("state"), x.get("name"))
+        if not x.get("name") and x.get("materialization"):
+            want.setdefault(x["materialization"], []).append(i)
     for k, mine in want.items():
         fields, _ = representative(a, k)
         fields = [f for f in fields if f not in ("id", k)][:2]
         if not fields:
             continue
-        ps = {"projection": k, **{f"s{j}": x for j, x in enumerate(mine)}, **{f"f{j}": f for j, f in enumerate(fields)}}
-        rows = a.sql("select id, field, value from item_fields where projection = :projection and id in ("
+        ps = {"materialization": k, **{f"s{j}": x for j, x in enumerate(mine)}, **{f"f{j}": f for j, f in enumerate(fields)}}
+        rows = a.sql("select id, field, value from item_fields where materialization = :materialization and id in ("
                      + ", ".join(f":s{j}" for j in range(len(mine))) + ") and field in ("
                      + ", ".join(f":f{j}" for j in range(len(fields))) + ")", ps)
         by: dict[str, dict] = {}
@@ -304,19 +304,19 @@ def item_associations(a, prev: Rows, at) -> Rows:
 
     from .node import _one
     cols = [col("association", role="dim", cls=COMPUTED), col("role", role="dim", cls=LITERAL),
-            col("projection", role="dim"), col("way", role="dim", cls=COMPUTED), col("count", "number", "measure"),
+            col("materialization", role="dim"), col("way", role="dim", cls=COMPUTED), col("count", "number", "measure"),
             col("cardinality", cls=COMPUTED), col("source", cls=LITERAL), col("declared", role="dim", cls=LITERAL),
             col("item", role="link"), col("said", cls=COMPUTED), col("state", role="dim"), col("facts", cls=COMPILED),
             col("more", cls=COMPUTED), col("link", cls=COMPUTED)]
     item = _one(a, prev, "associations", at)
-    k = prev.projection
+    k = prev.materialization
     if item is None or not k:
-        return Rows("associations", cols, [], projection=k)
+        return Rows("associations", cols, [], materialization=k)
     items = (getattr(a.spec, "items", None) or {}) if a.spec is not None else {}
     a.computed_reading(f"item.{item}", "associations")
-    out_ = a.sql(f"select relation, target, facts from item_links where projection = :projection and id = :item "
-                 f"limit {MOST_READ}", {"projection": k, "item": item})
-    in_ = a.sql(f"select projection, id, relation, facts from item_links where target = :item limit {MOST_READ}",
+    out_ = a.sql(f"select relation, target, facts from item_links where materialization = :materialization and id = :item "
+                 f"limit {MOST_READ}", {"materialization": k, "item": item})
+    in_ = a.sql(f"select materialization, id, relation, facts from item_links where target = :item limit {MOST_READ}",
                 {"item": item})
     groups: dict[tuple, dict] = {}
     rels = getattr(items.get(k), "relations", None) or {}
@@ -334,7 +334,7 @@ def item_associations(a, prev: Rows, at) -> Rows:
         g = groups.setdefault(("names it", p, rel), {"r": r, "decl": p, "other": p, "links": {}})
         g["links"][str(src)] = facts
     if not groups:
-        return Rows("associations", cols, [], projection=k, of=[item])
+        return Rows("associations", cols, [], materialization=k, of=[item])
 
     def role_of(gk) -> str:
         r = groups[gk]["r"]
@@ -354,7 +354,7 @@ def item_associations(a, prev: Rows, at) -> Rows:
         src = source_words(g["decl"], r)
         head = (f"{role} · {g['other']} · {fmt(n)} ({card + ', ' if card else ''}{src})"
                 + (" · inferred" if r.inferred else ""))
-        base = {"association": head, "role": role, "projection": g["other"], "way": way, "count": n,
+        base = {"association": head, "role": role, "materialization": g["other"], "way": way, "count": n,
                 "cardinality": card or None, "source": src, "declared": "inferred" if r.inferred else "declared"}
         for i, facts in shown[gk]:
             p, st, words = said.get(i, (None, None, None))
@@ -365,4 +365,4 @@ def item_associations(a, prev: Rows, at) -> Rows:
             text = f"all | item {item if ' ' not in item else repr(item)} | items | follow {follow} | as table"
             rows.append({**base, "item": None, "said": f"{fmt(n - len(shown[gk]))} more", "state": None, "facts": None,
                          "more": f"all {fmt(n)} →", "link": "/query?source=model&q=" + q(text, safe="")})
-    return Rows("associations", cols, rows, projection=k, of=[item])
+    return Rows("associations", cols, rows, materialization=k, of=[item])

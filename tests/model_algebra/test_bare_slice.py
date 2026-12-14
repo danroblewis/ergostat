@@ -39,11 +39,11 @@ def test_the_plan_says_why_a_section_is_absent(story1):
     assert "process" not in {s["section"] for s in got["sections"]}
 
 
-def test_items_are_the_slices_own_projections_first(story1):
+def test_items_are_the_slices_own_materializations_first(story1):
     items = [s for s in ask(story1, "all", bare="plan")["sections"] if s["section"] == "items"]
-    assert 1 <= len(items) <= BARE["projections"]
-    assert not items[0]["projection"].startswith("ergostat."), [s["projection"] for s in items]
-    assert items[0]["projections"] >= len(items), "how many projections had items, beside those shown"
+    assert 1 <= len(items) <= BARE["materializations"]
+    assert not items[0]["materialization"].startswith("ergostat."), [s["materialization"] for s in items]
+    assert items[0]["materializations"] >= len(items), "how many materializations had items, beside those shown"
 
 
 def test_each_narrowing_step_is_a_query_that_reads(story1):
@@ -59,10 +59,10 @@ def test_each_narrowing_step_is_a_query_that_reads(story1):
 
 
 def test_a_table_after_first_says_the_count_before_the_cut(story1):
-    whole = ask(story1, "all | projection task | items | as table")
-    cut = ask(story1, "all | projection task | items | first 20 | as table")
+    whole = ask(story1, "all | materialization task | items | as table")
+    cut = ask(story1, "all | materialization task | items | first 20 | as table")
     assert len(cut["rows"]) == 20
-    one = ask(story1, "all | projection task | items | first 1 | as table")
+    one = ask(story1, "all | materialization task | items | first 1 | as table")
     assert cut["total"] == one["total"] >= len(whole["rows"]) > 20, (cut["total"], one["total"], len(whole["rows"]))
     runs = ask(story1, "all | runs | as table")
     first = ask(story1, "all | runs | first 3 | as table")
@@ -90,7 +90,7 @@ def test_a_section_says_what_was_cut(story1):
     assert series["cut_line"] == f"12 of {series['total']:,} series"
     log = ask(story1, "all\n| events | first 50 | as log", bare="events")
     assert log["cut_line"] == f"newest 50 of {log['total']:,} events"
-    items = ask(story1, "all | projection task | items | first 20 | as table", bare="items")
+    items = ask(story1, "all | materialization task | items | first 20 | as table", bare="items")
     assert items["cut_line"].startswith("first 20 of ") and items["cut_line"].endswith(" task items")
 
 
@@ -141,26 +141,26 @@ def test_the_query_engine_takes_bare_on_a_model_query(story1):
 
 def test_the_engine_faults_open_are_in_every_bare_slice_and_none_when_cleared(story1):
     """The header counts the engine's open faults on every page: the plan offers their objects (items) and, after the
-    events, their record (a log), each of the projection ergostat.fault; none once they clear."""
+    events, their record (a log), each of the materialization ergostat.fault; none once they clear."""
     from ergostat.faults import FAULT, Faults
     f = Faults(story1.p)
     f.failed("evaluating", "boom")
     try:
-        got = [s for s in ask(story1, "all", bare="plan")["sections"] if s.get("projection") == FAULT]
+        got = [s for s in ask(story1, "all", bare="plan")["sections"] if s.get("materialization") == FAULT]
         assert [s["section"] for s in got] == ["items", "events"], got
         assert all("where state = 'open'" in s["query"] for s in got)
     finally:
         f.ok("evaluating")
-    assert not [s for s in ask(story1, "all", bare="plan")["sections"] if s.get("projection") == FAULT]
+    assert not [s for s in ask(story1, "all", bare="plan")["sections"] if s.get("materialization") == FAULT]
 
 
 def test_a_count_of_items_is_one_line_named_by_what_it_counts(story1):
-    """``items | count by time`` over several projections is one line, the counts of each bucket added, named "items"
-    (it was each projection's buckets interleaved as one line named "count"); over one projection, named by it."""
+    """``items | count by time`` over several materializations is one line, the counts of each bucket added, named "items"
+    (it was each materialization's buckets interleaved as one line named "count"); over one materialization, named by it."""
     many = ask(story1, "all | items | count by time | as series")
     assert [s["name"] for s in many["series"]] == ["items"]
     times = many["series"][0]["times"]
     assert len(times) == len(set(times)), "one value a bucket"
-    one = ask(story1, "all | projection task | items | count by time | as series")
+    one = ask(story1, "all | materialization task | items | count by time | as series")
     assert [s["name"] for s in one["series"]] == ["task"]
     assert sum(v or 0 for v in many["series"][0]["values"]) > sum(v or 0 for v in one["series"][0]["values"]) > 0

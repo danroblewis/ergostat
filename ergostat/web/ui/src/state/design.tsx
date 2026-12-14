@@ -22,17 +22,17 @@ export function useDesign(): {
 
 /** What a page that is a default draws (lib/designs pageLevels: an item's page its own, the project's own `pages:`,
  *  else the design's, else today's), the level it comes from, and what edit mode needs to save it at each level
- *  (`PageLevel`). `key`: an item's page, the item's key in its projection (/P/KEY), for its own level. */
-export function usePage(page: PageName, projection?: string, key?: string): { def: PageDef; level: PageLevel } {
+ *  (`PageLevel`). `key`: an item's page, the item's key in its materialization (/P/KEY), for its own level. */
+export function usePage(page: PageName, materialization?: string, key?: string): { def: PageDef; level: PageLevel } {
   const { design, yours } = useDesign();
   const { pages, items, kinds } = useDashboards();
   const mine = yours ? pages[page] : undefined;          // (a design chosen by name: its own pages alone)
-  const its = yours && projection && key != null ? items[projection]?.[key] : undefined;
+  const its = yours && materialization && key != null ? items[materialization]?.[key] : undefined;
   const kind = key != null ? kindOf(key) : undefined;
-  const ofKind = yours && projection && kind ? kinds[projection]?.[kind] : undefined;
-  const levels = useMemo(() => pageLevels(page, design, projection, mine ? { [page]: mine } : undefined, its,
-    kind && ofKind ? { kind, page: ofKind } : undefined), [page, design, projection, mine, its, kind, ofKind]);
-  return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, projection,
-    ...(projection && key != null ? { item: { projection, key, own: !!its,
+  const ofKind = yours && materialization && kind ? kinds[materialization]?.[kind] : undefined;
+  const levels = useMemo(() => pageLevels(page, design, materialization, mine ? { [page]: mine } : undefined, its,
+    kind && ofKind ? { kind, page: ofKind } : undefined), [page, design, materialization, mine, its, kind, ofKind]);
+  return { def: levels[0].page, level: { page, from: levels[0].words, own: !!mine, materialization,
+    ...(materialization && key != null ? { item: { materialization, key, own: !!its,
       ...(kind ? { kind: { name: kind, own: !!ofKind } } : {}) } } : {}) } };
 }

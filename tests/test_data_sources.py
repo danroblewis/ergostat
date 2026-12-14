@@ -229,7 +229,7 @@ def test_the_fields_list_exactly_the_two_sources_each_saying_whether_it_answers(
                    {"name": "events", "type": "events", "language": "events language", "available": True},
                    {"name": "model", "type": "model", "language": "model query", "available": True}]
     assert "queue" in [x["name"] for x in words["parts"]["stock"]] and "around" in words["steps"]["select"]
-    assert views["transitions"][:3] == ["id", "projection", "at"] and "item_list" in views
+    assert views["transitions"][:3] == ["id", "materialization", "at"] and "item_list" in views
     assert prom not in json.dumps(api(Live(p), "query/fields", {}))
     p.measurements.base = f"http://127.0.0.1:{free_port()}"
     datasources._ANSWERS.clear()

@@ -1,4 +1,4 @@
-"""A projection that names its events' own time (``time:``) times its moves and stays by it, not by when the events
+"""A materialization that names its events' own time (``time:``) times its moves and stays by it, not by when the events
 were recorded: a six-hour backfill recorded in a second has stays of hours, not of a second; a state delivered after a
 later one is placed among the moves at its time (no impossible move from provisioning straight to running); and the
 item index, folding a few events at a time, keeps what a fold of the whole record keeps."""
@@ -17,7 +17,7 @@ from ergostat.store import Project
 STATES = ["provisioning", "pending", "running", "stopped"]
 YAML = """\
 name: own-time
-projections:
+materializations:
   task:
     query: type == 'ecs'
     key: arn
@@ -33,11 +33,11 @@ projections:
 stocks:
   running:
     unit: tasks
-    sensor: {projection: task, state: running}
+    sensor: {materialization: task, state: running}
 flows:
   started:
     to: running
-    sensor: {projection: task, entering: running, from: pending}
+    sensor: {materialization: task, entering: running, from: pending}
 """
 
 

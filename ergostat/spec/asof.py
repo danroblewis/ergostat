@@ -6,7 +6,7 @@ before it, as everywhere (``EventStore.query(until=)``, ``Index.late``)."""
 from __future__ import annotations
 
 from . import items as its
-from .items import TRANSCRIPT_TYPES, Item, fold, projections_of
+from .items import TRANSCRIPT_TYPES, Item, fold, materializations_of
 from .relations import links_of
 
 
@@ -32,7 +32,7 @@ class AsOf:
         self.lock = ix.lock
         self.late_ids: set[str] = set()              # every id seen late, with or without an event by ``until``
         self.folded: dict[tuple, Item] = {}          # those of them that were there at ``until``, folded to then,
-        self.whole: dict[tuple, Item] | None = None  # by (projection, id); the whole mode: every item at ``until``
+        self.whole: dict[tuple, Item] | None = None  # by (materialization, id); the whole mode: every item at ``until``
         self._links: dict[tuple, list[tuple[str, str]]] = {}
         with ix.lock:
             self.cap = its.late_cap(ix)
@@ -59,7 +59,7 @@ class AsOf:
         skip = () if self.ix.transcript else (TRANSCRIPT_TYPES,)
         for i in sorted(new):
             evs = self.events.query(n=None, item=i, until=self.until, skip=skip)
-            for k in (projections_of(self.spec, i) or [None]) if evs else ():
+            for k in (materializations_of(self.spec, i) or [None]) if evs else ():
                 self.folded[(k.name if k else None, i)] = fold(i, evs, k, transcript=self.ix.transcript)
         self.late_ids |= new
         return bool(new)

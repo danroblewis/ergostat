@@ -58,15 +58,15 @@ its own. The sections, in 12.2's order (the diagrams first, invariant 9):
 |---|---|---|---|
 | Dynamics | C9 Dynamics diagram (kind `diagram`) | `Q \| as dynamics` | 120 parts drawn; past that, systems folded to boxes, largest first |
 | Control | C10 Blocks diagram (`diagram`) | `Q \| as control` | the same |
-| Process | C11 Process map (`diagram`) | `Q \| as process` | 6 projections, the most items first |
+| Process | C11 Process map (`diagram`) | `Q \| as process` | 6 materializations, the most items first |
 | Parts | C1 Table | `Q \| as table` | first 50 rows |
-| Items | C1 Table, once per projection covered | `all \| projection P \| items \| first 20 \| as table` (a slice narrowed to items: `Q \| items \| first 20 \| as table`) | 20 items, newest first; 6 projections |
+| Items | C1 Table, once per materialization covered | `all \| materialization P \| items \| first 20 \| as table` (a slice narrowed to items: `Q \| items \| first 20 \| as table`) | 20 items, newest first; 6 materializations |
 | Readings | C3 Time chart, `split: unit` | `Q \| as series` | 12 series over the page's window |
 | Events | C7 Log, `compact`, `fold` | `Q \| events \| first 50 \| as log` | the newest 50 |
 | Runs | C1 Table | `Q \| runs \| first 20 \| as table` | the newest 20 |
 
 A section the slice has no data for is not drawn (12.2: as `quiet: true` leaves a panel out). It is still named in the
-index, in grey, with why ("Process: none, the projections it covers have no states yet"), so a missing section is
+index, in grey, with why ("Process: none, the materializations it covers have no states yet"), so a missing section is
 never mistaken for a failing one (question 2).
 
 ### What a section's frame holds
@@ -81,9 +81,9 @@ then two lines, then its component:
    from reading what is not shown (section 14): "first 50 of 164 parts", "newest 50 of 8,435 events", "120 of 164 parts
    drawn: modelling folded to a box". A section that was not cut says its size plainly ("9 parts").
 3. **Narrow:** the steps that would narrow this section, written as query text (monospace, the accent: they are
-   interaction), each one click that appends it and runs: `| goals stuck`, `| blocks ai`, `| projection
+   interaction), each one click that appends it and runs: `| goals stuck`, `| blocks ai`, `| materialization
    routed-ticket | items`. They are the ones 12.3 lists, filled from this slice's own parts (the noun of the largest
-   kind in Parts, the busiest block in Events, the projection with the most items in Items). The box's completion
+   kind in Parts, the busiest block in Events, the materialization with the most items in Items). The box's completion
    offers the same steps (`GET /api/query/follows`).
 
 A click edits the text in the box and runs it, exactly as typing it and pressing ⌘↵ would; the address's `q=` changes,
@@ -129,7 +129,7 @@ A panel draws one rendering (D6). So, while the answer is a slice:
 ## Mockup 1 (1280 wide): `all`
 
 Numbers from a copy of `examples/aws-sim` (system `chirp`, AI off, two minutes after start, its own ERGOSTAT_HOME):
-164 parts, 6 goals (one stuck), 24 blocks, 28 projections, 141 series, 8,435 events.
+164 parts, 6 goals (one stuck), 24 blocks, 28 materializations, 141 series, 8,435 events.
 
 ```
 ergostat  System chirp v  Running  2 for you   Overview  Diagrams  Query  Inbox 2  Goals  Agents        Since start v  Auto
@@ -141,7 +141,7 @@ ergostat  System chirp v  Running  2 for you   Overview  Diagrams  Query  Inbox 
 └──────────────────────── A model query: what to read | what to keep | as a shape. ⌘↵ runs it. How to write a query ─┘
  The whole slice: 164 parts, each rendering it has data for, cut short.                                          (B)
  A panel draws one rendering: choose a section's heading, or end the query with | as and a shape.
- Dynamics · Control · Parts · Items (6) · Readings · Events · Runs · Process: none, no projection has states yet  (C)
+ Dynamics · Control · Parts · Items (6) · Readings · Events · Runs · Process: none, no materialization has states yet  (C)
  first drawn 140 ms · all 690 ms
 
  Dynamics  | as dynamics                                                                                         (D)
@@ -166,24 +166,24 @@ ergostat  System chirp v  Running  2 for you   Overview  Diagrams  Query  Inbox 
 
  Parts  | as table                                                                                               (F)
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- first 50 of 164 parts.                      Narrow: | goals   | blocks   | blocks ai   | projections   | stocks
+ first 50 of 164 parts.                      Narrow: | goals   | blocks   | blocks ai   | materializations   | stocks
    kind         name                       system
    block        deploy-feed                –                     (program block)
    block        improver                   modelling             (AI block)
    goal         structure-searched         modelling             stuck
    ...                                                                                   page 1 of 4  Next
 
- Items  | projection routed-ticket | items | as table                                                          (G)
+ Items  | materialization routed-ticket | items | as table                                                          (G)
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- first 20 of 59 routed-ticket items, newest first.  6 of 28 projections' items are shown here.
-                                             Narrow: | projection routed-ticket | items | where …   | projections
+ first 20 of 59 routed-ticket items, newest first.  6 of 28 materializations' items are shown here.
+                                             Narrow: | materialization routed-ticket | items | where …   | materializations
    item            state      first          last
    ticket/10059    –          1m ago         1m ago
    ticket/10058    –          1m ago         1m ago
    ...
- Items  | projection ergostat.run | items | as table
+ Items  | materialization ergostat.run | items | as table
  first 20 of 66 ergostat.run items, newest first.
-   ...  (4 more projections, each as above)
+   ...  (4 more materializations, each as above)
 
  Readings  | as series                                                                                         (H)
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -218,7 +218,7 @@ ergostat  System chirp v  Running  2 for you   Overview  Diagrams  Query  Inbox 
 
 "failed: exited 1" is the run's own words in red (it is off, with its word); nothing else here has a hue but the
 accent on headings' steps and the Narrow steps. The process map is left out because this copy, with drafting off, has
-no projection with states (the Overview's Process map says "Nothing on the record in the window" today).
+no materialization with states (the Overview's Process map says "Nothing on the record in the window" today).
 
 | Box | Component | Query | Options | Exists? |
 |---|---|---|---|---|
@@ -228,7 +228,7 @@ no projection with states (the Overview's Process map says "Nothing on the recor
 | D Dynamics | C9 (`diagram`), its frame's Open and Fit as now | `all \| as dynamics` | the drawing cut to 120 parts, systems folded | yes; the fold at 120 **G2** |
 | E Control | C10 (`diagram`) | `all \| as control` | `mark: {stops: off}` | yes; **G2** |
 | F Parts | C1 Table | `all \| as table` | `columns: [kind, name, system]`, a block's rung word, `page: 50` | yes |
-| G Items, per projection | C1 Table | `all \| projection routed-ticket \| items \| first 20 \| as table` | `columns: [item (link to item), state, first (ago), last (ago)]` | yes; the uncut count **G3** |
+| G Items, per materialization | C1 Table | `all \| materialization routed-ticket \| items \| first 20 \| as table` | `columns: [item (link to item), state, first (ago), last (ago)]` | yes; the uncut count **G3** |
 | H Readings | C3 Time chart | `all \| as series`, the first 12 | `split: unit` | yes; "of 141" yes (`total`) |
 | I Events | C7 Log | `all \| events \| first 50 \| as log` | `compact`, `fold` | yes; "of 8,435" yes (`total`) |
 | J Runs | C1 Table | `all \| runs \| first 20 \| as table` | `columns: [block, rung, started, took, ended]` | yes; the uncut count **G3** |
@@ -365,7 +365,7 @@ section in one call, in sequence; the page needs the list first to draw sections
 **G2, the 120-part fold.** `BARE["drawn"]` is declared but not used: Dynamics and Control draw every part. The fold
 (systems folded to boxes, largest first, until 120 fit) and its count line are needed for `all` on a big model.
 
-**G3, the uncut count after `first`.** A table's `total` after `first 20` is 20 (measured: `all | projection
+**G3, the uncut count after `first`.** A table's `total` after `first 20` is 20 (measured: `all | materialization
 routed-ticket | items | first 20 | as table` answers `total: 20`). Items and Runs need the count before the cut, from
 the item index's counts, never by reading the rows (14.3). The log's `total` is already uncut (8,435).
 
@@ -388,12 +388,12 @@ its bounds (`BARE`) and its cache.
    arrives? Recommended: the plan first; it is what makes "the first section within 300 ms" and "diagrams first" true
    on a large model, and it adds a parameter, not an endpoint.
 2. **A section with no data.** Left out silently (12.2 as written), or named in the index in grey with why ("Process:
-   none, no projection has states yet")? Recommended: named in the index; nothing else drawn. "Is it empty or broken?"
+   none, no materialization has states yet")? Recommended: named in the index; nothing else drawn. "Is it empty or broken?"
    is answered in one line.
 3. **Where the heading's `| as X` goes.** Appended and run at once (as above), or appended to the box for the reader to
    Run? Recommended: run at once, as every narrowing step; Back undoes it.
-4. **The Items section's projections.** The 6 with the most items (12.3), or the slice's own projections before
-   ergostat's internal ones (`ergostat.*`)? For `all`, 26 of the 28 projections are ergostat's own. Recommended: the
+4. **The Items section's materializations.** The 6 with the most items (12.3), or the slice's own materializations before
+   ergostat's internal ones (`ergostat.*`)? For `all`, 26 of the 28 materializations are ergostat's own. Recommended: the
    slice's own first, then by items; the count line says how many were left out either way.
 5. **The section list as configuration.** Fixed (as above, shipped), or editable in place like a dashboard (the owner
    reordering sections)? Recommended: fixed for now; 12.2 calls it a fixed fork, and its bounds are the engine's.
@@ -404,7 +404,7 @@ its bounds (`BARE`) and its cache.
 ## The owner's decisions (2026-12-03)
 
 - The six questions above: as recommended. The plan first, then the sections; an empty section named in the index in
-  grey with why; a heading's `| as X` runs at once; the slice's own projections first; a fixed section list
+  grey with why; a heading's `| as X` runs at once; the slice's own materializations first; a fixed section list
   (lib/designs/slice-view.json); the panel editor previews the same slice view and Save needs an `as`.
 - **The Narrow steps are suggestions; typing is the main path.** The owner: "I expect people to type those in ...
   users will probably type down and enter, or continue typing then hit enter or tab." So each step is drawn as the

@@ -19,7 +19,7 @@ from ergostat.store import Project
 from ergostat.web import dashboard_api
 from tests.test_dashboards import MODEL, project
 
-QUERY = {"id": "a", "source": "counts", "projection": "ticket", "state": ["open", "doing"], "group_by": "projection", "agg": "last",
+QUERY = {"id": "a", "source": "counts", "materialization": "ticket", "state": ["open", "doing"], "group_by": "materialization", "agg": "last",
          "transform": "none", "label": "open"}
 ENTRY = {**{k: v for k, v in QUERY.items() if k != "label"}, "name": "open", "unit": "items"}   # (as a component's)
 DRAFT = {"title": "Desk Watch", "since": "1d", "panels": [
@@ -66,7 +66,7 @@ def test_keep_then_accept_declares_a_dashboard_check_passes_and_the_api_lists(tm
 
 def test_a_kept_draft_is_refused_when_check_would_fail(tmp_path):
     p = project(tmp_path)
-    bad = {**DRAFT, "panels": [{**DRAFT["panels"][0], "queries": [{**QUERY, "projection": "epic"}]}]}
+    bad = {**DRAFT, "panels": [{**DRAFT["panels"][0], "queries": [{**QUERY, "materialization": "epic"}]}]}
     with pytest.raises(pr.ProposalError, match="epic"):
         display.keep(p, bad)
     with pytest.raises(pr.ProposalError, match="rows"):

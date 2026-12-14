@@ -93,7 +93,7 @@ const SECTION_WORDS: Record<string, string> = { parts: "its parts", dynamics: "i
 /** What a model query is about: the last thing it names (`goal X`: X), else what it starts from. */
 function focusOf(text: string, system: string): string {
   const plain = text.replace(/'[^']*'|"[^"]*"/g, "''").replace(/#[^\n]*/g, "");
-  const ones = [...plain.matchAll(/(?:^|\|)\s*(?:goal|block|projection|item|agent|stock|flow)\s+([^\s|()]+)/g)];   // (a step, | goal X)
+  const ones = [...plain.matchAll(/(?:^|\|)\s*(?:goal|block|materialization|item|agent|stock|flow)\s+([^\s|()]+)/g)];   // (a step, | goal X)
   if (ones.length) return ones[ones.length - 1][1].replace(/^\$/, "");
   const start = plain.split("|")[0].trim();
   if (!start || start === "all") return system || "Everything";
@@ -101,13 +101,13 @@ function focusOf(text: string, system: string): string {
   return start.replace(/^\$/, "");
 }
 
-/** A bare slice's section (story 11: `{section, query, projection?}`) as a panel: its query as the section asked it,
+/** A bare slice's section (story 11: `{section, query, materialization?}`) as a panel: its query as the section asked it,
  *  its kind from its `as`, its kind's size, named for its slice and what it shows. */
-export function sectionPanel(x: { section?: unknown; query?: unknown; projection?: unknown }, slice: string, system: string): PanelDef | null {
+export function sectionPanel(x: { section?: unknown; query?: unknown; materialization?: unknown }, slice: string, system: string): PanelDef | null {
   if (typeof x.query !== "string" || !x.query.trim()) return null;
   const model = x.query.replace(/\s*\n\s*\|/g, " |").trim();
   const kind = kindOfQuery({ model }) || "table";
-  const what = x.section === "items" && typeof x.projection === "string" ? `its ${x.projection} items`
+  const what = x.section === "items" && typeof x.materialization === "string" ? `its ${x.materialization} items`
     : SECTION_WORDS[String(x.section)] || String(x.section || "a part of it");
   return { panel: kind, title: `${focusOf(slice, system)}: ${what}`, query: { model }, size: sizeOfKind(kind) };
 }

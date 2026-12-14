@@ -42,7 +42,7 @@ def test_package_world_on_the_engine(tmp_path):
     assert {"comment.received", "comment.answered", "comment.closed", "section.revised", "mail.received"} <= types
     assert any(t.startswith("score.") for t in types)
     truth = json.loads((run / "truth.json").read_text())
-    assert {"what", "projections", "stocks", "flows", "loops", "cascades", "decoys"} <= set(truth)
+    assert {"what", "materializations", "stocks", "flows", "loops", "cascades", "decoys"} <= set(truth)
     assert truth["disturbances"]["coworker-edit"]["item"] == "section/POL#§3.5"
     meta = json.loads((run / "run.json").read_text())
     assert meta["positive_control"] and meta["canary_in_package"] and not meta["canary_found_outside"]

@@ -2,12 +2,12 @@ import { useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { isPublic } from "../lib/api";
 import { ago, clock, dur, recordedShort } from "../lib/format";
-import { dashboardHref, diagramHref, itemHref, projectionHref, scopeHref } from "../lib/hrefs";
+import { dashboardHref, diagramHref, itemHref, materializationHref, scopeHref } from "../lib/hrefs";
 import { querySend, useSavedQueries, type SavedQuery } from "../lib/savedQueries";
-import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
+import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_MATERIALIZATIONS } from "../lib/pages";
 import { THEME_WORDS, THEMES, useTheme } from "../state/theme";
 import { useApi } from "../hooks/useApi";
-import type { ProjectionRoute } from "../lib/routes";
+import type { MaterializationRoute } from "../lib/routes";
 import { ancillaryMark, scopedBy, type Scoped } from "../lib/scoped";
 import { useRecordViews } from "../lib/use";
 import { nameAt, PAGED, resolve, type RouteTable } from "../lib/systemRoutes";
@@ -22,15 +22,15 @@ import { ElementsOverlay } from "../inspect/ElementsOverlay";
 /* The app's frame: the header (brand, the System tree, run state, what waits for the owner, the chosen system's nav
    bar, the window) and the page beneath it. The system is the address's (useAddress: the scope it is read in), never
    kept anywhere else (cascading control: the nav bar is the chosen system's). The nav bar, in three sections between
-   two bars: ergostat's irreducible pages (Overview, Diagrams, Events); the list pages of its own projections the owner
-   works in (Inbox with its waiting count, Goals, Agents) and "ergostat ▾", its other built-in projections; then the
-   owner's own: the model's dashboards with `nav:` (and the hover +), the projections the system contains (an ancillary
+   two bars: ergostat's irreducible pages (Overview, Diagrams, Events); the list pages of its own materializations the owner
+   works in (Inbox with its waiting count, Goals, Agents) and "ergostat ▾", its other built-in materializations; then the
+   owner's own: the model's dashboards with `nav:` (and the hover +), the materializations the system contains (an ancillary
    one greyer; those with one `group:` one menu labelled by the group) and the hover + for a new one. */
 
 export function Shell({ children }: { children: ReactNode }) {
   const { since, whole } = useTime();
   const carried = since === "1h" || whole ? "" : `?window=${since}`;   // the window chosen, carried to the page gone to (the whole record: not)
-  const { list, projections, table } = useDashboards();
+  const { list, materializations, table } = useDashboards();
   const { scope, at } = useAddress();
   const s = scopedBy(table, scope);
   const segs = table?.scopes[scope]?.segments || {};
@@ -38,13 +38,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const fixed = NAV_FIXED.filter(present), own = NAV_OWN.filter(present);
   const navDashboards: [string, string][] = (list || []).filter((d) => d.nav != null && isScopes(d, scope, table))
     .map((d) => [dashboardHref(d.name), d.nav || d.title || d.name]);
-  const builtIn = (p: ProjectionRoute) => p.name.startsWith("ergostat.");
+  const builtIn = (p: MaterializationRoute) => p.name.startsWith("ergostat.");
   // (none until the route table is known: before it, the address's system is not, and the top level's would be drawn
   //  in its place, each one unmarked, then redrawn as the system's)
-  const shown = !table ? [] : (projections || []).filter((p) => !builtIn(p) && (s ? s.has("projections", p.name) : p.declared));
-  // ergostat's other built-in projections, as the model compiled them: the top level's every one, a system's its own
-  const others = (projections || []).filter((p) => builtIn(p) && !PAGED_PROJECTIONS.includes(p.name)
-    && (!scope || !s || s.has("projections", p.name)));
+  const shown = !table ? [] : (materializations || []).filter((p) => !builtIn(p) && (s ? s.has("materializations", p.name) : p.declared));
+  // ergostat's other built-in materializations, as the model compiled them: the top level's every one, a system's its own
+  const others = (materializations || []).filter((p) => builtIn(p) && !PAGED_MATERIALIZATIONS.includes(p.name)
+    && (!scope || !s || s.has("materializations", p.name)));
   const making = isNewDashboard(useLocation().search);
   useRecordViews();                                          // each page shown, with record-use: true (lib/use.ts)      // (a new dashboard is drawn at its own address: no tab is it)
   const link = ([d, label]: [string, string]) => (
@@ -63,12 +63,12 @@ export function Shell({ children }: { children: ReactNode }) {
           <EngineFaults />
           <Waits />
         </span>
-        <nav id="nav" aria-label={`${scope || "The top level"}: its dashboards and projections`}>
+        <nav id="nav" aria-label={`${scope || "The top level"}: its dashboards and materializations`}>
           <span className="nav-section" data-nav-section="ergostat">{fixed.map(link)}</span>
           <span className="nav-bar-sep" aria-hidden="true" />
           <span className="nav-section" data-nav-section="own">
             {own.map(link)}
-            {others.length > 0 && <ErgostatMenu projections={others} carried={carried} scoped={s} />}
+            {others.length > 0 && <ErgostatMenu materializations={others} carried={carried} scoped={s} />}
           </span>
           <span className="nav-bar-sep" aria-hidden="true" />
           <span className="nav-section" data-nav-section="owner">
@@ -77,8 +77,8 @@ export function Shell({ children }: { children: ReactNode }) {
           ))}
           <SavedQueriesNav carried={carried} />
           <NewDashboard path={table?.scopes[scope]?.path || "/"} />
-          <ProjectionNav projections={shown} carried={carried} scoped={s} />
-          <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
+          <MaterializationNav materializations={shown} carried={carried} scoped={s} />
+          <NewMaterialization scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(materializations || []).map((p) => p.name)} />
           </span>
         </nav>
         <span id="when"><Remark /><WindowMenu /><ThemeChoice /></span>
@@ -91,25 +91,25 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 /** Whether a dashboard the model writes is this scope's own, for its nav bar (not one in place of a default, or a
- *  projection's list there, which have their own entries). */
+ *  materialization's list there, which have their own entries). */
 function isScopes(d: DashboardListed, scope: string, t: RouteTable | undefined): boolean {
-  if ((d.system || "") !== scope || d.page || d.projection) return false;
+  if ((d.system || "") !== scope || d.page || d.materialization) return false;
   const local = scope && d.name.startsWith(scope + ".") ? d.name.slice(scope.length + 1) : d.name;
   const seg = t?.scopes[scope]?.segments[local];
-  return !DEFAULTS.some(([x]) => x === local) && !seg?.projection;
+  return !DEFAULTS.some(([x]) => x === local) && !seg?.materialization;
 }
 
 /** The default dashboard the page shown is (overview, diagrams, goals, agents, events, inbox), so choosing another
  *  system lands on the same one there: a goal's page on its Goals, an agent's on its Agents; anything else (a
- *  projection's list, an item, a dashboard of the model's own) on its Overview. */
+ *  materialization's list, an item, a dashboard of the model's own) on its Overview. */
 export function samePage(t: RouteTable, pathname: string): string {
   const r = resolve(t, pathname);
   if (!r) return "overview";
   if (r.kind === "goal") return "goals";
   if (r.kind === "agent") return "agents";
-  if ((r.kind === "projection" || r.kind === "item") && PAGED[r.name]) return PAGED[r.name][0];   // (their objects' own)
-  if ((r.kind === "projection" || r.kind === "item") && r.name === "ergostat.inbox") return "inbox";
-  if (r.kind !== "dashboard" || r.projection) return "overview";
+  if ((r.kind === "materialization" || r.kind === "item") && PAGED[r.name]) return PAGED[r.name][0];   // (their objects' own)
+  if ((r.kind === "materialization" || r.kind === "item") && r.name === "ergostat.inbox") return "inbox";
+  if (r.kind !== "dashboard" || r.materialization) return "overview";
   const local = r.scope && r.name.startsWith(r.scope + ".") ? r.name.slice(r.scope.length + 1) : r.name;
   return DEFAULTS.some(([x]) => x === local) ? local : "overview";
 }
@@ -163,10 +163,10 @@ function NewDashboard({ path }: { path: string }) {
   );
 }
 
-/** The + after the nav bar's projections, seen on hover: a new projection, asked its name (lowercase letters, digits
+/** The + after the nav bar's materializations, seen on hover: a new materialization, asked its name (lowercase letters, digits
  *  and -), then its list page at the scope's address for it, in edit mode with a starting definition (Resolve.tsx,
- *  pages/items/ProjectionPage.tsx); nothing is in the model until it is saved there. */
-function NewProjection({ scope, path, taken }: { scope: string; path: string; taken: string[] }) {
+ *  pages/items/MaterializationPage.tsx); nothing is in the model until it is saved there. */
+function NewMaterialization({ scope, path, taken }: { scope: string; path: string; taken: string[] }) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
   const [name, setName] = useState("");
@@ -178,17 +178,17 @@ function NewProjection({ scope, path, taken }: { scope: string; path: string; ta
     setName("");
     const to = `${path.replace(/\/$/, "")}/${encodeURIComponent(name)}`;
     if (taken.includes(name)) navigate(to);
-    else navigate(to, { state: { newProjection: name, system: scope, at: Date.now() } });
+    else navigate(to, { state: { newMaterialization: name, system: scope, at: Date.now() } });
   };
   if (!asking) {
     return (
-      <button type="button" className="ghost nav-new" onMouseEnter={placeWords} onFocus={placeWords} title="A new projection: named, then defined and tried on its own page"
-        aria-label="New projection" onClick={() => setAsking(true)}>+<span className="nav-new-words">new projection</span></button>
+      <button type="button" className="ghost nav-new" onMouseEnter={placeWords} onFocus={placeWords} title="A new materialization: named, then defined and tried on its own page"
+        aria-label="New materialization" onClick={() => setAsking(true)}>+<span className="nav-new-words">new materialization</span></button>
     );
   }
   return (
     <span className="nav-ask">
-      <input autoFocus aria-label="The new projection's name" placeholder="its name: lowercase, digits, -" value={name}
+      <input autoFocus aria-label="The new materialization's name" placeholder="its name: lowercase, digits, -" value={name}
         onChange={(e) => setName(e.target.value.toLowerCase())}
         onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") { setAsking(false); setName(""); } }}
         onBlur={() => { if (!name) setAsking(false); }} />
@@ -197,54 +197,54 @@ function NewProjection({ scope, path, taken }: { scope: string; path: string; ta
   );
 }
 
-/** The scope's projections after a bar, each its own link to its list; those the model gives one `group:` are one
+/** The scope's materializations after a bar, each its own link to its list; those the model gives one `group:` are one
  *  menu, labelled by the group, in the place of the group's first. An ancillary one (defined in another system, or
  *  ergostat's own) is greyer, its title saying where it is defined. */
-function ProjectionNav({ projections, carried, scoped }: { projections: ProjectionRoute[]; carried: string; scoped: Scoped | null }) {
+function MaterializationNav({ materializations, carried, scoped }: { materializations: MaterializationRoute[]; carried: string; scoped: Scoped | null }) {
   const navigate = useNavigate();
   const { at, table, scope } = useAddress();
   // (its name as the model writes it, never capitalised: ec2inst, not Ec2inst; a remote's by its short name in it)
-  const named = (n: string) => projections.find((p) => p.name === n)?.title || nameAt(table, "projections", n, scope);
-  const here = at && (at.kind === "projection" || at.kind === "item") ? at.name : at?.projection ?? null;
-  const to = (name: string) => projectionHref(name, "", scoped?.system) + carried;
+  const named = (n: string) => materializations.find((p) => p.name === n)?.title || nameAt(table, "materializations", n, scope);
+  const here = at && (at.kind === "materialization" || at.kind === "item") ? at.name : at?.materialization ?? null;
+  const to = (name: string) => materializationHref(name, "", scoped?.system) + carried;
   const seen = new Set<string>();
   const out: ReactNode[] = [];
-  for (const p of projections) {
-    const mark = ancillaryMark(scoped, "projections", p.name);
+  for (const p of materializations) {
+    const mark = ancillaryMark(scoped, "materializations", p.name);
     if (!p.group) {
       out.push(<NavLink key={p.name} to={to(p.name)} title={mark.title}
         className={({ isActive }) => [isActive || here === p.name ? "on" : "", mark.className || ""].join(" ").trim() || undefined}>{named(p.name)}</NavLink>);
     } else if (!seen.has(p.group)) {
       seen.add(p.group);
-      const members = projections.filter((q) => q.group === p.group);
-      const all = members.every((q) => ancillaryMark(scoped, "projections", q.name).className);
+      const members = materializations.filter((q) => q.group === p.group);
+      const all = members.every((q) => ancillaryMark(scoped, "materializations", q.name).className);
       out.push(
         <Menu key={`group:${p.group}`} label={p.group}
           buttonClassName={[members.some((q) => q.name === here) ? "on" : "", all ? "ancillary" : ""].join(" ").trim()}>
           {members.map((q) => <Menu.Item key={q.name} checked={q.name === here}
             onSelect={() => navigate(to(q.name))}>
-            <span {...ancillaryMark(scoped, "projections", q.name)}>{named(q.name)}</span></Menu.Item>)}
+            <span {...ancillaryMark(scoped, "materializations", q.name)}>{named(q.name)}</span></Menu.Item>)}
         </Menu>);
     }
   }
   return <>{out}</>;
 }
 
-/** "ergostat ▾": the model's other built-in projections (ergostat.*, but the Inbox's, the Goals' and the Agents', which
- *  are pages of their own), each by its plain title with how many objects it has now (GET /api/projection-counts; none when 0, "not counted" when nothing in the model makes them),
+/** "ergostat ▾": the model's other built-in materializations (ergostat.*, but the Inbox's, the Goals' and the Agents', which
+ *  are pages of their own), each by its plain title with how many objects it has now (GET /api/materialization-counts; none when 0, "not counted" when nothing in the model makes them),
  *  leading to its list page; as the model compiles them, so a new built-in is here by itself. */
-function ErgostatMenu({ projections, carried, scoped }: { projections: ProjectionRoute[]; carried: string; scoped: Scoped | null }) {
+function ErgostatMenu({ materializations, carried, scoped }: { materializations: MaterializationRoute[]; carried: string; scoped: Scoped | null }) {
   const navigate = useNavigate();
   const { at } = useAddress();
-  const counts = useApi<Record<string, number | null>>("projection-counts", {}, { every: 15000, window: false });
-  const here = at && (at.kind === "projection" || (at.kind === "item" && at.name !== "ergostat.query")) ? at.name : null;   // (a saved query's page: its own nav link)
-  const words = (p: ProjectionRoute) => p.title || title(p.name.slice("ergostat.".length));
+  const counts = useApi<Record<string, number | null>>("materialization-counts", {}, { every: 15000, window: false });
+  const here = at && (at.kind === "materialization" || (at.kind === "item" && at.name !== "ergostat.query")) ? at.name : null;   // (a saved query's page: its own nav link)
+  const words = (p: MaterializationRoute) => p.title || title(p.name.slice("ergostat.".length));
   return (
-    <Menu label="ergostat" className="nav-ergostat" title="ergostat's own projections: what it keeps as objects"
-      buttonClassName={projections.some((p) => p.name === here) ? "on" : ""}>
-      {[...projections].sort((a, b) => words(a).localeCompare(words(b))).map((p) => (
-        <Menu.Item key={p.name} checked={p.name === here} onSelect={() => navigate(projectionHref(p.name, "", scoped?.system) + carried)}>
-          <span data-projection={p.name} title={p.name}>{words(p)}</span>
+    <Menu label="ergostat" className="nav-ergostat" title="ergostat's own materializations: what it keeps as objects"
+      buttonClassName={materializations.some((p) => p.name === here) ? "on" : ""}>
+      {[...materializations].sort((a, b) => words(a).localeCompare(words(b))).map((p) => (
+        <Menu.Item key={p.name} checked={p.name === here} onSelect={() => navigate(materializationHref(p.name, "", scoped?.system) + carried)}>
+          <span data-materialization={p.name} title={p.name}>{words(p)}</span>
           {counts.data && p.name in counts.data && (counts.data[p.name] == null
             ? <span className="nav-count muted" title="Nothing in the model makes these: modelling's drafting is off (ai: false)"> not counted</span>
             : counts.data[p.name] ? <span className="nav-count"> {counts.data[p.name]}</span> : null)}
@@ -382,13 +382,13 @@ function Failing() {
 }
 
 /** The engine's own faults open now (/api/status's faults, faults.py): a part of its loop failing, beside the failing
- *  sensors; linked to the list of the built-in projection ergostat.fault, those open first. A fault, not a decision:
+ *  sensors; linked to the list of the built-in materialization ergostat.fault, those open first. A fault, not a decision:
  *  never in "for you". */
 function EngineFaults() {
   const { status } = useStatus();
   const xs: { fault: string; says: string; link: string }[] = status?.faults || [];
   if (!xs.length) return null;
-  return <Link id="engine-faults" className="runstate bad" to={projectionHref("ergostat.fault", "state=open")} title={xs.map((x) => x.says).join("\n")}>
+  return <Link id="engine-faults" className="runstate bad" to={materializationHref("ergostat.fault", "state=open")} title={xs.map((x) => x.says).join("\n")}>
     {xs.length} engine fault{xs.length === 1 ? "" : "s"}</Link>;
 }
 

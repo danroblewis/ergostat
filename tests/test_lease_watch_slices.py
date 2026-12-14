@@ -13,7 +13,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     fields: {state: {values: [ready, doing, done]}}
   job:
@@ -24,13 +24,13 @@ projections:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     pool: 2
     run: "true"
     lease: {ttl: 1m}
   other:
     type: program
-    takes: {projection: job, at: ready}
+    takes: {materialization: job, at: ready}
     pool: 2
     run: 'echo "{\\\\"event\\\\": \\\\"job.done\\\\"}"'
     lease: {ttl: 1m}

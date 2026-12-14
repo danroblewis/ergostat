@@ -1,14 +1,14 @@
-"""The projection workbench's answers (SPEC §5a, *The workbench*; docs/roadmap/projection-workbench.md): what the page
-(and an agent) asks while turning a query's events into a projection, each answer compact and every list capped.
+"""The materialization workbench's answers (SPEC §5a, *The workbench*; docs/roadmap/materialization-workbench.md): what the page
+(and an agent) asks while turning a query's events into a materialization, each answer compact and every list capped.
 
 - ``suggest(p, ask)``: the kinds of event a query's result holds, suggested from the data (``POST /api/events/kinds``):
   the result broken down by shape (the paths present, and the values that split it into structurally different
   groups), each with its count, a suggested ``when:``, the paths every event of it has, and two trimmed samples. Given
   ``taken`` (the ``when:``s of the kinds accepted), only the events none of them takes are suggested from, and a
   suggestion that would take no event (the first whose ``when:`` holds takes it) is left out.
-- ``folded(p, ask)``: events folded by a draft into new objects (``POST /api/projections/fold``): the record one
+- ``folded(p, ask)``: events folded by a draft into new objects (``POST /api/materializations/fold``): the record one
   sample event makes.
-- ``review(p, ask)``: a draft definition held against its events (``POST /api/projections/review``): per kind of event
+- ``review(p, ask)``: a draft definition held against its events (``POST /api/materializations/review``): per kind of event
   its count and the events it took; the remainder grouped by shape; per field its value distribution across the
   objects; per ``one of`` field the objects' lifecycle (its transitions, counted); the residual (the remainder, events
   with no key, refused events grouped by reason, contradictions, possible splits and merges); the comparison with the
@@ -785,8 +785,8 @@ LIST_MOST = 200            # objects one listing (state, where) gives, at most
 
 
 def review(p, ask: dict) -> dict:
-    """``POST /api/projections/review``: ``{name, yaml, since?, until?, item?, events?, compare?, state?, where?,
-    width?}`` (``yaml``: the draft projection's body; ``compare``: false to leave out the comparison with the saved
+    """``POST /api/materializations/review``: ``{name, yaml, since?, until?, item?, events?, compare?, state?, where?,
+    width?}`` (``yaml``: the draft materialization's body; ``compare``: false to leave out the comparison with the saved
     definition; ``state``/``where``: list the objects in that state, or for which that expression over the folded
     object holds (``state``, ``key``, ``name``, ``events``, ``fields.F``), up to ``limit`` (LIST_MOST); ``width``: the
     longest text said whole, 0 for any (the default)) → the review."""
@@ -832,15 +832,15 @@ def _review(p, ask: dict) -> dict:
     if not isinstance(ask, dict):
         raise TryError("a review is {name, yaml, since?, until?, item?, events?, compare?}")
     if getattr(p.model, "spec", None) is None:
-        raise TryError("the model is an ergostat.toml: projections are declared in ergostat.yaml")
+        raise TryError("the model is an ergostat.toml: materializations are declared in ergostat.yaml")
     text = ask.get("yaml")
     if not isinstance(text, str):
-        raise TryError("yaml: the projection's body (query:, key:, fields:, events:...) as text")
+        raise TryError("yaml: the materialization's body (query:, key:, fields:, events:...) as text")
     name, text = trying.body_of(ask.get("name"), text)
     if not name:
-        raise TryError("name: the projection's name")
+        raise TryError("name: the materialization's name")
     spec, _, errors = trying.compiled(p, name, text, str(ask.get("system") or ""))
-    out: dict = {"projection": name, "ok": not errors}
+    out: dict = {"materialization": name, "ok": not errors}
     if errors:
         return {**out, "errors": errors[:GROUPS]}
     kind = spec.items[name]
@@ -896,15 +896,15 @@ def _review(p, ask: dict) -> dict:
 
 
 def folded(p, ask: dict) -> dict:
-    """``POST /api/projections/fold``: ``{name, yaml, events, system?}`` → the objects those events alone make by the
+    """``POST /api/materializations/fold``: ``{name, yaml, events, system?}`` → the objects those events alone make by the
     draft (``objects: [{key, state, fields, refused}]``), and the kind of event that took each (``took``)."""
     if not isinstance(ask, dict) or not isinstance(ask.get("yaml"), str) or not isinstance(ask.get("events"), list):
         raise TryError("a fold is {name, yaml, events}")
     if getattr(p.model, "spec", None) is None:
-        raise TryError("the model is an ergostat.toml: projections are declared in ergostat.yaml")
+        raise TryError("the model is an ergostat.toml: materializations are declared in ergostat.yaml")
     name, text = trying.body_of(ask.get("name"), ask["yaml"])
     if not name:
-        raise TryError("name: the projection's name")
+        raise TryError("name: the materialization's name")
     spec, _, errors = trying.compiled(p, name, text, str(ask.get("system") or ""))
     if errors:
         return {"ok": False, "errors": errors[:GROUPS]}

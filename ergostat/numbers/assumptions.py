@@ -14,10 +14,10 @@ at a time. An answer is a declared fact (invariant 11) the next pass keeps (``ap
   action against the level (``a + b·level``), and the share of decisions that moved against what that law says (or
   moved where it says hold): about 0, a program could do this; up to ``RELATION``, it follows its law mostly; past it,
   a relation, perhaps not a controller. Measured, never asked.
-- **an end** (a state nothing has left): a line on its projection, settled once ``ENOUGH`` entered it and none left,
+- **an end** (a state nothing has left): a line on its materialization, settled once ``ENOUGH`` entered it and none left,
   else can't tell. Not asked: modelling has no other reading to draft from an answer yet, and a question whose answer
   changes nothing is worth nothing (value of information).
-- **a key** of each projection modelling inferred: a line, settled (modelling2's key finder chose it).
+- **a key** of each materialization modelling inferred: a line, settled (modelling2's key finder chose it).
 
 **Value of a question**: the chance the draft is wrong there, times the facts the answer moves, over its cost to answer
 (a pick 1, a number 2): askhuman-1's order (0.64 -> 0.935 in ten answers, median 7 a draft). Facts given to the order,
@@ -187,11 +187,11 @@ def drafted(m: dict, spec, found: list[dict], declared: dict | None = None) -> l
         if q["decides"] and q["decides"] in (declared.get("labels") or {}):
             continue
         out.append(q)
-    # ---- ends and keys of the projections, as lines
+    # ---- ends and keys of the materializations, as lines
     ends: dict[tuple, int] = {}
     left: set = set()
     for f in (m.get("flows") or {}).values():
-        proj = f.get("projection")
+        proj = f.get("materialization")
         if not proj or f.get("kind") != "count":
             continue
         a = dd._state(f.get("from"), proj)
@@ -207,7 +207,7 @@ def drafted(m: dict, spec, found: list[dict], declared: dict | None = None) -> l
         if k is not None and st in (getattr(k, "finished", None) or []):
             continue                                    # (declared finished: nothing assumed)
         sure = "settled" if n >= ENOUGH else "can't tell"
-        out.append({"key": dd.key_of("end", proj, st), "about": "end", "of": proj, "part": "projection",
+        out.append({"key": dd.key_of("end", proj, st), "about": "end", "of": proj, "part": "materialization",
                     "says": (f"{st}: none of the {n} that entered it in the events read has left it: an end"
                              if n >= ENOUGH else
                              f"{st}: nothing has left it, but only {n} entered it in the events read: an end, perhaps"),
@@ -216,7 +216,7 @@ def drafted(m: dict, spec, found: list[dict], declared: dict | None = None) -> l
                     if n < ENOUGH else 0.0})
     try:
         from ..library.run import modelling2 as m2
-        inferred = set(m2.inferred_projections(spec))
+        inferred = set(m2.inferred_materializations(spec))
     except Exception:                                   # noqa: BLE001
         inferred = set()
     for name in sorted(inferred):
@@ -224,7 +224,7 @@ def drafted(m: dict, spec, found: list[dict], declared: dict | None = None) -> l
         if k is None:
             continue
         key = "/".join(map(str, k.key)) if k.key else k.id
-        out.append({"key": dd.key_of("key", name), "about": "key", "of": name, "part": "projection",
+        out.append({"key": dd.key_of("key", name), "about": "key", "of": name, "part": "materialization",
                     "says": f"an object is told by {key}", "reading": str(key), "sure": "settled",
                     "by": "program", "value": 0.0})
     return out

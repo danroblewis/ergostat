@@ -1,4 +1,4 @@
-"""``ergostat.episode``, the built-in projection of a continuous block's history (SPEC §9.1, *What a block did, and
+"""``ergostat.episode``, the built-in materialization of a continuous block's history (SPEC §9.1, *What a block did, and
 why*): one object per thing that happened to a block that runs on and on, ``ergostat.episode/<block>/<event id>``,
 folded from the event the engine or the supervisor writes for it already, so nothing more is written:
 

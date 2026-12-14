@@ -48,7 +48,7 @@ def asked(p, spec, since: float, until: float) -> list[dict]:
             for x in en.asks(p, b, since, until):
                 one(f"{'person' if b.type == 'person' else 'advise'}:{b.name}", f"block {b.name}", x["time"],
                     x["answered"], x["verdict"], x.get("by"), x.get("note"))
-    from ..spec.projections import query
+    from ..spec.materializations import query
     done, by = cp.decisions(p), {e["data"].get("id"): e["source"] for e in query(p, "steptest.approved", n=50)}
     for pid, x in en.offers(p, until).items():
         if x["time"] >= since:

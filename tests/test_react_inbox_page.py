@@ -54,7 +54,7 @@ def test_the_inbox_lists_what_ergostat_inbox_lists_and_the_header_links_there(si
     pg.locator("#waits").click()
     pg.wait_for_selector(".panel-kind-decisions .wait-card", timeout=WAIT)          # the decisions: one a waiting item
     assert pg.locator(".wait-card").evaluate_all("xs => xs.map(x => x.dataset.row)") == ids
-    summary = pg.locator(".panel-kind-document[data-panel=summary] .page-head")     # its projection's readings
+    summary = pg.locator(".panel-kind-document[data-panel=summary] .page-head")     # its materialization's readings
     assert summary.locator("h1").inner_text().startswith("Inbox")                 # the page's heading: a panel
     assert summary.locator("[data-field='not finished'] dd").inner_text() == str(len(ids))   # how many wait
     assert pg.locator(".panel-kind-graph .stbox[data-state=waiting] .n").inner_text() == str(len(ids))

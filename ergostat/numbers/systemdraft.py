@@ -1,11 +1,11 @@
-"""Projections grouped into systems (SPEC §12e, *Projections grouped into systems*): the rule tier's answer to
-``projection-top-level``, a program (invariant 5: the lowest rung that does the job), the AI tier's brief when its
-evidence is weak, the judge's rule for a grouping, and where a newly drafted projection is placed.
+"""Materializations grouped into systems (SPEC §12e, *Materializations grouped into systems*): the rule tier's answer to
+``materialization-top-level``, a program (invariant 5: the lowest rung that does the job), the AI tier's brief when its
+evidence is weak, the judge's rule for a grouping, and where a newly drafted materialization is placed.
 
-**The request.** A projection the owner's model defines at the top level, while the model has more than one projection
+**The request.** A materialization the owner's model defines at the top level, while the model has more than one materialization
 of its own (one alone needs no system), is a request (``requests.gather``, source ``systems``), its tier the rule.
 
-**The evidence** that two projections belong together, strongest first (``links``):
+**The evidence** that two materializations belong together, strongest first (``links``):
 
 1. a declared relation between them (``relations:``: one names the other's items);
 2. a key field they share by name and value (``instance_id`` on an instance and on its volume), or a field of one
@@ -14,28 +14,28 @@ of its own (one alone needs no system), is a request (``requests.gather``, sourc
    newest ``SAMPLE`` items of each, never the record;
 3. the same source (the collector, ``source == 'k8s-feed'``) in their queries.
 
-**A system's size is its projections and its stocks as they are** (``stocks_of``: those counting its projections;
-none for one no stock counts: a projection gets a chain only once a goal reads it, docs/proposals/associations.md
-section 5, so none is expected). A **leaf** holds ``LEAF`` projections and ``LEAF_STOCKS`` stocks at most (``fits``).
+**A system's size is its materializations and its stocks as they are** (``stocks_of``: those counting its materializations;
+none for one no stock counts: a materialization gets a chain only once a goal reads it, docs/proposals/associations.md
+section 5, so none is expected). A **leaf** holds ``LEAF`` materializations and ``LEAF_STOCKS`` stocks at most (``fits``).
 
-**The rule** (``group``): a projection already in a system is never moved; one linked to it joins that leaf while it
-fits. The rest fall into **families**, the projections every link joins (a collector's all together). A family that
+**The rule** (``group``): a materialization already in a system is never moved; one linked to it joins that leaf while it
+fits. The rest fall into **families**, the materializations every link joins (a collector's all together). A family that
 fits a leaf is one system; a larger one a **parent with subsystems** (``within:``), its leaves joined strongest link
-first while each fits, none left out (a projection no relation or key ties in is a subsystem of its own; with the AI
+first while each fits, none left out (a materialization no relation or key ties in is a subsystem of its own; with the AI
 tier on, it is **weak**, the tier's to place: ``brief``, ``ask``).
 
 **Names**, in the model's words (``name_of``): a leaf for its items, or the system a member's chain made (reused); a
-parent for the collector most of its projections come from (``k8s-feed`` → ``k8s``). Never "group" or "feed".
+parent for the collector most of its materializations come from (``k8s-feed`` → ``k8s``). Never "group" or "feed".
 
 **One change per family** (``change``): each new system's entry (a description in words: what it holds and why these
-belong together), ``within:`` its parent, each projection's ``system:`` (its leaf), and the parts about them that sit
+belong together), ``within:`` its parent, each materialization's ``system:`` (its leaf), and the parts about them that sit
 at the top level (their chains' stocks, flows, auxiliaries, parameters and goals) moved with them; a member's own chain
 system is folded into its leaf, its entry taken out.
 
 **Judged** (``judged``) on what it is: the model it leaves compiles, check finds nothing new, its dynamics are the same
 part for part (moving a part between systems changes no equation, flow or sensor: the replay and the fit are the
 same), and, at each level, no system it makes or fills crosses more than it holds (the redesigner's own scoring,
-``scorecard.systems``, over the edges of *What a system contains*, projections included)."""
+``scorecard.systems``, over the edges of *What a system contains*, materializations included)."""
 
 from __future__ import annotations
 
@@ -46,12 +46,12 @@ from pathlib import Path
 from ..spec.ir import Spec, template_made
 from . import yamledit as ye
 
-CODE = "projection-top-level"
+CODE = "materialization-top-level"
 SOURCE = "systems"
-MOST = 5                   # projections the AI tier may put in one system, at most
-LEAF = 2                   # projections in a leaf system, at most (the owner, 2026-12-01: "most systems only need 1 or 2")
+MOST = 5                   # materializations the AI tier may put in one system, at most
+LEAF = 2                   # materializations in a leaf system, at most (the owner, 2026-12-01: "most systems only need 1 or 2")
 LEAF_STOCKS = 10           # stocks in a leaf system, at most: past that, subsystems
-SAMPLE = 400               # items read of each projection for the shared keys (the newest)
+SAMPLE = 400               # items read of each materialization for the shared keys (the newest)
 STRENGTH = {"relation": 4, "key": 3, "source": 1}
 GENERIC = {"state", "status", "name", "title", "description", "type", "kind", "time", "created", "updated", "at",
            "reason", "message", "text", "body", "summary", "region", "account", "source", "detail", "count", "n",
@@ -65,16 +65,16 @@ class NoGrouping(Exception):
     """Nothing the rule tier is sure of: why."""
 
 
-# ---- the projections
+# ---- the materializations
 
 def mine(spec: Spec) -> list[str]:
-    """The owner's own projections, in the model's order: not ergostat's, nor a template's."""
+    """The owner's own materializations, in the model's order: not ergostat's, nor a template's."""
     return [k for k, kd in spec.items.items() if not k.startswith("ergostat.") and kd.where is not None
             and not template_made(kd.where)]
 
 
 def top_level(spec: Spec) -> list[str]:
-    """The projections defined at the top level while the model has more than one of its own: each a request."""
+    """The materializations defined at the top level while the model has more than one of its own: each a request."""
     ks = mine(spec)
     return [k for k in ks if not spec.items[k].system] if len(ks) > 1 else []
 
@@ -117,7 +117,7 @@ NAMES_SHARE = 0.5          # a field names another's items when at least this sh
 
 
 def facts(p, spec: Spec, names: list[str], most: int = SAMPLE) -> dict[str, dict]:
-    """What the item index holds of each projection, its newest ``most`` items: each field's identifying values (and
+    """What the item index holds of each materialization, its newest ``most`` items: each field's identifying values (and
     when each first appeared), its items' ids and their last segment. Never a read of the record."""
     out = {k: {"fields": {}, "first": {}, "ids": {}, "words": {}} for k in names}
     try:
@@ -155,7 +155,7 @@ def facts(p, spec: Spec, names: list[str], most: int = SAMPLE) -> dict[str, dict
 
 
 def links(p, spec: Spec, names: list[str], known: dict | None = None) -> list[dict]:
-    """The evidence between these projections, each ``{a, b, how, strength, n, says}``, strongest first."""
+    """The evidence between these materializations, each ``{a, b, how, strength, n, says}``, strongest first."""
     known = known if known is not None else facts(p, spec, names)
     out: dict[tuple, dict] = {}
 
@@ -168,7 +168,7 @@ def links(p, spec: Spec, names: list[str], known: dict | None = None) -> list[di
         for rel in spec.items[k].relations.values():
             for q in rel.kinds:
                 if q != k and q in named:
-                    put(k, q, "relation", 1, f"projection {k}'s relation {rel.name} names {q}'s items")
+                    put(k, q, "relation", 1, f"materialization {k}'s relation {rel.name} names {q}'s items")
     for i, a in enumerate(names):
         fa = known.get(a, {})
         for b in names[i + 1:]:
@@ -208,7 +208,7 @@ def links(p, spec: Spec, names: list[str], known: dict | None = None) -> list[di
 # ---- the grouping
 
 def chain_parts(spec: Spec, k: str) -> dict[str, list[str]]:
-    """The parts about projection ``k``: the stocks, flows and auxiliaries whose sensors count it, the flows between
+    """The parts about materialization ``k``: the stocks, flows and auxiliaries whose sensors count it, the flows between
     those stocks, the parameters only their equations name, and the goals holding any of them. ``{"stocks": [...]}``."""
     def counts(x) -> bool:
         return any((s.items or {}).get("kind") == k for s in x.sensors.values())
@@ -235,7 +235,7 @@ def _defined_in(spec: Spec, system: str) -> list[str]:
 
 
 def chain_system(spec: Spec, k: str) -> str | None:
-    """The system a projection's chain made (chaindraft's, named for its items): one that holds that projection's
+    """The system a materialization's chain made (chaindraft's, named for its items): one that holds that materialization's
     parts and nothing else. None when there is none."""
     parts = chain_parts(spec, k)
     homes = {getattr(getattr(spec, t)[n], "system", None) for _, t in TABLES for n in parts[t]}
@@ -248,13 +248,13 @@ def chain_system(spec: Spec, k: str) -> str | None:
 
 
 def stocks_of(spec: Spec, k: str) -> int:
-    """A projection's size in stocks: the stocks that count it, as they are (none before a goal asks for its chain:
-    more projections are more entities and links, not more dynamics)."""
+    """A materialization's size in stocks: the stocks that count it, as they are (none before a goal asks for its chain:
+    more materializations are more entities and links, not more dynamics)."""
     return len(chain_parts(spec, k)["stocks"])
 
 
 def fits(spec: Spec, members: list[str], plus: int = 0) -> bool:
-    """Whether projections fit one leaf system: at most ``LEAF`` of them, at most ``LEAF_STOCKS`` stocks."""
+    """Whether materializations fit one leaf system: at most ``LEAF`` of them, at most ``LEAF_STOCKS`` stocks."""
     return len(members) <= LEAF and sum(stocks_of(spec, k) for k in members) + plus <= LEAF_STOCKS
 
 
@@ -289,12 +289,12 @@ def _inner(every: list[dict], members) -> list[dict]:
 
 
 def group(p, spec: Spec, ai: bool = False, known: dict | None = None) -> dict:
-    """The rule's systems for the top-level projections: ``{"groups": [...], "weak": [...]}``. Each group is one
-    change: a projection joining a system the model has (``joins``), or a **family** (the projections every link joins,
-    a collector's all together) as one leaf system, or, when it is larger than a leaf holds (``LEAF`` projections,
+    """The rule's systems for the top-level materializations: ``{"groups": [...], "weak": [...]}``. Each group is one
+    change: a materialization joining a system the model has (``joins``), or a **family** (the materializations every link joins,
+    a collector's all together) as one leaf system, or, when it is larger than a leaf holds (``LEAF`` materializations,
     ``LEAF_STOCKS`` stocks), a parent system whose subsystems are its leaves, the strongest links together (never a
-    projection left out of its family: a projection no key or relation ties into a leaf is a leaf of its own there).
-    ``weak``: a family's projections only a collector ties to it, the family larger than a leaf (which leaf is a guess:
+    materialization left out of its family: a materialization no key or relation ties into a leaf is a leaf of its own there).
+    ``weak``: a family's materializations only a collector ties to it, the family larger than a leaf (which leaf is a guess:
     the AI tier's, when ``ai``)."""
     top = top_level(spec)
     if not top:
@@ -399,11 +399,11 @@ def leaf_name(spec: Spec, g: dict, taken: set[str]) -> tuple[str, str | None, st
     if pick:
         return pick, pick, f"system {pick} holds {next(k for k, s in chains.items() if s == pick)}'s chain already"
     w = _free(items_word(g["hub"]), taken)
-    return w, None, f"named for the items of {g['hub']}" + (", the projection the other is linked to" if len(g["members"]) > 1 else "")
+    return w, None, f"named for the items of {g['hub']}" + (", the materialization the other is linked to" if len(g["members"]) > 1 else "")
 
 
 def parent_name(spec: Spec, g: dict, leaves: list[str], taken: set[str]) -> tuple[str, str]:
-    """A parent's name, for what its children share: the collector most of its projections come from (``k8s-feed`` →
+    """A parent's name, for what its children share: the collector most of its materializations come from (``k8s-feed`` →
     ``k8s``), else its first two children's names together."""
     from collections import Counter
 
@@ -413,9 +413,9 @@ def parent_name(spec: Spec, g: dict, leaves: list[str], taken: set[str]) -> tupl
         w = word_of(s)
         if n * 2 >= len(g["members"]) and w and w not in taken:
             taken.add(w)
-            return w, f"named for the collector most of its projections come from ({s}: {n} of {len(g['members'])})"
+            return w, f"named for the collector most of its materializations come from ({s}: {n} of {len(g['members'])})"
     w = _free("-and-".join(leaves[:2]), taken)
-    return w, "named for its first two subsystems: no collector is shared by most of its projections"
+    return w, "named for its first two subsystems: no collector is shared by most of its materializations"
 
 
 def name_of(spec: Spec, g: dict, taken: set[str]) -> tuple[str, str | None, str]:
@@ -458,22 +458,22 @@ def describe(spec: Spec, g: dict, system: str) -> str:
     from .chaindraft import items_word
     if g.get("leaves"):
         names = [lf["system"] for lf in g["leaves"]]
-        held = (f"{', '.join(names[:-1])} and {names[-1]}: {len(g['members'])} projections "
-                f"({', '.join(g['members'])}), more than one system holds ({LEAF} projections, about {LEAF_STOCKS} "
+        held = (f"{', '.join(names[:-1])} and {names[-1]}: {len(g['members'])} materializations "
+                f"({', '.join(g['members'])}), more than one system holds ({LEAF} materializations, about {LEAF_STOCKS} "
                 f"stocks), as {len(names)} subsystems")
         across = [x for x in g["links"] if not any({x["a"], x["b"]} <= set(lf["members"]) for lf in g["leaves"])]
         return held + ("; together because " + "; ".join(x["says"] for x in across[:3]) if across else "")
     ms = g["members"]
     words = [items_word(k) for k in ms]
     what = (words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1])
-    held = f"the {what}: projection{'s' * (len(ms) != 1)} " + (ms[0] if len(ms) == 1 else ", ".join(ms[:-1]) + " and " + ms[-1])
+    held = f"the {what}: materialization{'s' * (len(ms) != 1)} " + (ms[0] if len(ms) == 1 else ", ".join(ms[:-1]) + " and " + ms[-1])
     held += ", and the stocks and flows that count them"
     if len(ms) == 1 and g.get("weak"):
         return held + "; only its collector ties it to the others there, so it is a subsystem of its own"
     if len(ms) == 1 and g.get("outside"):
         return held + "; a subsystem of its own: " + "; ".join(x["says"] for x in g["outside"][:2])
     if len(ms) == 1:
-        return held + "; linked to no other projection by a relation, a shared key or a collector"
+        return held + "; linked to no other materialization by a relation, a shared key or a collector"
     why = "; ".join(x["says"] for x in g["links"][:3])
     return f"{held}; together because {why}"
 
@@ -517,7 +517,7 @@ def _entry_key(spec: Spec, system: str, key: str, value: str) -> list[ye.Edit]:
 
 def change(p, spec: Spec, g: dict, system: str, reused: str | None, why: str, requests: dict[str, dict]) -> dict:
     """One change (``improve.submit``'s form, with ``grouping``: what it rests on) for a group: a leaf system (or the
-    one it joins), or a parent and its subsystems (``within:`` it). Each system's entry, each projection's ``system:``
+    one it joins), or a parent and its subsystems (``within:`` it). Each system's entry, each materialization's ``system:``
     (its leaf), and the parts about them at the top level (or in a member's own chain system, folded in) moved with
     them."""
     from .chaindraft import _file, _section_edits
@@ -543,12 +543,12 @@ def change(p, spec: Spec, g: dict, system: str, reused: str | None, why: str, re
                 edits += _entry_key(spec, name, "description", ye.scalar(d))
             if within:
                 edits += _entry_key(spec, name, "within", within)
-        systems.append({"name": name, "within": within, "projections": lf["members"], "new": name not in spec.systems,
+        systems.append({"name": name, "within": within, "materializations": lf["members"], "new": name not in spec.systems,
                         "reused": again, "named": lf.get("named") or why, "description": d})
         for k in lf["new"]:
             e = _set(spec, f"items.{k}", "system", name)
             if not e:
-                raise NoGrouping(f"projection {k}: its system cannot be written where it is defined")
+                raise NoGrouping(f"materialization {k}: its system cannot be written where it is defined")
             edits += e
             moved.append(f"items.{k}")
         for k in lf["members"]:
@@ -580,14 +580,14 @@ def change(p, spec: Spec, g: dict, system: str, reused: str | None, why: str, re
         by.setdefault(e.file, []).append(e)
     files = [ye.coalesced(ye.merge(xs)).as_dict() for xs in by.values()]   # (a key put on one system's entry where
     #                                                                           a folded one's is taken away: one hunk)
-    home = {k: s["name"] for s in systems for k in s["projections"]}
+    home = {k: s["name"] for s in systems for k in s["materializations"]}
     reasons = []
     for k in g["new"]:
         r = requests.get(k)
         mine_ = [x["says"] for x in g["links"] if k in (x["a"], x["b"])]
-        says = (f"projection {k} is defined at the top level; it belongs in system {home[k]}"
+        says = (f"materialization {k} is defined at the top level; it belongs in system {home[k]}"
                 + (f", within {system}" if leaves else "")
-                + (": " + "; ".join(mine_)[:400] if mine_ else ": nothing links it to another projection, so it is a system of its own"))
+                + (": " + "; ".join(mine_)[:400] if mine_ else ": nothing links it to another materialization, so it is a system of its own"))
         reasons.append({"says": says, **({"evidence": evidence_of(r)} if r else {})})
     others = [ref for ref in moved if not ref.startswith("items.")]
     title = (f"System {system}" + (f" ({', '.join(s['name'] for s in systems)} within it)" if leaves else "")
@@ -596,23 +596,23 @@ def change(p, spec: Spec, g: dict, system: str, reused: str | None, why: str, re
     return {"kind": "structure", "title": title[:200], "parts": moved, "edit": {"files": files}, "confidence": 0.8,
             "reasons": reasons,
             "grouping": {"system": system, "new": system not in spec.systems, "reused": reused, "named": why,
-                         "description": desc, "projections": g["members"], "moved": g["new"], "parts": others,
+                         "description": desc, "materializations": g["members"], "moved": g["new"], "parts": others,
                          "folded": folded, "links": g["links"], "weak": bool(g.get("weak")), "by": g.get("by", "rule"),
-                         "systems": ([{"name": system, "within": None, "projections": g["members"], "new": True,
+                         "systems": ([{"name": system, "within": None, "materializations": g["members"], "new": True,
                                        "parent": True, "named": why, "description": desc}] if leaves else []) + systems}}
 
 
 def rule(p, spec: Spec, reqs: list[dict], ai: bool = False, most: int = 8) -> tuple[list[tuple[dict, dict]], list[tuple[dict, str]]]:
-    """The rule tier on the ``projection-top-level`` requests: each group whose projections' requests are all among
+    """The rule tier on the ``materialization-top-level`` requests: each group whose materializations' requests are all among
     them (open, cited by no change) a change, at most ``most``; the rest ``(request, why)``: weak (the AI tier's), or
     waiting for a change of their group."""
-    by = {str(r["about"]).removeprefix("projections."): r for r in reqs}
+    by = {str(r["about"]).removeprefix("materializations."): r for r in reqs}
     got = group(p, spec, ai)
     made, none, taken = [], [], _taken(spec)
     for k in got["weak"]:
         if k in by:
             s = ", ".join(sources(spec.items[k]))
-            none.append(({**by[k], "weak": True}, f"projection {k} is tied to the others of its collector ({s}) by the "
+            none.append(({**by[k], "weak": True}, f"materialization {k} is tied to the others of its collector ({s}) by the "
                                                   f"collector alone, and they are more than one system holds: which "
                                                   f"subsystem it belongs in is a guess nothing recorded settles"))
     for g in got["groups"]:
@@ -638,31 +638,31 @@ def rule(p, spec: Spec, reqs: list[dict], ai: bool = False, most: int = 8) -> tu
 # ---- the AI tier: the same evidence, its grouping held to the same checks
 
 def brief(p, spec: Spec, names: list[str], known: dict | None = None) -> str:
-    """What the AI tier is asked: the projections to group (and those already in systems), each with its fields,
+    """What the AI tier is asked: the materializations to group (and those already in systems), each with its fields,
     states, sources and description, and the evidence between them; how to answer."""
     ks = mine(spec)
     every = links(p, spec, ks, known)
-    lines = ["You group a model's projections into systems, as a senior system dynamics modeller would. Each projection",
-             "fans out into 3 or 4 stocks, so a system holds one or two projections (about 10 stocks at most); a part of",
+    lines = ["You group a model's materializations into systems, as a senior system dynamics modeller would. Each materialization",
+             "fans out into 3 or 4 stocks, so a system holds one or two materializations (about 10 stocks at most); a part of",
              "the world with more is a parent system whose subsystems hold them (give each subsystem 'within': the",
-             "parent's name; a parent holds no projection itself). Name each in the model's own words (a plural noun or",
+             "parent's name; a parent holds no materialization itself). Name each in the model's own words (a plural noun or",
              "the part of the world: instances, kubernetes, workloads, paging; never 'group', 'feed' or 'misc'); a",
-             "parent for what its subsystems share, a subsystem for its items. Evidence that projections belong together,",
+             "parent for what its subsystems share, a subsystem for its items. Evidence that materializations belong together,",
              "strongest first: a declared relation, a key field they share by value, the same collector. Every",
-             "projection named below under 'To place' goes in exactly one system: an existing one (by its name) or a",
-             "new one. Never move a projection already in a system.", "",
+             "materialization named below under 'To place' goes in exactly one system: an existing one (by its name) or a",
+             "new one. Never move a materialization already in a system.", "",
              "Answer only lines of JSON, one a system:",
              '{"system": {"name": "NAME", "description": "what it holds and why these belong together", '
-             '"projections": ["P", ...], "within": "PARENT or null"}}', "", "## To place", ""]
+             '"materializations": ["P", ...], "within": "PARENT or null"}}', "", "## To place", ""]
     for k in names:
         kd = spec.items[k]
-        lines.append(json.dumps({"projection": k, "description": kd.description or "", "states": kd.states,
+        lines.append(json.dumps({"materialization": k, "description": kd.description or "", "states": kd.states,
                                  "fields": sorted(kd.declared or {}), "key": kd.key, "sources": sources(kd),
                                  "stocks": stocks_of(spec, k)}, ensure_ascii=False))
     there = [k for k in ks if spec.items[k].system]
     if there:
         lines += ["", "## Already in systems", ""]
-        lines += [json.dumps({"projection": k, "system": spec.items[k].system,
+        lines += [json.dumps({"materialization": k, "system": spec.items[k].system,
                               "description": spec.items[k].description or ""}, ensure_ascii=False) for k in there]
     if spec.systems:
         lines += ["", "## The systems the model has", ""]
@@ -674,7 +674,7 @@ def brief(p, spec: Spec, names: list[str], known: dict | None = None) -> str:
 
 
 def parse(text: str) -> list[dict]:
-    """The systems an answer names: ``{name, description, projections, within}``."""
+    """The systems an answer names: ``{name, description, materializations, within}``."""
     out = []
     for line in str(text or "").splitlines():
         line = line.strip().strip("`").strip()
@@ -685,9 +685,9 @@ def parse(text: str) -> list[dict]:
         except ValueError:
             continue
         s = obj.get("system") if isinstance(obj, dict) else None
-        if isinstance(s, dict) and isinstance(s.get("projections"), list):
+        if isinstance(s, dict) and isinstance(s.get("materializations"), list):
             out.append({"name": str(s.get("name") or "").strip(), "description": str(s.get("description") or "").strip(),
-                        "projections": [str(x) for x in s["projections"]],
+                        "materializations": [str(x) for x in s["materializations"]],
                         "within": str(s.get("within")).strip() if s.get("within") else None})
     return out
 
@@ -697,7 +697,7 @@ BAD_NAMES = ("group", "feed", "misc", "other", "others")
 
 def checked(p, spec: Spec, answer: list[dict], names: list[str], reqs: dict[str, dict]) -> tuple[list[dict], list[str]]:
     """The AI tier's systems held to the rule's checks: each a valid free name (or an existing system), fitting a leaf
-    (``fits``), each projection one to place (never one already in a system), each placed once; a ``within:`` an
+    (``fits``), each materialization one to place (never one already in a system), each placed once; a ``within:`` an
     existing system or a new parent's valid free name. Subsystems of one new parent are one change, as the rule's
     are. The changes made (``change``'s, ``by: ai``) and what was turned away, with why."""
     said, placed = [], set()
@@ -705,7 +705,7 @@ def checked(p, spec: Spec, answer: list[dict], names: list[str], reqs: dict[str,
     every = links(p, spec, mine(spec))
     leaves = []
     for s in answer:
-        name, ps, within = s["name"], [x for x in dict.fromkeys(s["projections"])], s.get("within")
+        name, ps, within = s["name"], [x for x in dict.fromkeys(s["materializations"])], s.get("within")
         moved = [x for x in ps if x in names and x not in placed]
         stay = [x for x in ps if x in spec.items and spec.items[x].system]
         bad = [x for x in ps if x not in names and x not in stay]
@@ -717,23 +717,23 @@ def checked(p, spec: Spec, answer: list[dict], names: list[str], reqs: dict[str,
             said.append(f"{name}: within {within}: not an existing system nor a free name in the model's words")
             continue
         if bad:
-            said.append(f"{name}: {', '.join(bad)} {'is' if len(bad) == 1 else 'are'} not among the projections to place")
+            said.append(f"{name}: {', '.join(bad)} {'is' if len(bad) == 1 else 'are'} not among the materializations to place")
             continue
         if any(spec.items[x].system != name for x in stay):
-            said.append(f"{name}: a projection already in a system is never moved ({', '.join(stay)})")
+            said.append(f"{name}: a materialization already in a system is never moved ({', '.join(stay)})")
             continue
         if not moved:
-            said.append(f"{name}: no projection to place")
+            said.append(f"{name}: no materialization to place")
             continue
         exists = name in spec.systems
         members = ([k for k in mine(spec) if spec.items[k].system == name] if exists else []) + moved
         if not fits(spec, members):
-            said.append(f"{name}: {len(members)} projections, about {sum(stocks_of(spec, k) for k in members)} stocks: "
-                        f"more than a system holds ({LEAF} projections, {LEAF_STOCKS} stocks); split it into subsystems "
+            said.append(f"{name}: {len(members)} materializations, about {sum(stocks_of(spec, k) for k in members)} stocks: "
+                        f"more than a system holds ({LEAF} materializations, {LEAF_STOCKS} stocks); split it into subsystems "
                         f"within a parent")
             continue
         if not exists and name in taken:
-            said.append(f"{name}: the name is taken (a projection, a dashboard, a page or a system)")
+            said.append(f"{name}: the name is taken (a materialization, a dashboard, a page or a system)")
             continue
         placed |= set(moved)
         taken.add(name)
@@ -794,16 +794,16 @@ def _described(raw: dict, name: str, text: str) -> dict:
 
 
 def ask(p, reqs: list[dict], model: str, timeout: float = 600.0, within=None) -> dict:
-    """The AI tier on weak ``projection-top-level`` requests: one call with the brief, its systems checked (``checked``).
+    """The AI tier on weak ``materialization-top-level`` requests: one call with the brief, its systems checked (``checked``).
     ``{"proposals", "cannot", "cost"}``, as ``modeller.answer`` says them."""
     import contextlib
 
     from . import modeller as md
     from .modeller_spend import Capped
     spec = p.model.spec
-    names = [str(r["about"]).removeprefix("projections.") for r in reqs]
+    names = [str(r["about"]).removeprefix("materializations.") for r in reqs]
     names = [k for k in names if k in spec.items and not spec.items[k].system]
-    by = {str(r["about"]).removeprefix("projections."): r for r in reqs}
+    by = {str(r["about"]).removeprefix("materializations."): r for r in reqs}
     cost = {"usd": 0.0, "tokens_in": 0, "tokens_out": 0, "calls": 0, "seconds": 0.0, "model": model}
     if not names:
         return {"proposals": [], "cannot": [], "cost": cost}
@@ -853,7 +853,7 @@ class _Edges:
 
     def held(self, spec: Spec, system: str) -> dict[str, int]:
         """The edges with every end in the system (at any depth: ``inside``) or some in it and some not (``crossing``);
-        ergostat's own projections are in none and left out."""
+        ergostat's own materializations are in none and left out."""
         out = {"inside": 0, "crossing": 0}
         for nodes in self.s.all:
             homes = [self.s.homes.get(n) for n in nodes]
@@ -878,13 +878,13 @@ def _dynamics(spec: Spec) -> dict:
             "auxiliaries": {n: [eq(a), sorted(map(str, a.driven_by)), sensors(a)] for n, a in spec.auxiliaries.items()},
             "parameters": {n: str(q.value) for n, q in spec.parameters.items()},
             "goals": {n: [str(g.of), str(getattr(g, "hold", ""))] for n, g in spec.goals.items()},
-            "projections": sorted(spec.items)}
+            "materializations": sorted(spec.items)}
 
 
 def judged(p, x: dict, spec: Spec) -> tuple[str, str, dict]:
     """A grouping judged on what it is: it compiles, check finds nothing new, its dynamics are the model's part for
     part, and no system it makes or fills crosses more than it holds (``scorecard.systems`` over the parts, and the
-    edges of *What a system contains* with the projections). ``(verdict, why, evidence)``."""
+    edges of *What a system contains* with the materializations). ``(verdict, why, evidence)``."""
     from . import scorecard as sc
     from . import trial as tr
     after = tr.spec_after(p, tr.edits_of(x))
@@ -915,14 +915,14 @@ def judged(p, x: dict, spec: Spec) -> tuple[str, str, dict]:
                       f"the fit are the same), and {said or 'nothing crosses it'}"), ev
 
 
-# ---- a projection drafted: placed in a system
+# ---- a materialization drafted: placed in a system
 
 def place(p, spec: Spec, name: str, body: str) -> dict | None:
-    """Where a newly drafted projection goes (SPEC §12e): an existing system the evidence links it to (a relation it
-    declares, a key field it shares by name with a projection there, or the same collector), while that leaf has room
+    """Where a newly drafted materialization goes (SPEC §12e): an existing system the evidence links it to (a relation it
+    declares, a key field it shares by name with a materialization there, or the same collector), while that leaf has room
     for it (``fits``); a leaf that has none, within a parent: a new subsystem of that parent; else a new system of its
     own, named for its items. ``{system, new, within, why}``; None
-    when the model has no other projection of its own (one alone needs no system) or the body names its system."""
+    when the model has no other materialization of its own (one alone needs no system) or the body names its system."""
     import yaml
     try:
         data = yaml.safe_load(body) if body and body.strip() else {}
@@ -932,7 +932,7 @@ def place(p, spec: Spec, name: str, body: str) -> dict | None:
         return None
     rel: set[str] = set()
     for r in (data.get("relations") or {}).values() if isinstance(data.get("relations"), dict) else ():
-        r = r.get("projection") if isinstance(r, dict) else r       # a projection, a list of them, or {projection:}
+        r = r.get("materialization") if isinstance(r, dict) else r       # a materialization, a list of them, or {materialization:}
         rel |= {str(q) for q in (r if isinstance(r, list) else [r]) if q}
     fields = {str(f) for f in (data.get("fields") or {}) if str(f) not in GENERIC}
     keys = {str(f) for f in (data.get("key") or [])} if isinstance(data.get("key"), list) else set()
@@ -968,4 +968,4 @@ def place(p, spec: Spec, name: str, body: str) -> dict | None:
         return {"system": w, "new": True, "within": parent,
                 "why": f"{best[2]}, whose system {best[1]} is full: a subsystem of its own within {parent}"}
     return {"system": w, "new": True, "within": None,
-            "why": "nothing links it to a projection in a system: a system of its own, named for its items"}
+            "why": "nothing links it to a materialization in a system: a system of its own, named for its items"}

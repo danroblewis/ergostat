@@ -22,7 +22,7 @@ T0 = 1_700_000_000.0
 MEDIAN = 1200.0                      # 20 min doing
 
 MODEL = """
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -48,12 +48,12 @@ blocks:
   worker:
     type: program
     run: "true"
-    takes: {projection: ticket, at: todo}
+    takes: {materialization: ticket, at: todo}
     pool: 6
 """
 
 GAPS = """
-projections:
+materializations:
   gap:
     query: key.startswith('gap/')
     fields:
@@ -88,18 +88,18 @@ projections:
         when: true
         '...': data
     relations:
-      depends_on: {projection: gap, starts_at: [approved]}
+      depends_on: {materialization: gap, starts_at: [approved]}
 messages:
   done: {gap: [merged]}
 blocks:
   dev:
     type: program
     run: "true"
-    takes: {projection: gap, at: [ready], to: [merged], unblocked: true}
+    takes: {materialization: gap, at: [ready], to: [merged], unblocked: true}
   queue:
     type: program
     run: "true"
-    takes: {projection: gap, at: [approved], to: [merged]}
+    takes: {materialization: gap, at: [approved], to: [merged]}
 """
 
 
@@ -198,7 +198,7 @@ def test_capacity_comes_from_one_function(tmp_path, monkeypatch):
 
 
 REVIEWED = """
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -230,12 +230,12 @@ blocks:
   worker:
     type: program
     run: "true"
-    takes: {projection: ticket, at: todo}
+    takes: {materialization: ticket, at: todo}
     pool: 6
   reviewer:
     type: program
     run: "true"
-    takes: {projection: ticket, at: review}
+    takes: {materialization: ticket, at: review}
     pool: 1
 """
 
@@ -326,7 +326,7 @@ def test_starts_at_leaves_the_critical_path_finish_to_start(tmp_path):
     assert by["gap/a"]["ef"] - now == pytest.approx(293)               # 300 s in approved, 7 s of it gone
     assert by["gap/b"]["es"] - now == pytest.approx(293)               # the dependent is projected after it ends
     assert g["critical"] == ["gap/a", "gap/b"]
-    assert g["projections"][0]["relations"]["depends_on"]["starts_at"] == ["approved"]
+    assert g["materializations"][0]["relations"]["depends_on"]["starts_at"] == ["approved"]
     q = record(tmp_path / "fix", "fix")
     by = {x["id"]: x for x in pr.build(q.events, q.model.spec, ["gap"], now, now)["items"]}
     assert by["gap/b"]["status"] == "blocked" and by["gap/b"]["waiting"] == ["gap/a"]

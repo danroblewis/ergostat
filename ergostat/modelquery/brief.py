@@ -2,7 +2,7 @@
 system model: the agents can have the model query language explained to them, they can answer their own questions").
 
 - ``guide``: a short guide to the model query, its examples written with the session's own block, goal, stock and
-  projection, for the read tool every ai session has (``mcp__actions__query``, actions/sees.py ``DEFAULT``);
+  materialization, for the read tool every ai session has (``mcp__actions__query``, actions/sees.py ``DEFAULT``);
 - ``place``: the session's own place in the system, as model queries answer it when the session starts: what it fills,
   the goal it serves and that goal's loop, and what feeds and drains the stocks it touches. The queries are shown with
   their answers, so the session sees the language used on itself.
@@ -26,15 +26,15 @@ GUIDE = """
 ## The model you work in, and how to ask it
 
 This control system is described by a model: stocks (what accumulates), flows (what moves a stock), goals (a stock
-held at a setpoint), projections (items folded from events, each in a state), and blocks (agents: a person, an AI,
+held at a setpoint), materializations (items folded from events, each in a state), and blocks (agents: a person, an AI,
 a program, a rule) filling the roles of sensor (measures), controller (decides) and valve (acts). You can ask the model
 yourself with the tool {tool}: read only, it never changes anything, so use it when you need to know how
 your work connects to the rest. A model query starts with `all` and narrows it with steps after `|`:
 
 {examples}
-Parts are named kind.name (stock.x, flow.x, goal.x, block.x, valve.x, sensor.x, controller.x, projection.x); kinds
+Parts are named kind.name (stock.x, flow.x, goal.x, block.x, valve.x, sensor.x, controller.x, materialization.x); kinds
 can be tested with `where kind = ...`. `| as table` answers rows, `| as graph` the parts and their edges
-(`a -> b (kind)`: flow, signal, information, fills, counts). The tool also takes source "sql" (the projections'
+(`a -> b (kind)`: flow, signal, information, fills, counts). The tool also takes source "sql" (the materializations'
 tables), "promql" (the readings) or "events" (the record), and since (a window like 1h). An error says where the
 query went wrong; fix it and ask again.
 """
@@ -45,7 +45,7 @@ def _q(name: str) -> str:
     return name if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.\-/:@]*", name or "") else json.dumps(name)
 
 
-def examples(spec, block: str, goal: str | None, stock: str | None, projection: str | None) -> list[tuple[str, str]]:
+def examples(spec, block: str, goal: str | None, stock: str | None, materialization: str | None) -> list[tuple[str, str]]:
     """The guide's examples, each a query and what it answers, written with this block's own parts where it has them."""
     out = [(f"all | block {_q(block)} | as graph", "what you fill, and the parts you touch")]
     if goal:
@@ -57,16 +57,16 @@ def examples(spec, block: str, goal: str | None, stock: str | None, projection: 
     out.append(("all | where kind = goal | as table", "every goal"))
     out.append(("all | where kind = block and rung = ai | as table", "every AI block (rung: person, ai, narrow-ai, "
                                                                       "decision, program, rule)"))
-    if projection:
-        out.append((f"all | projection {_q(projection)} | states", "a projection's states: items in each now, stays, "
+    if materialization:
+        out.append((f"all | materialization {_q(materialization)} | states", "a materialization's states: items in each now, stays, "
                                                                    "arrivals"))
-        out.append((f"all | projection {_q(projection)} | items | first 10", "its items, each with its state"))
+        out.append((f"all | materialization {_q(materialization)} | items | first 10", "its items, each with its state"))
     out.append((f"all | block {_q(block)} | runs", "your recent runs: what woke each and what it did"))
     return out
 
 
-def guide(spec, block: str, goal: str | None = None, stock: str | None = None, projection: str | None = None) -> str:
-    rows = examples(spec, block, goal, stock, projection)
+def guide(spec, block: str, goal: str | None = None, stock: str | None = None, materialization: str | None = None) -> str:
+    rows = examples(spec, block, goal, stock, materialization)
     text = "".join(f"  {q}\n      {what}\n" for q, what in rows)
     return GUIDE.format(tool=TOOL, examples=text)
 
@@ -97,13 +97,13 @@ def goals_of(model, block: str) -> list[str]:
     return [x for x in dict.fromkeys(out) if x in goals]
 
 
-def projection_of(spec, b) -> str | None:
-    """The projection a block works on: what it takes, a resident's items, else none."""
+def materialization_of(spec, b) -> str | None:
+    """The materialization a block works on: what it takes, a resident's items, else none."""
     t = getattr(b, "takes", None)
     if t is not None and getattr(t, "kind", None):
         return t.kind
     r = getattr(b, "resident", None)
-    return getattr(r, "projection", None) if r is not None else None
+    return getattr(r, "materialization", None) if r is not None else None
 
 
 def _edges(got: dict) -> list[tuple[str, str, str]]:
@@ -211,7 +211,7 @@ def for_block(p, b) -> str:
         if got is not None:
             return got
         where, goal, stock = place(p, b, asker(p))
-        text = guide(p.model.spec, b.name, goal, stock, projection_of(p.model.spec, b)) + where
+        text = guide(p.model.spec, b.name, goal, stock, materialization_of(p.model.spec, b)) + where
         with _LOCK:
             if len(CACHE) > 256:
                 CACHE.clear()

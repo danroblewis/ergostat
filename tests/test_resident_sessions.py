@@ -22,7 +22,7 @@ FAKE = Path(__file__).with_name("resident_fake_claude.py")
 
 MODEL = """
 name: desk
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -44,7 +44,7 @@ blocks:
     type: ai
     prompt: You answer tickets.
     model: haiku
-    resident: {items: {projection: ticket, states: [open, working, reopened]}, handoff: @HANDOFF@,
+    resident: {items: {materialization: ticket, states: [open, working, reopened]}, handoff: @HANDOFF@,
                sessions: {by: topic, most: @MOST@, items-each: 2, warm: 20s, idle: 90s, keep: 1d}}
     on: {event: [ticket.opened, ticket.reopened, ticket.replied], emits: []}
     actions: [resolve]

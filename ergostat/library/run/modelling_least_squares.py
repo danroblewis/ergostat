@@ -1,4 +1,4 @@
-"""The modelling_least_squares template's programs: modelling2's (projections inferred from the raw event record by
+"""The modelling_least_squares template's programs: modelling2's (materializations inferred from the raw event record by
 programs, no AI, in small frequent steps), with a cheap model of the validator fitted by ridge least squares from
 normal equations kept as folds (``numbers/leastsq.py``, docs/MODELLING_LEAST_SQUARES.md). Its state is its own
 (``<state>/modelling_least_squares/infer.db``).
@@ -133,7 +133,7 @@ def validate_all(p, fitness: float, most: int = 6, path=None, ridge: float = 1.0
             # the screen's example, values only: its features (the sums' x) and its prediction before the verdict (y)
             "features": [round(v, 4) for v in lq.features(x)], "predicted": x["predicted"]})
         out[state] += 1
-    for x in todo:                                   # modelling2's cross-candidate check: one projection twice
+    for x in todo:                                   # modelling2's cross-candidate check: one materialization twice
         if x["state"] != "validated":
             continue
         same = m2.duplicate(x, cands.values())
@@ -156,7 +156,7 @@ def validate_all(p, fitness: float, most: int = 6, path=None, ridge: float = 1.0
     return out
 
 
-# ---- stage 2: the inferred projections' stocks and flows, fitted by least squares (numbers/lsqdynamics.py)
+# ---- stage 2: the inferred materializations' stocks and flows, fitted by least squares (numbers/lsqdynamics.py)
 
 LIVE = ("validated", "written", "drifting", "healed")
 

@@ -1,7 +1,7 @@
 /* The Process map on a fixed column grid (the Design Bible's C11; v3's proposals 1 and 4; the sheet K-Process): plain
    functions, no React, from the model query's `as process` answer (its `states`, `edges`, `ladder` and `blocks`) to
    where each box, line and number goes. Process.tsx draws it.
-   - One row a projection, its declared states in order, each in a column of the grid (152 px: a 104 px box and a 48 px
+   - One row a materialization, its declared states in order, each in a column of the grid (152 px: a 104 px box and a 48 px
      gap). A move to the next column is a straight line in the gap, its count above it, its time under it; a move that
      skips columns (a bypass) runs in a strip above the row, a move back (a return, ↺) in a strip below, never across a
      box. A finished state is double-ruled.
@@ -30,7 +30,7 @@ export interface ProcessDraw {
   empty?: string;
 }
 
-export interface VsStep { name: string; states?: string[]; queue?: string[]; who?: string; projection?: string }
+export interface VsStep { name: string; states?: string[]; queue?: string[]; who?: string; materialization?: string }
 export interface VsSupplier { name: string; into?: string; who?: string; says?: string }
 export interface VsDraw {
   steps?: (string | VsStep)[];
@@ -42,7 +42,7 @@ export interface VsDraw {
   ladder?: boolean | { label?: string };
   /** the stream's first box, left of the steps: what feeds it (the answer's `sources`: the collectors, their events) */
   sources?: boolean | VsEnd;
-  /** its last box, right of the steps: what it made (the answer's `written`: the projections, their objects) */
+  /** its last box, right of the steps: what it made (the answer's `written`: the materializations, their objects) */
   written?: boolean | VsEnd;
 }
 export interface VsEnd { name?: string; says?: string }
@@ -99,10 +99,10 @@ export const BOX_W = 104, GRID = 152, ROW_H = 64, STRIP = 12, CHARS = 13;
 const SUB_CHAR_W = 6.2;
 const LANE = 20;            // a drawn exception's strip on the map: room for its words over (or under) its line
 
-/** A state's short name for its box (proposal 4): its words after the projection's own name (task-pending in task:
+/** A state's short name for its box (proposal 4): its words after the materialization's own name (task-pending in task:
  *  pending), cut to fit with an ellipsis; the full name is the box's hover. */
-export function shortName(state: string, projection: string, chars = CHARS): string {
-  const own = projection.split(".").pop() || projection;
+export function shortName(state: string, materialization: string, chars = CHARS): string {
+  const own = materialization.split(".").pop() || materialization;
   let s = state.startsWith(own + "-") && state.length > own.length + 1 ? state.slice(own.length + 1) : state;
   if (s.length > chars) s = s.slice(0, chars - 1) + "…";
   return s;
@@ -115,26 +115,26 @@ export function shortId(id: string, chars = 16): string {
 }
 
 export interface GridBox {
-  id: string; projection: string; state: string; short: string; x: number; y: number; w: number; h: number;
+  id: string; materialization: string; state: string; short: string; x: number; y: number; w: number; h: number;
   r: StateReading; lines: string[]; tokens: string[]; labels: string[]; more: number;
   /** with an item's path (the answer's `path`, `item I | as process`): on its path (ink), where it is now (ringed) */
   path?: "on" | "off"; now?: boolean;
 }
 
-/** One item's own path on its projection's map (the answer's `path`: docs/stories/05, G1): the states it entered, its
+/** One item's own path on its materialization's map (the answer's `path`: docs/stories/05, G1): the states it entered, its
  *  moves (`^` its arrival), where it is now. */
-export interface ItemPath { projection: string; item: string; states: string[]; moves: [string, string][]; now: string; finished?: boolean }
+export interface ItemPath { materialization: string; item: string; states: string[]; moves: [string, string][]; now: string; finished?: boolean }
 export interface GridLine {
   id: string; from: string; to: string; kind: "next" | "bypass" | "return" | "self" | "arrive";
   d: string; count: number; median: number | null; p90: number | null; label: string; time: string;
   lx: number; ly: number; tx?: number; ty?: number; dashed: boolean;
   /** with an item's path: whether it made this move (ink) or not (lighter) */
   path?: "on" | "off";
-  /** a move the projection is known to make that the window has none of (the answer's `known`): drawn faint, never
+  /** a move the materialization is known to make that the window has none of (the answer's `known`): drawn faint, never
    *  counted; `n` its moves all time (`how` record), or none yet, read from its declared states' order (declared) */
   known?: { n: number; how: "record" | "declared" };
 }
-export interface GridRow { projection: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; rarer: string; h: number;
+export interface GridRow { materialization: string; y: number; boxes: GridBox[]; lines: GridLine[]; hidden: string[]; rarer: string; h: number;
   /** the item whose path this row draws, when it draws one */
   item?: string }
 export interface GridMap { rows: GridRow[]; width: number; height: number }
@@ -167,17 +167,17 @@ function boxLines(r: StateReading, d: ProcessDraw, compact: boolean): { lines: s
   return { lines: parts.length ? [parts.join(" · ")] : [], tokens, labels, more: 0 };
 }
 
-/** Each projection drawn by its states as one row on the grid. */
+/** Each materialization drawn by its states as one row on the grid. */
 export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
   const col = Math.max(120, Number(d.grid) || GRID), w = BOX_W + Math.max(0, col - GRID) * 0.6;
   const states: Record<string, StateReading[]> = g?.states || {};
   const rows: GridRow[] = [];
   let y = 0, width = 0;
-  for (const k of g?.projections || []) {
+  for (const k of g?.materializations || []) {
     const all = states[k.name];
     if (!all) continue;
     const moved = new Set<string>();
-    const edges = (g.edges || []).filter((e: any) => e.kind === "follows" && e.projection === k.name);
+    const edges = (g.edges || []).filter((e: any) => e.kind === "follows" && e.materialization === k.name);
     for (const e of edges) { moved.add(e.from); moved.add(e.to); }
     const reached = (r: StateReading) => r.entered > 0 || r.now > 0 || moved.has(r.state);
     const shown = d.hide_unreached ? all.filter(reached) : all;
@@ -188,14 +188,14 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
     const main = inside.filter((e: any) => at[e.to] === at[e.from] + 1);
     const arrived = edges.filter((e: any) => e.from === "^").reduce((a: number, e: any) => a + (e.count || 0), 0);
     const items = arrived || Math.max(0, ...inside.map((e: any) => e.count || 0));
-    const path: ItemPath | null = g.path && g.path.projection === k.name ? g.path : null;
+    const path: ItemPath | null = g.path && g.path.materialization === k.name ? g.path : null;
     const took = (e: any) => !!path && path.moves.some(([a, b]) => a === e.from && b === e.to);
     const { drawn: common, rarer: notDrawn } = exceptionsOf(inside.filter((e: any) => !main.includes(e)), items, d);
     const rarer = notDrawn.filter((e: any) => !took(e));                // (a move the item made is always drawn)
     // (the moves it is known to make, all time or from its declared states' order (the answer's `known`), that the
     // window has none of: drawn faint and dashed, never counted, so related states are never drawn unconnected)
     const counted = new Set(edges.map((e: any) => `${e.from}>${e.to}`));
-    const known = (g.known || []).filter((e: any) => e.projection === k.name && e.from in at && e.to in at
+    const known = (g.known || []).filter((e: any) => e.materialization === k.name && e.from in at && e.to in at
       && e.from !== e.to && !counted.has(`${e.from}>${e.to}`))
       .map((e: any) => ({ ...e, id: `k:${k.name}:${e.from}>${e.to}`, kind: "follows", count: 0, median: null, p90: null, known: true }));
     const real = [...main, ...common, ...notDrawn.filter(took), ...known];
@@ -212,7 +212,7 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
       // (a line wider than its box, at the drawing's small size, a part a line: never touching the box's border)
       const bl = { ...got, lines: got.lines.flatMap((l) => (l.length * SUB_CHAR_W > w - 10 ? l.split(" · ") : [l])) };
       const h = ROW_H + Math.max(0, bl.lines.length + bl.tokens.length - 2) * 14;
-      return { id: `${k.name}:${r.state}`, projection: k.name, state: r.state, short: shortName(r.state, k.name),
+      return { id: `${k.name}:${r.state}`, materialization: k.name, state: r.state, short: shortName(r.state, k.name),
                x: i * col, y: top, w, h, r, ...bl,
                ...(path ? { path: path.states.includes(r.state) ? "on" as const : "off" as const, now: path.now === r.state } : {}) };
     });
@@ -246,13 +246,13 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
                      label: e.known ? "" : `↺ ${named(e)}`, lx: (xa + xb) / 2, ly: ly + 12 });
       }
     }
-    const arrive = (g.edges || []).find((e: any) => e.kind === "follows" && e.projection === k.name && e.from === "^" && e.to in at);
+    const arrive = (g.edges || []).find((e: any) => e.kind === "follows" && e.materialization === k.name && e.from === "^" && e.to in at);
     if (arrive && at[arrive.to] === 0 && d.counts) {
       lines.push({ id: arrive.id, from: "^", to: arrive.to, kind: "arrive", d: "", count: arrive.count, median: null, p90: null,
                    label: `${arrive.count} in`, time: "", lx: 0, ly: top - 4, dashed: false, ...(path ? { path: took(arrive) ? "on" as const : "off" as const } : {}) });
     }
     const h = bottom - y + (downs.length ? 14 + downs.length * LANE + 4 : 0) + (hidden.length ? 18 : 0) + (said ? 18 : 0) + 8;
-    rows.push({ projection: k.name, y, boxes, lines, hidden, rarer: said, h, ...(path ? { item: path.item } : {}) });
+    rows.push({ materialization: k.name, y, boxes, lines, hidden, rarer: said, h, ...(path ? { item: path.item } : {}) });
     width = Math.max(width, shown.length ? (shown.length - 1) * col + w : 0);
     y += h + 16;
   }
@@ -263,11 +263,11 @@ export function gridMap(g: any, d: ProcessDraw, compact = false): GridMap {
 
 export interface VsBox {
   name: string; x: number; y: number; w: number; h: number; who: string; rung: string;
-  inWork: number; done: number; cycle: number | null; states: string[]; projection: string | null;
+  inWork: number; done: number; cycle: number | null; states: string[]; materialization: string | null;
   queue: { states: string[]; now: number; oldest: number | null } | null; bottleneck: boolean;
 }
 export interface VsLadderRow {
-  id: string; projection: string; y: number; open: boolean; lead: number; work: number;
+  id: string; materialization: string; y: number; open: boolean; lead: number; work: number;
   cells: { step: number; wait: number; work: number; open: boolean }[]; last: string | null;
   /** its words (the ladder's label, else its id), and under them its last state and when it finished */
   label: string; sub: string; end: number;
@@ -295,18 +295,18 @@ function rungText(blocks: Record<string, any>, who: string | undefined): string 
 export function valueStream(g: any, d: ProcessDraw): ValueStream {
   const vs: VsDraw = typeof d.value_stream === "object" && d.value_stream ? d.value_stream : {};
   const states: Record<string, StateReading[]> = g?.states || {};
-  const projections = Object.keys(states);
+  const materializations = Object.keys(states);
   const blocks = g?.blocks || {};
-  // the steps: the draw's own, else those the model declares (the answer's `steps`, a projection's: spec/steps.py),
+  // the steps: the draw's own, else those the model declares (the answer's `steps`, a materialization's: spec/steps.py),
   // the owner's among them drawn as the owner's step; else each unfinished state its own step
-  const declared: VsStep[] = projections.flatMap((p) => ((g?.steps || {})[p] || []) as VsStep[]);
+  const declared: VsStep[] = materializations.flatMap((p) => ((g?.steps || {})[p] || []) as VsStep[]);
   const own = !(vs.steps && vs.steps.length) && declared.length > 0;
   const ownerStep = own ? declared.find((s) => s.who === "owner") : undefined;
   const raw = (vs.steps && vs.steps.length ? vs.steps : own ? declared.filter((s) => s !== ownerStep)
-    : (projections[0] ? states[projections[0]].filter((r) => !r.finished).map((r) => r.state) : []))
+    : (materializations[0] ? states[materializations[0]].filter((r) => !r.finished).map((r) => r.state) : []))
     .map(stepOf);
   const find = (s: string, k?: string | null): [string, StateReading] | null => {
-    for (const p of k ? [k] : projections) {
+    for (const p of k ? [k] : materializations) {
       const r = (states[p] || []).find((x) => x.state === s);
       if (r) return [p, r];
     }
@@ -319,29 +319,29 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
   const edges = (g?.edges || []).filter((e: any) => e.kind === "follows");
   const lead = vs.sources ? col : 0;                       // (the sources' box takes the first column)
   const steps: VsBox[] = raw.map((s, i) => {
-    const got = (s.states || []).map((x) => find(x, s.projection)).filter(Boolean) as [string, StateReading][];
-    const k = got[0]?.[0] ?? s.projection ?? null;
+    const got = (s.states || []).map((x) => find(x, s.materialization)).filter(Boolean) as [string, StateReading][];
+    const k = got[0]?.[0] ?? s.materialization ?? null;
     const mine = new Set(s.states || []);
     const ended = new Set(got.filter(([, r]) => r.finished).map(([, r]) => r.state));   // a finished state: work done, not in work
-    const done = sum(edges.filter((e: any) => e.projection === k && ((mine.has(e.from) && !mine.has(e.to) && e.to !== "$")
+    const done = sum(edges.filter((e: any) => e.materialization === k && ((mine.has(e.from) && !mine.has(e.to) && e.to !== "$")
       || (ended.has(e.to) && !mine.has(e.from)))).map((e: any) => e.count));
     const working = got.filter(([, r]) => !r.finished);
     const meds = working.map(([, r]) => r.median).filter((x): x is number => x != null);
-    const q = vs.queues === false ? null : (s.queue || []).map((x) => find(x, s.projection)).filter(Boolean) as [string, StateReading][];
+    const q = vs.queues === false ? null : (s.queue || []).map((x) => find(x, s.materialization)).filter(Boolean) as [string, StateReading][];
     const queue = q && (s.queue || []).length ? { states: s.queue || [], now: sum(q.map(([, r]) => r.now)),
       oldest: q.map(([, r]) => r.oldest).filter((x): x is number => x != null).reduce<number | null>((a, b) => (a == null || b > a ? b : a), null) } : null;
     return { name: s.name, x: lead + i * col + gap, y: rowY, w, h: 96, who: s.who || "", rung: rungText(blocks, s.who), inWork: sum(working.map(([, r]) => r.now)),
-             done, cycle: meds.length ? sum(meds) : null, states: s.states || [], projection: k, queue, bottleneck: false };
+             done, cycle: meds.length ? sum(meds) : null, states: s.states || [], materialization: k, queue, bottleneck: false };
   });
   if (vs.bottleneck !== false) {
     const worst = steps.reduce<VsBox | null>((a, b) => ((b.queue?.oldest || 0) > (a?.queue?.oldest || 0) ? b : a), null);
     if (worst && (worst.queue?.oldest || 0) > 0) worst.bottleneck = true;
   }
-  const idx = (state: string, k: string) => steps.findIndex((s) => s.projection === k && s.states.includes(state));
+  const idx = (state: string, k: string) => steps.findIndex((s) => s.materialization === k && s.states.includes(state));
   const backs: Record<string, { from: number; to: number; count: number; label: string; lane: number }> = {};
   for (const e of edges) {
-    const a = idx(e.from, e.projection), b = idx(e.to, e.projection);
-    const qb = steps.findIndex((s) => s.projection === e.projection && (s.queue || null)?.states.includes(e.to));
+    const a = idx(e.from, e.materialization), b = idx(e.to, e.materialization);
+    const qb = steps.findIndex((s) => s.materialization === e.materialization && (s.queue || null)?.states.includes(e.to));
     const to = b >= 0 ? b : qb;
     if (a < 0 || to < 0 || to > a || (to === a && b === a)) continue;
     const key = `${a}>${to}`;
@@ -381,15 +381,15 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
       // its lead runs from its first stay to its entry into a finished state (or now, open); in work, its stays in a
       // step's states; waiting, its stays in a step's queue
       const cells = steps.map((_, i) => ({ step: i, wait: 0, work: 0, open: false }));
-      const k = stays[0].projection, start = stays[0].entered;
+      const k = stays[0].materialization, start = stays[0].entered;
       const fin = stays.find((s) => isEnd(k, s.state));
       const end = fin ? fin.entered : until;
       let work = 0, any = false;
       for (const s of stays) {
         if (isEnd(k, s.state)) break;
         const t = Math.max(0, Math.min(s.left ?? until, end) - s.entered);
-        const si = steps.findIndex((x) => x.projection === k && x.states.includes(s.state));
-        const qi = steps.findIndex((x) => x.projection === k && (x.queue?.states || []).includes(s.state));
+        const si = steps.findIndex((x) => x.materialization === k && x.states.includes(s.state));
+        const qi = steps.findIndex((x) => x.materialization === k && (x.queue?.states || []).includes(s.state));
         if (si >= 0) { cells[si].work += t; work += t; any = true; if (s.left == null) cells[si].open = true; }
         else if (qi >= 0) { cells[qi].wait += t; any = true; if (s.left == null) cells[qi].open = true; }
       }
@@ -404,7 +404,7 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
       const template = typeof vs.ladder === "object" && vs.ladder?.label ? vs.ladder.label : "";
       const filled = template ? template.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, f: string) => (f in fields ? String(fields[f]) : "\u0000")) : "";
       const last = stays[stays.length - 1]?.state ?? null;
-      ladder.push({ id, projection: k, y: 0, open: !fin, lead: Math.max(0, end - start), work, cells, last,
+      ladder.push({ id, materialization: k, y: 0, open: !fin, lead: Math.max(0, end - start), work, cells, last,
                     label: filled && !filled.includes("\u0000") ? filled : shortId(id, 28), sub: last || "", end,
                     reach, now: nowAt });
     }
@@ -424,7 +424,7 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
     if (se.says) lines.push(se.says);
     sources = { name: se.name || "Sources", lines, x: gap, y: rowY, w, h: boxH(lines) };
   }
-  const we = endOf(vs.written, "Projections");
+  const we = endOf(vs.written, "Materializations");
   const last = steps[steps.length - 1];
   if (we && last) {
     const ks: any[] = Array.isArray(g?.written) ? g.written : [];
@@ -433,7 +433,7 @@ export function valueStream(g: any, d: ProcessDraw): ValueStream {
     if (ks.length > 3) lines.push(`and ${ks.length - 3} more`);
     if (!ks.length) lines.push("none yet");
     if (we.says) lines.push(we.says);
-    written = { name: we.name || "Projections", lines, x: last.x + col, y: rowY, w, h: boxH(lines) };
+    written = { name: we.name || "Materializations", lines, x: last.x + col, y: rowY, w, h: boxH(lines) };
   }
   const right = written ? written.x + w : steps.length ? steps[steps.length - 1].x + w : 0;
   // (the ladder's lead and in-work words start at the written box, else just after the last step: room for them)

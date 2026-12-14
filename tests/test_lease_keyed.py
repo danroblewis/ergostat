@@ -1,6 +1,6 @@
-"""A lease on an item of a projection keyed by its events' data (``key:``, SPEC §5a, §9.5): the lease's events fold
-into that projection's item (they name it), a run's events about its leased item are fenced by the lease's own
-projection (ERGOSTAT_PROJECTION), and the dispatcher sees an item that became takeable through an event about another
+"""A lease on an item of a materialization keyed by its events' data (``key:``, SPEC §5a, §9.5): the lease's events fold
+into that materialization's item (they name it), a run's events about its leased item are fenced by the lease's own
+materialization (ERGOSTAT_MATERIALIZATION), and the dispatcher sees an item that became takeable through an event about another
 item (its key read from the event's data)."""
 
 import json
@@ -15,7 +15,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: k
-projections:
+materializations:
   model:
     query: type.startswith('m.')
     key: model
@@ -30,12 +30,12 @@ projections:
 blocks:
   evaluate:
     type: program
-    takes: {projection: model, at: updated}
+    takes: {materialization: model, at: updated}
     pool: 1
     run: RUN
 """
 
-RUN = ('echo "$ERGOSTAT_ITEM $ERGOSTAT_PROJECTION" >> runs.log; '
+RUN = ('echo "$ERGOSTAT_ITEM $ERGOSTAT_MATERIALIZATION" >> runs.log; '
        'echo "{\\"event\\": \\"m.evaluated\\", \\"data\\": {\\"model\\": \\"$ERGOSTAT_ITEM\\"}}"')
 
 
@@ -64,15 +64,15 @@ def start(p) -> Engine:
     return e
 
 
-def test_a_lease_folds_into_a_keyed_projections_item(tmp_path):
+def test_a_lease_folds_into_a_keyed_materializations_item(tmp_path):
     p = project(tmp_path)
     p.events.add("m.changed", item="pair/1", source="t", data={"model": "iris"})
     assert item(p, "iris").state == "updated"
     p.events.add(TAKEN, item="iris", source="ergostat",
-                 data={"projection": "model", "run": "r1", "block": "evaluate", "fence": 1, "ttl": 60, "max": 3,
+                 data={"materialization": "model", "run": "r1", "block": "evaluate", "fence": 1, "ttl": 60, "max": 3,
                        "back": "updated"})
     it = item(p, "iris")
-    assert it.state == "leased" and it.fields["lease"]["holder"] == "r1", "the lease names the projection: it is folded"
+    assert it.state == "leased" and it.fields["lease"]["holder"] == "r1", "the lease names the materialization: it is folded"
 
 
 def test_a_block_leases_a_keyed_item_and_its_run_moves_it_on(tmp_path):
@@ -88,7 +88,7 @@ def test_a_block_leases_a_keyed_item_and_its_run_moves_it_on(tmp_path):
     assert it.fields["lease"]["holder"] is None and it.fields["lease"]["history"][-1]["how"] == "ack"
     assert not p.events.query(n=None, type="agent.refused", item="evaluate")
     ends = p.events.query(n=None, type=ENDED, item="iris")
-    assert ends and ends[-1]["data"]["projection"] == "model"
+    assert ends and ends[-1]["data"]["materialization"] == "model"
     assert (tmp_path / "runs.log").read_text().split() == ["iris", "model"]
 
 
@@ -112,9 +112,9 @@ def test_a_keyed_dead_letter_is_redriven(tmp_path):
     p = project(tmp_path)
     p.events.add("m.changed", item="pair/1", source="t", data={"model": "iris"})
     p.events.add(TAKEN, item="iris", source="ergostat",
-                 data={"projection": "model", "run": "r1", "block": "evaluate", "fence": 1, "ttl": 60, "max": 1,
+                 data={"materialization": "model", "run": "r1", "block": "evaluate", "fence": 1, "ttl": 60, "max": 1,
                        "back": "updated"})
-    p.events.add(EXPIRED, item="iris", source="ergostat", data={"projection": "model", "run": "r1", "fence": 1})
+    p.events.add(EXPIRED, item="iris", source="ergostat", data={"materialization": "model", "run": "r1", "fence": 1})
     assert item(p, "iris").state == "dead"
     acts.redrive(p, p.model.spec, "iris", why="try again")
     it = item(p, "iris")

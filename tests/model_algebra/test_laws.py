@@ -118,7 +118,7 @@ PARSE = os.environ.get("ALGEBRA_PARSE", "ergostat.modelquery.parse")
 def test_the_widening_guard():
     """WIDENING is ``with`` and the groups (at the start, and after a pipe with a widening member), and nothing else.
     A new widening step needs this list and this test changed together, and a reviewer sees both (6.1). The two watched
-    rules, a box's cover and the process view's projection, are kept with their reasons and are never precedent."""
+    rules, a box's cover and the process view's materialization, are kept with their reasons and are never precedent."""
     import importlib
     parse = importlib.import_module(PARSE)
     widening = {str(x) for x in parse.WIDENING}
@@ -128,6 +128,6 @@ def test_the_widening_guard():
     walking = {str(x) for x in parse.WALKING}
     assert walking == {"around", "connecting", "path", "first", "has", "lacks"}, walking   # (has, lacks: 21.4)
     fixed = {str(x) for x in parse.FIXED}
-    assert {"goal", "projection", "block", "keep", "where", "drop", "about", "in", "system", "loop", "item",
+    assert {"goal", "materialization", "block", "keep", "where", "drop", "about", "in", "system", "loop", "item",
             "budget"} <= fixed | {"loops through"}, fixed
     assert not fixed & walking and not fixed & widening

@@ -4,7 +4,7 @@ man, come on, do that, work on it").
 
 It is a loop of the modelling template (``assistant: ask``), as the page drafter is (``pagedrafter.py``):
 
-- **The work is asks**: each thing the owner says to it on the Query page is an item of the built-in projection
+- **The work is asks**: each thing the owner says to it on the Query page is an item of the built-in materialization
   ``ergostat.query-ask`` (``asked``: the words, the page's query, the sections it showed). A question is ``answered``;
   a change asked for is ``previewed`` (what it would do, worked out before anything is written: ``previews.py``) and
   proposed as an ``ergostat.model-change`` (``numbers/improve.submit``, the owner's words its evidence), then
@@ -34,7 +34,7 @@ from ..durations import human as dur
 from . import drafter as qd
 from . import previews as pv
 
-PROJECTION = "ergostat.query-ask"
+MATERIALIZATION = "ergostat.query-ask"
 STATES = ["asked", "answered", "previewed", "applied", "denied", "failed"]
 RULE, AI = "page-answers", "page-assistant"          # the role's blocks, the lowest rung first (the template's)
 RUNG_OF = {RULE: "program", AI: "ai"}
@@ -57,7 +57,7 @@ def kind():
     """``ergostat.query-ask``: one thing asked of the Query page's assistant (the module's docstring). Only ergostat
     writes one."""
     from ..spec.ir import ItemKind, _words_name
-    k = ItemKind(PROJECTION, f"{PROJECTION}/*", list(STATES), {f"{PROJECTION}.{s}": s for s in STATES},
+    k = ItemKind(MATERIALIZATION, f"{MATERIALIZATION}/*", list(STATES), {f"{MATERIALIZATION}.{s}": s for s in STATES},
                  ["words", "conversation", "query", "source", "system", "sections", "message", "rung", "block", "how", "answer",
                   "title", "subject", "preview", "change", "why", "cost_usd"], {}, None,
                  "each thing the owner asked of the Query page's assistant: their words and the page they asked it on; "
@@ -78,7 +78,7 @@ def ai_on(spec) -> bool:
 
 
 def item_of(aid: str) -> str:
-    return aid if aid.startswith(PROJECTION + "/") else f"{PROJECTION}/{aid}"
+    return aid if aid.startswith(MATERIALIZATION + "/") else f"{MATERIALIZATION}/{aid}"
 
 
 def session_of(conv: str) -> str:
@@ -139,7 +139,7 @@ def page_words(live, p, ctx: dict, window: float) -> tuple[str, list[dict]]:
             res = pd.explored(live, p, _whole(query, system), system, window, {})
             sections = [{"section": x.get("section"), "query": x["query"],
                          "heading": str(x.get("section") or "a section").capitalize()
-                         + (f" of {x['projection']}" if x.get("projection") else "")}
+                         + (f" of {x['materialization']}" if x.get("materialization") else "")}
                         for x in res.get("sections") or [] if isinstance(x.get("query"), str)]
     if not sections and query.strip():
         sections = [{"section": "answer", "heading": "its answer", "query": query, "source": source}]
@@ -165,7 +165,7 @@ def _whole(query: str, system: str) -> str:
 
 
 def model_words(spec) -> str:
-    """The model's parts an ask may name: its goals and setpoints, its parameters and values, its projections and their
+    """The model's parts an ask may name: its goals and setpoints, its parameters and values, its materializations and their
     fields with their types, its blocks with a declared law."""
     out = []
     if spec.goals:
@@ -175,13 +175,13 @@ def model_words(spec) -> str:
                                               for n, x in spec.parameters.items() if not x.table))
     own = {n: k for n, k in spec.items.items() if not n.startswith("ergostat.") and n != "session"}
     if own:
-        out.append("Projections: " + "; ".join(
+        out.append("Materializations: " + "; ".join(
             f"{n} ({', '.join(f'{f}: {d.type}' for f, d in (getattr(k, 'declared', None) or {}).items()) or 'no fields typed'})"
             for n, k in own.items()))
     laws = {n: b.law for n, b in spec.blocks.items() if getattr(b, "law", None) is not None}
     if laws:
         out.append("Declared laws: " + "; ".join(f"{n}: {l.kind} {l.params}" for n, l in laws.items()))
-    return "\n".join(out) or "The model declares no goals, parameters or projections of its own yet."
+    return "\n".join(out) or "The model declares no goals, parameters or materializations of its own yet."
 
 
 # ---- the program rung: the asks it reads (RULES), each worked out exactly as said
@@ -200,7 +200,7 @@ RULES = [
 ]
 SHAPES = ("table", "series", "graph", "dynamics", "control", "process", "stat", "log", "transcript", "bars", "histogram",
           "timeline", "states")
-FORMS = ("set goal NAME to <= 5 · set parameter NAME to 3 · set block NAME's PARAMETER to 2 · make PROJECTION.FIELD a "
+FORMS = ("set goal NAME to <= 5 · set parameter NAME to 3 · set block NAME's PARAMETER to 2 · make MATERIALIZATION.FIELD a "
          "number · show it as table · what is on this page")
 
 
@@ -219,9 +219,9 @@ def read(text: str, spec) -> dict | None:
         if what == "parameter" and g[0] in spec.parameters:
             return {"what": "parameter", "parameter": g[0], "value": g[1].strip()}
         if what == "field" and g[0] in spec.items:
-            return {"what": "field", "projection": g[0], "field": g[1], "type": g[2].lower()}
+            return {"what": "field", "materialization": g[0], "field": g[1], "type": g[2].lower()}
         if what == "field-of" and g[1] in spec.items:
-            return {"what": "field", "projection": g[1], "field": g[0], "type": g[2].lower()}
+            return {"what": "field", "materialization": g[1], "field": g[0], "type": g[2].lower()}
         if what == "shape" and g[0].lower() in SHAPES:
             return {"what": "shape", "shape": g[0].lower()}
         if what == "describe":
@@ -252,24 +252,24 @@ def parameter_edit(spec, name: str, value: float) -> dict:
     return im.joined([pr._value_edit(spec.parameters[name], value)])
 
 
-def field_edit(spec, projection: str, field_name: str, type_text: str) -> dict:
-    """``fields: {FIELD: {type: T}}`` on the projection as it is written: its field's ``type:`` set (or added), the
-    field added under ``fields:``, or ``fields:`` added under the projection's name."""
+def field_edit(spec, materialization: str, field_name: str, type_text: str) -> dict:
+    """``fields: {FIELD: {type: T}}`` on the materialization as it is written: its field's ``type:`` set (or added), the
+    field added under ``fields:``, or ``fields:`` added under the materialization's name."""
     from pathlib import Path
 
     from ..numbers import improve as im
     from ..numbers import yamledit as ye
-    k = spec.items[projection]
+    k = spec.items[materialization]
     w = getattr(k, "defined", None) or getattr(k, "where", None)
     if w is None:
-        raise ValueError(f"projection {projection}: where it is written is not known")
+        raise ValueError(f"materialization {materialization}: where it is written is not known")
     path = Path(str(w.file))
     path = path if path.is_absolute() else Path(spec.files[0]).parent / path
-    ye.own(w, f"projection {projection}")
+    ye.own(w, f"materialization {materialization}")
     ls = ye.lines_of(path)
-    at = next((i for i in range(min(w.line, len(ls)) - 1, -1, -1) if re.match(rf"^\s*{re.escape(projection)}\s*:", ls[i])), None)
+    at = next((i for i in range(min(w.line, len(ls)) - 1, -1, -1) if re.match(rf"^\s*{re.escape(materialization)}\s*:", ls[i])), None)
     if at is None:
-        raise ValueError(f"projection {projection}: its name is not found above line {w.line}")
+        raise ValueError(f"materialization {materialization}: its name is not found above line {w.line}")
     base = ye.indent(ls[at])
     end = next((j for j in range(at + 1, len(ls)) if ls[j].strip() and ye.indent(ls[j]) <= base), len(ls))
     fl = next((j for j in range(at + 1, end) if re.match(r"^\s*fields\s*:\s*(#.*)?$", ls[j])), None)
@@ -293,7 +293,7 @@ def field_edit(spec, projection: str, field_name: str, type_text: str) -> dict:
     if rest.startswith("{"):                         # inline: {type: T, ...}
         inner = rest.strip()[1:-1].strip() if rest.strip().endswith("}") else None
         if inner is None:
-            raise ValueError(f"{projection}.{field_name}: its map is not on one line; write its type: by hand")
+            raise ValueError(f"{materialization}.{field_name}: its map is not on one line; write its type: by hand")
         parts = [x for x in re.split(r",\s*(?![^{\[]*[}\]])", inner) if x.strip() and not re.match(r"^\s*type\s*:", x)]
         new = head + "{" + ", ".join([f"type: {type_text}", *parts]) + "}"
         return im.joined(im.edits(spec, [hunk(hit + 1, [line], [new])]))
@@ -333,7 +333,7 @@ def _ended(p, block: str, run: str, ok: bool, began: float, why: str | None = No
 
 
 def step(p, aid: str, state: str, data: dict, causedby: str | None = None) -> dict:
-    return p.events.add(f"{PROJECTION}.{state}", item=item_of(aid), source="ergostat", causedby=causedby, data=data)
+    return p.events.add(f"{MATERIALIZATION}.{state}", item=item_of(aid), source="ergostat", causedby=causedby, data=data)
 
 
 def given(a: Ask, page: str) -> str:
@@ -452,11 +452,11 @@ def _carry(a: Ask, got: dict, page: str, run: str) -> tuple[str, str, dict]:
                 f"{got['block']}'s `law:` by hand; nothing was proposed.")
         return text, "answered", {"how": "simulated", "preview": _slim(sim)}
     if what == "field":
-        past = pv.refold(p, spec, got["projection"], got["field"], got["type"])
-        title = f"{got['projection']}.{got['field']}: typed {got['type']}"
-        return _proposed(a, run, "structure", [f"items.{got['projection']}"],
-                         field_edit(spec, got["projection"], got["field"], got["type"]), title, [past],
-                         f"items.{got['projection']}")
+        past = pv.refold(p, spec, got["materialization"], got["field"], got["type"])
+        title = f"{got['materialization']}.{got['field']}: typed {got['type']}"
+        return _proposed(a, run, "structure", [f"items.{got['materialization']}"],
+                         field_edit(spec, got["materialization"], got["field"], got["type"]), title, [past],
+                         f"items.{got['materialization']}")
     raise ValueError(f"nothing reads {what}")
 
 
@@ -580,9 +580,9 @@ def _earlier(a: Ask, most: int = 6) -> str:
 
 def asks_of(p, spec, conv: str | None = None) -> list[dict]:
     from ..spec import items as its
-    if PROJECTION not in spec.items:
+    if MATERIALIZATION not in spec.items:
         return []
-    _, got = its.in_states_page(p.events, spec, PROJECTION, where={"conversation": conv} if conv else None, n=200)
+    _, got = its.in_states_page(p.events, spec, MATERIALIZATION, where={"conversation": conv} if conv else None, n=200)
     return sorted(({**i.fields, "id": i.id, "state": i.state, "time": i.first} for i in got), key=lambda x: x["time"])
 
 

@@ -1,4 +1,4 @@
-# Tests broken by the systems/projections redesign, skipped for now (the owner, 2026-11-26: "leave them broken for
+# Tests broken by the systems/materializations redesign, skipped for now (the owner, 2026-11-26: "leave them broken for
 # now. we are making breaking changes. disable all those tests"). Address collisions are errors
 # (ergostat/spec/routes.py), so the project's own ergostat.yaml (research and knowledge in factory),
 # examples/coordinator (work in plant) and examples/big (a top-level system api) no longer load. Every test that
@@ -63,7 +63,7 @@ tests/test_gaps_doc.py::test_remote_systems_entry_cites_only_paths_and_commits_t
 tests/test_gaps_doc.py::test_upkeep_entry_cites_only_commits_on_main
 
 # tests/test_graph_cli_web.py (2)
-tests/test_graph_cli_web.py::test_a_process_view_with_no_projections_is_answered_empty_and_the_page_says_so_over_the_canvas
+tests/test_graph_cli_web.py::test_a_process_view_with_no_materializations_is_answered_empty_and_the_page_says_so_over_the_canvas
 tests/test_graph_cli_web.py::test_every_examples_loops_answer_carries_each_goals_word_and_row
 
 # tests/test_item_systems.py (1)
@@ -115,8 +115,8 @@ tests/test_finished_states.py::test_the_process_map_the_state_counts_and_routing
 # tests/test_incremental.py: the whole file (fails at import)
 tests/test_incremental.py
 
-# tests/test_index_projections.py: the whole file (fails at import)
-tests/test_index_projections.py
+# tests/test_index_materializations.py: the whole file (fails at import)
+tests/test_index_materializations.py
 
 # tests/test_item_index.py: the whole file (fails at import)
 tests/test_item_index.py

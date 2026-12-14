@@ -1,5 +1,5 @@
 """The model query's answers for what phase 3 left of the components (docs/roadmap/panels-consolidation.md): a
-projection's states and moves as a graph (C6), a reading over the window in a table's row (C1's sparkline), and one
+materialization's states and moves as a graph (C6), a reading over the window in a table's row (C1's sparkline), and one
 item's events each with the move and the field changes it made (C7's ``changes``); and the options checked at load."""
 
 from __future__ import annotations
@@ -11,18 +11,18 @@ from ergostat.spec import dashboards as sd
 from tests.test_model_query import ask, chirp  # noqa: F401
 
 
-def test_moves_as_graph_is_the_projection_s_state_graph(chirp):
-    g = ask(chirp, "chirp | projection task | moves | as graph")
-    assert g["shape"] == "graph" and g["kind"] == "process" and g["projection"] == "task"
+def test_moves_as_graph_is_the_materialization_s_state_graph(chirp):
+    g = ask(chirp, "chirp | materialization task | moves | as graph")
+    assert g["shape"] == "graph" and g["kind"] == "process" and g["materialization"] == "task"
     assert g["nodes"]["id"] == ["pending", "running", "stopped"]            # its declared states, in order
     f = {x["name"]: x["values"] for x in g["nodes"]["fields"]}
     assert f["items"] == [1, 1, 1] and f["arrivals"] == [3, 0, 0] and f["entered"] == [3, 2, 1]
     e = dict(zip(zip(g["edges"]["source"], g["edges"]["target"]), g["edges"]["n"]))
     assert e == {("pending", "running"): 2, ("running", "stopped"): 1}
-    kept = ask(chirp, "chirp | projection task | moves | where to = running | as graph")
+    kept = ask(chirp, "chirp | materialization task | moves | where to = running | as graph")
     assert kept["edges"]["target"] == ["running"]                         # a where on the moves keeps its edges
     with pytest.raises(QueryError, match="moves"):
-        ask(chirp, "chirp | projection task | states | as graph")
+        ask(chirp, "chirp | materialization task | states | as graph")
 
 
 def test_a_reading_over_the_window_is_a_series_cell_in_its_row(chirp):
@@ -36,7 +36,7 @@ def test_a_reading_over_the_window_is_a_series_cell_in_its_row(chirp):
 
 
 def test_one_item_s_events_carry_their_move_and_changes(chirp):
-    log = ask(chirp, "chirp | projection task | items | where id = $item | events | as log")
+    log = ask(chirp, "chirp | materialization task | items | where id = $item | events | as log")
     first = next(e for e in log["events"] if e["type"] == "task.arrived")
     assert first["move"] == {"from": None, "to": "pending"}
     assert [c["field"] for c in first["changes"]] == ["cost"]
@@ -55,7 +55,7 @@ def test_the_left_options_are_declared_and_checked():
 
 
 def test_since_start_reads_each_state_s_folded_stays_never_every_stay(tmp_path, monkeypatch):
-    """Over the whole record ("Since start"), past STAYS_EXACT_MOST stays, a projection's states (its process map, its
+    """Over the whole record ("Since start"), past STAYS_EXACT_MOST stays, a materialization's states (its process map, its
     moves graph) are read from the stays the item index folds as each move comes (entries counted, closed stays in
     10%-wide buckets) and the items in each state now: what a poll reads stays the same however long the record is
     (every stay read grew with the record and slowed a long run's pages). The answer agrees with the exact one: the

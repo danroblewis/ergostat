@@ -1,6 +1,6 @@
-"""Ergostat's own projections' time fields said as times (the owner, 2026-12-01: an engine fault's "since: 1,796,155,303"):
-its projections declare no fields, so ``spec/ir.OWN_TIMES`` names the fields its events write a time into; an item's
-own fields (``item I | items | fields``) and its projection's list (``items | show ...``) type them ``time`` (a duration
+"""Ergostat's own materializations' time fields said as times (the owner, 2026-12-01: an engine fault's "since: 1,796,155,303"):
+its materializations declare no fields, so ``spec/ir.OWN_TIMES`` names the fields its events write a time into; an item's
+own fields (``item I | items | fields``) and its materialization's list (``items | show ...``) type them ``time`` (a duration
 ``duration``) when every value reads as one, and a model's own field declared ``time`` is typed so too."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from ergostat.web.server import Live
 NOW = time.time()
 MODEL = """\
 name: timed
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -63,7 +63,7 @@ def test_a_faults_since_is_a_time_and_lasted_a_duration(timed):
 
 
 def test_the_fault_list_types_since_as_a_time(timed):
-    got = ask(timed, "all | projection ergostat.fault | items | show id, what, why, since | as table")
+    got = ask(timed, "all | materialization ergostat.fault | items | show id, what, why, since | as table")
     assert types(got)["since"] == "time"
 
 
@@ -91,11 +91,11 @@ def test_a_fault_about_another_object_links_it_and_says_its_words(tmp_path):
     p = Project(mdl.load(d))
     Faults(p).failed("accept-all/request/abc", "it still waits", "accept: all's answer to request/abc",
                      {"about": "ergostat.modelling-request/abc", "entry": "ergostat.inbox/request/abc",
-                      "asked": "rds-feed: 12 events no projection takes", "waits": "the reviewer turned it away"})
+                      "asked": "rds-feed: 12 events no materialization takes", "waits": "the reviewer turned it away"})
     got = answer(Live(p), p, "all | item $item | items | fields | as document",
                  {"item": "ergostat.fault/accept-all/request/abc"}, NOW - 3600, time.time() + 1, 60,
                  time.monotonic() + 10, False)
     r = dict(zip([c["name"] for c in got["columns"]], got["rows"][0], strict=True))
     assert r["about"]["text"] == "ergostat.modelling-request/abc" and "modelling-request/abc" in r["about"]["to"]
-    assert r["asked"] == "rds-feed: 12 events no projection takes" and r["waits"] == "the reviewer turned it away"
+    assert r["asked"] == "rds-feed: 12 events no materialization takes" and r["waits"] == "the reviewer turned it away"
     assert [c["name"] for c in got["columns"]][:5] == ["what", "why", "about", "asked", "waits"]

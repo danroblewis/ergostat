@@ -1,7 +1,7 @@
 """A copy of examples/aws-sim for the hierarchical views (docs/proposals/hierarchical-views.md): the example's model with
 modelling's AI off, plus what a run of it grows and the owner adds:
 
-- the chain modelling drafts of the built-in ``session`` projection (chaindraft.draft's shape: a system
+- the chain modelling drafts of the built-in ``session`` materialization (chaindraft.draft's shape: a system
   ``sessions``, a stock per state where sessions wait, a flow per move, each ``inferred``-free as accepted), with two
   goals: ``sessions-running-held`` (made stuck by ``readings``: far past its setpoint, nothing acting for it) and
   ``sessions-failing-low`` (met);
@@ -22,7 +22,7 @@ EXAMPLE = ROOT / "examples" / "aws-sim" / "ergostat.example.yaml"
 MORE = """
 systems:
   sessions:
-    description: "the sessions of projection session, as stocks and flows: the states where they wait and the moves between them"
+    description: "the sessions of materialization session, as stocks and flows: the states where they wait and the moves between them"
   review:
     within: sessions
     description: the sessions waiting for the owner's review
@@ -36,7 +36,7 @@ stocks:
     unit: sessions
     system: sessions
     description: sessions in running, counted from the record
-    sensor: {projection: session, state: running}
+    sensor: {materialization: session, state: running}
   reviews-waiting:
     unit: sessions
     system: review
@@ -51,19 +51,19 @@ flows:
     to: sessions-running
     system: sessions
     description: sessions arriving in running, from outside the boundary
-    sensor: {projection: session, entering: running, from: outside}
+    sensor: {materialization: session, entering: running, from: outside}
   sessions-running-to-ran:
     from: sessions-running
     system: sessions
     description: sessions leaving the boundary from running into ran, where they leave
     driven-by: +stock.sessions-running
-    sensor: {projection: session, entering: ran, from: running}
+    sensor: {materialization: session, entering: ran, from: running}
   sessions-running-to-failed:
     from: sessions-running
     system: sessions
     description: sessions leaving the boundary from running into failed, where they leave
     driven-by: +stock.sessions-running
-    sensor: {projection: session, entering: failed, from: running}
+    sensor: {materialization: session, entering: failed, from: running}
   reviews-done:
     from: reviews-waiting
     system: review

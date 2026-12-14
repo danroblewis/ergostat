@@ -2,17 +2,17 @@
 section 16, *What modelling3 calls*). Nothing here writes: it says what to propose, and the caller proposes it through
 the path every structural change takes (``improve.submit`` -> the judge -> the change pipeline, ``changepipe.py``).
 
-``proposals(model, spec=None)`` -> ``{"projections": [...], "dynamics": [...], "changes": [...]}``:
+``proposals(model, spec=None)`` -> ``{"materializations": [...], "dynamics": [...], "changes": [...]}``:
 
-- **projections**: each projection the search added or re-keyed, as a draft in modelling2's candidate form (``name``,
-  ``yaml``: the body ``modelling2.several`` adds under ``projections:``, ``key``, ``families``, ``kinds``, ``states``),
-  with ``supersedes`` (a re-key: the projection it replaces, retired through modelling2's cleanup once the new one is
+- **materializations**: each materialization the search added or re-keyed, as a draft in modelling2's candidate form (``name``,
+  ``yaml``: the body ``modelling2.several`` adds under ``materializations:``, ``key``, ``families``, ``kinds``, ``states``),
+  with ``supersedes`` (a re-key: the materialization it replaces, retired through modelling2's cleanup once the new one is
   verified and nothing reads the old: the staged migration of section 8), ``saved`` (the bits the move saved on
-  held-out time) and ``inferred: True``. A merge of states, a split or a merge of projections the search judged is said
-  the same way (its new projections drafted, the old ones superseded).
+  held-out time) and ``inferred: True``. A merge of states, a split or a merge of materializations the search judged is said
+  the same way (its new materializations drafted, the old ones superseded).
 - **dynamics**: ``dyndraft.drafts(model, spec)`` of the improved model when ``spec`` is given (stocks and flows of
-  each projection, carried quantities, observed loops and cascades: modelling3's own drafting, unchanged, on the model
-  the search realised), else empty; **waiting**: those on a projection the model does not have yet (the search's,
+  each materialization, carried quantities, observed loops and cascades: modelling3's own drafting, unchanged, on the model
+  the search realised), else empty; **waiting**: those on a materialization the model does not have yet (the search's,
   proposed above), drafted again on the pass after it is written (modelling3 drafts on the model as it is).
 - **changes**: every accepted change as data (``Change.to_dict``), its kind, size and class of cost, the bits it saved
   when it was taken, and its words (``label``): what the change pipeline's shadow and verify steps, and the owner's
@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import hashlib
 
-from . import projections as pj
+from . import materializations as pj
 
 
 def _cond(fam: str) -> str:
@@ -35,7 +35,7 @@ def _cond(fam: str) -> str:
                          f"type == {dr.lit(typ)}" if typ not in ("", "None") else "type == null"])
 
 
-def projection_draft(spec: dict) -> dict | None:
+def materialization_draft(spec: dict) -> dict | None:
     """A spec as modelling2's candidate: ``{name, yaml, key, families, kinds, states, state_field, ...}``; None when the
     model's language cannot say its key or its state field."""
     import yaml
@@ -91,19 +91,19 @@ def proposals(model: dict, spec=None) -> dict:
     for s in got.get("steps") or []:
         if s.get("took"):
             saved[s["took"]] = -float(s.get("delta") or 0.0)
-    projs = {p["name"]: p for p in model.get("projections") or []}
+    projs = {p["name"]: p for p in model.get("materializations") or []}
     out_p, out_c = [], []
     for c in accepted:
         d = {**c.to_dict(), "label": c.label(), "cost": c.cost, "saved": saved.get(c.label())}
         out_c.append(d)
-        if c.layer != "projections":
+        if c.layer != "materializations":
             continue
         made = []
-        if c.kind in ("add a projection", "re-key a projection"):
+        if c.kind in ("add a materialization", "re-key a materialization"):
             made = [c.kw["spec"]["name"]]
-        elif c.kind == "split a projection":
+        elif c.kind == "split a materialization":
             made = [n for n in projs if n.startswith(f"{c.kw['target']}#")]
-        elif c.kind == "merge projections":
+        elif c.kind == "merge materializations":
             made = [f"{c.kw['a']}+{c.kw['b']}"]
         elif c.kind in ("merge two states", "aggregate per object"):
             made = [c.kw["target"]]
@@ -113,12 +113,12 @@ def proposals(model: dict, spec=None) -> dict:
                 continue
             sp = p if pj.is_spec(p) else None
             if sp is None:
-                continue                         # (a given projection, changed only by a rename it can not say)
-            dr = projection_draft(sp)
+                continue                         # (a given materialization, changed only by a rename it can not say)
+            dr = materialization_draft(sp)
             if dr is None:
                 continue
             dr.update(move=c.label(), saved=saved.get(c.label()),
-                      supersedes=c.kw.get("target") if c.kind != "add a projection" else None,
+                      supersedes=c.kw.get("target") if c.kind != "add a materialization" else None,
                       evidence={"bits_saved": saved.get(c.label()), "kind": c.kind,
                                 "objects": (sp.get("evidence") or {}).get("objects")})
             out_p.append(dr)
@@ -127,6 +127,6 @@ def proposals(model: dict, spec=None) -> dict:
         from ... import dyndraft
         have = set(dyndraft.theirs(spec))
         for d in dyndraft.drafts(model, spec):
-            # (a draft on a projection the model does not have yet waits for it: drafted again once it is written)
-            (later if d.get("projection") and d["projection"] not in have else dyn).append(d)
-    return {"projections": out_p, "dynamics": dyn, "waiting": later, "changes": out_c}
+            # (a draft on a materialization the model does not have yet waits for it: drafted again once it is written)
+            (later if d.get("materialization") and d["materialization"] not in have else dyn).append(d)
+    return {"materializations": out_p, "dynamics": dyn, "waiting": later, "changes": out_c}

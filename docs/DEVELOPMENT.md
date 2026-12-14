@@ -66,7 +66,7 @@ scripts/in_container.sh --sandbox uv run python -m pytest -q tests/test_sandbox_
 
 The end-to-end modelling bench (a case run live, then what got written into its model scored against the truth) runs
 on the host, not here, since long container runs corrupt SQLite on the mounted folder:
-`uv run python research/projection-inference/bench/e2e/e2e.py run farm --live 20` (its README.md).
+`uv run python research/materialization-inference/bench/e2e/e2e.py run farm --live 20` (its README.md).
 
 In the unit suite's parallel run, the tests marked `slow` start first, one at the head of each worker's share, and
 the tests marked `serial` (a time bound that holds only on a quiet machine) wait until everything else has run, then

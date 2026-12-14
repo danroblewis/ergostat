@@ -1,4 +1,4 @@
-"""A drafted projection waiting for the owner, on the page: its card on the Inbox links to the change, opens the
+"""A drafted materialization waiting for the owner, on the page: its card on the Inbox links to the change, opens the
 draft in the workbench, and is approved by its button (written into the model)."""
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def test_a_held_group_is_drawn_as_fields_and_its_draft_accepted_from_the_page(tm
         pg = opened(browser, url + "/inbox")
         row = pg.locator(f'[data-row="request/{r["id"]}"]')
         row.wait_for(timeout=WAIT)
-        assert "deployer: 3 deploy.finished events no projection takes" in row.inner_text()
+        assert "deployer: 3 deploy.finished events no materialization takes" in row.inner_text()
         assert row.locator("[data-waits]").inner_text() == "the reviewer rejected the drafter's deploy, 2 tries"
         assert row.locator("[data-finding]").count() == 2                 # the first two, the rest behind "more"
         row.locator("button[data-more]").click()

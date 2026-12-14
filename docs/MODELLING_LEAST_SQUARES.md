@@ -1,6 +1,6 @@
 # modelling_least_squares: modelling2 with a least-squares model of its own checks
 
-`modelling_least_squares` is modelling2 (projections inferred from the raw event record by programs, no AI, no money:
+`modelling_least_squares` is modelling2 (materializations inferred from the raw event record by programs, no AI, no money:
 [MODELLING2.md](MODELLING2.md)) with one more loop, after the owner's Iris least-squares model
 (`~/chirp/iris_least_squares`): a cheap linear model of what modelling2's validator will say about a candidate, fitted
 by ridge least squares from normal equations kept as sums, solved small, its capacity raised only while it misses its
@@ -13,7 +13,7 @@ uses:
   modelling:
     use: modelling_least_squares
     with:
-      accept: all          # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all          # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes modelling2's settings (`accept`, `fitness`, `coverage`, `backfill`, `ignore-events`, `every`: see
@@ -28,11 +28,11 @@ MODELLING2.md) and these:
 | `seed` | 1 | the audit's choice is a hash of the seed and the candidate: the same seed, the same choices |
 
 Its state is its own: `<state>/modelling_least_squares/infer.db` (modelling2's is not read or written). Going back:
-change the `use:` line; written projections stay in your model as any projection does.
+change the `use:` line; written materializations stay in your model as any materialization does.
 
 ## What you will see
 
-Everything modelling2 shows (the projections pages `ergostat.candidate`, `ergostat.key`, `ergostat.field`,
+Everything modelling2 shows (the materializations pages `ergostat.candidate`, `ergostat.key`, `ergostat.field`,
 `ergostat.unexplained`, the Inbox under `accept: owner`), and on the modelling system's diagrams:
 
 - stock **`labels-unsolved`**: verdicts folded into the sums since the cheap model was last solved (the data-version
@@ -97,14 +97,14 @@ features. Of the framings the brief offered, predicting a candidate's next event
 what modelling2's held-out score does better (a prequential code of each object's next kind given its state), and
 refitting candidate scores would only move a decision modelling2 already makes by bits. Predicting the expensive
 check's verdict from what is known before it is the one place a linear model is cheap where the alternative is dear:
-it orders the work (anytime: the likely projections first) and spares checks that would only say no.
+it orders the work (anytime: the likely materializations first) and spares checks that would only say no.
 
-## Stage 2: the inferred projections' stocks and flows, fitted
+## Stage 2: the inferred materializations' stocks and flows, fitted
 
 Least squares is most at home here. For each validated or written candidate with two states or more (block
 **`dynamics-fitter`**, stock **`dynamics-due`** held at 0 by goal **`dynamics-current`**; `numbers/lsqdynamics.py`):
 
-1. **Stocks and flows.** Its drafted projection is folded over the sample's events of its families. Each state becomes a
+1. **Stocks and flows.** Its drafted materialization is folded over the sample's events of its families. Each state becomes a
    stock (the objects in it at the end of each bin of time), each transition a flow (moves per bin), and an object's
    first move an inflow from outside. A bin is a third of the median time an object stays in a state, from 24 to 400
    bins. Rare transitions (under 5% of a state's moves) are left out of the structure.
@@ -128,11 +128,11 @@ Each fitted candidate carries its `dynamics` (each flow's law per hour, its orde
 R²) and `dynamics_yaml`. That YAML drafts its stocks and flows as you would write them, with each flow's fitted law as
 its `equation:`, marked inferred. It is shown on the candidate.
 
-**Proposed to the judge.** Once the candidate is a written projection and its dynamics beat persistence on held-out
+**Proposed to the judge.** Once the candidate is a written materialization and its dynamics beat persistence on held-out
 time (skill above 0), the same stocks and flows go to the judge as an ordinary structure change (evidence
 `dynamics:ITEM`, the candidate). The judge replays them on the record that comes **after** the change was made against
 persistence: the new stocks with no flows, held where their record stood when the change was made (`judge.baseline`).
-The new stocks have no readings of their own yet, so their counts are folded from the projection's moves for the
+The new stocks have no readings of their own yet, so their counts are folded from the materialization's moves for the
 window alone (`observe.folded_level`). A change that is better near its stocks, and no worse elsewhere, passes; with
 `accept: all` (or `structure: auto`, since its stocks are its own) it is written, then scored again later
 (`verify.py`) and reverted if it regresses. One that is worse fails and nothing is written. A candidate has one such
@@ -146,11 +146,11 @@ better on the judging bins), and the rest have too few held-out bins to say.
 
 ## The benchmark
 
-`research/projection-inference/bench/methods_least_squares.py`, function `run(events, apply_to, budget_s, seed, log,
+`research/materialization-inference/bench/methods_least_squares.py`, function `run(events, apply_to, budget_s, seed, log,
 curve)`: modelling2's method with this validator, stopping when the budget is spent, and an anytime curve (seconds,
 expensive checks spent, held-out bits the validated candidates save, validated, spared, degree, error).
 
 ```sh
-cd research/projection-inference/bench
+cd research/materialization-inference/bench
 uv run python bench.py run --method methods_least_squares:run --only single,composite2 --conditions names
 ```

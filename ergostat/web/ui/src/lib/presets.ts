@@ -9,7 +9,7 @@ import type { Query } from "./query";
    presets ship with ergostat and do not change while it runs. */
 
 /** The page's words a query is asked with (query/parse.py PARAMS): SQL binds each as :name, never as text. */
-export const PARAMS = ["system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort", "finished", "slice"] as const;
+export const PARAMS = ["system", "materialization", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort", "finished", "slice"] as const;
 
 export interface Preset {
   about: string;
@@ -70,7 +70,7 @@ export function expand(v: unknown, presets: Presets): { queries: Query[]; error?
       const w = Object.fromEntries(Object.entries(words(e)).filter(([k]) => p.params.includes(k)));
       for (const q of p.query) queries.push({ ...q, params: w });
     } else if (e.model != null) {          // a model query (the fourth source): its words its variables; asked of a
-      // projection's draft as tried while it is edited (`draft`: the try's id, bound, never text)
+      // materialization's draft as tried while it is edited (`draft`: the try's id, bound, never text)
       // (`bare`: a section of a bare slice on the Query page, asked under its exploring bounds: story 11)
       queries.push({ id: String(e.id ?? i), source: "model", text: String(e.model), params: words(e),
         ...(e.draft ? { draft: String(e.draft) } : {}), ...(e.bare != null ? { bare: e.bare } : {}) });

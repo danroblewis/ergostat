@@ -1,7 +1,7 @@
-"""modelling_annealing (docs/MODELLING_ANNEALING.md): projections inferred by simulated annealing over their structure.
+"""modelling_annealing (docs/MODELLING_ANNEALING.md): materializations inferred by simulated annealing over their structure.
 Its settings load; it never sits beside another modelling; its temperature is a stock held by a goal, cooled by the
 walk and reheated by new data; the walk is deterministic given its seed and never drafts a structure worse than the
-best it saw; and a stream of events no projection takes becomes a projection written under accept: all."""
+best it saw; and a stream of events no materialization takes becomes a materialization written under accept: all."""
 
 from __future__ import annotations
 
@@ -128,7 +128,7 @@ def test_heat_raises_the_temperature_to_at_least_its_level():
     assert s["T"] == 0.1
 
 
-def test_a_stream_becomes_a_written_projection_and_the_walk_rests_when_cold(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_and_the_walk_rests_when_cold(tmp_path, monkeypatch, capsys):
     p = project(tmp_path, "{accept: all, steps: 400, t0: 0.05, t-min: 0.01}")
     orders(p, 40)
     monkeypatch.chdir(tmp_path)

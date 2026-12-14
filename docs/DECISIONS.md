@@ -91,7 +91,7 @@ events classed as corrections.
 
 ## Answering them
 
-Everything proposed waits for the owner. The `ergostat.decision` projection's page (or `ergostat.correction`'s)
+Everything proposed waits for the owner. The `ergostat.decision` materialization's page (or `ergostat.correction`'s)
 lists them by state; an item's page shows the decision, the owner's words with where they were said, its
 reasons, what was rejected and who proposed it, and the answers:
 
@@ -137,19 +137,19 @@ The items are the record of the function, and counting them makes it a system li
 
 ```yaml
 stocks:
-  decisions-proposed:   {sensor: {projection: ergostat.decision, state: proposed}}
-  decisions-confirmed:  {sensor: {projection: ergostat.decision, state: confirmed}}
-  corrections-proposed: {sensor: {projection: ergostat.correction, state: proposed}}
-  corrections-active:   {sensor: {projection: ergostat.correction, state: confirmed}}
+  decisions-proposed:   {sensor: {materialization: ergostat.decision, state: proposed}}
+  decisions-confirmed:  {sensor: {materialization: ergostat.decision, state: confirmed}}
+  corrections-proposed: {sensor: {materialization: ergostat.correction, state: proposed}}
+  corrections-active:   {sensor: {materialization: ergostat.correction, state: confirmed}}
 flows:
   decisions-confirming:  {from: decisions-proposed, to: decisions-confirmed,
-                          sensor: {projection: ergostat.decision, entering: confirmed}}
-  decisions-superseded:  {from: decisions-confirmed, sensor: {projection: ergostat.decision, entering: superseded}}
+                          sensor: {materialization: ergostat.decision, entering: confirmed}}
+  decisions-superseded:  {from: decisions-confirmed, sensor: {materialization: ergostat.decision, entering: superseded}}
   corrections-confirming: {from: corrections-proposed, to: corrections-active,
-                           sensor: {projection: ergostat.correction, entering: confirmed}}
-  corrections-retired:   {from: corrections-active, sensor: {projection: ergostat.correction, entering: retired}}
+                           sensor: {materialization: ergostat.correction, entering: confirmed}}
+  corrections-retired:   {from: corrections-active, sensor: {materialization: ergostat.correction, entering: retired}}
   corrections-repeated:  {to: corrections-proposed,
-                          sensor: {projection: ergostat.correction, entering: proposed, where: {repeat: true}}}
+                          sensor: {materialization: ergostat.correction, entering: proposed, where: {repeat: true}}}
 ```
 
 What to hold near zero is corrections repeated, and decisions the owner had to restate ("we already decided

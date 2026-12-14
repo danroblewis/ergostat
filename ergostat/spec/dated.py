@@ -1,5 +1,5 @@
-"""A projection's definition saved with the date each part last changed (SPEC §5a, *Saving*): ``# updated YYYY-MM-DD``
-above the projection, above its ``query:`` and above each ``events:`` entry that changed. Only the parts that changed
+"""A materialization's definition saved with the date each part last changed (SPEC §5a, *Saving*): ``# updated YYYY-MM-DD``
+above the materialization, above its ``query:`` and above each ``events:`` entry that changed. Only the parts that changed
 are rewritten: a part the draft leaves as it was (the same value, however it is written) keeps its old text, comments
 and all, byte for byte."""
 
@@ -86,7 +86,7 @@ def _children_indent(lines: list[str]) -> int | None:
 
 def dated(old: list[str] | None, new: list[str], today: str) -> tuple[list[str], bool]:
     """The body to write (``new``, its unchanged parts in ``old``'s text, its changed query and events entries dated),
-    and whether anything changed. ``old`` None: a new projection (its query and every entry dated)."""
+    and whether anything changed. ``old`` None: a new materialization (its query and every entry dated)."""
     olds = {k: (ld, ls) for k, ld, ls in segments(old or [], 0) if k is not None}
     out: list[str] = []
     changed = old is None

@@ -132,20 +132,20 @@ def test_a_refused_reload_is_an_object_until_the_files_load_again(p):
 def test_a_goals_and_an_agents_object_is_at_its_own_address(p):
     from ergostat.spec import routes
     t = routes.table(p.model.spec)
-    assert routes.href(t, {"kind": "projection", "name": modelitems.GOAL}) == "/goals"
-    assert routes.href(t, {"kind": "projection", "name": modelitems.AGENT}) == "/agents"
+    assert routes.href(t, {"kind": "materialization", "name": modelitems.GOAL}) == "/goals"
+    assert routes.href(t, {"kind": "materialization", "name": modelitems.AGENT}) == "/agents"
     assert routes.href(t, {"kind": "item", "id": "ergostat.goal/inbox-short"}) == "/goals/inbox-short"
     assert routes.link(p.model.spec, "/item/ergostat.agent/worker") == "/agents/worker"
 
 
-def test_the_nav_bars_counts_are_each_built_in_projections_objects(p):
+def test_the_nav_bars_counts_are_each_built_in_materializations_objects(p):
     from ergostat.web import server as ws
     history.note(p)
 
     class Live:
         def get(self):
             return p
-    got = ws._answer(Live(), "projection-counts", {})
+    got = ws._answer(Live(), "materialization-counts", {})
     assert got[modelitems.GOAL] == len(p.model.spec.goals) and "ergostat.run" in got
     assert all(n.startswith("ergostat.") for n in got)
     # nothing in this model lists the unexplained events (modelling's drafting is off): none, never a 0 read as "all done"

@@ -66,18 +66,18 @@ def test_a_rate_unit_that_is_not_one_is_an_error(tmp_path):
 
 
 def test_a_flow_counted_over_a_window_says_its_window(tmp_path):
-    """A user-sim finding: tasks arriving 156/h on a flow beside "in 97/h" on its projection's row: the flow's rate is a
+    """A user-sim finding: tasks arriving 156/h on a flow beside "in 97/h" on its materialization's row: the flow's rate is a
     count over its sensor's own window (over:), the row's over the page's. The flow's node says its window."""
     from ergostat import graph
     s = spec_of(tmp_path, """
-        projections:
+        materializations:
           task:
             fields:
               state: {values: [open, done]}
         stocks:
-          open: {unit: tasks, sensor: {projection: task, state: open}}
+          open: {unit: tasks, sensor: {materialization: task, state: open}}
         flows:
-          arrived: {to: open, sensor: {projection: task, entering: open, over: 15m}}
+          arrived: {to: open, sensor: {materialization: task, entering: open, over: 15m}}
           closed: {from: open, rate: 2}
         """)
     assert graph._over(s, "arrived") == 900 and graph._over(s, "closed") is None

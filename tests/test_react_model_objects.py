@@ -1,6 +1,6 @@
-"""The Goals and Agents pages are the list pages of the built-in projections ergostat.goal and ergostat.agent, a goal's
+"""The Goals and Agents pages are the list pages of the built-in materializations ergostat.goal and ergostat.agent, a goal's
 and an agent's page their objects' item pages, and the nav bar is in three sections: ergostat's irreducible pages, its
-own projections' pages and the ergostat menu of its other built-ins, then the owner's (SPEC §4f, *The nav bar*).
+own materializations' pages and the ergostat menu of its other built-ins, then the owner's (SPEC §4f, *The nav bar*).
 
     uv run --with playwright==1.63.0 python -m pytest -q tests/test_react_model_objects.py
 """
@@ -41,7 +41,7 @@ def sections(pg) -> list[list[str]]:
             for s in pg.locator("#nav .nav-section").all()]
 
 
-def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, objs):
+def test_the_nav_bar_is_ergostats_then_its_materializations_then_the_owners(browser, objs):
     pg = opened(browser, objs + "/overview")
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)
     got = sections(pg)
@@ -49,7 +49,7 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
     assert got[1] == ["Inbox", "Goals", "Agents", "ergostat"]       # (no perspective pages: removed, owner 2026-12-06)
     assert got[2] == ["ticket"]
     assert pg.locator("#nav .nav-bar-sep").count() == 2
-    pg.locator("#nav .nav-ergostat .menu-btn").click()                    # ergostat's other built-in projections
+    pg.locator("#nav .nav-ergostat .menu-btn").click()                    # ergostat's other built-in materializations
     words = [x.strip() for x in pg.locator("#nav .nav-ergostat .menu-item").all_inner_texts()]
     assert any(w.startswith("Runs") for w in words) and any(w.startswith("Model changes") for w in words)
     assert any(w.startswith("Engine faults") for w in words) and any(w.startswith("Model reloads") for w in words)
@@ -65,7 +65,7 @@ def test_the_nav_bar_is_ergostats_then_its_projections_then_the_owners(browser, 
     pg.close()
 
 
-def test_the_goals_page_is_the_goal_projections_list_with_the_goals_own_panels(browser, objs):
+def test_the_goals_page_is_the_goal_materializations_list_with_the_goals_own_panels(browser, objs):
     pg = opened(browser, objs + "/goals")
     pg.locator("[data-panel=summary] .page-head h1", has_text="Goals").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Goals")
@@ -95,7 +95,7 @@ def test_a_goals_page_is_its_objects_item_page_and_old_links_lead_there(browser,
         pg.close()
 
 
-def test_the_agents_page_is_the_agent_projections_list(browser, objs):
+def test_the_agents_page_is_the_agent_materializations_list(browser, objs):
     pg = opened(browser, objs + "/agents")
     pg.locator("[data-panel=summary] .page-head h1", has_text="Agents").wait_for(timeout=WAIT)
     assert heading(pg).startswith("Agents")

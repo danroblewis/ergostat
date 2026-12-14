@@ -28,7 +28,7 @@ RUN = ('f=$(echo $ERGOSTAT_ITEM | tr / -); touch ran-$f; '
 
 BASE = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -57,7 +57,7 @@ goals:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     pool: POOL
     run: RUN
     lease: {ttl: 1m}

@@ -1,6 +1,6 @@
 """The rough edges docs/QUERYING.md's writer found in the model query, each fixed (2026-11-30), on Story 1's record
 (tests/fixtures/story1): where's comparisons of numbers and durations; an item's took; goal X | as document the goal's
-own row; sort by any reading; item X | sessions as items | follow sessions; projection X | definition its own; inbox
+own row; sort by any reading; item X | sessions as items | follow sessions; materialization X | definition its own; inbox
 narrowed by the selection; and a panel kind's name after as."""
 
 from __future__ import annotations
@@ -48,14 +48,14 @@ def test_comparisons_parse():
 
 
 def test_where_compares_numbers_of_items(seeded):
-    every = col(ask(seeded, "chirp | projection task | items | show events | as table"), "events")
+    every = col(ask(seeded, "chirp | materialization task | items | show events | as table"), "events")
     assert every and len(set(every)) > 1
     cut = sorted(every)[len(every) // 2]
-    got = col(ask(seeded, f"chirp | projection task | items | where events > {cut} | show events | as table"), "events")
+    got = col(ask(seeded, f"chirp | materialization task | items | where events > {cut} | show events | as table"), "events")
     assert got and all(x > cut for x in got)        # (asked of the source: of every item, never of the 500 read)
-    got = col(ask(seeded, f"chirp | projection task | items | where events <= {cut} | show events | as table"), "events")
+    got = col(ask(seeded, f"chirp | materialization task | items | where events <= {cut} | show events | as table"), "events")
     assert got and all(x <= cut for x in got)
-    got = ask(seeded, f"chirp | projection task | items | where events > {cut} | show events | as table")
+    got = ask(seeded, f"chirp | materialization task | items | where events > {cut} | show events | as table")
     assert "l.events > :w0" in got["compiled"][0]["text"]
 
 
@@ -72,7 +72,7 @@ def test_a_comparison_of_text_is_refused(seeded):
         ask(seeded, "chirp | where kind = stock | where name > 3 | as table")
     assert "not a number or a duration" in e.value.reason
     with pytest.raises(QueryError) as e:
-        ask(seeded, "chirp | projection task | items | where events > soon | as table")
+        ask(seeded, "chirp | materialization task | items | where events > soon | as table")
     assert "compare a number or a duration" in e.value.reason
 
 
@@ -80,14 +80,14 @@ def test_a_comparison_of_text_is_refused(seeded):
 def test_items_took_is_arrival_to_finished_or_to_now(seeded):
     p, live, now = seeded
     from ergostat.datasources import sql as source
-    got = ask(seeded, "chirp | projection task | items | show state, took | as table")
+    got = ask(seeded, "chirp | materialization task | items | show state, took | as table")
     assert next(c for c in got["columns"] if c["name"] == "took")["type"] == "duration"
     took = dict(zip(col(got, "id"), col(got, "took"), strict=True))
     states = dict(zip(col(got, "id"), col(got, "state"), strict=True))
-    done = {r[0] for r in source.rows(p, p.model.spec, "select state from model_states where projection = 'task' "
+    done = {r[0] for r in source.rows(p, p.model.spec, "select state from model_states where materialization = 'task' "
                                          "and finished = 1", {}, 10)[1]}
     held = {r[0]: r[1:] for r in source.rows(p, p.model.spec, "select id, arrived, entered from item_list where "
-                                             "projection = 'task'", {}, 10)[1]}
+                                             "materialization = 'task'", {}, 10)[1]}
     assert done and any(s in done for s in states.values()) and any(s not in done for s in states.values())
     for i, t in took.items():
         arrived, entered = held[i]
@@ -98,9 +98,9 @@ def test_items_took_is_arrival_to_finished_or_to_now(seeded):
 
 
 def test_took_draws_as_a_histogram_and_is_asked_of_the_index(seeded):
-    got = ask(seeded, "chirp | projection task | items | where state = stopped | show took | as distribution")
+    got = ask(seeded, "chirp | materialization task | items | where state = stopped | show took | as distribution")
     assert got["shape"] == "distribution" and got["of"] == "took" and got["n"] > 0 and got["unit"] == "s"
-    got = ask(seeded, "chirp | projection task | items | where took > 1h | show took | sort -took | as table")
+    got = ask(seeded, "chirp | materialization task | items | where took > 1h | show took | sort -took | as table")
     sql = [c["text"] for c in got["compiled"] if "item_list" in c["text"]][0]
     assert "l.arrived" in sql and "item_spans" not in sql and "transitions" not in sql
     assert all(t > 3600 for t in col(got, "took"))
@@ -142,7 +142,7 @@ def test_parts_sort_by_a_reading_not_shown(seeded):
 
 
 def test_rows_sort_by_a_column_not_shown(seeded):
-    got = ask(seeded, "chirp | projection task | items | show state | sort -events | first 5 | as table")
+    got = ask(seeded, "chirp | materialization task | items | show state | sort -events | first 5 | as table")
     assert [c["name"] for c in got["columns"]] == ["id", "state"]
     got = ask(seeded, "all | where kind = block | runs | show block | sort -took | as table")
     assert got["rows"]
@@ -168,9 +168,9 @@ def test_a_session_and_an_agent_still_have_their_own(seeded):
     assert col(ask(seeded, f"all | item {story1.WORKED} | sessions | as table"), "id") == [story1.WORKED]
 
 
-# ---- 6. projection X | definition: its own
-def test_a_projections_definition_is_its_own(seeded):
-    got = ask(seeded, "chirp | projection task | definition")
+# ---- 6. materialization X | definition: its own
+def test_a_materializations_definition_is_its_own(seeded):
+    got = ask(seeded, "chirp | materialization task | definition")
     assert got["shape"] == "document" and len(got["rows"]) == 1
     assert "key:" in got["text"] and "taskArn" in got["text"]
     stopper = ask(seeded, "all | keep block.stopper | definition")["text"]

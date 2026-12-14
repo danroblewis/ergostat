@@ -42,7 +42,7 @@ integrator:
   agent: integrator-ai
   prompt: prompts/integrator.md
   resident:
-    items: {projection: change, states: [requested, ready, failed]}
+    items: {materialization: change, states: [requested, ready, failed]}
     handoff: 40000
     gap: 15s
     turns-an-hour: 40
@@ -59,7 +59,7 @@ Run: `examples/resident-integrator/README.md`.
 ## 2. A session per item, or per topic
 
 `sessions: {by: ...}` shares the items out. `by: item` gives each item a session of its own; `by: topic` (a field the
-projection declares) gives each value its session, so the login session keeps what it learned on ticket/1 for ticket/3.
+materialization declares) gives each value its session, so the login session keeps what it learned on ticket/1 for ticket/3.
 A ticket reopened a week later goes back to the session that held it, its conversation resumed (`keep:`).
 
 ```yaml
@@ -68,7 +68,7 @@ desk:
   agent: desk-ai
   prompt: prompts/desk.md
   resident:
-    items: {projection: ticket, states: [open, working, blocked, reopened], with: [milestone]}
+    items: {materialization: ticket, states: [open, working, blocked, reopened], with: [milestone]}
     sessions:
       by: topic                  # one | item | a declared field
       most: 3                    # sessions holding tickets at once; more wait for a session
@@ -101,7 +101,7 @@ pool:
   agent: pool-ai                 # haiku: the parts are small
   prompt: prompts/pool.md
   resident:
-    items: {projection: part, states: [open], with: [change]}
+    items: {materialization: part, states: [open], with: [change]}
     sessions: {by: item, most: 2, at-once: 2, warm: 5s, idle: 30s, keep: 1h}
   on: {event: [part.opened], after: 2s, emits: []}     # the lead's parts taken up together
   actions: [finish-part]
@@ -134,7 +134,7 @@ lead:
   agent: lead-ai
   prompt: prompts/lead.md
   resident:
-    items: {projection: milestone, states: [planned, working], with: [tickets]}
+    items: {materialization: milestone, states: [planned, working], with: [tickets]}
     sessions: {by: item, most: 2, warm: 10s, idle: 2m}
   on: {event: [milestone.planned, ticket.resolved, ticket.blocked], emits: []}
   actions: [open-ticket, close-milestone, note-milestone]
@@ -165,7 +165,7 @@ blocks:
     agent: fixer-ai
     role: controller
     prompt: prompts/triage.md
-    resident: {items: {projection: issue, states: [new]}}      # what this block is responsible for
+    resident: {items: {materialization: issue, states: [new]}}      # what this block is responsible for
     on: {event: [issue.reported], emits: []}
     actions: [triage, decline]
     affects: goal.reports-triaged
@@ -174,7 +174,7 @@ blocks:
     agent: fixer-ai
     role: actuator
     prompt: prompts/fixer.md
-    resident: {items: {projection: issue, states: [triaged]}}
+    resident: {items: {materialization: issue, states: [triaged]}}
     on: {event: [issue.triaged], emits: []}
     actions: [fix]
     affects: goal.bugs-fixed
@@ -237,4 +237,4 @@ yours, a session stopping with work open is sent back with what is open, and a c
 - **An item's page**: the sessions that worked it (`sessions`), each step said by the block that took it.
 - **The Inbox**: a session's question links to that session.
 - The model query: `all | blocks | where resident | sessions | as table`, `all | item ticket/3 | items | follow
-  held_by`, `all | projection session | items | where observed_as | count by observed_as, state | as table`.
+  held_by`, `all | materialization session | items | where observed_as | count by observed_as, state | as table`.

@@ -12,7 +12,7 @@ import { n, Step, type QEvent } from "./common";
 import { liveOf, noKeyOf, openFirst, refusedOf, splitOf, type Live, type Opened } from "./opened";
 import "./workbench.css";
 
-/* The projection workbench (docs/roadmap/projection-workbench.md; SPEC §5a, *The workbench*), the projection's page in
+/* The materialization workbench (docs/roadmap/materialization-workbench.md; SPEC §5a, *The workbench*), the materialization's page in
    edit mode: a loop the user goes round until nothing is unexplained, then saves. Five steps in the main column, an
    accordion, one open at a time, each closed one saying its state on its header (0 schema: its fields; 1 the query;
    2 the kinds of event; 3 the mapping; 4 the review), what is still unexplained kept
@@ -20,22 +20,22 @@ import "./workbench.css";
    samples (its objects) one at a time with their record and change history, the residual at the bottom); the YAML (WorkbenchYaml)
    at the very bottom of the page. The YAML is the one thing edited: a step's edit rewrites
    it (draft.ts), and the YAML typed is read back into the steps; while it does not parse, the steps keep what they
-   last showed and change nothing. A new projection opens on its steps from the first; one that exists opens on its
+   last showed and change nothing. A new materialization opens on its steps from the first; one that exists opens on its
    review, so what drifted shows. Which step is open, the span and the object shown are kept in the browser with the
-   draft (lib/kept.ts, ProjectionPage.tsx). */
+   draft (lib/kept.ts, MaterializationPage.tsx). */
 
-/** The YAML, the one thing edited: drawn at the very bottom of the page while editing (ProjectionPage.tsx), below
+/** The YAML, the one thing edited: drawn at the very bottom of the page while editing (MaterializationPage.tsx), below
  *  the steps and the page's own panels. */
 export function WorkbenchYaml({ text, setText, problems }: {
   text: string; setText: (t: string) => void; problems?: { line?: number | null; message: string }[];
 }) {
   const parsed = useMemo(() => D.read(text), [text]);
   return (
-    <section className="wb-yaml" aria-label="The projection's YAML">
+    <section className="wb-yaml" aria-label="The materialization's YAML">
       <h2 className="small">Its YAML</h2>
-      <QueryEditor source="yaml" value={text} onChange={(t) => setText(t)} label="The projection's definition (YAML)" problems={problems} />
+      <QueryEditor source="yaml" value={text} onChange={(t) => setText(t)} label="The materialization's definition (YAML)" problems={problems} />
       {"error" in parsed && <p className="note lvl-error" role="alert">The YAML does not parse ({parsed.error}): the steps show it as it last parsed.</p>}
-      <p className="muted small">The steps write it; what you type here is read back into them. Save the projection writes it to the model.</p>
+      <p className="muted small">The steps write it; what you type here is read back into them. Save the materialization writes it to the model.</p>
     </section>
   );
 }
@@ -63,7 +63,7 @@ export function Workbench({ name, system, text, setText, creating }: {
 
   const reviewBody = useMemo(() => (editable ? { name, yaml: text, system: system || undefined, since: since || undefined, item: item || undefined } : null),
     [editable, name, text, system, since, item]);
-  const review = useSend<any>("projections/review", reviewBody, 600);
+  const review = useSend<any>("materializations/review", reviewBody, 600);
   const r = review.data;
   const left = r?.ok ? unexplained(r) : [];
 
@@ -120,7 +120,7 @@ export function Workbench({ name, system, text, setText, creating }: {
   const nUnmapped = r?.ok ? r.unmapped?.count ?? 0 : 0;
 
   return (
-    <section className="wb" aria-label="The projection workbench">
+    <section className="wb" aria-label="The materialization workbench">
       <div className="wb-main">
         <p className="wb-setpoint" aria-live="polite" data-testid="unexplained">
           {!r ? <span className="muted">{review.busy ? "Reviewing…" : "Not reviewed yet."}</span>

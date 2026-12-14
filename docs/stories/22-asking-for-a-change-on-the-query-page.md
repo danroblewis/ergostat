@@ -50,7 +50,7 @@ can be simulated... whatever would be possible to simulate would be a net benefi
 
 And later the same day, user-driven modelling from the Query page: add new collectors, programs and AI agents (maybe
 through other loops, "too much for this agent"), add new feedback loops, see them in the diagrams and their effects;
-improve "any"-typed projection fields and see the effects; and above all a before-and-after of the simulation: "the
+improve "any"-typed materialization fields and see the effects; and above all a before-and-after of the simulation: "the
 big benefit of having models and simulations is to test if there would be awful outcomes, or our intended outcomes."
 
 **Done when:** on the Query page, *Ask about this* opens a session beside the answer that is given the page's query,
@@ -86,7 +86,7 @@ written as equations where they can be (a simulation is only as good as the mode
 modelling, as a page that does not make sense is (invariant 14).
 
 
-The goals and loops it previews are only as good as docs/MODELLING-WELL.md asks of every loop (section 2) and projection (section 3).
+The goals and loops it previews are only as good as docs/MODELLING-WELL.md asks of every loop (section 2) and materialization (section 3).
 
 ## The kinds of change, and the preview each gets
 
@@ -95,13 +95,13 @@ The goals and loops it previews are only as good as docs/MODELLING-WELL.md asks 
 | **Questions** | why is it stuck, what fed this stock, what did block X do yesterday | none needed: the answer, each claim with the query that shows it, runnable in the box | the queries are the evidence |
 | **View** | a panel, the query, a filter, a dashboard to keep (story 12) | the page itself, tentative: the changed query or dashboard run and solved by the page solver beside the current one | exact |
 | **Goals** | a setpoint, a new goal from a query, what a goal reads | its history recomputed over the window: met, correcting, stuck, before and after, on one time axis; a goal that a controller acts on is a control change too (below) | exact for the past |
-| **Model understanding** | a projection's states or end states, an item type, typing an `any` field, a new stock or flow from a projection | the record re-folded in a scratch copy (never the real one): items, states and counts before and after; for a typed field the share of values that fit and those that do not; the panels that read it redrawn; the replay's fit before and after | exact for the past |
+| **Model understanding** | a materialization's states or end states, an item type, typing an `any` field, a new stock or flow from a materialization | the record re-folded in a scratch copy (never the real one): items, states and counts before and after; for a typed field the share of values that fit and those that do not; the panels that read it redrawn; the replay's fit before and after | exact for the past |
 | **Control** | a controller, a gain, a new feedback loop, a valve's limit, a loop removed | the model run forward before and after from the same start, with the same disturbances (common random numbers), N runs each; a set of scenarios including awful ones (×3 arrivals, an outage, a cost spike); a goals table per scenario; and the honesty score: the model replayed over last week against what happened | as good as the model, and it says how good |
 | **Rungs** | a role filled by a program, a rule, a narrow AI or another AI; a new program or AI agent | the candidate shadowing past items (ladder-moves.md `shadow`): run on the last N items' inputs, its decisions compared with what was decided, its cost; an AI candidate's shadow costs money, so its cost is said and asked before it runs | exact for those items |
 | **Outside** | a new collector, a new source | the collector run once in a read-only sandbox (no writes outside, no valve), into a scratch record: what it would have recorded, what folds it; its schedule's load | exact for one run |
 | **World actions** | anything a valve does outside: a restart, a merge, a message sent | **not previewable**, said in those words; at most what the model expects of it (as a control preview); always held for the owner (memory: no approvals; world actions are the one thing held) | none |
 
-A change that is several kinds (a new loop with a new projection and a new goal) gets each kind's preview, in the
+A change that is several kinds (a new loop with a new materialization and a new goal) gets each kind's preview, in the
 order of the table. Adding collectors, programs and AI agents may be "too much for this agent" (the owner): the
 assistant may pass the request on as an item to the loop that builds them (modelling, the factory), and its preview
 is then that loop's, linked.
@@ -116,7 +116,7 @@ scratch copy is thrown away after.
 The assistant is a role filled by an agent (invariants 2 and 3), declared by the owner when they first open it (an
 empty install has none: invariant 12):
 
-- **its items** are the owner's asks, folded from events into the projection `ergostat.ask`: `asked → previewed →
+- **its items** are the owner's asks, folded from events into the materialization `ergostat.ask`: `asked → previewed →
   approved | denied → applied` (and `answered` for a question, `not previewable` held as `previewed` with its reason).
   Each has a page, a history and a query, as every object does.
 - **its block** `query-assistant` is a controller (it decides), rung *AI*, resident (story 13), holding the goal
@@ -172,19 +172,19 @@ The layout above is one the page solver might find, not a layout this story fixe
 | Box | What | Component | Query (model query first) | Exists? |
 |---|---|---|---|---|
 | A | the query box, as story 2 | the query editor | the owner's | yes |
-| B | the change being previewed, its state, and its verbs | C12 Decisions (profile *actions*), one entry | `$system \| projection ergostat.ask \| items \| where id = $ask \| as decisions` | C12 yes; the projection **new** |
+| B | the change being previewed, its state, and its verbs | C12 Decisions (profile *actions*), one entry | `$system \| materialization ergostat.ask \| items \| where id = $ask \| as decisions` | C12 yes; the materialization **new** |
 | C | the slice as it is | C10 Blocks diagram | the page's query, as is | yes |
 | D | the slice with the change | C10, with an option marking added and removed parts in the lighter tone with their word | the page's query with a new step: `aws-sim \| tentative $ask \| goal queue-age \| as control` | **the `tentative` step is new** (a model query step, its own review); the marking is a new option on C9/C10 (ordinary reviewed code) |
 | E | runs before and after | C3 Time chart, bands | `aws-sim \| tentative $ask \| goal queue-age \| runs before after \| show y, r \| as series` | **new expand step** `runs before after` over the change's `change.previewed` results; C3 bands exist |
 | F | goals by scenario | C1 Table, `off:` on *met after* | `... \| tentative $ask \| scenarios \| show scenario, goal, met before, met after, worst after \| as table` | **new expand step** `scenarios`; C1 yes |
 | G | how honest the model is | C1 Table (or C2 tiles) | `aws-sim \| goal queue-age \| show fit, residuals \| as table` (the replay's fit, which exists in numbers/simulate.py; whether the model query reads it yet is to check) | likely a new reading |
 | H | the session | C18 Transcript with `send:` | `$system \| keep block.query-assistant \| sessions \| where id = $session \| events \| as log` | the `send:` proposal (transcript-send.md, awaiting review); a claim's query with *Into the box* is **new** (see below) |
-| I | the assistant's asks | C11 Process map | `$system \| projection ergostat.ask \| moves \| as graph` | yes, once the projection exists |
-| J | what is held, not previewable | C1 Table | `$system \| projection ergostat.ask \| items \| where state = previewed and not previewable \| show id, name, why \| as table` | yes |
+| I | the assistant's asks | C11 Process map | `$system \| materialization ergostat.ask \| moves \| as graph` | yes, once the materialization exists |
+| J | what is held, not previewable | C1 Table | `$system \| materialization ergostat.ask \| items \| where state = previewed and not previewable \| show id, name, why \| as table` | yes |
 
 The other previews draw with the same components: a view change is the page itself solved twice (two `PanelBox`
 sets, the tentative one marked); a goal change is C3 with `show r, y` before and after; a model-understanding change is
-C1 of `states` or `fields` before and after (`tentative $ask \| projection ticket \| fields`) and C4 Bars of the values
+C1 of `states` or `fields` before and after (`tentative $ask \| materialization ticket \| fields`) and C4 Bars of the values
 that do not fit; a rung change is C1 of `compared` (ladder-moves.md; exists); an outside change is C7 Log of the
 scratch record's events (`tentative $ask \| keep block.status-feed \| events \| as log`).
 

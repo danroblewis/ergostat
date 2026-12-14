@@ -1,6 +1,6 @@
 """The project's own pages (``pages:`` in the main ergostat.yaml; SPEC §4f, *The project's own pages*): one dashboard per
 page of ergostat's, drawn in every system over the chosen design's page and under any dashboard the model names for one
-system or projection. ``check`` reads each as it reads a dashboard (its page's name, its keys, its panels, its variables
+system or materialization. ``check`` reads each as it reads a dashboard (its page's name, its keys, its panels, its variables
 and the address's words it may read); Save at the project's level writes it there, the owner's comments and the rest of
 the file kept; Revert takes it out; GET /api/routes hands them to the page."""
 
@@ -71,12 +71,12 @@ pages:
 def test_a_pages_variables_are_checked_by_its_page(tmp_path):
     ok = MODEL + """\
 pages:
-  projection:
+  materialization:
     variables: {state: {values: none, default: none}}
-    panels: [{panel: table, query: {model: "all | projection $projection | items | where state = $state | as table"}}]
+    panels: [{panel: table, query: {model: "all | materialization $materialization | items | where state = $state | as table"}}]
 """
     spec, problems = read(write(tmp_path, ok) / "ergostat.yaml")
-    assert errors(problems) == [] and "state" in spec.pages["projection"].variables
+    assert errors(problems) == [] and "state" in spec.pages["materialization"].variables
     bad = ok.replace("variables: {state:", "variables: {system:")              # a word every page binds itself
     _, problems = read(write(tmp_path, bad) / "ergostat.yaml")
     assert any("system" in str(p) for p in errors(problems))

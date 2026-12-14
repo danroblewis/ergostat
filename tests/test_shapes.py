@@ -266,9 +266,9 @@ def _apply(tmp_path, events):
     (tmp_path / "ergostat.yaml").write_text("name: shapes-test\n")
     props = sd.drafts(sh.find(events))
     written = []
-    for x in props["projections"]:
+    for x in props["materializations"]:
         doc = yaml.safe_load((tmp_path / "ergostat.yaml").read_text()) or {}
-        doc.setdefault("projections", {})[x["name"]] = x["yaml"]
+        doc.setdefault("materializations", {})[x["name"]] = x["yaml"]
         (tmp_path / "ergostat.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
     for d in props["dynamics"]:
         if d.get("raw") is None:
@@ -312,18 +312,18 @@ def test_entries_for_the_last_section_and_a_new_one_together(tmp_path):
         assert set(doc["stocks"]) == {"a", "b"} and set(doc["goals"]) == {"g"}
 
 
-def test_engine_drafts_wait_for_their_projections_then_carry_the_shape():
-    """modelling3's pass drafts the shapes beside the search's: a loop whose projections the model lacks waits for
-    them (each drafted once as a projection), then is ready with its key, families and the span it was found on."""
+def test_engine_drafts_wait_for_their_materializations_then_carry_the_shape():
+    """modelling3's pass drafts the shapes beside the search's: a loop whose materializations the model lacks waits for
+    them (each drafted once as a materialization), then is ready with its key, families and the span it was found on."""
     from types import SimpleNamespace
     evs = scaler()
     found = sh.find(evs)
     ds = sd.engine(found, SimpleNamespace(items={}), 3600.0)
-    pj = [d for d in ds if d["what"] == "projection"]
+    pj = [d for d in ds if d["what"] == "materialization"]
     lp = [d for d in ds if d["what"] == "loop" and d["key"].startswith("shape:law:")]
     assert pj and lp and lp[0]["raw"] is None and lp[0]["waits"]
     assert all(isinstance(d["proj"]["yaml"], str) and yaml.safe_load(d["proj"]["yaml"])["key"] for d in pj)
-    have = SimpleNamespace(items={d["projection"]: object() for d in pj})
+    have = SimpleNamespace(items={d["materialization"]: object() for d in pj})
     ready = [d for d in sd.engine(found, have, 3600.0) if d["key"] == lp[0]["key"]][0]
     lo = ready["raw"]["loop"]
     assert lo["shape"] == "law" and lo["key"] == ready["key"] and lo["families"] and lo["span_s"] == 3600.0

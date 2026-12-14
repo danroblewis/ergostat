@@ -89,21 +89,21 @@ def listing(p) -> list[dict]:
     ds = [default(spec), *(getattr(spec, "dashboards", None) or {}).values()]
     return [{"name": d.name, "title": d.title, "description": d.description, "panels": len(d.panels),
              "window": d.window, "declared": d.name != "default", "nav": d.nav, "page": d.page,
-             "projection": d.projection, "role": d.role, "system": d.system} for d in ds]
+             "materialization": d.materialization, "role": d.role, "system": d.system} for d in ds]
 
 
 def words_of(p, d: Dashboard, one) -> dict:
-    """The address's words a dashboard's ``$WORD`` panels take: its page's (``agent=NAME``, as asked); a projection's
-    own, or one named as a projection, that projection; a projection's show dashboard, the item asked for; and the
+    """The address's words a dashboard's ``$WORD`` panels take: its page's (``agent=NAME``, as asked); a materialization's
+    own, or one named as a materialization, that materialization; a materialization's show dashboard, the item asked for; and the
     system it is drawn in (``system=``, as asked; else the system it is written in, "" the top level)."""
     spec = getattr(p.model, "spec", None)
     out = {"system": one("system") if one("system") is not None else (d.system or "")}
     local = d.name.split(".", 1)[1] if d.system and d.name.startswith(d.system + ".") else d.name
-    if d.projection:
-        out["projection"] = d.projection
+    if d.materialization:
+        out["materialization"] = d.materialization
     elif d.page is None and spec is not None and local in spec.items:
-        out["projection"] = local
-    for word in {*PAGES.get(d.page or "", ()), "item" if d.role == "show" else None, "projection"} - {None}:
+        out["materialization"] = local
+    for word in {*PAGES.get(d.page or "", ()), "item" if d.role == "show" else None, "materialization"} - {None}:
         if word not in out and one(word):
             out[word] = one(word)
     return out

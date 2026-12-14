@@ -26,7 +26,7 @@ events:
     team: data.team
     state: set('open')
 relations:
-  team: {projection: team, inverse: tickets}
+  team: {materialization: team, inverse: tickets}
 """
 TEAM = """\
 query: type.startswith('team.')
@@ -53,7 +53,7 @@ events:
 
 
 def project(tmp_path) -> Project:
-    text = "projections:\n" + "".join(f"  {n}:\n" + textwrap.indent(b, "    ")
+    text = "materializations:\n" + "".join(f"  {n}:\n" + textwrap.indent(b, "    ")
                                       for n, b in (("ticket", TICKET), ("team", TEAM), ("counter", COUNTER)))
     (tmp_path / "ergostat.yaml").write_text(text)
     return Project(mdl.load(tmp_path))

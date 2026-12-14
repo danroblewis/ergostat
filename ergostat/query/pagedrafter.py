@@ -5,7 +5,7 @@ something that eventually converges on the dashboards that solve the problem wit
 It is a loop of the modelling template (``pages: ask``), not a feature beside it:
 
 - **The work is questions**: each one asked (a "Draft with AI" question in the dashboard editor, an "Investigate with
-  AI" on an Inbox entry or a goal) starts an item of the built-in projection ``ergostat.question``
+  AI" on an Inbox entry or a goal) starts an item of the built-in materialization ``ergostat.question``
   (``ergostat.question.asked``: its words, where it was asked and its place). It is drafted (each answer and each
   regeneration, ``ergostat.question.drafted``: the rung that answered, its panels, its cost), then kept (the owner's
   Save, ``ergostat.question.kept``: at which level, with its panels) or dropped (left unsaved). The template's stocks
@@ -47,7 +47,7 @@ import uuid
 from ..store import within
 from . import drafter as qd
 
-PROJECTION = "ergostat.question"
+MATERIALIZATION = "ergostat.question"
 DESIGNER = "page-designer"   # who asks unasked (pages: auto, query/pagedesigner.py): never the owner
 LADDER = (("rule", "page-rule"), ("program", "page-finder"), ("narrow-ai", "page-adapter"), ("ai", "page-drafter"))
 #                                    (rung, block), lowest rung first: the one role's blocks, as the template declares them
@@ -61,7 +61,7 @@ PER_CALL = 1.00              # dollars one call may spend (its --max-budget-usd,
 MOST, LEAST = 14, 5          # panels in a draft: a whole page (the owner: "I wanted a whole page, big page")
 SIZES = ("s", "m", "l", "full")
 LEVELS = ("item", "kind", "one", "every", "new")
-WORDS = ("system", "item", "goal", "agent", "projection", "session")   # the page's words a draft may take as $WORD
+WORDS = ("system", "item", "goal", "agent", "materialization", "session")   # the page's words a draft may take as $WORD
 START_MOST = 24              # a page's panels given as a starting point, at most
 
 
@@ -104,8 +104,8 @@ def plan_of(x) -> dict | None:
 def place_words(place: str) -> str:
     """A place as the brief says it."""
     kind, _, name = (place or "").partition(":")
-    return {"new": "a new dashboard", "projection": f"the list of the projection `{name}`'s items",
-            "item": f"one item's page, of the projection `{name}`", "dashboard": f"the dashboard `{name}`",
+    return {"new": "a new dashboard", "materialization": f"the list of the materialization `{name}`'s items",
+            "item": f"one item's page, of the materialization `{name}`", "dashboard": f"the dashboard `{name}`",
             "page": f"the {name} page", "ergostat.inbox": f"an Inbox entry ({name})", "ergostat.goal": "a goal's page"
             }.get(kind, f"`{place}`") if place else ""
 
@@ -450,8 +450,8 @@ def _ended(p, block: str, run: str, ok: bool, began: float, why: str | None, ai:
 
 def asked(p, question: str, where: str, place: str, investigated: str, by: str, suggested: str | None = None) -> str:
     """A question asked: a new ``ergostat.question`` item; its id."""
-    qid = f"{PROJECTION}/{uuid.uuid4().hex[:12]}"
-    p.events.add(f"{PROJECTION}.asked", item=qid, source="ergostat", data={
+    qid = f"{MATERIALIZATION}/{uuid.uuid4().hex[:12]}"
+    p.events.add(f"{MATERIALIZATION}.asked", item=qid, source="ergostat", data={
         "question": question, "where": where[:300] or None, "place": place or None, "investigated": investigated or None,
         "by": by, "asked_by": by, **({"suggested": suggested} if suggested else {})})
     return qid
@@ -664,7 +664,7 @@ def _ai(live, p, spec, a: dict) -> dict | None:
                     model, daily, check=True)
 
 
-# ---- the rungs below AI: the pages the owner kept before, read as the projection folds them (never a scan)
+# ---- the rungs below AI: the pages the owner kept before, read as the materialization folds them (never a scan)
 
 QUIET = {"a", "an", "the", "of", "to", "is", "are", "was", "were", "be", "and", "or", "what", "which", "how", "why",
          "who", "i", "my", "me", "we", "our", "do", "does", "did", "for", "in", "on", "at", "it", "its", "this", "that",
@@ -688,14 +688,14 @@ def kept_at(live, p, a: dict) -> list[dict]:
     if not a["place"]:
         return []
     r = qd.run_query(live, p, "sql", "select f.id from item_fields f join item_list l on l.id = f.id "
-                     "where f.projection = 'ergostat.question' and f.field = 'place' and f.value = :q "
+                     "where f.materialization = 'ergostat.question' and f.field = 'place' and f.value = :q "
                      f"and l.state = 'kept' order by l.last desc limit {KEPT_MOST}", "", a["window"], {"q": a["place"]})
     out = []
     for row in r.get("rows") or []:
         of = row[0] if isinstance(row, list) else row
         if of == a["of"]:
             continue
-        evs = p.events.query(n=None, item=of, type=f"{PROJECTION}.asked,{PROJECTION}.kept")
+        evs = p.events.query(n=None, item=of, type=f"{MATERIALIZATION}.asked,{MATERIALIZATION}.kept")
         ask = next((e["data"] for e in evs if e["type"].endswith(".asked")), {})
         kept = next((e["data"] for e in reversed(evs) if e["type"].endswith(".kept")), None)
         if not kept or not isinstance(kept.get("kept"), list) or not kept["kept"]:
@@ -835,8 +835,8 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
     question = question[:500]
     place = place_of(item, str(ask.get("place") or ""))
     of = str(ask.get("of") or "")
-    if of and not re.fullmatch(rf"{re.escape(PROJECTION)}/[0-9a-f]{{12}}", of):
-        raise Refused(f"of: a question's id ({PROJECTION}/...)")
+    if of and not re.fullmatch(rf"{re.escape(MATERIALIZATION)}/[0-9a-f]{{12}}", of):
+        raise Refused(f"of: a question's id ({MATERIALIZATION}/...)")
     regenerated = bool(of)
     order = [r for r, _ in LADDER]
     after = str(ask.get("after") or "")
@@ -860,7 +860,7 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         and h.get("source") in qd.SOURCES and isinstance(h.get("query"), str) and h["query"].strip() else None
     before = None
     if regenerated:                                  # the plan drafted last for this question: a new one is asked for
-        for e in reversed(p.events.query(n=None, item=of, type=f"{PROJECTION}.drafted")):
+        for e in reversed(p.events.query(n=None, item=of, type=f"{MATERIALIZATION}.drafted")):
             if isinstance((e.get("data") or {}).get("plan"), dict):
                 before = e["data"]["plan"]
                 break
@@ -890,7 +890,7 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
     ok = bool(got.get("ok"))
     panels = got.get("panels") or []
     # (drafted by the run that answered, or the last tried: caused by it, so what a block made is traced to its runs)
-    p.events.add(f"{PROJECTION}.drafted", item=of, source="ergostat", causedby=got.get("run"), data={
+    p.events.add(f"{MATERIALIZATION}.drafted", item=of, source="ergostat", causedby=got.get("run"), data={
         "question": question, "rung": rung, "block": block, "title": got.get("title") or None,
         "plan": got.get("plan"), "from_page": len(start), "hint": hint, "panels": [x["title"] for x in panels], "dropped": [x["title"] for x in got.get("dropped") or []],
         "cost_usd": got.get("cost_usd") or 0.0, "drafts": 1, "regenerations": 1 if regenerated else 0,
@@ -900,9 +900,9 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
     tried = got.get("tried") or []
     placed = (got.get("placed") or []) if ok else []    # (an AI rung's: a page kept before was placed by the owner)
     for t in tried:                                  # (G6: each query tried, and why each panel is where it is, kept on
-        p.events.add(f"{PROJECTION}.tried", item=of, source="ergostat", causedby=got.get("run"), data=t)   # its question)
+        p.events.add(f"{MATERIALIZATION}.tried", item=of, source="ergostat", causedby=got.get("run"), data=t)   # its question)
     for x in placed:
-        p.events.add(f"{PROJECTION}.placed", item=of, source="ergostat", causedby=got.get("run"), data=x)
+        p.events.add(f"{MATERIALIZATION}.placed", item=of, source="ergostat", causedby=got.get("run"), data=x)
     base = {"of": of, "question": question, "place": place, "rung": rung, "rung_words": qd.RUNGS[rung], "block": block,
             "higher": any(order.index(r) > order.index(rung) for r, _ in ladder), "session": got.get("session"),
             "turns": got.get("turns") or 0, "cost_usd": got.get("cost_usd") or 0.0, "plan": got.get("plan"),
@@ -923,10 +923,10 @@ def _every(spec, place: str, key: str) -> tuple[dict, str] | None:
     """Where a page kept for one item at ``place`` goes for every such page (the display change's draft, and its words),
     or None where the model has no such level: a goal's (the ``page: goal`` dashboard), an agent's, an Inbox entry's
     kind (every entry of that kind: ``pages: ergostat.inbox: kinds: KIND:``, the rule rung an entry's page comes to), a
-    projection's items (its own show dashboard, a projection the model declares)."""
+    materialization's items (its own show dashboard, a materialization the model declares)."""
     if place.startswith("ergostat.inbox:") and key.startswith(place.split(":", 1)[1] + "/"):
         kind = place.split(":", 1)[1]
-        return {"level": "kind", "projection": "ergostat.inbox", "kind": kind}, f"every {kind} entry"
+        return {"level": "kind", "materialization": "ergostat.inbox", "kind": kind}, f"every {kind} entry"
     if place == "ergostat.goal":
         return {"name": "goal", "page": "goal"}, "every goal"
     if place == "ergostat.agent":
@@ -935,7 +935,7 @@ def _every(spec, place: str, key: str) -> tuple[dict, str] | None:
         proj = place[5:]
         k = spec.items.get(proj)
         if k is not None and getattr(k, "where", None) is not None:
-            return {"projection": proj, "role": "show"}, f"every {proj} item"
+            return {"materialization": proj, "role": "show"}, f"every {proj} item"
     return None
 
 
@@ -948,19 +948,19 @@ def promote(live, p) -> dict:
     from ..spec.dashboards import plain_panels
     spec = p.model.spec
     r = qd.run_query(live, p, "sql", "select f.id from item_fields f join item_list l on l.id = f.id "
-                     "where f.projection = 'ergostat.question' and f.field = 'level' and f.value = 'item' "
+                     "where f.materialization = 'ergostat.question' and f.field = 'level' and f.value = 'item' "
                      f"and l.state = 'kept' order by l.last desc limit {KEPT_MOST}", "", 86400 * 30)
     out, said = [], []
     for row in r.get("rows") or []:
         of = row[0] if isinstance(row, list) else row
-        evs = p.events.query(n=None, item=of, type=f"{PROJECTION}.asked")
+        evs = p.events.query(n=None, item=of, type=f"{MATERIALIZATION}.asked")
         ask = evs[0]["data"] if evs else {}
         place, item = str(ask.get("place") or ""), str(ask.get("investigated") or "")
         a = {"place": place, "of": of, "window": 86400 * 30, "investigated": item, "question": str(ask.get("question") or "")}
         again = len([k for k in kept_at(live, p, a) if k["alike"] >= ALIKE and k.get("by") != DESIGNER])   # the owner's
-        n = qd.run_query(live, p, "sql", "select count(*) as n from item_fields where projection = 'ergostat.question' "
+        n = qd.run_query(live, p, "sql", "select count(*) as n from item_fields where materialization = 'ergostat.question' "
                          "and field = 'similar' and value = :q and id not in (select id from item_fields where "
-                         "projection = 'ergostat.question' and field = 'asked_by' and value = 'page-designer')", "", 86400 * 30,
+                         "materialization = 'ergostat.question' and field = 'asked_by' and value = 'page-designer')", "", 86400 * 30,
                          {"q": of})
         again += int(((n.get("rows") or [[0]])[0] or [0])[-1] or 0)   # answered from it since (program, narrow AI)
         if again < AGAIN:
@@ -993,11 +993,11 @@ def kept(p, ask: dict, by: str = "owner") -> dict:
     ``new``: a new dashboard), with the panels kept (each as saved) and the rung that drafted them, ``person`` when the
     owner changed them by hand."""
     of, level = str(ask.get("of") or ""), str(ask.get("level") or "")
-    if not re.fullmatch(rf"{re.escape(PROJECTION)}/[0-9a-f]{{12}}", of) or level not in LEVELS:
+    if not re.fullmatch(rf"{re.escape(MATERIALIZATION)}/[0-9a-f]{{12}}", of) or level not in LEVELS:
         raise Refused(f"kept: of (a question's id) and a level, one of {', '.join(LEVELS)}")
     panels = [x for x in (ask.get("panels") or []) if isinstance(x, dict)][:24] if isinstance(ask.get("panels"), list) else []
     rung = str(ask.get("rung") or "")
-    ev = p.events.add(f"{PROJECTION}.kept", item=of, source="ergostat", data={
+    ev = p.events.add(f"{MATERIALIZATION}.kept", item=of, source="ergostat", data={
         "level": level, "kept": panels, "rung": rung if rung in qd.RUNGS else "person",
         "where": str(ask.get("where") or "")[:300] or None, "by": by})
     return {"ok": True, "of": of, "id": ev["id"]}
@@ -1006,9 +1006,9 @@ def kept(p, ask: dict, by: str = "owner") -> dict:
 def dropped(p, ask: dict, by: str = "owner") -> dict:
     """The owner left the page for a question unsaved (``{of}``): ``ergostat.question.dropped``."""
     of = str(ask.get("of") or "")
-    if not re.fullmatch(rf"{re.escape(PROJECTION)}/[0-9a-f]{{12}}", of):
+    if not re.fullmatch(rf"{re.escape(MATERIALIZATION)}/[0-9a-f]{{12}}", of):
         raise Refused("dropped: of, a question's id")
-    ev = p.events.add(f"{PROJECTION}.dropped", item=of, source="ergostat", data={"by": by})
+    ev = p.events.add(f"{MATERIALIZATION}.dropped", item=of, source="ergostat", data={"by": by})
     return {"ok": True, "of": of, "id": ev["id"]}
 
 

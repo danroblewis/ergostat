@@ -22,7 +22,7 @@ pytest.importorskip("playwright.sync_api")
 
 MODEL = """\
 name: round5
-projections:
+materializations:
   task:
     query: key.startswith('task/')
     fields:
@@ -54,7 +54,7 @@ dashboards:
       - {panel: table, title: Refused, note: "Events recorded that changed nothing.", query: {model: "all | item task/1 | items | refused | as table"}, draw: {columns: [{name: time, format: time}, {name: link, title: event, format: link, to: path, text: "{type}"}, {name: form, title: as}, {name: why}]}, quiet: true, size: full}
       - {panel: table, title: Nothing refused, query: {model: "all | item task/2 | items | refused | as table"}, quiet: true}
       - {panel: document, title: A log, query: {sql: "select 'one' || char(10) || 'two' || char(10) || 'three' || char(10) || 'four' as log"}, draw: {format: log-tail, lines: 2}}
-      - {panel: document, title: A definition, query: {model: "all | projection task | definition | as document"}}
+      - {panel: document, title: A definition, query: {model: "all | materialization task | definition | as document"}}
       - {panel: document, title: A text, query: {sql: "select 'one' || char(10) || 'two' || char(10) || 'three' as t"}, draw: {format: code, lines: 2}}
       - {panel: table, title: Goals, query: {model: "all | where kind = goal | show name, keeps, unit | as table"}}
       - {panel: table, title: Where it is, query: {sql: "select 'running-on-time' as goal, 0.25 as now, 'hours' as unit, 0 as lo, 0.35 as hi"}, draw: {columns: [{name: goal}, {name: now, format: number, unit: "{unit}"}, {name: where, format: indicator, value: now, band: [lo, hi], scale: [0, 0.7], unit: "{unit}"}]}}

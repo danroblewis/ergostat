@@ -1,7 +1,7 @@
 """modelling_kalman (docs/MODELLING_KALMAN.md): modelling2's inference, each candidate decided by a Kalman filter over its
 structural parameters. The filter learns, gates an outlier batch, re-acquires a sustained innovation as drift and
 settles only when its uncertainty is under the goal; the template loads, never beside another modelling, keeps its own
-store, and a stream no projection takes becomes a written projection under accept: all."""
+store, and a stream no materialization takes becomes a written materialization under accept: all."""
 
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def test_never_beside_another_modelling(tmp_path):
         assert [x.code for x in problems if x.level == "error"] == ["two-modellings"], other
 
 
-def test_a_stream_becomes_a_written_projection_estimated_on_its_own_store(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_estimated_on_its_own_store(tmp_path, monkeypatch, capsys):
     p = project(tmp_path)
     orders(p, 40)
     monkeypatch.chdir(tmp_path)
@@ -136,7 +136,7 @@ def test_a_stream_becomes_a_written_projection_estimated_on_its_own_store(tmp_pa
     assert not p.events.query(n=None, type="ergostat.candidate.drifting")
 
 
-# ---- stage 2: stocks and flows from the projections' states over time
+# ---- stage 2: stocks and flows from the materializations' states over time
 
 FAKE_SEARCH = """import json, sys
 req = json.load(sys.stdin)
@@ -146,7 +146,7 @@ print(json.dumps({"strategy": "kalman_lna", "flows": [{"from": a, "to": b, "rate
 """
 
 
-def test_a_projections_states_are_counted_over_time_as_stocks():
+def test_a_materializations_states_are_counted_over_time_as_stocks():
     from types import SimpleNamespace as NS
 
     from ergostat.numbers import projflows as pf

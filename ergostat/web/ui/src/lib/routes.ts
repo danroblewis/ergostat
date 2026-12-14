@@ -1,20 +1,20 @@
-/* The model's projections and their id globs (GET /api/routes, set by state/dashboards.tsx): which projections see an
-   id, and the id an address under a projection names. The addresses themselves are lib/systemRoutes.ts's (SPEC §4f,
-   Addresses), read over GET /api/route-table; until that table is here, an item's link is /item/ID or /PROJECTION/REST,
+/* The model's materializations and their id globs (GET /api/routes, set by state/dashboards.tsx): which materializations see an
+   id, and the id an address under a materialization names. The addresses themselves are lib/systemRoutes.ts's (SPEC §4f,
+   Addresses), read over GET /api/route-table; until that table is here, an item's link is /item/ID or /MATERIALIZATION/REST,
    which the page leads to the same place (Resolve.tsx). */
 
-export type ProjectionRoute = { name: string; id: string; declared?: boolean; group?: string | null; system?: string;
+export type MaterializationRoute = { name: string; id: string; declared?: boolean; group?: string | null; system?: string;
   /** a built-in's plain title (spec/item_systems.py TITLES) */
   title?: string };
 
-let projections: ProjectionRoute[] = [];
+let materializations: MaterializationRoute[] = [];
 const globs = new Map<string, RegExp>();
 
-/** The model's projections, in its order. */
-export function setProjections(p: ProjectionRoute[]): void {
-  projections = p;
+/** The model's materializations, in its order. */
+export function setMaterializations(p: MaterializationRoute[]): void {
+  materializations = p;
 }
-export const knownProjections = () => projections;
+export const knownMaterializations = () => materializations;
 
 /** fnmatch's glob as a RegExp: `*` anything (a / too), `?` one character, `[...]` one of them. */
 function globRe(g: string): RegExp {
@@ -43,35 +43,35 @@ function prefixOf(glob: string): string | null {
   return /[*?[]/.test(p) ? null : p;
 }
 
-/** Every projection whose glob matches an id: each folds its events into an item of its own. */
-export const projectionsOfId = (id: string) => projections.filter((k) => globRe(k.id).test(id));
-export const isProjection = (name: string) => projections.some((k) => k.name === name);
+/** Every materialization whose glob matches an id: each folds its events into an item of its own. */
+export const materializationsOfId = (id: string) => materializations.filter((k) => globRe(k.id).test(id));
+export const isMaterialization = (name: string) => materializations.some((k) => k.name === name);
 
 /** An id written into an address: each part between its slashes encoded, the slashes kept (ticket/12, not ticket%2F12). */
 export const segs = (s: string) => s.split("/").map(encodeURIComponent).join("/");
 
-/** An item's own address, /PROJECTION/REST: projection's item of the id (with none named, the one projection that
+/** An item's own address, /MATERIALIZATION/REST: materialization's item of the id (with none named, the one materialization that
  *  matches it); null when it is not known to match, or several do and none is named (then /item/ID, which lists them). */
-export function itemPath(id: string, projection?: string | null): string | null {
-  const ks = projectionsOfId(id);
-  const k = projection ? ks.find((x) => x.name === projection) : ks.length === 1 ? ks[0] : undefined;
+export function itemPath(id: string, materialization?: string | null): string | null {
+  const ks = materializationsOfId(id);
+  const k = materialization ? ks.find((x) => x.name === materialization) : ks.length === 1 ? ks[0] : undefined;
   if (!k) return null;
   const p = prefixOf(k.id);
   const rest = p != null && id.startsWith(p) ? id.slice(p.length) : id;
   return rest ? `/${encodeURIComponent(k.name)}/${segs(rest)}` : null;
 }
 
-/** An item's key in its projection: its id without the glob's prefix (the REST of /PROJECTION/REST), the whole id
- *  when the glob has none. Each item's own page is kept by it (a projection's `dashboards: items: KEY:`). */
-export function keyOf(projection: string, id: string): string {
-  const k = projections.find((x) => x.name === projection);
+/** An item's key in its materialization: its id without the glob's prefix (the REST of /MATERIALIZATION/REST), the whole id
+ *  when the glob has none. Each item's own page is kept by it (a materialization's `dashboards: items: KEY:`). */
+export function keyOf(materialization: string, id: string): string {
+  const k = materializations.find((x) => x.name === materialization);
   const p = k ? prefixOf(k.id) : null;
   return p != null && id.startsWith(p) ? id.slice(p.length) : id;
 }
 
-/** The id an address under a projection names: its glob's prefix and REST (or REST, the whole id). */
-export function idOf(projection: string, rest: string): string {
-  const k = projections.find((x) => x.name === projection);
+/** The id an address under a materialization names: its glob's prefix and REST (or REST, the whole id). */
+export function idOf(materialization: string, rest: string): string {
+  const k = materializations.find((x) => x.name === materialization);
   const p = k ? prefixOf(k.id) : null;
   return p != null ? p + rest : rest;
 }

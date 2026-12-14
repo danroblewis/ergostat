@@ -142,7 +142,7 @@ def pytest_collection_modifyitems(config, items):
 
 
 BROKEN = Path(__file__).resolve().parent / "broken_by_redesign.txt"
-BROKEN_REASON = "broken by the systems/projections redesign (tests/broken_by_redesign.txt)"
+BROKEN_REASON = "broken by the systems/materializations redesign (tests/broken_by_redesign.txt)"
 
 
 def broken_by_redesign(path: Path = BROKEN) -> list[str]:

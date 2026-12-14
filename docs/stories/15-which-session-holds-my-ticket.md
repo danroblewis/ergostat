@@ -44,7 +44,7 @@ For modelling agents (`ergostat help stories 15`), so a structural change keeps 
   section 2, *One goal per loop, with a clear setpoint and tolerance* and *Steps are actuators, each with `out:`*);
   its `resident:` `sessions:` say what a session is per (`by:` an item, or a field such as the topic) and at most how
   many (`most:`).
-- **The items it shares out are a projection's items**, each with the field its sessions are keyed by, and their
+- **The items it shares out are a materialization's items**, each with the field its sessions are keyed by, and their
   members named by `items.with:`, so a session is given only what it holds.
 - **The session kind keeps its relations** (`holds`, `held`, and their inverses `held_by`, `sessions`), so an item's
   page reaches the sessions that worked on it (docs/MODELLING-WELL.md section 4, *Relate the work to the item it is

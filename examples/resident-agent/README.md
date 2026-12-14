@@ -12,7 +12,7 @@ learned triaging a report, it still knows when it fixes it; it recognises issue/
 
 ## The model, in plain words
 
-- **Issues** (projection `issue`): new, triaged, then fixed or declined.
+- **Issues** (materialization `issue`): new, triaged, then fixed or declined.
 - **Stocks**: `untriaged` (new reports) and `unfixed` (triaged bugs). `reports` fills `untriaged` (a disturbance:
   users report bugs, nothing of ours controls it); `triaging` moves a report to `unfixed`, `declines` drains it;
   `fixes` drains `unfixed`.
@@ -51,7 +51,7 @@ Open http://127.0.0.1:18797 and wait about 30 seconds. Then look at:
 - **Agents → triage** and **Agents → fixer**: *shared as* names the agent and both blocks; *Its conversation* is the
   same conversation on both pages. Each turn reads `# Block triage: controller; its valves: mcp__actions__triage, ...`
   then `# Block fixer: actuator, not woken this turn; ...`: the session sees both roles' work every turn.
-- **Query**: `all | projection ergostat.action | items | show action, block, state | as table`: each act said by the
+- **Query**: `all | materialization ergostat.action | items | show action, block, state | as table`: each act said by the
   block whose valve it used (triage's by triage, fix by fixer), never by the other.
 - **To say something**: type in the box under *Its conversation* on either agent page; the one session answers, as
   that block.

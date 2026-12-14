@@ -3,7 +3,7 @@ system: a way to give names to a query ... if a model query is looked at longer 
 name for it ... we treat named and saved queries as dashboards, put them on the navbar, limit to the best 4 or 5"), and
 the owner's remarks ("a way for me to say things, not directly to any AI agent: some agents just receive those events").
 
-**A query is an object**: an item of the built-in projection ``ergostat.query``, its key the query's signature
+**A query is an object**: an item of the built-in materialization ``ergostat.query``, its key the query's signature
 (``understanding.signature``: the same question however it is written), folded from its events:
 
 - ``ergostat.query.looked`` (the page, when a query's answer has been on screen ``DWELL`` seconds: ``looked: 1``, and
@@ -96,7 +96,7 @@ def words_name(source: str, text: str) -> str:
                 return _cut(said)
     body = " ".join(x for x in lines if not x.startswith("#"))
     if source == "model":
-        steps = [re.sub(r"\b(stock|flow|goal|auxiliary)\.", "", re.sub(r"^(projection|keep)\s+", "", re.sub(r"\s+", " ", s).strip()))
+        steps = [re.sub(r"\b(stock|flow|goal|auxiliary)\.", "", re.sub(r"^(materialization|keep)\s+", "", re.sub(r"\s+", " ", s).strip()))
                  for s in body.split("|")]
         keep = [s for s in steps if s and s != "all" and not re.match(r"^(as|show|sort|first|last)\b", s)]
         return _cut(" · ".join(keep or steps[:1]))

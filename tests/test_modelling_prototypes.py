@@ -1,5 +1,5 @@
 """The prototype templates (modelling_knn, modelling_lvq, modelling_nearest_centroid): each loads in place of modelling2
-and never beside it or modelling; its state is its own; a stream of events no projection takes becomes a projection
+and never beside it or modelling; its state is its own; a stream of events no materialization takes becomes a materialization
 written under accept: all, its kinds of event said by the learner and the learner taught by the validated candidates;
 each learner's own steps (Wilson editing and condensing, pulls and pushes and growing, folds and unfolds and the
 quarantine) on signatures that never read a field's name; and the same seed gives the same steps."""
@@ -173,7 +173,7 @@ def test_the_same_seed_gives_the_same_steps(method):
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_a_stream_becomes_a_written_projection_and_teaches_the_learner(tmp_path, monkeypatch, capsys, name):
+def test_a_stream_becomes_a_written_materialization_and_teaches_the_learner(tmp_path, monkeypatch, capsys, name):
     p = project(tmp_path, name)
     orders(p, 40)
     monkeypatch.chdir(tmp_path)

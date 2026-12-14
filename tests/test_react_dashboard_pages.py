@@ -1,7 +1,7 @@
 """Pages that are dashboards (SPEC §4f): a dashboard at its name, /NAME, in the header with ``nav:``; one named as
-ergostat's page drawn there instead; one named as a projection that projection's page; ``page: agent`` drawn on every agent's page,
+ergostat's page drawn there instead; one named as a materialization that materialization's page; ``page: agent`` drawn on every agent's page,
 bound to the address's agent; ?builtin=1 for ergostat's own page; the Goals page a list of panels. And every dashboard
-edited where it is drawn (SPEC §4f, *Editing in place*): a projection's list and show saved under the projection, the
+edited where it is drawn (SPEC §4f, *Editing in place*): a materialization's list and show saved under the materialization, the
 Goals page as the dashboard goals, a new one from the nav bar's + saved with nav: true; Reset to ergostat's takes a
 saved one out again."""
 
@@ -40,7 +40,7 @@ dashboards:
   ticket:
     title: Tickets, my way
     panels:
-      - {panel: document, query: {model: "all | where kind = projection and name = $projection | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 1, name: name, columns: [{name: name, format: link, to: projection}, {name: objects, title: items}, {name: not finished}]}, size: full, fit: true}
+      - {panel: document, query: {model: "all | where kind = materialization and name = $materialization | show name, objects, not finished, system | as table"}, draw: {format: fields, heading: 1, name: name, columns: [{name: name, format: link, to: materialization}, {name: objects, title: items}, {name: not finished}]}, size: full, fit: true}
 """
 
 
@@ -61,9 +61,9 @@ def test_a_nav_dashboard_is_in_the_header_at_its_own_address(browser, boards):
     _, url = boards
     pg = opened(browser, url + "/diagrams")
     pg.wait_for_function("() => ['Crew', 'ticket'].every((t) => [...document.querySelectorAll('#nav a')]"
-                         ".some((a) => a.textContent === t))", timeout=WAIT)   # the owner's and the projections' both drawn
+                         ".some((a) => a.textContent === t))", timeout=WAIT)   # the owner's and the materializations' both drawn
     assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "Crew",
-                                                      "ticket"]     # ergostat's, its projections' pages, the owner's
+                                                      "ticket"]     # ergostat's, its materializations' pages, the owner's
     pg.locator("#nav a", has_text="Crew").click()
     pg.wait_for_url("**/crew", timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('The crew')", timeout=WAIT)
@@ -124,14 +124,14 @@ def test_the_goals_page_is_its_panels_and_a_click_keeps_the_goal_in_the_address(
     pg.close()
 
 
-def test_a_dashboard_named_as_a_projection_is_its_page_and_its_items_stay_under_it(browser, boards):
+def test_a_dashboard_named_as_a_materialization_is_its_page_and_its_items_stay_under_it(browser, boards):
     _, url = boards
     pg = opened(browser, url + "/ticket")
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent.startsWith('Tickets, my way')", timeout=WAIT)
     pg.locator(".panel-kind-document .page-head h1", has_text="ticket").wait_for(timeout=WAIT)
     pg.close()
-    pg = opened(browser, url + "/ticket/1")                          # its items: the item page, under the projection's address
-    assert heading(pg) == "ticket ticket/1"                           # its projection, then its key (story 4)
+    pg = opened(browser, url + "/ticket/1")                          # its items: the item page, under the materialization's address
+    assert heading(pg) == "ticket ticket/1"                           # its materialization, then its key (story 4)
     pg.close()
     pg = opened(browser, url + "/big-board")                         # nothing of the model's there
     pg.wait_for_function("() => document.querySelector('#main h1')?.textContent === 'Nothing here'", timeout=WAIT)
@@ -171,7 +171,7 @@ def _saved(pg):
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
 
 
-def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_reset(browser, plain):
+def test_a_materialization_s_list_is_edited_in_place_saved_under_the_materialization_and_reset(browser, plain):
     p, url = plain
     pg = opened(browser, url + "/ticket")
     pg.locator(".panel-kind-table:has(input[type=search])").wait_for(timeout=WAIT)
@@ -181,7 +181,7 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
     text = p.model.path.read_text()
     block = text.split("  ticket:\n")[1]
     assert "    dashboards:\n      list:\n" in block and "\n        panels:\n" in block and "Each ticket is a request." in block
-    assert "$slice |" in block and "ticket |" not in block   # its model queries, as written for any projection (its $slice)
+    assert "$slice |" in block and "ticket |" not in block   # its model queries, as written for any materialization (its $slice)
     pg.reload()
     pg.wait_for_function("() => !!document.querySelector('#main')?.innerText.includes('Each ticket is a request.')", timeout=WAIT)   # (none yet while it reloads)
     unfold_more(pg)                                    # (on the page, or folded by the solver)
@@ -197,10 +197,10 @@ def test_a_projection_s_list_is_edited_in_place_saved_under_the_projection_and_r
     pg.close()
 
 
-def test_an_item_s_page_is_saved_as_its_projection_s_show_dashboard(browser, plain):
+def test_an_item_s_page_is_saved_as_its_materialization_s_show_dashboard(browser, plain):
     p, url = plain
     pg = opened(browser, url + "/ticket/1")
-    assert heading(pg) == "ticket ticket/1"                           # its projection, then its key (story 4)
+    assert heading(pg) == "ticket ticket/1"                           # its materialization, then its key (story 4)
     pg.locator(".panel.panel-kind-log").first.wait_for(timeout=WAIT)   # its work log (story 4), leading the page
     _edit(pg)
     n = pg.locator(".panel.panel-kind-log").count()

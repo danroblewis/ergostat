@@ -351,9 +351,9 @@ def test_a_search_or_filter_that_matches_nothing_answers_empty_and_a_match_is_co
     half is tests/test_items_page.py): a search's ``matched`` counts every match of a kind, past the newest per_kind
     listed, and holds no kind for a miss, so the page draws no kind; a kind matched by name keeps all of its items."""
     from ergostat.web.server import _as_listed
-    its = [{"id": f"ticket/{n}", "projection": "ticket", "fields": {"title": f"t{n}"}} for n in range(1, 31)]
-    got = {"projections": [{"name": "ticket", "show": ["title"]}, {"name": "bug", "show": []}],
-           "items": [*its, {"id": "bug/1", "projection": "bug", "fields": {}}]}
+    its = [{"id": f"ticket/{n}", "materialization": "ticket", "fields": {"title": f"t{n}"}} for n in range(1, 31)]
+    got = {"materializations": [{"name": "ticket", "show": ["title"]}, {"name": "bug", "show": []}],
+           "items": [*its, {"id": "bug/1", "materialization": "bug", "fields": {}}]}
     assert _as_listed(got, "zzqx", 25, True)["matched"] == {}
     one = _as_listed(got, "ticket/2", 25, True)            # ticket/2 and ticket/20..29: eleven, all counted
     assert one["matched"] == {"ticket": 11} and len(one["items"]) == 11
@@ -381,8 +381,8 @@ def test_the_record_answers_a_type_that_matches_nothing_with_no_events(project):
 
 
 
-def test_a_process_view_with_no_projections_is_answered_empty_and_the_page_says_so_over_the_canvas(tmp_path):
-    """big has no projections: its Process answer is empty, so the page takes its empty branch, whose words give the
+def test_a_process_view_with_no_materializations_is_answered_empty_and_the_page_says_so_over_the_canvas(tmp_path):
+    """big has no materializations: its Process answer is empty, so the page takes its empty branch, whose words give the
     reason and Dynamics, laid over the canvas (not below it). The browser half of this check, the text's box inside the
     canvas's, is tests/test_diagram_rendering.py::test_process_view_with_no_kinds_says_so_inside_the_canvas."""
     import shutil
@@ -403,9 +403,9 @@ def test_a_process_view_with_no_projections_is_answered_empty_and_the_page_says_
     finally:
         server.shutdown()
         server.server_close()
-    assert not g["nodes"] and not g["projections"], g                  # nothing to draw: the empty branch
+    assert not g["nodes"] and not g["materializations"], g                  # nothing to draw: the empty branch
     app = (root / "ergostat" / "web" / "ui" / "src" / "components" / "diagram" / "useLayout.ts").read_text()
-    assert "No projections here: its parts are counted by sensors." in app
+    assert "No materializations here: its parts are counted by sensors." in app
 
 
 
@@ -678,7 +678,7 @@ RELATED_MODEL = """
 systems:
   planning: {description: what is planned}
   delivery: {description: what is built}
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     system: planning
@@ -692,7 +692,7 @@ projections:
     fields:
       state:
         values: [open, met]
-    relations: {serves: {projection: epic, precedence: false}}
+    relations: {serves: {materialization: epic, precedence: false}}
   ticket:
     query: key.startswith('ticket/')
     system: delivery

@@ -14,7 +14,7 @@ def write(tmp_path, body):
 def test_a_model_gets_the_built_in_session_kind_with_its_transcript_shown_as_a_conversation(tmp_path):
     m = write(tmp_path, """
         name: t
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -24,7 +24,7 @@ def test_a_model_gets_the_built_in_session_kind_with_its_transcript_shown_as_a_c
           dev:
             type: ai
             prompt: do it
-            takes: {projection: ticket, at: open, to: [done]}
+            takes: {materialization: ticket, at: open, to: [done]}
 """)
     k = m.spec.items[SESSION]
     assert k.matches("session/dev-12") and k.formats == {"transcript": "claude-session"}
@@ -35,7 +35,7 @@ def test_a_model_gets_the_built_in_session_kind_with_its_transcript_shown_as_a_c
 def test_a_declared_session_kind_is_kept_and_not_replaced(tmp_path):
     m = write(tmp_path, """
         name: t
-        projections:
+        materializations:
           talk:
             query: key.startswith('session/')
             fields:

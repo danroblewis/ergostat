@@ -16,7 +16,7 @@ from ergostat import model as mdl
 from ergostat.store import Project
 
 MODEL = """
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -54,13 +54,13 @@ blocks:
   dev:
     type: program
     run: "true"
-    takes: {projection: ticket, at: new}
+    takes: {materialization: ticket, at: new}
     pool: {pool}
     lease: {attempts: 9, ttl: 4h}
   merge:
     type: program
     run: "true"
-    takes: {projection: ticket, at: merging}
+    takes: {materialization: ticket, at: merging}
     pool: 1
     lease: {ttl: 4h}
 """

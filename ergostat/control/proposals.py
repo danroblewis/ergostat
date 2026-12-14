@@ -43,8 +43,8 @@ class ProposalError(Exception):
 
 def steptests(p, states=None) -> dict[str, dict]:
     """Every step test in the record (``ergostat.steptest`` objects), by id: its fields, ``state`` and ``time`` (offered)."""
-    from ..spec import projections
-    return projections.stored(p, "steptest", states=states)
+    from ..spec import materializations
+    return materializations.stored(p, "steptest", states=states)
 
 
 def decisions(p) -> dict:
@@ -54,7 +54,7 @@ def decisions(p) -> dict:
     Each: ``status`` (accepted, dismissed, approved), ``decided``, ``kind``, ``goal``, ``title``, ``by`` and, dismissed,
     ``reason``; a step test's ``family``."""
     from ..numbers import proposals as pr
-    from ..spec.projections import query
+    from ..spec.materializations import query
     out: dict[str, dict] = {}
 
     def one(pid, status, f, kind):

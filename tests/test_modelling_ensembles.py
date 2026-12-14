@@ -1,7 +1,7 @@
 """modelling_adaboost and modelling_random_forest: modelling2's inference with each class's key voted on by an ensemble
 of weak rules (numbers/ensemble.py), taught by ergostat's own object-ness evidence. Their settings load; neither sits
 beside modelling or modelling2; the ensembles learn, stop by their goal, budget, stuck or plateau, follow new data and
-are deterministic given a seed; and a stream of events becomes a written projection through their steps."""
+are deterministic given a seed; and a stream of events becomes a written materialization through their steps."""
 
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ def test_the_teacher_is_spent_where_the_vote_is_unsure_and_the_key_follows_it(mo
 
 
 @pytest.mark.parametrize("name,mod", [("modelling_adaboost", ma), ("modelling_random_forest", mr)])
-def test_a_stream_becomes_a_written_projection_through_its_steps(tmp_path, monkeypatch, capsys, name, mod):
+def test_a_stream_becomes_a_written_materialization_through_its_steps(tmp_path, monkeypatch, capsys, name, mod):
     p = project(tmp_path, name)
     orders(p, 40)
     monkeypatch.chdir(tmp_path)

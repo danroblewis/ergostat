@@ -13,7 +13,7 @@ from ergostat.web import server
 from tests.test_dashboards import write
 
 MODEL = """\
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:

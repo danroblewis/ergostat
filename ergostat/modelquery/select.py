@@ -7,11 +7,11 @@ left and leaves fewer, on the model's graph (graph.py).
   whole loop.
 - ``path a to b``: the fewest edges, ``along`` flow and information unless said; ties by the parts' names.
 - ``around a within n``: the parts at most n **stocks** away (a stock-to-flow-to-stock step is one): the flows,
-  auxiliaries and roles of a kept stock come with it, and the blocks, goals and projections beside them (never walked
+  auxiliaries and roles of a kept stock come with it, and the blocks, goals and materializations beside them (never walked
   through: a block that fills roles in many loops does not bring them all); along every edge kind unless said.
 - ``goal g``: its control loop (its stock, sensors, controller, valves, every flow of the stock and its valve, the goal,
-  and the blocks filling those roles); ``loop R1``: a feedback loop's parts; ``item``, ``projection``: what one item
-  passed through, what a projection counts; ``budget b``: the budget part; ``keep``: the parts named.
+  and the blocks filling those roles); ``loop R1``: a feedback loop's parts; ``item``, ``materialization``: what one item
+  passed through, what a materialization counts; ``budget b``: the budget part; ``keep``: the parts named.
 - ``drop where``: the matching parts removed (each kept neighbour gets a stub); ``drop edges``: edges of those kinds.
 - ``fold``, ``open``: systems drawn as one box, or opened (the page's address's ``open=``).
 
@@ -30,7 +30,7 @@ PROPS = ("kind", "name", "in", "scope", "internal", "rung", "daemon", "inferred"
          "unwired")
 INFERRED_ON = ("stock", "flow", "auxiliary", "parameter")
 GOAL_STATES = ("met", "correcting", "stuck", "unmeasured")
-ENDS = ("block", "goal", "projection", "budget")     # around: kept with the part beside them, never walked through
+ENDS = ("block", "goal", "materialization", "budget")     # around: kept with the part beside them, never walked through
 
 
 @dataclass
@@ -47,8 +47,8 @@ class Selection:
     folded: set[str] = field(default_factory=set)
     open_all: bool = False
     item: str | None = None                 # what an item passed through (server._subset)
-    projection: str | None = None
-    projections: list[str] = field(default_factory=list)
+    materialization: str | None = None
+    materializations: list[str] = field(default_factory=list)
     goals: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     top: bool = False                       # started from the top level ($system there), not from all
@@ -78,7 +78,7 @@ ALL = _All()
 def unbound(name: str, at) -> QueryError:
     """A ``$NAME`` the page has no word of that name for, and no dashboard variable either."""
     return QueryError(f"${name} has no value here: the page has no word {name} and the dashboard no variable {name} "
-                      "(the page's words: system, projection, item, agent, goal, session; or a variable)", at)
+                      "(the page's words: system, materialization, item, agent, goal, session; or a variable)", at)
 
 
 class Binding:
@@ -262,7 +262,7 @@ def around(g: ModelGraph, a: str, n: int, kinds, within: set[str]) -> set[str]:
     todo = [a]
     while todo:                                  # 0-1 BFS, by layers of cost
         x = todo.pop(0)
-        if x != a and g.nodes[x].kind in ENDS:  # (a block, a goal, a projection comes with its part, and ends there)
+        if x != a and g.nodes[x].kind in ENDS:  # (a block, a goal, a materialization comes with its part, and ends there)
             continue
         for y, _ in g.neighbours(x, kinds, "both"):
             if y not in within:
@@ -352,9 +352,9 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
         return scoped_in(spec, n.kind, n.name)
     if prop == "internal":
         from ..fold import upkeep
-        if n.kind == "projection":        # ergostat's own (ergostat.*, session, sealed, a template's), as the process map
-            from .answer import own_projection
-            if not own_projection(spec, n.name) and n.name in (getattr(spec, "items", None) or {}):
+        if n.kind == "materialization":        # ergostat's own (ergostat.*, session, sealed, a template's), as the process map
+            from .answer import own_materialization
+            if not own_materialization(spec, n.name) and n.name in (getattr(spec, "items", None) or {}):
                 return True
         return any(upkeep(spec, s) for s in g.chains.get(nid, ()))
     if prop in ("rung", "daemon"):
@@ -500,7 +500,7 @@ def ordered(got, op: str, want: float, prop: str, at) -> bool:
 
 
 SCOPED = {"stock": "stocks", "flow": "flows", "auxiliary": "auxiliaries", "parameter": "parameters", "goal": "goals",
-          "block": "blocks", "sensor": "sensors", "projection": "projections"}
+          "block": "blocks", "sensor": "sensors", "materialization": "materializations"}
 
 
 def scoped_in(spec, kind: str, name: str) -> tuple[str, ...]:

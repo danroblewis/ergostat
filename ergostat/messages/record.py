@@ -5,7 +5,7 @@ sender: the text verbatim, who, when, what it is about when they said, how it ca
 classifier block) ``.routed`` (what it matched, how, and the work it was routed to) or ``.unrouted`` (why nothing), and
 then ``.delivered`` (each delivery: how, to which run, session, block or item), ``.queued`` (held for a session's next
 step), ``.answered`` (what the work said back) and ``.missed`` (the work finished without it, and was redone). The
-item, folded from them by its projection, is the message; the record is the only store."""
+item, folded from them by its materialization, is the message; the record is the only store."""
 
 from __future__ import annotations
 
@@ -69,10 +69,10 @@ def fold(mid: str, events: list[dict]) -> dict:
 
 
 def stored(p, since: float | None = None, until: float | None = None, n: int | None = None) -> dict[str, dict]:
-    """Every message received since then, folded, oldest first (the item index's table: ``projections.stored``). ``n``
+    """Every message received since then, folded, oldest first (the item index's table: ``materializations.stored``). ``n``
     is kept for its callers: it capped the events read when they were read from the record, and caps nothing now."""
-    from ..spec import projections
-    return projections.stored(p, "message", since, until)
+    from ..spec import materializations
+    return materializations.stored(p, "message", since, until)
 
 
 def get(p, mid: str) -> dict | None:

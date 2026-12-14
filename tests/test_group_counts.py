@@ -35,7 +35,7 @@ from ergostat.web import eta_api
 
 YIELD = """
 name: lots
-projections:
+materializations:
   unit:
     query: key.startswith('unit/')
     fields:
@@ -60,7 +60,7 @@ projections:
     finished: [passed, scrapped]
     lost: [scrapped]
     relations:
-      lot: {projection: lot, group: true}
+      lot: {materialization: lot, group: true}
   lot:
     query: key.startswith('lot/')
     fields:

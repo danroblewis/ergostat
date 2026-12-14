@@ -12,7 +12,7 @@ from ergostat.spec import items as its
 from ergostat.store import Project
 
 MODEL = """
-projections:
+materializations:
   gap:
     query: key.startswith('gap/')
     fields:
@@ -97,7 +97,7 @@ def test_a_parent_depending_on_its_child_and_a_grandchild_on_its_grandparent_are
 
 TWO = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -131,11 +131,11 @@ projections:
 blocks:
   first:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     run: "sleep 30"
   second:
     type: program
-    takes: {projection: part, at: ready}
+    takes: {materialization: part, at: ready}
     run: "sleep 30"
 """
 

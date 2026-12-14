@@ -33,7 +33,7 @@ export function customPanel(c: Compiled): PanelDef {
  *  panel as `$NAME`, filled from the page's address where it is drawn (normalize.ts filled). */
 function pageWords(source: string, text: string): string[] {
   const named = [...text.matchAll(source === "sql" ? /(?<!:):([A-Za-z_]\w*)/g : /\$([A-Za-z_]\w*)/g)].map((m) => m[1])
-    .map((w) => (w.startsWith("system_") ? "system" : w === "projection_metric" ? "projection" : w));
+    .map((w) => (w.startsWith("system_") ? "system" : w === "materialization_metric" ? "materialization" : w));
   return [...new Set(named.filter((w) => (PARAMS as readonly string[]).includes(w)))];
 }
 

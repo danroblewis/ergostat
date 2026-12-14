@@ -4,7 +4,7 @@ the owner, 2026-12-01: "the same result on each item"; a draft agrees "when it p
 A run's **effects** are its decision (``core.decision``: the outputs it commands, its verdict) and what else it makes:
 
 - ``events``: the event lines it printed, ``{type, item, data, patch?, set?}`` (at most ``MOST_EVENTS``);
-- ``drafts``: the changes it proposed (``propose`` lines: a projection, a model change), as written (``MOST_DRAFTS``);
+- ``drafts``: the changes it proposed (``propose`` lines: a materialization, a model change), as written (``MOST_DRAFTS``);
 - ``actions``: the actions on the world it asked for, ``{action, args}`` (``MOST_ACTIONS``). A candidate in shadow asks
   none: ``ergostat act`` records its request as would-be (``WOULD``, a file the run is given) and takes nothing.
 
@@ -13,9 +13,9 @@ Each of the three is left out of a decision when it is empty, so a decision of o
 Two runs' effects **agree** when their decisions agree (``core.agree``) and:
 
 - **on each item** either touched, folded onto the item as it stood before the run (its events up to the run's start,
-  the projection's own fold, as ``projection try`` folds), the same state and each field either changed equal (text
+  the materialization's own fold, as ``materialization try`` folds), the same state and each field either changed equal (text
   trimmed, numbers within ``within``); an item only one of them touched disagrees. Kept per field
-  (``PROJECTION.FIELD``), which the readings say ("the title agreed 41 of 50");
+  (``MATERIALIZATION.FIELD``), which the readings say ("the title agreed 41 of 50");
 - **each draft** of the incumbent's has one of the candidate's of the same kind that passes the same checks as well
   (its edit applies; the model it leaves has no more errors, and no more of check's findings, than the incumbent's
   leaves), and the candidate drafts no more than the incumbent;
@@ -165,7 +165,7 @@ class Folder:
     def kind(self, item: str):
         if item not in self._kind:
             from ..spec import items as its
-            self._kind[item] = its.projection_holding(self.p.events, self.spec, item) if "/" in item else None
+            self._kind[item] = its.materialization_holding(self.p.events, self.spec, item) if "/" in item else None
         return self._kind[item]
 
     def base(self, item: str) -> list[dict]:
@@ -179,7 +179,7 @@ class Folder:
         return self._base[item]
 
     def fold(self, item: str, rows: list[dict]) -> tuple[str | None, dict, str]:
-        """(state, fields, the projection's name or the event type) after ``rows``."""
+        """(state, fields, the materialization's name or the event type) after ``rows``."""
         from ..spec import items as its
         k = self.kind(item)
         it = its.fold(item, self.base(item) + _rows(rows, self.at), k)
@@ -196,7 +196,7 @@ def _by_item(rows: list[dict]) -> dict[str, list[dict]]:
 
 def compare_items(fold, inc: list[dict], cand: list[dict], within: float = 0.0, share: bool = False) -> dict:
     """Per item either side's events touch: ``{"items": [agreed, n], "fields": {NAME: [agreed, n]}, "differ":
-    [{item, field, incumbent, candidate}]}``. ``fold(item, rows)`` → (state, fields, projection)."""
+    [{item, field, incumbent, candidate}]}``. ``fold(item, rows)`` → (state, fields, materialization)."""
     a, b = _by_item(inc), _by_item(cand)
     items = sorted(set(a) | set(b))[:MOST_ITEMS]
     agreed, fields, differ = 0, {}, []

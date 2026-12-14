@@ -33,12 +33,12 @@ stocks:
     sensor: {manual: true}
   intake:
     unit: notes
-    sensor: {projection: note, state: open, every: 1m}
+    sensor: {materialization: note, state: open, every: 1m}
 goals:
   spend-low:
     stock: spend
     hold: "<= 5"
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -112,13 +112,13 @@ blocks:
   worker:
     type: program
     run: "true"
-    takes: {projection: ticket, at: todo, to: [review]}
+    takes: {materialization: ticket, at: todo, to: [review]}
     pool: 1
     in: block.gate
   reviewer:
     type: ai
     prompt: review it
-    takes: {projection: ticket, at: review}
+    takes: {materialization: ticket, at: review}
     actions: [publish]
 actions:
   publish:
@@ -359,8 +359,8 @@ def test_nothing_takes_its_state(tmp_path):
 
 
 def test_a_where_that_does_not_match_its_fields(tmp_path):
-    p = project(tmp_path, MODEL.replace("takes: {projection: ticket, at: todo, to: [review]}",
-                                        "takes: {projection: ticket, at: todo, to: [review], where: {team: a}}"))
+    p = project(tmp_path, MODEL.replace("takes: {materialization: ticket, at: todo, to: [review]}",
+                                        "takes: {materialization: ticket, at: todo, to: [review], where: {team: a}}"))
     p.events.add("ticket.opened", item="ticket/1", at=NOW - 100, data={"team": "b"})
     r = why(p, "ticket/1")["root"]
     assert r["kind"] == "nothing" and "team is 'b' (it takes 'a')" in r["says"] and r["owner"] == "whatever sets team"
@@ -450,7 +450,7 @@ def test_unreadable_field_is_an_answer(tmp_path, monkeypatch):
 # ---- this factory's stalls of 2026-11-22, replayed
 
 FACTORY = """
-projections:
+materializations:
   gap:
     query: key.startswith('gap/')
     fields:
@@ -514,12 +514,12 @@ blocks:
   implementor:
     type: ai
     prompt: build it
-    takes: {projection: gap, at: [fix, ready], to: [built], unblocked: true}
+    takes: {materialization: gap, at: [fix, ready], to: [built], unblocked: true}
     pool: 9
   queue:
     type: program
     run: "true"
-    takes: {projection: gap, at: [approved], to: [merged, fix]}
+    takes: {materialization: gap, at: [approved], to: [merged, fix]}
     pool: 1
 """
 
@@ -583,7 +583,7 @@ def test_stall_gap_waiting_on_a_parked_gap(tmp_path):
 
 
 def test_an_item_that_lives_on_says_so_for_the_page_not_why_isn_t_this_done(tmp_path):
-    p = project(tmp_path, "name: t\nprojections:\n  pool:\n    fields:\n      state: {values: [up]}\n")
+    p = project(tmp_path, "name: t\nmaterializations:\n  pool:\n    fields:\n      state: {values: [up]}\n")
     p.events.add("pool.up", item="pool/1", data={"state": "up"})
     a = why(p, "pool/1")
     assert a["lives_on"] is True and not a["done"] and a["root"] is None

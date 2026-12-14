@@ -92,7 +92,7 @@ heading has the handle instead, and dragging a section makes a panel of that sec
 
 ### A dashboard as a fork of a slice (12.8)
 
-When the canvas's dashboard is a page with an address (a goal's page, a projection's list), its `$slice` is known
+When the canvas's dashboard is a page with an address (a goal's page, a materialization's list), its `$slice` is known
 (12.6). A panel dropped from a query that starts with that slice's text is written from `$slice`
 (`all | goal structure-searched | runs | as table` becomes `$slice | runs | as table`), so it moves with the page; one
 that starts elsewhere is written as it is and `check` names it a panel about another slice (12.8, *A check*). The
@@ -354,7 +354,7 @@ the page drafter (lib/draftPage.ts, query/pagedrafter.py: its plan, Regenerate, 
    it, the dashboard at half width? Recommended: below, with the box and the panel being built kept in view while the
    canvas scrolls under them; beside only above 1600 wide.
 2. **Which dashboards the canvas can open.** Only the system's own dashboards and a new one (as Add to a dashboard…
-   offers), or also its designed pages (a goal's page, a projection's list), saved at their levels? Recommended: both;
+   offers), or also its designed pages (a goal's page, a materialization's list), saved at their levels? Recommended: both;
    a designed page is where 12.8's `$slice` makes a dropped panel move with the page.
 3. **Make a dashboard of this….** Open the canvas here (as above), or keep going to the new dashboard's own page as
    today? Recommended: here; the point is not to leave the query.

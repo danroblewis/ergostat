@@ -22,7 +22,7 @@ apart because they come from different places.
   reason has no counterpart in ergostat, which has no single window to protect.
 - **It writes the brief.** This is context transfer (§7 of the harness doc): what the owner said, what was decided,
   what not to touch. It is where most delegation failures came from in this project, and it is already the subject
-  of the projection recipes (§12j).
+  of the materialization recipes (§12j).
 - **It reads the report skeptically.** This comes mostly from training, not from a track record. A model is taught
   to distrust "all tests pass" without output, to notice a report that claims more than the brief asked, and to
   check a diff before believing its summary. The check is triggered by the *content* of one report against what the
@@ -202,7 +202,7 @@ it should not be dropped, only sequenced.
 
 On the old plan's Build for 2.10:
 
-- **Keep** projection recipes, their recorded use and outcome measures (they are the brief, and they are measured).
+- **Keep** materialization recipes, their recorded use and outcome measures (they are the brief, and they are measured).
 - **Keep** claims and `ergostat.trust.*` as measures; they are design A's sensors.
 - **Retract** the trust stock per worker type and model, and the flows *briefs* and *reworked* as drawn; replace them
   with design A's stocks and flows, which are counted from items that already exist.

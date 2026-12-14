@@ -1,6 +1,6 @@
 # modelling_naive_bayes: modelling2 with a naive Bayes model of each kind's events
 
-`modelling_naive_bayes` infers the projections in the raw event record with programs only (no AI, no money), as
+`modelling_naive_bayes` infers the materializations in the raw event record with programs only (no AI, no money), as
 [modelling2](MODELLING2.md) does. It adds a **generative model** of the events each kind of object produces. The
 model is learned by folding sums as events arrive and is never re-read from the record. It is used for three things:
 
@@ -22,7 +22,7 @@ uses:
   modelling:
     use: modelling_naive_bayes
     with:
-      accept: all                 # write each projection the judge passes, at once
+      accept: all                 # write each materialization the judge passes, at once
 ```
 
 | Setting | Default | What it does |
@@ -129,11 +129,11 @@ the quarantined share passed 5%, `order`'s families would go back to the key sea
 
 ## How it differs from modelling2
 
-The projections are inferred, validated, written and healed by the same steps as in modelling2. Three things differ:
+The materializations are inferred, validated, written and healed by the same steps as in modelling2. Three things differ:
 
 - The key finder runs only for families the model is unsure of. On a long record most growth is more of the same, and
   the search is spared.
 - The quarantine sends kinds whose events the model and the teacher disagree on back to the search.
 - Its readings (arrival error, train error, quarantine) are measures that modelling2 does not have.
 
-The bench method is `research/projection-inference/bench/methods_naive_bayes.py:run`.
+The bench method is `research/materialization-inference/bench/methods_naive_bayes.py:run`.

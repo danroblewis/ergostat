@@ -21,8 +21,8 @@ the dual effect: choosing what to measure (05's u5, u7) is specified here, as th
 
 One fact shapes the design. A harness keeps its estimate in a window and cuts it when full (RM9). ergostat
 keeps every measurement in **the record** (historian and event log, 01) and folds items from it (SPEC §5a). Its
-durable estimate is never cut; a **working estimate** is a projection of the record rendered for one decision (a
-brief, a report, a page). Compaction happens only where a projection meets a budget (§4.2), and inside each
+durable estimate is never cut; a **working estimate** is a materialization of the record rendered for one decision (a
+brief, a report, a page). Compaction happens only where a materialization meets a budget (§4.2), and inside each
 worker's window, which is the worker's (05 §4.3).
 
 ## 2. What x̂ holds
@@ -121,7 +121,7 @@ because an uncertain fact beats none (the proposed decisions alone scored 0.49, 
 items are enforced, by the acceptance inspection (SPEC §12i) and interlocks (parity 12). Confirmation lowers
 uncertainty; it no longer gates use.
 
-### 4.2 What a projection keeps: reduced-order estimation
+### 4.2 What a materialization keeps: reduced-order estimation
 
 Every brief, report and page projects the estimate onto a budget. Model reduction has a criterion: balanced
 truncation keeps the states most observable and controllable (Moore 1981). Its counterpart here: **keep what
@@ -286,7 +286,7 @@ stated uncertainty is honest.
 
 | Design choice | Reference modes | Parity gaps |
 |---|---|---|
-| The durable estimate is the record, never cut; working estimates are projections (§1) | RM9, RM12 (no session forgetting curve to suffer) | 12 coherence, 13 learning |
+| The durable estimate is the record, never cut; working estimates are materializations (§1) | RM9, RM12 (no session forgetting curve to suffer) | 12 coherence, 13 learning |
 | Three sampling triggers; the clock where no event comes (§3.1) | RM6, RM11 | 6 diagnosing, 8 state, 9 attention, 14 concurrency |
 | A prediction with every act; innovations route surprises and raise sampling (§3.2, §3.3) | RM5, RM14 | 7 experiments, 8 state, 16 reporting |
 | Age and quality on every value (§3.4) | RM11, RM12 | 8 state, 11 translating, 16 reporting |

@@ -4,7 +4,7 @@ build its sensors, record and show only, nothing acts on them yet). Never time o
 understand leaves (asking again, rephrasing, asking an agent).
 
 On only when the owner's model turns it on (``uses: modelling: with: {record-use: true}``, invariant 12): the model
-then has the built-in projections ``ergostat.visit`` and ``ergostat.ask`` (spec/ir.py), and nothing here writes
+then has the built-in materializations ``ergostat.visit`` and ``ergostat.ask`` (spec/ir.py), and nothing here writes
 without them. Turning it off stops it at once (the next request reads the model as it is).
 
 **The events** (written by the web server when the page asks, in the project's own record, nothing personal beyond
@@ -61,7 +61,7 @@ STOP = frozenset("a an and are as at be by do for from how i in is it me my of o
 
 
 def on(spec) -> bool:
-    """Whether the model records the owner's use of the page (``record-use: true``: its projections are there)."""
+    """Whether the model records the owner's use of the page (``record-use: true``: its materializations are there)."""
     items = getattr(spec, "items", None) or {}
     return VISIT_KIND in items and ASK_KIND in items
 

@@ -13,13 +13,13 @@ import json
 from pathlib import Path
 
 FORMAT = "ergostat-model/1"
-SERVED = ("systems", "projections", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks", "agents")
-SENSOR_KINDS = ("projection", "run", "query", "manual", "changes", "builtin")
+SERVED = ("systems", "materializations", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks", "agents")
+SENSOR_KINDS = ("materialization", "run", "query", "manual", "changes", "builtin")
 SENSOR_KEEP = {"every", "cron", "unit", "description", "averages", "state", "entering", "leaving", "over", "measure",
-               "projection", "changes", "builtin", "manual"}
+               "materialization", "changes", "builtin", "manual"}
 PART_KEEP = {
     "systems": {"description", "within", "show"},
-    "projections": {"query", "fields", "show", "description", "system"},
+    "materializations": {"query", "fields", "show", "description", "system"},
     "parameters": {"value", "unit", "estimate", "table", "range", "description", "system"},
     "auxiliaries": {"unit", "driven-by", "exogenous", "equation", "description", "system"},
     "stocks": {"unit", "limit", "initial", "cumulative", "rate-unit", "description", "system"},
@@ -102,25 +102,25 @@ def document(doc, instance: str) -> dict:
             if via is not None:
                 got[str(name)] = {**part(section, entry), "via": via, **(box(name, entry) if section == "systems"
                                                                            else {})}
-                if section == "projections" and isinstance(entry, dict) and entry.get("query") is None:
+                if section == "materializations" and isinstance(entry, dict) and entry.get("query") is None:
                     got[str(name)]["query"] = f"glob(key, {implied(doc, str(name), entry)!r})"   # the host names it
         sections[section] = got
     return {"format": FORMAT, "name": doc.name, "instance": instance, "sections": sections}
 
 
 def implied(doc, name: str, entry) -> str:
-    """The id a projection that writes none matches here (SPEC §5a), served written out: the consumer renames it and
+    """The id a materialization that writes none matches here (SPEC §5a), served written out: the consumer renames it and
     puts it in a system of its own, so it could not work this out."""
     from ..spec.belongs import of
     from ..spec.compile import implied_id
-    system = entry.get("system") or doc.defaults.get(("projections", name), {}).get("system")
+    system = entry.get("system") or doc.defaults.get(("materializations", name), {}).get("system")
     systems = doc.sections.get("systems") or {}
     chain: list[str] = []
     s = system
     while isinstance(s, str) and s and s not in chain:
         chain.append(s)
         s = (systems.get(s) or {}).get("within") if isinstance(systems.get(s), dict) else None
-    b = of(doc.defined.get(("projections", name)))
+    b = of(doc.defined.get(("materializations", name)))
     return implied_id(list(reversed(chain)), b.short if b is not None and b.system == system else name)
 
 

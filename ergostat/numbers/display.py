@@ -1,5 +1,5 @@
 """A **display** change (``ergostat.model-change`` of kind display): one that changes dashboards (``dashboards:``, and a
-projection's own ``dashboards:``) and nothing else of the model, so no dynamics and no replay (SPEC §4f). ``save``
+materialization's own ``dashboards:``) and nothing else of the model, so no dynamics and no replay (SPEC §4f). ``save``
 makes one from a dashboard edited where it is drawn and accepts it at once (the owner saving is the owner accepting):
 the server works out the YAML entry from the dashboard (the person saving it never writes or sees YAML to edit) and
 writes it where it belongs; ``reset`` takes a saved one out again; ``keep`` makes the same change and leaves it waiting
@@ -63,12 +63,12 @@ def beside(texts: dict[str, str]) -> list[str]:
 
 
 def _shown(data: dict) -> dict:
-    """A file's data without what is display only: ``dashboards:``, ``pages:``, and each projection's own
+    """A file's data without what is display only: ``dashboards:``, ``pages:``, and each materialization's own
     ``dashboards:``."""
     out = {k: v for k, v in data.items() if k not in DISPLAY}
-    if isinstance(out.get("projections"), dict):
-        out["projections"] = {n: {k: v for k, v in m.items() if k != "dashboards"} if isinstance(m, dict) else m
-                              for n, m in out["projections"].items()}
+    if isinstance(out.get("materializations"), dict):
+        out["materializations"] = {n: {k: v for k, v in m.items() if k != "dashboards"} if isinstance(m, dict) else m
+                              for n, m in out["materializations"].items()}
     return out
 
 
@@ -106,8 +106,8 @@ def _window(spec, v) -> str | None:
 
 def entry(spec, draft, own: str | None = None) -> tuple[str, list[str]]:
     """The draft's name and its ``dashboards:`` entry, as lines (each panel one JSON line, which YAML reads as written).
-    ``own``: a projection's own dashboard of that role (``list``, ``show``), its entry named so, with no ``nav:`` or
-    ``page:`` (drawn at the projection's addresses) and its title only if it has one."""
+    ``own``: a materialization's own dashboard of that role (``list``, ``show``), its entry named so, with no ``nav:`` or
+    ``page:`` (drawn at the materialization's addresses) and its title only if it has one."""
     if not isinstance(draft, dict) or not isinstance(draft.get("panels"), list) or not draft["panels"]:
         raise pr.ProposalError("not kept: a draft is {title, panels: [...]}, with a panel at least")
     if draft.get("rows") or draft.get("vars"):
@@ -138,12 +138,12 @@ def entry(spec, draft, own: str | None = None) -> tuple[str, list[str]]:
 
 
 def _full(target: tuple) -> str:
-    """A target's name: P.ROLE (a projection's own), P.items.KEY (one item's own page), P.kinds.KIND (every item of a
+    """A target's name: P.ROLE (a materialization's own), P.items.KEY (one item's own page), P.kinds.KIND (every item of a
     kind's page), pages.PAGE (the project's own
     page), else the dashboard's."""
     if target[0] in ("item", "kind"):
         return f"{target[1]}.{target[0]}s.{target[2]}"
-    return f"{target[1]}.{target[2]}" if target[0] == "projection" else f"pages.{target[1]}" if target[0] == "page" \
+    return f"{target[1]}.{target[2]}" if target[0] == "materialization" else f"pages.{target[1]}" if target[0] == "page" \
         else target[1]
 
 
@@ -159,24 +159,24 @@ def _key_line(key: str) -> str:
 
 def target_of(spec, draft) -> tuple:
     """Where a dashboard is saved: ``("page", PAGE)`` for the project's own page of every system or thing (asked for as
-    ``{level: project, page: PAGE}``: ``pages:`` in the main file), ``("projection", P, ROLE)`` for a projection's own
-    list or show (asked for as ``{projection: P, role: list|show}``, or by its name P.ROLE), else
+    ``{level: project, page: PAGE}``: ``pages:`` in the main file), ``("materialization", P, ROLE)`` for a materialization's own
+    list or show (asked for as ``{materialization: P, role: list|show}``, or by its name P.ROLE), else
     ``("dashboard", NAME)``."""
-    from ..spec.dashboards import PAGE_KINDS, PROJECTION_DASHBOARDS
+    from ..spec.dashboards import PAGE_KINDS, MATERIALIZATION_DASHBOARDS
     d = draft if isinstance(draft, dict) else {}
-    if d.get("level") == "item":                       # one item's own page: under its projection, by its key
-        k, key = spec.items.get(str(d.get("projection") or "")), d.get("item")
+    if d.get("level") == "item":                       # one item's own page: under its materialization, by its key
+        k, key = spec.items.get(str(d.get("materialization") or "")), d.get("item")
         if k is None or not isinstance(key, str) or not key.strip() or "\n" in key or \
                 (getattr(k, "where", None) is None and not k.name.startswith("ergostat.")):
-            raise pr.ProposalError("not kept: one item's own page is {level: item, projection: P, item: KEY}, P a "
-                                   "projection of the model and KEY its item's key (/P/KEY)")
+            raise pr.ProposalError("not kept: one item's own page is {level: item, materialization: P, item: KEY}, P a "
+                                   "materialization of the model and KEY its item's key (/P/KEY)")
         return ("item", k.name, key)
-    if d.get("level") == "kind":                       # every item of a kind's page: under its projection, by the kind
-        k, kind = spec.items.get(str(d.get("projection") or "")), d.get("kind")
+    if d.get("level") == "kind":                       # every item of a kind's page: under its materialization, by the kind
+        k, kind = spec.items.get(str(d.get("materialization") or "")), d.get("kind")
         if k is None or not isinstance(kind, str) or not kind.strip() or "/" in kind or "\n" in kind or \
                 (getattr(k, "where", None) is None and not k.name.startswith("ergostat.")):
-            raise pr.ProposalError("not kept: the page of every item of a kind is {level: kind, projection: P, kind: "
-                                   "KIND}, P a projection of the model and KIND its items' keys' first part (/P/KIND/...)")
+            raise pr.ProposalError("not kept: the page of every item of a kind is {level: kind, materialization: P, kind: "
+                                   "KIND}, P a materialization of the model and KIND its items' keys' first part (/P/KIND/...)")
         return ("kind", k.name, kind)
     if d.get("level") is not None:
         if d.get("level") != "project" or d.get("page") not in PAGE_KINDS:
@@ -184,16 +184,16 @@ def target_of(spec, draft) -> tuple:
                                    f"of {', '.join(PAGE_KINDS)}")
         return ("page", d["page"])
     old = spec.dashboards.get(str(d.get("name") or ""))
-    if old is not None and old.projection:
-        return ("projection", old.projection, old.role)
-    if d.get("projection") is not None or d.get("role") is not None:
-        if d.get("role") not in PROJECTION_DASHBOARDS or d.get("projection") not in spec.items or \
-                (getattr(spec.items[d["projection"]], "where", None) is None and
-                 not str(d["projection"]).startswith("ergostat.")):
-            raise pr.ProposalError(f"not kept: a projection's own dashboard is {{projection: P, role: "
-                                   f"{' or '.join(PROJECTION_DASHBOARDS)}}}, P a projection of the model (a built-in's "
+    if old is not None and old.materialization:
+        return ("materialization", old.materialization, old.role)
+    if d.get("materialization") is not None or d.get("role") is not None:
+        if d.get("role") not in MATERIALIZATION_DASHBOARDS or d.get("materialization") not in spec.items or \
+                (getattr(spec.items[d["materialization"]], "where", None) is None and
+                 not str(d["materialization"]).startswith("ergostat.")):
+            raise pr.ProposalError(f"not kept: a materialization's own dashboard is {{materialization: P, role: "
+                                   f"{' or '.join(MATERIALIZATION_DASHBOARDS)}}}, P a materialization of the model (a built-in's "
                                    "under pages: P:)")
-        return ("projection", d["projection"], d["role"])
+        return ("materialization", d["materialization"], d["role"])
     return ("dashboard", None)
 
 
@@ -207,14 +207,14 @@ def _children(ls: list[str], at: int, lines: list[str]) -> list[str]:
     return [head.split("#")[0].rstrip(), *(pad + x[2:] for x in lines[1:])]
 
 
-def _projection_line(spec, name: str) -> tuple[Path, int]:
-    """The file a projection is defined in, and the line naming it."""
+def _materialization_line(spec, name: str) -> tuple[Path, int]:
+    """The file a materialization is defined in, and the line naming it."""
     k = spec.items[name]
-    ye.own(k.where, f"projection {name}")
+    ye.own(k.where, f"materialization {name}")
     f = Path(k.where.file)
     at = ye.name_line(f, k.where.line, name)
     if re.search(r":\s*\{", ye.lines_of(f)[at - 1]):
-        raise ye.EditError(f"{f.name}:{at}: projection {name} is written on one line ({{...}}); write it out a key a "
+        raise ye.EditError(f"{f.name}:{at}: materialization {name} is written on one line ({{...}}); write it out a key a "
                            "line first")
     return f, at
 
@@ -258,10 +258,10 @@ def _with_system(lines: list[str], system: str, f: Path) -> list[str]:
 
 
 def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit:
-    """The entry added under ``dashboards:`` (or, a projection's own, under the projection's ``dashboards:`` in the
+    """The entry added under ``dashboards:`` (or, a materialization's own, under the materialization's ``dashboards:`` in the
     file it is defined in; a system's, in the system's own file, else the main file with ``system:``), or put in
     place of the one declared there."""
-    if target[0] == "projection":
+    if target[0] == "materialization":
         _, name, role = target
         old = spec.dashboards.get(f"{name}.{role}")
         if old is not None and old.where is not None:
@@ -270,7 +270,7 @@ def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit
             end, _ = ye.children(ls, at)
             return ye.Edit(str(f), [ye.Hunk(at, ls[at - 1:end], _children(ls, at, lines))])
         return _own_edit(p, spec, name, None, lines)    # role: then its keys
-    if target[0] in ("item", "kind"):                 # one item's own page, every item of a kind's: under its projection
+    if target[0] in ("item", "kind"):                 # one item's own page, every item of a kind's: under its materialization
         return _item_edit(p, spec, target, lines)
     if target[0] == "page":                           # the project's own page: pages: in the main file
         old = spec.pages.get(target[1])
@@ -293,7 +293,7 @@ def _edit(p, spec, target: tuple, lines: list[str], system: str = "") -> ye.Edit
 
 def _item_edit(p, spec, target: tuple, lines: list[str]) -> ye.Edit:
     """One item's own page (``item``), or every item of a kind's (``kind``), put in place of the one there, else added
-    under its projection's ``dashboards: items:`` (``kinds:``; a declared projection, in the file it is defined in), or
+    under its materialization's ``dashboards: items:`` (``kinds:``; a declared materialization, in the file it is defined in), or
     under ``pages: P: items:`` (``kinds:``) in the main file (a built-in's, which no file defines), each holder made
     when it is not there."""
     level, name, key = target
@@ -307,19 +307,19 @@ def _item_edit(p, spec, target: tuple, lines: list[str]) -> ye.Edit:
 
 
 def _own_edit(p, spec, name: str, holder: str | None, lines: list[str]) -> ye.Edit:
-    """An entry (``entry``'s lines, its name first) added among a projection's own pages: its ``dashboards:`` (a
-    declared projection, in the file it is defined in) or ``pages: P:`` in the main file (a built-in's, which no file
+    """An entry (``entry``'s lines, its name first) added among a materialization's own pages: its ``dashboards:`` (a
+    declared materialization, in the file it is defined in) or ``pages: P:`` in the main file (a built-in's, which no file
     defines), within ``holder`` (``items:``, ``kinds:``) when given; each holder made when it is not there."""
     body = [x[2:] for x in lines]                      # NAME: then its keys, one level in
     inner = [f"{holder}:", *("  " + x for x in body)] if holder else body
     if not name.startswith("ergostat."):
-        f, at = _projection_line(spec, name)
+        f, at = _materialization_line(spec, name)
         ls = ye.lines_of(f)
         own = ye.key_line(ls, at, "dashboards")
         if own is None:
             return ye.set_key(f, at, "dashboards", inner)
         if re.search(r":\s*\{", ls[own - 1]):
-            raise ye.EditError(f"{f.name}:{own}: projection {name}'s dashboards are written on one line ({{...}}); "
+            raise ye.EditError(f"{f.name}:{own}: materialization {name}'s dashboards are written on one line ({{...}}); "
                                "write them out a key a line first")
     else:
         f = Path(p.model.path)
@@ -348,7 +348,7 @@ def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
     if target[0] in ("item", "kind") and (old is None or old.where is None):
         raise pr.ProposalError(f"not reset: {target[1]} has no own page for " + (f"its item {target[2]}" if target[0] == "item"
                                else f"every {target[2]} item") + " in the model")
-    if target[0] in ("item", "kind") or (target[0] == "projection" and target[1].startswith("ergostat.")
+    if target[0] in ("item", "kind") or (target[0] == "materialization" and target[1].startswith("ergostat.")
                                          and old is not None and old.where is not None):
         return full, _item_removal(spec, old)             # (a built-in's own: under pages: P:)
     if old is None or old.where is None:
@@ -357,8 +357,8 @@ def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
     f, at = Path(old.where.file), old.where.line
     ls = ye.lines_of(f)
     end, _ = ye.children(ls, at)
-    if target[0] == "projection":
-        _, pat = _projection_line(spec, target[1])
+    if target[0] == "materialization":
+        _, pat = _materialization_line(spec, target[1])
         holder = ye.key_line(ls, pat, "dashboards")
     else:
         key = "pages" if target[0] == "page" else "dashboards"
@@ -373,7 +373,7 @@ def _removal(p, spec, target: tuple) -> tuple[str, ye.Edit]:
 
 def _item_removal(spec, old) -> ye.Edit:
     """One item's own page (or every item of a kind's, or a built-in's own list or show) taken out, with the ``items:``
-    (``kinds:``) it leaves empty, and the holder that leaves empty (the projection's ``dashboards:``, or ``pages: P:``
+    (``kinds:``) it leaves empty, and the holder that leaves empty (the materialization's ``dashboards:``, or ``pages: P:``
     and ``pages:``)."""
     f, at = Path(old.where.file), old.where.line
     ls = ye.lines_of(f)
@@ -398,7 +398,7 @@ def _change(p, spec, target: tuple, edit: ye.Edit, title: str, made_by: str, sco
             model: bool = False) -> dict:
     """The edit as one display change made by ``made_by``, waiting for Accept. Refused (``ProposalError``) when the
     model it leaves does not pass ``check``, or when it would change anything but dashboards. ``model``: a
-    projection's definition (``save_projection``), a change to the model itself, of the kind it is."""
+    materialization's definition (``save_materialization``), a change to the model itself, of the kind it is."""
     from .improve import finding_id, kind_of
     try:
         texts = tr.texts_after([edit])
@@ -422,11 +422,11 @@ def _change(p, spec, target: tuple, edit: ye.Edit, title: str, made_by: str, sco
     v = ver.version(spec)
     full = _full(target)
     x = {"kind": kind, "made_by": made_by, "scope": scope, "scope_words": words,
-         "title": title, "target": f"projection.{full}" if model else f"dashboard.{full}",
-         "parts": [f"projection.{full}"] if model else [], "touched": [],
-         "reason": "a projection defined where its items are drawn, tried on the record before it was saved" if model
+         "title": title, "target": f"materialization.{full}" if model else f"dashboard.{full}",
+         "parts": [f"materialization.{full}"] if model else [], "touched": [],
+         "reason": "a materialization defined where its items are drawn, tried on the record before it was saved" if model
          else "a dashboard changed where it is drawn: it changes dashboards alone (no dynamics, no replay)",
-         "change": "a projection's definition: how the record's events fold into its items" if model
+         "change": "a materialization's definition: how the record's events fold into its items" if model
          else "a dashboard declared: what the page shows",
          "findings": {"answered": [], "new": new, "notes_answered": [], "notes_new": []},
          "edit": pr._joined([edit]), "status": "pending", "created": time.time(), "structure": ver.structure(spec), "version": v}
@@ -454,7 +454,7 @@ def _made(p, spec, draft) -> tuple[tuple, ye.Edit]:
         _, lines = entry(spec, draft, own="item")
         lines = [f"  {_key_line(target[2])}:", *lines[1:]]
     else:
-        _, lines = entry(spec, draft, own=target[2] if target[0] == "projection" else target[1] if target[0] == "page"
+        _, lines = entry(spec, draft, own=target[2] if target[0] == "materialization" else target[1] if target[0] == "page"
                          else None)
         name = lines[0].strip().rstrip(":")
     if target[0] == "dashboard":
@@ -508,11 +508,11 @@ def reset(p, draft, snap: dict, by: str = "owner") -> dict:
     return {**pr.accept(p, x["id"], snap, by=by), "dashboard": full}
 
 
-def save_projection(p, draft, snap: dict, by: str = "owner") -> dict:
-    """The owner's Save of a projection's definition from its own page (``{name, yaml, system?, new?}``: the YAML its
-    body, as the page's Definition editor holds it), put in place of the projection (its ``dashboards:`` kept) or, a
-    new one, at the end of ``projections:`` in its system's file (else the main file), the parts that changed dated
-    ``# updated YYYY-MM-DD`` (the projection, its query, each events entry) and the rest kept as written (``spec/dated.py``).
+def save_materialization(p, draft, snap: dict, by: str = "owner") -> dict:
+    """The owner's Save of a materialization's definition from its own page (``{name, yaml, system?, new?}``: the YAML its
+    body, as the page's Definition editor holds it), put in place of the materialization (its ``dashboards:`` kept) or, a
+    new one, at the end of ``materializations:`` in its system's file (else the main file), the parts that changed dated
+    ``# updated YYYY-MM-DD`` (the materialization, its query, each events entry) and the rest kept as written (``spec/dated.py``).
     Not a display change: a change
     to the model, made by the owner and accepted in the same step, as Accept writes any (``proposals.accept``);
     refused when the model it leaves does not pass ``check``."""
@@ -520,11 +520,11 @@ def save_projection(p, draft, snap: dict, by: str = "owner") -> dict:
     d = draft if isinstance(draft, dict) else {}
     name, text = str(d.get("name") or ""), d.get("yaml")
     if not isinstance(text, str):
-        raise pr.ProposalError("not saved: {name, yaml}: the projection's name and its body as YAML")
+        raise pr.ProposalError("not saved: {name, yaml}: the materialization's name and its body as YAML")
     spec = p.model.spec
     system = system_of(spec, d) if d.get("system") else ""
     if d.get("new") and name in spec.items:
-        raise pr.ProposalError(f"not saved: a projection named {name} is in the model already; name this one otherwise")
+        raise pr.ProposalError(f"not saved: a materialization named {name} is in the model already; name this one otherwise")
     try:
         import datetime
         _, edit, errors = trying.compiled(p, name, text, system, today=datetime.date.today().isoformat())
@@ -533,6 +533,6 @@ def save_projection(p, draft, snap: dict, by: str = "owner") -> dict:
     if errors:
         raise pr.ProposalError("not saved: it does not pass check: " + "; ".join(
             (f"line {e['line']}: " if e.get("line") else "") + e["message"] for e in errors[:3]))
-    x = _change(p, spec, ("dashboard", name), edit, f"Save the projection {name}", by, "save",
+    x = _change(p, spec, ("dashboard", name), edit, f"Save the materialization {name}", by, "save",
                 "saved where its items are drawn, on the page", model=True)
-    return {**pr.accept(p, x["id"], snap, by=by), "projection": name}
+    return {**pr.accept(p, x["id"], snap, by=by), "materialization": name}

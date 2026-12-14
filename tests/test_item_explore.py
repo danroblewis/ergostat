@@ -34,25 +34,25 @@ blocks:
     type: program
     run: "true"
     description: solves the open tickets
-    takes: {projection: ticket, at: open, to: [solved]}
+    takes: {materialization: ticket, at: open, to: [solved]}
     out: flow.solving
 stocks:
   waiting:
     unit: tickets
-    sensor: {projection: ticket, state: [new, open], every: 1m}
+    sensor: {materialization: ticket, state: [new, open], every: 1m}
   done-tickets:
     unit: tickets
-    sensor: {projection: ticket, state: [solved], every: 1m}
+    sensor: {materialization: ticket, state: [solved], every: 1m}
 flows:
   solving:
     from: waiting
     to: done-tickets
-    sensor: {projection: ticket, entering: solved, over: 10m}
+    sensor: {materialization: ticket, entering: solved, over: 10m}
 goals:
   waiting-held:
     stock: waiting
     hold: "<= 5"
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     name: subject
@@ -180,4 +180,4 @@ def test_between_variables_with_none_chosen_narrow_nothing(desk):
     assert len(rows(ask(desk, q, {"from": str(T0 + 200), "to": str(T0 + 400)}))) == 1
     desk.events.add("ticket.opened", item="ticket/2", source="feed", at=T0 + 50, data={"subject": "more"})
     with pytest.raises(QueryError, match="one item"):
-        ask(desk, "all | projection ticket | items | changes")                        # (one item: not many)
+        ask(desk, "all | materialization ticket | items | changes")                        # (one item: not many)

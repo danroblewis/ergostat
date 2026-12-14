@@ -23,7 +23,7 @@ blocks:
     agent: integrator-ai           # an agent of kind ai: its rung is shown (invariant 4)
     prompt: prompts/integrator.md  # its role, given once, as the session's appended system prompt
     resident:
-      items: {projection: change, states: [requested, ready, failed]}   # what it is responsible for
+      items: {materialization: change, states: [requested, ready, failed]}   # what it is responsible for
       handoff: 60000               # context tokens at which it writes its state and a fresh session takes over
       gap: 15s                     # the least time between turns
       turns-an-hour: 40            # a breaker on a resident that spins
@@ -82,7 +82,7 @@ Each batch is worked out from the model (ergostat/resident/batch.py), in this or
 1. the owner's messages (each to be answered with an `answer` line);
 2. the Inbox's answers to its questions since its last turn;
 3. its goals (held, value, status, as any run's input has them);
-4. the items it is responsible for (its projection's items in its states), each with its fields, what happened to it
+4. the items it is responsible for (its materialization's items in its states), each with its fields, what happened to it
    since its last turn, **how many turns it has stayed unhandled**, and what it said of it last;
 5. anything else that woke it.
 
@@ -134,7 +134,7 @@ would spend tokens at every engine restart; Claude Code keeps the transcript, so
 - **Every turn is a run** (`ergostat.run`), caused by what woke it (`woke`). Its `agent.started` carries `session`,
   `turn` (its number) and `saw` (what the batch held, bounded: its items, how many events are new, the answers); its
   `agent.ran` carries its `ai` (tokens, the turn's own cost, the model). Claims name the session.
-- **The resident's object**, `ergostat.resident/NAME` (built-in projection `ergostat.resident`, sealed): `started`,
+- **The resident's object**, `ergostat.resident/NAME` (built-in materialization `ergostat.resident`, sealed): `started`,
   `turn`, `turned` (its statuses, items unhandled and waiting, cost, context), `handoff` (the state written: *what it
   knows*), `asked`, `answered`, `stopped`; each `causedby` its run. Its fields fold `turns`, `cost_usd`, `handoffs`.
 - **Its live state** between events (busy or ready, the run, since when, the batch) is `<state>/residents/NAME.json`,

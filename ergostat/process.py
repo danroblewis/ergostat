@@ -1,6 +1,6 @@
 """The Process view (SPEC §5b): the process map of process mining, a directly-follows graph (DFG) read
 from the record (van der Aalst, *Process Mining: Data Science in Action*; the map Disco and Celonis
-draw), object-centric (van der Aalst's object-centric process mining, OCEL): one map per projection,
+draw), object-centric (van der Aalst's object-centric process mining, OCEL): one map per materialization,
 and between the maps the lines where an event on an item of one kind caused (``causedby``) an event on
 an item of another, which show work fanning out and joining back.
 
@@ -41,7 +41,7 @@ BY = ("states", "events")
 
 
 def stated(k) -> bool:
-    """Whether a projection's items move between states: it declares its states, or it has a ``state`` field whose
+    """Whether a materialization's items move between states: it declares its states, or it has a ``state`` field whose
     values it leaves to the record (the item index keeps its moves either way)."""
     return bool(k.states) or "state" in (getattr(k, "declared", None) or {})
 
@@ -70,7 +70,7 @@ def kinds_of(spec, system: str | None) -> list[str]:
 
 
 def view_kinds(spec, system: str | None) -> list[str]:
-    """The projections of a system's view (docs/proposals/hierarchical-views.md 3.1; the top level ``""`` or None): those
+    """The materializations of a system's view (docs/proposals/hierarchical-views.md 3.1; the top level ``""`` or None): those
     it contains (spec/scope.py: defined there, or brought in by a part that counts them; through a system with nothing
     of its own to its lone child), in their declared order, never one that stays inside a subsystem. Ergostat's own
     built-in ones are in a system's view when a part there counts them (the ``interventions`` template's stocks count
@@ -78,11 +78,11 @@ def view_kinds(spec, system: str | None) -> list[str]:
     from .modelquery.select import scoped_in
     from .spec.item_systems import BUILT_IN
     return [k for k in (getattr(spec, "items", None) or {})
-            if (system or not k.startswith(BUILT_IN + ".")) and (system or "") in scoped_in(spec, "projection", k)]
+            if (system or not k.startswith(BUILT_IN + ".")) and (system or "") in scoped_in(spec, "materialization", k)]
 
 
 def _kind(spec, kinds: list[str], id: str | None) -> str | None:
-    """The projection of ``kinds`` (the map's, in the order asked) an id is drawn as: the first of them that matches it
+    """The materialization of ``kinds`` (the map's, in the order asked) an id is drawn as: the first of them that matches it
     (an id two of them see is drawn once)."""
     if not id or "/" not in id:
         return None
@@ -178,7 +178,7 @@ class Window:
         self.capped: dict[str, bool] = {"events": False, "items": False}
         # Drawn by states, every kind's steps are its moves from the item index; the window's events are read only for
         # the items the map draws (an id one of its kinds' patterns matches: kind_of, and what caused what between
-        # them), never the rest of the record (a collector's runs, events no projection takes, a keyed projection's
+        # them), never the rest of the record (a collector's runs, events no materialization takes, a keyed materialization's
         # events, which name no item): those were up to MOST_EVENTS events read, each poll, for nothing.
         by_states = by == "states" and all(stated(spec.items[k]) for k in kinds if k in spec.items)
         scoped = ((tuple(spec.items[k].id for k in kinds if k in spec.items), ()) if by_states else None)
@@ -437,7 +437,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         if x is None:
             role = "schedule" if kind == SCHEDULE else "start" if act == START else "end" if act == END else "activity"
             label = {"start": "start", "end": "end", "schedule": f"{act} · {_every(spec, act)}"}.get(role, act)
-            x = nodes[nid(kind, act)] = {"id": nid(kind, act), "kind": role, "projection": kind, "activity": act,
+            x = nodes[nid(kind, act)] = {"id": nid(kind, act), "kind": role, "materialization": kind, "activity": act,
                                          "label": label, "count": 0, "_items": set()}
         return x
 
@@ -470,7 +470,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
             e = edges.get(key)
             if e is None:
                 e = edges[key] = {"id": key, "kind": "follows", "source": nid(kind, a), "target": nid(kind, b),
-                                  "projection": kind, "from": a, "to": b, "count": 0, "returns": 0, "_times": [],
+                                  "materialization": kind, "from": a, "to": b, "count": 0, "returns": 0, "_times": [],
                                   "_items": set()}
             e["count"] += 1
             e["returns"] += back
@@ -492,7 +492,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         key = f"c:{ck}:{ca}>{ek}:{ea}"
         e = edges.get(key)
         if e is None:
-            e = edges[key] = {"id": key, "kind": "caused", "source": nid(ck, ca), "target": nid(ek, ea), "projection": ek,
+            e = edges[key] = {"id": key, "kind": "caused", "source": nid(ck, ca), "target": nid(ek, ea), "materialization": ek,
                               "causeKind": ck, "from": ca, "to": ea, "count": 0, "_times": [], "_items": set(), "_causes": set(),
                               "_types": {}}
         e["count"] += 1
@@ -507,7 +507,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         kind, it = w.kind_of[id], w.folded.get(id)
         for rel in spec.items[kind].relations.values() if it is not None else ():
             if rel.remote:
-                remote_links += [{"item": id, "projection": kind, "activity": steps[-1][1], "relation": rel.name,
+                remote_links += [{"item": id, "materialization": kind, "activity": steps[-1][1], "relation": rel.name,
                                   "remote": rel.remote, "there": rel.there, "target": t}
                                  for t in ids_in(it.fields.get(rel.name))]
                 continue
@@ -522,7 +522,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
                 e = edges.get(key)
                 if e is None:
                     e = edges[key] = {"id": key, "kind": "related", "source": nid(kind, a), "target": nid(tk, b),
-                                      "projection": kind, "relProjection": tk, "relation": rel.name, "from": a, "to": b, "count": 0,
+                                      "materialization": kind, "relMaterialization": tk, "relation": rel.name, "from": a, "to": b, "count": 0,
                                       "_times": [], "_items": set(), "_targets": set()}
                 e["count"] += 1
                 e["_items"].add(id)
@@ -530,7 +530,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
     # the order of each kind's activities: a state's place in the declared states; an event's, its usual place in its runs
     order: dict[str, float] = {}
     for x in nodes.values():
-        k = spec.items.get(x["projection"])
+        k = spec.items.get(x["materialization"])
         a = x["activity"]
         if k is None:
             order[x["id"]] = 0.0
@@ -541,7 +541,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         elif by == "states" and k.states and a in k.states:
             order[x["id"]] = float(k.states.index(a))
         else:                                  # an event: its usual place in its items' runs (the first, 0)
-            order[x["id"]] = median(pos.get((x["projection"], a), [0.0]))
+            order[x["id"]] = median(pos.get((x["materialization"], a), [0.0]))
     for e in edges.values():
         e["rework"] = e.get("returns", 0) > 0              # a repeated step on one item (SPEC §5b), never other items' order
         e["self"] = e["source"] == e["target"]
@@ -552,10 +552,10 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         joined = {x for e in edges.values() for x in (e["source"], e["target"])}
         top: dict[str, int] = {}
         for e in edges.values():
-            g = e["kind"] if e["kind"] != "follows" else e["projection"]
+            g = e["kind"] if e["kind"] != "follows" else e["materialization"]
             top[g] = max(top.get(g, 0), e["count"])
         keep = {k: e for k, e in edges.items()
-                if e["count"] >= paths * top[e["kind"] if e["kind"] != "follows" else e["projection"]]}
+                if e["count"] >= paths * top[e["kind"] if e["kind"] != "follows" else e["materialization"]]}
         hidden["edges"] = len(edges) - len(keep)
         edges = keep
         ends = {x for e in edges.values() for x in (e["source"], e["target"])}
@@ -573,8 +573,8 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         edges = dict(sorted(edges.items(), key=lambda kv: -kv[1]["count"])[:MOST_EDGES])
         capped["edges"] = True
     out_nodes = []
-    kinds = [SCHEDULE, *kinds] if any(x["projection"] == SCHEDULE for x in nodes.values()) else kinds
-    for x in sorted(nodes.values(), key=lambda x: (kinds.index(x["projection"]), order[x["id"]], x["activity"])):
+    kinds = [SCHEDULE, *kinds] if any(x["materialization"] == SCHEDULE for x in nodes.values()) else kinds
+    for x in sorted(nodes.values(), key=lambda x: (kinds.index(x["materialization"]), order[x["id"]], x["activity"])):
         out_nodes.append({**{k: v for k, v in x.items() if not k.startswith("_")}, "items": len(x["_items"]),
                           "order": order[x["id"]]})
     out_edges = []
@@ -588,7 +588,7 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
         if e["kind"] == "related":
             d.update(targets=len(e["_targets"]))
         out_edges.append(d)
-    present = {x["projection"] for x in out_nodes}
+    present = {x["materialization"] for x in out_nodes}
     info = []
     for k in kinds:
         if k == SCHEDULE:                                      # the blocks on a schedule whose runs caused something
@@ -600,23 +600,23 @@ def process(events, spec, kinds: list[str], since: float, until: float, by: str 
                      "items": sum(1 for id in w.steps if w.kind_of.get(id) == k), "returns": returns.get(k, 0)})
     known = [m for k in kinds if k != SCHEDULE and by == "states" and stated(spec.items[k])
              for m in known_moves(events, spec, k)]
-    out = {"kind": "process", "by": by, "paths": paths, "projections": info, "nodes": out_nodes, "edges": out_edges,
+    out = {"kind": "process", "by": by, "paths": paths, "materializations": info, "nodes": out_nodes, "edges": out_edges,
            "known": known,
            "since": since, "until": until, "events": len(w.evs), "capped": {k: v for k, v in capped.items() if v},
            "total": total, "hidden": hidden, "most": {"nodes": MOST_NODES, "edges": MOST_EDGES, "events": MOST_EVENTS},
            "remote_links": remote_links}
     if at is not None:                  # where each item asked was last (a consumer's lines to it, SPEC §4c)
-        out["at"] = {i: {"projection": w.kind_of[i], "activity": w.steps[i][-1][1]} for i in at if i in w.steps}
+        out["at"] = {i: {"materialization": w.kind_of[i], "activity": w.steps[i][-1][1]} for i in at if i in w.steps}
     return out
 
 
 
 def known_moves(events, spec, kind: str) -> list[dict]:
-    """The moves ``kind``'s items are known to make, whatever the window: each ``{projection, from, to, n, how}``,
+    """The moves ``kind``'s items are known to make, whatever the window: each ``{materialization, from, to, n, how}``,
     ``how`` ``record`` when the item index has counted it (``n`` times, all time: ``steps``, a lease's hold folded out),
     else ``declared`` from its states' order when the index knows no move of it yet (each unfinished state to the next,
     the last unfinished one to each finished one; ``n`` 0). A map whose window holds no move draws these faint, so a
-    projection whose states are related is never drawn as boxes with nothing between them (the owner, 2026-12-01)."""
+    materialization whose states are related is never drawn as boxes with nothing between them (the owner, 2026-12-01)."""
     from .spec import items as its
     from .spec.finished import ends_of
     k = spec.items.get(kind)
@@ -627,7 +627,7 @@ def known_moves(events, spec, kind: str) -> list[dict]:
     if ix is not None:
         with ix.snapshot():
             steps = ix.steps(kind)
-        got = [{"projection": kind, "from": m["from"], "to": m["to"], "n": m["n"], "how": "record"}
+        got = [{"materialization": kind, "from": m["from"], "to": m["to"], "n": m["n"], "how": "record"}
                for m in steps or () if m["from"] and m["to"] and LEASED not in (m["from"], m["to"])
                and m["from"] != m["to"]]
     if got or len(k.states) < 2:
@@ -637,7 +637,7 @@ def known_moves(events, spec, kind: str) -> list[dict]:
     pairs = list(zip(open_, open_[1:], strict=False))
     if open_:
         pairs += [(open_[-1], s) for s in k.states if s in done]
-    return [{"projection": kind, "from": a, "to": b, "n": 0, "how": "declared"} for a, b in pairs]
+    return [{"materialization": kind, "from": a, "to": b, "n": 0, "how": "declared"} for a, b in pairs]
 
 
 def items_through(events, spec, kind: str, since: float, until: float, by: str | None = None, through: str | None = None,

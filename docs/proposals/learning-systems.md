@@ -87,7 +87,7 @@ Four rules hold for every learning loop, whatever its method:
 | **Change detection** | (all of them, to rest and wake) | Page's CUSUM: reopen a met goal on a sustained shift | `drift:` (exists) | done |
 | **Replace-if-better** | hyperparameter search's champion, random restarts, the best of a population | a latch on the best candidate scored on the same data | `champion:` (exists); `argmin`/`argmax`/`top` folds (exist) | done |
 | **Extremum seeking** | SPSA, Kiefer–Wolfowitz, gradient where no gradient is computed | dither, measure either side, demodulate, integrate: climb a measure that has a best value and no setpoint | pattern (iris_v3/spsa: seeded draws for the dither, an emit block for the update, a list fold as the integrator) | **new goal type `seek:`** |
-| **Racing** | successive halving (hyperparameter search) | many candidates on a small budget, the best share promoted to a larger one | pattern (iris_v3/hyperparameter_search: a `rung` and a `trial` projection, about 100 lines) | **new goal type `tournament:`** |
+| **Racing** | successive halving (hyperparameter search) | many candidates on a small budget, the best share promoted to a larger one | pattern (iris_v3/hyperparameter_search: a `rung` and a `trial` materialization, about 100 lines) | **new goal type `tournament:`** |
 | **Distribution search** | cross-entropy, genetic, population ES | a distribution over candidates moved toward the ones that paid | pattern (iris_v3/cross_entropy: `ewma` of lists over the elite) | **`sample:` for discrete choices, later** |
 | **Estimation** | Kalman, least squares (recursive), the innovation test | an observer: what the world is, from noisy readings and a model | the observer on stocks (exists: `observe: true`, `stock.X.estimate`); list folds for a filter's state | **extend the observer, not a goal type** |
 | **Prototype and linear classifiers** | nearest centroid, LVQ, kNN, perceptron, passive-aggressive, LDA, naive Bayes | a decision rule: the controller of a routing or triage role | the owner's program, its sufficient statistics folded (`fold: add`, `mean` of lists) | **a role on the ladder, no goal type** |
@@ -100,7 +100,7 @@ A method earns a built-in goal type when all four hold:
 
 1. **It recurs across domains**, not only in Iris.
 2. **It has state a block keeps between steps** (an integrator, a phase, a rung), which otherwise takes a program or
-   fifty lines of projections.
+   fifty lines of materializations.
 3. **It draws as a textbook block** on the Blocks view (invariant 13): an integrator, a schedule, a detector, a
    latch.
 4. **It needs no program**: built-in blocks only, so nothing outside ergostat runs.
@@ -123,7 +123,7 @@ These are in `ergostat/library/goal-types/` and SPEC §8 *Goal types* (exists).
 |---|---|---|
 | `adapt:` | a setting (a stock and its two-way flow `NAME-steps`) and an `integral` block; `sets: goal.X` for a cascade; `leak`, `base`, `resolution`, `limits`, `each` | a WIP limit, the number of builders, a target utilisation set by an SLO, an active-learning budget |
 | `anneal:` | a temperature setting and an `anneal` block, cooled per `each`, reheated per `reheat-on` | how far a policy search reaches; reheated when demand shifts |
-| `champion:` | a projection `GOAL-champion` folded from score events, replaced only on the same data | the best test selection, reorder policy, page recipe, build strategy |
+| `champion:` | a materialization `GOAL-champion` folded from score events, replaced only on the same data | the best test selection, reorder policy, page recipe, build strategy |
 | `drift:` | a `cusum` block that reopens a met goal on a sustained shift | a router's accuracy, a triage's agreement, flakiness, a model's kept share |
 
 A goal carries **one** goal type (`check`: `two-goal-types`). Annealing a search *and* keeping its champion is two goals
@@ -164,9 +164,9 @@ reheats (k back to 0) on `goal.drifted`. `pause-while-missed` is how a seeker on
 latency: it never probes while the latency goal is missed.
 
 **`tournament:`, successive halving** (proposed; goal-types.md called it `funnel` and left it waiting for the
-modelling comparison). Candidates are items of a projection the owner names; a trial is one candidate run for a budget
+modelling comparison). Candidates are items of a materialization the owner names; a trial is one candidate run for a budget
 by a block the owner names, which says a score. The type adds what iris_v3/hyperparameter_search wrote by hand: a
-`GOAL-rung` projection (what each rung admits, how many finished, its verdict due), the trial's rung and budget as
+`GOAL-rung` materialization (what each rung admits, how many finished, its verdict due), the trial's rung and budget as
 fields, and two emit blocks (judge: promote the best 1/`keep`, stop the rest; crown: the last rung's best, said as a
 score event a `champion:` goal can take).
 
@@ -176,7 +176,7 @@ goals:
   best-dispatch:
     hold: "<= 12"                      # the crowned candidate's mean wait, minutes, on replay
     tournament:
-      candidates: dispatch-setting     # a projection the owner writes: one item per candidate (its settings as fields)
+      candidates: dispatch-setting     # a materialization the owner writes: one item per candidate (its settings as fields)
       trial: replay-dispatch           # the owner's block: takes a candidate, runs it for ${budget}, says the score
       scored: trial.scored
       score: data.mean_wait
@@ -188,12 +188,12 @@ goals:
 ```
 
 It can be prototyped today as an **owner's goal type** (`goal-types: {tournament: ./goal-types/tournament.yaml}`),
-since a type file may add projections and emit blocks (SPEC §8, *Goal types*). That prototype is the right first step:
+since a type file may add materializations and emit blocks (SPEC §8, *Goal types*). That prototype is the right first step:
 it moves iris_v3/hyperparameter_search's rung machinery into one reusable file, and shows whether the parts are right
 before they become a built-in.
 
 **`sample:`, a distribution over discrete choices** (proposed, later). The setting is a choice among named options; a
-projection keeps a probability for each (`ewma` of lists, which exists); each `each` event draws the next choice and
+materialization keeps a probability for each (`ewma` of lists, which exists); each `each` event draws the next choice and
 records `setting.drawn`; the elite's choices pull the probabilities toward them; `floor:` keeps every option alive.
 
 ```yaml
@@ -266,7 +266,7 @@ has not covered, and failures on main are fixed. Three learning loops sit on its
                                      ▲ refit-nb while triage-right misses; drift reopens it
 ```
 
-*Checked* (cut: the `change` and `failure` projections and the flows are left out; the whole file is 125 lines):
+*Checked* (cut: the `change` and `failure` materializations and the flows are left out; the whole file is 125 lines):
 
 ```yaml
 budget: {daily: 5, max-cost: 0.5}
@@ -310,7 +310,7 @@ blocks:
   brief:
     type: program
     agent: coordinator
-    takes: {projection: change, at: requested, to: [building]}
+    takes: {materialization: change, at: requested, to: [building]}
     pool: {now: block.clean-pushes-adapt, most: 6}     # the setting, as its integral block says it
     run: python3 brief.py
     out: flow.changes-briefed
@@ -318,7 +318,7 @@ blocks:
   classify:
     type: ai
     agent: triager
-    takes: {projection: failure, at: new, to: [classified]}
+    takes: {materialization: failure, at: new, to: [classified]}
     prompt: prompts/classify.md
     goal: failures-classified-fast
     out: flow.failures-classified
@@ -326,7 +326,7 @@ blocks:
   classify-nb:
     type: program
     agent: triage-nb
-    takes: {projection: failure, at: new, to: [classified]}
+    takes: {materialization: failure, at: new, to: [classified]}
     run: python3 triage_nb.py
     out: flow.failures-classified
   refit-nb:
@@ -366,7 +366,7 @@ need to read a setting (gap G9).
 
 Tickets arrive; a naive Bayes router sends each to a team and says its margin (log-odds over its second choice). A
 ticket under the margin is unsure; the least sure are put to the lead, as many as an accuracy controller asks. Every
-label is training data. *Checked* (whole, 120 lines; the projections are cut here):
+label is training data. *Checked* (whole, 120 lines; the materializations are cut here):
 
 ```yaml
 parameters:
@@ -408,7 +408,7 @@ blocks:
     max: 10
   put-to-lead:
     type: emit                                     # an emit block (an event rule): no program runs
-    takes: {projection: ticket, at: unsure, to: [asked], order: margin}
+    takes: {materialization: ticket, at: unsure, to: [asked], order: margin}
     pool: {now: block.labels-wanted, most: 10}
     emit: {event: ticket.asked, data: {id: key}}
     out: flow.tickets-put
@@ -421,7 +421,7 @@ blocks:
 ```
 
 The ticket's `routed` kind puts it in `unsure` when `data.margin < param['sure-margin']`; its `labelled` kind sets
-`right: data.team == item.guess`. A second projection, `label`, keeps one item per label so `labels-given` only grows.
+`right: data.team == item.guess`. A second materialization, `label`, keeps one item per label so `labels-given` only grows.
 
 | | |
 |---|---|
@@ -525,9 +525,9 @@ and `sets: goal.busy-enough` in place of `adapt:`'s (one of the two owns the set
 
 ### 2.4 Inventory: a policy search annealed, its champion kept, put in force by a change
 
-The bench's `inventory` system (research/projection-inference/bench/dyngen.py): orders ship from stock or are
+The bench's `inventory` system (research/materialization-inference/bench/dyngen.py): orders ship from stock or are
 backordered; a review orders up to S when the position is at or below s. The policy (s, S) is learned by replaying
-proposed policies on the last four weeks of recorded demand. *Checked* (cut: the projections, stocks and flows):
+proposed policies on the last four weeks of recorded demand. *Checked* (cut: the materializations, stocks and flows):
 
 ```yaml
 parameters:
@@ -573,7 +573,7 @@ blocks:
   replay:
     type: program
     agent: policy-search
-    takes: {projection: policy, at: proposed, to: [scored]}
+    takes: {materialization: policy, at: proposed, to: [scored]}
     run: python3 replay_policy.py --weeks 4      # never orders anything: a simulation on recorded demand
     out: flow.policies-scored
     affects: [goal.best-policy, goal.search-cools]
@@ -620,7 +620,7 @@ the engine on a virtual clock, deterministic for a seed).
    tournament: 27 on 30 min ──┘── best 9 on 90 min ── best 3 on 270 min ── crowned ─▶ champion ─▶ settings in force
 ```
 
-Today (pattern): the `trial` and `rung` projections of iris_v3/hyperparameter_search, copied and renamed: the rung's
+Today (pattern): the `trial` and `rung` materializations of iris_v3/hyperparameter_search, copied and renamed: the rung's
 state worked out from `admits`, `finished` and `judged`; a `judge` emit block taking trials `order: [mean_wait]`
 promoting or stopping; a `crown` emit block; a `champion:` goal on the crowned score. About 100 lines.
 
@@ -628,7 +628,7 @@ With `tournament:` (proposed): the goal in section 1.4, and the owner writes onl
 
 ```yaml
 # proposed: the tournament section is not in SPEC; the rest exists
-projections:
+materializations:
   dispatch-setting:
     description: one candidate set of dispatcher settings
     query: type.startswith('dispatch-setting.')
@@ -644,7 +644,7 @@ blocks:
   replay-dispatch:
     type: program
     description: replays the newest recording with this candidate dispatching, for the trial's budget
-    takes: {projection: dispatch-setting, at: queued, to: [trained]}   # states the tournament adds
+    takes: {materialization: dispatch-setting, at: queued, to: [trained]}   # states the tournament adds
     pool: 2
     run: python3 replay_dispatch.py --minutes ${budget}
 ```
@@ -763,7 +763,7 @@ blocks:
   pull:
     type: program
     description: lets the oldest waiting review in while fewer than wip are open (no program runs)
-    takes: {projection: review, at: requested, to: [started]}
+    takes: {materialization: review, at: requested, to: [started]}
     pool: {now: block.on-time-adapt, most: 6}   # the setting wip, as its integral block says it
     emit: {event: review.started, data: {id: key}}
     out: flow.reviews-pulled

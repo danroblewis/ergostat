@@ -27,7 +27,7 @@ around it are seen at a glance. Its fields now are beside, not at the bottom.
 |---|---|---|---|
 | 1 | open an item | its name, state and for how long; the stuck goals it is part of, each a link | Which stuck goal brought me here? |
 | 2 | look right | its fields as they are now | What is it, exactly? |
-| 3 | read on | its projection's process with its own path drawn in ink and where it is now | Where is it in the process? |
+| 3 | read on | its materialization's process with its own path drawn in ink and where it is now | Where is it in the process? |
 | 4 | read on | the timeline: its states and its related items' as lanes, each stuck goal's value and setpoint below on the same axis, bad states and bad events marked | When did it stop, and what happened around then? |
 | 5 | hover a moment | the same time on every lane and chart | What else was going on at that minute? |
 | 6 | read on | its work log, as Story 4 built it | What was done on it? |
@@ -37,10 +37,10 @@ around it are seen at a glance. Its fields now are beside, not at the bottom.
 For modelling agents (`ergostat help stories 5`). A mockup, not built: what it will ask once built, and what a
 structural change should already not take away:
 
-- **The projection's states declared in order, every move handled** (docs/MODELLING-WELL.md section 3, *Declare the
+- **The materialization's states declared in order, every move handled** (docs/MODELLING-WELL.md section 3, *Declare the
   states*), so the process map draws the item's own path and where it is now.
 - **Its related items related** (`relations:`, as story 4's sessions), so their states are lanes on its timeline.
-- **The goals on it counting its items** (`sensor: {projection: P, state: S}`), so the stuck goals an item is part of
+- **The goals on it counting its items** (`sensor: {materialization: P, state: S}`), so the stuck goals an item is part of
   are found (`counted`) and drawn against their setpoints.
 - **Its lost states declared** (`lost:`, its finished states that are a loss; docs/SPEC.md section 5a), so a span in
   one is drawn as bad; and its failures recorded as events of their own, named so (`job.failed`, section 3, *Event
@@ -86,7 +86,7 @@ every design's). One shared time axis (`axis: share`) for 4a–4c. *Gap* names w
 
 | Box | Component | Query | Exists? |
 |---|---|---|---|
-| 1 | Document | `all \| item $item \| items \| show id, projection, name, state, entered \| as document` | yes (today's head) |
+| 1 | Document | `all \| item $item \| items \| show id, materialization, name, state, entered \| as document` | yes (today's head) |
 | 1b | Document | `all \| item $item \| counted \| where kind = goal and state = stuck \| show name, stuck at, link \| as document` | `counted` yes; `stuck at` on its rows: **check** |
 | 2 | Document | `all \| item $item \| items \| fields \| as document` (moved up from "More") | yes |
 | 3 | Process map | `all \| item $item \| as process`, its own path in ink, where it is now ringed | map yes; **gap G1**: the item's path |
@@ -97,16 +97,16 @@ every design's). One shared time axis (`axis: share`) for 4a–4c. *Gap* names w
 | 6 | Log | Story 4's work log | yes |
 
 ### The gaps
-- **G1 — the item's path on its process map.** `item $item | as process` answers the projection's map; its answer
+- **G1 — the item's path on its process map.** `item $item | as process` answers the materialization's map; its answer
   gains the item's own moves (nodes and edges it took, and where it is now), and the Process map draws them in ink, the
   rest in the lighter tone (the path is data in the answer, never a new component).
 - **G2 — the spans of an item and its related items, a lane each.** An expand step after one item's row, e.g.
   `item $item | items | with relations | spans`, each row a span with `item` (the lane), `state` (the label), `start`,
   `end`; or `relations | spans`. Read from each item's fold, never the record.
-- **G3 — what is bad.** A span's `bad` column: true while in one of its projection's `lost:` states (declared:
+- **G3 — what is bad.** A span's `bad` column: true while in one of its materialization's `lost:` states (declared:
   unrecoverable), so Spans' existing `emphasis` draws it in full ink and the rest lighter. Bad *events* need nothing new:
   the time chart's `marks` take any query; the item page says one by default (its events whose type names a failure,
-  e.g. `failed`, `error`, `OOMKilled`, `Evicted`, `rolled_back`), and a projection's own item page may say its own.
+  e.g. `failed`, `error`, `OOMKilled`, `Evicted`, `rolled_back`), and a materialization's own item page may say its own.
 
 ### The owner's decisions (2026-12-01)
 
@@ -128,8 +128,8 @@ events) stays under *Why isn't this done?*, drawn only when it has something to 
 it* (4a's lanes say the same).
 
 ### Questions for the owner (answered above)
-1. **Bad events:** the default query above, and a projection's own item page saying its own? Or a field on the
-   projection (`bad: <an events query>`) so every page and the diagram can use it?
+1. **Bad events:** the default query above, and a materialization's own item page saying its own? Or a field on the
+   materialization (`bad: <an events query>`) so every page and the diagram can use it?
 2. **4b when nothing is stuck:** draw the goals it is part of anyway (met ones too), or only the stuck ones and say
    "no stuck goal counts this item"?
 3. **4a's range:** its own life (first event to now) by default, or the page's window?

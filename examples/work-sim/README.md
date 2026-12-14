@@ -29,7 +29,7 @@ Every run folder holds:
 | file | what |
 |---|---|
 | `recording.jsonl` | what ergostat would see, in its replay format (`ergostat run --replay RUN/recording.jsonl`), ending with the score as `score.*` events (labels: module, arm, tier, seed) |
-| `truth.json` | the world as it really is, in the farm's shape: projections, stocks, flows (with the event families that count them), loops, decoys, and the disturbances modelling must name as residuals |
+| `truth.json` | the world as it really is, in the farm's shape: materializations, stocks, flows (with the event families that count them), loops, decoys, and the disturbances modelling must name as residuals |
 | `truth/` | the answer key and the world's own hidden log (`world.jsonl`); never read by an arm (except `oracle`) |
 | `score.json` | the module's grade |
 | `run.json` | module, arm, tier, seed, **wall seconds**, events, the canary scan and its positive control |
@@ -213,7 +213,7 @@ Claude Code with a configuration folder of the run's own (below), it cannot sign
 - The PR world's reviewer said only "COMMENTED" on an incomplete first round in M2 (M2's PR numbers measure that as
   much as the arms); M2b's T0 says the fix is not there, from the real history's words joined by one generated
   sentence each.
-- The e2e modelling scoreboard grades on these worlds (`research/projection-inference/bench/e2e/worksimcase.py`:
+- The e2e modelling scoreboard grades on these worlds (`research/materialization-inference/bench/e2e/worksimcase.py`:
   `work-package`, `work-pr`, `work-calendar`); added beside the other benches (the owner, 2026-12-06).
 - Owner decision the plan lists, still open: may this bench be a page-design copy target beside aws-sim.
 

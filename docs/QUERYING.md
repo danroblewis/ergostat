@@ -1,10 +1,10 @@
 # Querying: the model query, and the other three sources
 
 This is a guide for the person at the **Query** page (Query in the nav, `/query`, or `/SYSTEM/query` for one system).
-You know your model: its systems, stocks, goals, blocks and projections. This guide is how to ask it things.
+You know your model: its systems, stocks, goals, blocks and materializations. This guide is how to ask it things.
 
 Every query here is real. Each one runs on the AWS simulators' example (`examples/aws-sim`), as it stands once
-modelling has drafted its `task` projection (one item an ECS task) and the chain of stocks it counts, with a few AI
+modelling has drafted its `task` materialization (one item an ECS task) and the chain of stocks it counts, with a few AI
 sessions on the record: the test fixture `tests/fixtures/story1`. `tests/test_querying_doc.py` runs every one.
 
 - [1. Start in five minutes](#1-start-in-five-minutes)
@@ -81,10 +81,10 @@ $system | where kind = stock | as series
 
 Drawn by: Time chart, Bars, Stat tiles, Table, Distribution.
 
-**6. A projection's states.** `projection NAME` picks a projection; `states` turns it into a row per state.
+**6. A materialization's states.** `materialization NAME` picks a materialization; `states` turns it into a row per state.
 
 ```query
-$system | projection task | states | show items now, median stay, p90 stay | as table
+$system | materialization task | states | show items now, median stay, p90 stay | as table
 ```
 
 Drawn by: Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap.
@@ -92,7 +92,7 @@ Drawn by: Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap.
 **7. Its items.** `items` gives a row per item, with any of its fields.
 
 ```query
-$system | projection task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table
+$system | materialization task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table
 ```
 
 `where` keeps the running ones, `sort` orders them (the oldest in its state first), `first` cuts. Drawn by: Table, Stat
@@ -149,7 +149,7 @@ Your model is one graph. Its **parts** are nodes, each named `kind.name`:
 | `valve` | acts: moves a flow |
 | `block` | an agent: a person, an AI agent, a narrow AI agent, a decision, a program or a rule |
 | `goal` | a setpoint held on a stock or auxiliary |
-| `projection` | the items folded from the record's events (a task, a session) |
+| `materialization` | the items folded from the record's events (a task, a session) |
 | `budget` | a cap on spending, and the blocks it covers |
 | `daemon` | a long-running process the model declares; read only for its readings |
 | `system` | a system of the model; read only for its readings |
@@ -162,7 +162,7 @@ Its **edges** each have a kind:
 | `information` | what drives a flow or an auxiliary (with its sign); a parameter its equation names |
 | `signal` | a stock or flow to its sensor, the sensor to its controller, the controller to its valve, the valve to its flow, a goal to its controller |
 | `fills` | a block to the role it fills |
-| `counts` | a projection to the stock or flow it counts |
+| `counts` | a materialization to the stock or flow it counts |
 
 Daemons and systems have no edges and are never drawn.
 
@@ -199,8 +199,8 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `goal NAME` | the goal's control loop and nothing else (as one row, `as document`: the goal itself): its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles; `as control` draws it as its row unless the panel says `layout: system` | `chirp \| goal tasks-running-held \| as control` |
 | `loop NAME` | a feedback loop's parts, by its name or its label (R1, B2) | `chirp \| loop B1 \| as dynamics` |
 | `scope NAME` | one part of one view, as the scope graph of the query's start cuts it (*Scopes: the model's parts, per view*): its id (`dynamics:NAME`, `control:NAME`, `process:NAME`, `model:NAME`, `loop:NAME`, `lifecycle:NAME`), or its name alone when one scope has it | `chirp \| scope loop:tasks-running-held \| as control` |
-| `item ID` | what one item passed through (`as process`: its projection's map, its answer's `path` the item's own states, moves and where it is now, drawn in ink) | `all \| item $item \| as process` |
-| `projection NAME` | what a projection counts | `chirp \| projection task \| as process` |
+| `item ID` | what one item passed through (`as process`: its materialization's map, its answer's `path` the item's own states, moves and where it is now, drawn in ink) | `all \| item $item \| as process` |
+| `materialization NAME` | what a materialization counts | `chirp \| materialization task \| as process` |
 | `budget NAME` | that budget | `modelling \| budget ai-daily \| show spent, cap \| as table` |
 | `about ENTRY` | the parts an Inbox entry is about, and the loops of the goals among them | `all \| about $item \| as control` |
 | `keep A, B, ...` | only the parts named | `all \| keep block.drafter, block.stopper \| as table` |
@@ -223,17 +223,17 @@ A cut is marked, never silent: a drawing shows a stub where a kept part lost a n
 
 The model falls into parts that are not linked, found by graph analysis and never declared (invariant 8), and each
 view cuts it on its own links: the dynamics on `flow` and `information`, the control on `signal` (each goal's loop,
-and the plant it measures and sets), the process on the relations between projections. So the dynamics may be one
+and the plant it measures and sets), the process on the relations between materializations. So the dynamics may be one
 part where the control is three, and the process many. Each part is a **scope**, `VIEW:NAME`, named from its goal,
-else its main stock, else its projection:
+else its main stock, else its materialization:
 
 | view | its parts | joined by |
 |---|---|---|
 | `dynamics` | stocks, flows, auxiliaries, parameters | `flow`, `information` |
 | `control` | goals, controllers, valves, the sensors a controller reads, what they measure and set | `signal`, and the plant's `flow` |
 | `loop` | one goal's loop (inside a control part; loops may share a valve or a stock) | |
-| `process` | projections, and what each counts | the relations between projections |
-| `lifecycle` | one projection and what it counts | |
+| `process` | materializations, and what each counts | the relations between materializations |
+| `lifecycle` | one materialization and what it counts | |
 | `model` | everything: two `model` parts have no relationship in the model at all (*truly separable*) | every link kind but `fills` |
 
 What touches everything is the **context**, in no part: budgets, daemons, a system's own node, a block that fills
@@ -246,7 +246,7 @@ chirp | scopes | as table
 ```
 
 `scopes` lists the scopes holding something the steps selected (a row each: `scope`, `view`, `name`, `elements`,
-`stocks`, `flows`, `goals`, `projections`, `blocks`, `parts` (the truly separable parts it falls in), `rest`,
+`stocks`, `flows`, `goals`, `materializations`, `blocks`, `parts` (the truly separable parts it falls in), `rest`,
 `overlaps` (each scope it shares parts with, and the Jaccard index)); `scopes | as graph` draws the scope graph.
 `scope NAME` keeps one, and any query can be scoped by it: `chirp | scope loop:tasks-running-held | stocks | as
 series`. A drawing (`as dynamics`, `as control`, `as process`) also says its **segments**: the parts it draws apart,
@@ -263,7 +263,7 @@ grows it says so: it is a widening step, the language's joins. No step widens wi
 
 | kind | steps | what it does |
 |---|---|---|
-| narrowing | `goal`, `keep`, `focus`, `where`, `drop`, `connecting`, `path`, `around`, `loop`, `item`, `projection`, `budget`, `about`, `first` | keeps some of what is left (`around A within N` walks only the parts left: from `all`, the neighbourhood of A; after `goal X`, the part of X's loop near A) |
+| narrowing | `goal`, `keep`, `focus`, `where`, `drop`, `connecting`, `path`, `around`, `loop`, `item`, `materialization`, `budget`, `about`, `first` | keeps some of what is left (`around A within N` walks only the parts left: from `all`, the neighbourhood of A; after `goal X`, the part of X's loop near A) |
 | widening | `loops` (before a drawing or a select step), `with`, `follow`, `neighbours` | adds what is joined to what is left: the loops through the parts, the items a relation names, an item's neighbours |
 | a change of shape | `items`, `runs`, `events`, `steps`, `parts`, `states`, `sessions`, `loops` (before anything else) and the other expand steps; `show`, `sort`, `as` | turns parts into rows of another kind, or says how they are shown; it is compared with nothing before it |
 | drawing only | `open`, `fold`, `drop edges` | changes how the parts are drawn, never which |
@@ -297,7 +297,7 @@ what is selected for narrowed ones:
 - `goal X | as control`: X's loop alone, drawn as its row (the Blocks diagram's `layout: row`) unless the panel says
   `layout: system`. A goal in a system inside the start is not in the start's view: `all | goal NAME`, or start from
   its system.
-- after any other narrowing step (`keep`, `where`, `drop where`, `item`, `projection`): the blocks of the parts left,
+- after any other narrowing step (`keep`, `where`, `drop where`, `item`, `materialization`): the blocks of the parts left,
   a wire to a part left out ending at a port; a goal's loop drawn whole only when the goal is among them. `loops`
   draws the loops through them whole.
 
@@ -316,7 +316,7 @@ Before any expand step, `where` tests parts. After one, it tests rows (see below
 | `system = S` | it is defined in system S (`''`: the top level) | `where system = tasks` |
 | `in S` | it is in S or a system inside S | `where in modelling` |
 | `scope = S` | S contains it: defined there, or brought in by an edge | `where scope = tasks` |
-| `internal` | it is ergostat's own (modelling's blocks, the built-in projections) | `drop where internal` |
+| `internal` | it is ergostat's own (modelling's blocks, the built-in materializations) | `drop where internal` |
 | `rung = R` | a block's rung: `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` | `where rung = ai` |
 | `daemon` | a block that has a daemon | `where kind = block and daemon` |
 | `inferred` | a stock, flow, auxiliary or parameter inferred from data, not declared | `where kind = flow and inferred` |
@@ -360,7 +360,7 @@ Each says its class on the page: **literal** (from the model as written), **comp
 | budget | `cap`, `spent`, `covers` |
 | daemon | `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`, `concurrency`, `cpu`, `memory`, `alarm`, `object`, `run` |
 | system | `quiet`, `goals`, `goals inside`, `stuck`, `state`, `inside`, `shows`, `needs` (its `needs:`, the goals inside it its own working depends on: `goal.NAME` each), `description` |
-| projection | `items now`, `objects`, `open`, `not finished`, `title`, `description`, `by state`, `arrived`, `events taken`, `kinds of event`, `fields`, `arrivals`, `finished an hour`, `quiet`, `finished`, `finished states`, `median took`, `process map`, `drawn`, `read since`, `capped`, `query`, `key`, `key fields` (its key's fields as a list; none when each event's own item is its key), `id pattern`, `states` |
+| materialization | `items now`, `objects`, `open`, `not finished`, `title`, `description`, `by state`, `arrived`, `events taken`, `kinds of event`, `fields`, `arrivals`, `finished an hour`, `quiet`, `finished`, `finished states`, `median took`, `process map`, `drawn`, `read since`, `capped`, `query`, `key`, `key fields` (its key's fields as a list; none when each event's own item is its key), `id pattern`, `states` |
 
 Four short names: `items` is `items now`, `spend` is `spend today`, `setpoint` is `r`, `error` is `e`.
 
@@ -377,20 +377,20 @@ $system | where kind = stock | show level over the window | as table
 
 An expand step follows a link the model holds, and turns what you have into rows. Each writes its own query.
 
-**From a projection** (choose one with `projection NAME`, or keep a stock a projection counts):
+**From a materialization** (choose one with `materialization NAME`, or keep a stock a materialization counts):
 
 | step | a row for each | columns | example |
 |---|---|---|---|
-| `states` | state | `state`, `step`, `stage`, `items now`, `median stay`, `p90 stay`, `arrivals` (an hour), `wip`, `stay`, `finished` | `chirp \| projection task \| states \| as table` |
-| `items` | item | `id`, `state`, `first`, `last`, and any field you `show`, `sort` or test (below) | `chirp \| projection task \| items \| first 10` |
-| `moves` | move from one state to another | `from`, `to`, `count`, `median time` | `chirp \| projection task \| moves \| as graph` |
-| `moved` | move an item made in the window, newest first (at most 500, its total counted) | `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `projection`, `arrived`, `finished` (1 or 0), `title` | `all \| projection ergostat.model-change \| moved \| where to = accepted \| as table` |
-| `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| projection task \| fields \| as table` |
-| `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| projection task \| kinds \| as table` |
-| `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| projection task \| counted \| as table` |
-| `readers` | part of the model that reads its items: `counted`'s, and the owner's dashboards that ask of it | `counted`'s, with `now` and `when` | `chirp \| projection task \| readers \| as table` |
-| `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| projection task \| writers \| as table` |
-| `associations` | association between the projections kept (and one reaching outside them, its far end a stub), a kind of link: docs/stories/09 | `from`, `role`, `to`, `inverse`, `cardinality` (1:1, N:1, 1:N, N:M: as written, else counted), `from end`, `to end` (`1`, `0..1`, `1..*`, `0..*`: how many of that end one item of the other has), `source` (`field run.experiment`, `event run.predicted`), `declared` (declared or inferred), `links`, `from linked`, `to linked`, `most`, `relation`, `system`, `link` | `$system \| where kind = projection \| drop where internal \| associations \| as graph` |
+| `states` | state | `state`, `step`, `stage`, `items now`, `median stay`, `p90 stay`, `arrivals` (an hour), `wip`, `stay`, `finished` | `chirp \| materialization task \| states \| as table` |
+| `items` | item | `id`, `state`, `first`, `last`, and any field you `show`, `sort` or test (below) | `chirp \| materialization task \| items \| first 10` |
+| `moves` | move from one state to another | `from`, `to`, `count`, `median time` | `chirp \| materialization task \| moves \| as graph` |
+| `moved` | move an item made in the window, newest first (at most 500, its total counted) | `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `materialization`, `arrived`, `finished` (1 or 0), `title` | `all \| materialization ergostat.model-change \| moved \| where to = accepted \| as table` |
+| `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| materialization task \| fields \| as table` |
+| `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| materialization task \| kinds \| as table` |
+| `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| materialization task \| counted \| as table` |
+| `readers` | part of the model that reads its items: `counted`'s, and the owner's dashboards that ask of it | `counted`'s, with `now` and `when` | `chirp \| materialization task \| readers \| as table` |
+| `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| materialization task \| writers \| as table` |
+| `associations` | association between the materializations kept (and one reaching outside them, its far end a stub), a kind of link: docs/stories/09 | `from`, `role`, `to`, `inverse`, `cardinality` (1:1, N:1, 1:N, N:M: as written, else counted), `from end`, `to end` (`1`, `0..1`, `1..*`, `0..*`: how many of that end one item of the other has), `source` (`field run.experiment`, `event run.predicted`), `declared` (declared or inferred), `links`, `from linked`, `to linked`, `most`, `relation`, `system`, `link` | `$system \| where kind = materialization \| drop where internal \| associations \| as graph` |
 
 **From items** (after `items`):
 
@@ -399,65 +399,65 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `stays` | time an item spent in a state | `id`, `lane` (the state), `start`, `end` | `all \| item $item \| items \| stays \| as table` |
 | `spans` | state an item was in, with what moved it, an item at a time (at most 24: a lane each) | `state`, `start`, `end`, `by`, `source`, `why`, `moved`, `event`, `item` (the lane), `via` (with's: itself or the relation), `bad` (in a `lost:` state, an alarm raised, a goal missed past its on-delay) | `all \| item $item \| items \| with relations \| spans` |
 | `fields` | (one row) the item's own fields | its fields | `all \| item $item \| items \| fields \| as document` |
-| `steps` | step the model declares for its projection | `n`, `step`, `status`, `first`, `last`, `by`, `state` | `all \| item $item \| items \| steps` |
-| `compare` | state, against the projection's other items | `state`, `took`, `now`, `visits`, `p50`, `p90`, `stays`, `past` | `all \| item $item \| items \| compare` |
+| `steps` | step the model declares for its materialization | `n`, `step`, `status`, `first`, `last`, `by`, `state` | `all \| item $item \| items \| steps` |
+| `compare` | state, against the materialization's other items | `state`, `took`, `now`, `visits`, `p50`, `p90`, `stays`, `past` | `all \| item $item \| items \| compare` |
 | `placed` | field whose value stands out among its peers' | `field`, `value`, `as`, `placed` | `all \| item $item \| items \| placed` |
-| `relations` | related item, either way | `relation`, `rule`, `way`, `other`, `name`, `title`, `projection`, `state`, ... | `all \| item $item \| items \| relations` |
-| `refused` | change the projection could not take | `time`, `type`, `form`, `why`, `event`, `link` | `all \| item $item \| items \| refused` |
+| `relations` | related item, either way | `relation`, `rule`, `way`, `other`, `name`, `title`, `materialization`, `state`, ... | `all \| item $item \| items \| relations` |
+| `refused` | change the materialization could not take | `time`, `type`, `form`, `why`, `event`, `link` | `all \| item $item \| items \| refused` |
 | `numbers` | change of a numeric field | `time`, `field`, `value`, `unit` | `all \| item $item \| items \| numbers` |
-| `moved` | move it made, its whole history, oldest first (at most 50 items) | as a projection's `moved` | `all \| item $item \| items \| moved` |
+| `moved` | move it made, its whole history, oldest first (at most 50 items) | as a materialization's `moved` | `all \| item $item \| items \| moved` |
 | `buckets` | bucket of time, with its events by kind | `time`, `kind`, `events`, `size`, `total` | `all \| item $item \| items \| buckets` |
-| `follow FIELD` | item a relation names (either way) | the target projection's `items` columns | `all \| projection session \| items \| follow task` |
-| `with REL, ...` | the item itself, and the items each relation names (`relations`: every relation of it, either way) | `id`, `projection`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
-| `field PATH` | element of a list or map field | its keys, or `value` | `all \| projection ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
+| `follow FIELD` | item a relation names (either way) | the target materialization's `items` columns | `all \| materialization session \| items \| follow task` |
+| `with REL, ...` | the item itself, and the items each relation names (`relations`: every relation of it, either way) | `id`, `materialization`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
+| `field PATH` | element of a list or map field | its keys, or `value` | `all \| materialization ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
 | `sessions` | AI session of the item: those that name it (as `follow sessions` reaches them), and those its runs started | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
 | `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
 | `next` | state it is likely to move to next, from the state it is in (none once finished) | `state`, `share` (0 to 1), `moves`, `finished`, `from` | `all \| item $item \| items \| next` |
-| `lineage` | field of it (its state first), and each its projection declares that it does not hold yet | `field`, `value`, `set by`, `kind`, `rung`, `event`, `as`, `run`, `when`, `changes`, `why`, `declared`, `declared by` (its kinds of event alone), `seen` | `all \| item $item \| items \| lineage` |
-| `writers` | block, collector or person whose events fold into it | as a projection's `writers` | `all \| item $item \| items \| writers` |
+| `lineage` | field of it (its state first), and each its materialization declares that it does not hold yet | `field`, `value`, `set by`, `kind`, `rung`, `event`, `as`, `run`, `when`, `changes`, `why`, `declared`, `declared by` (its kinds of event alone), `seen` | `all \| item $item \| items \| lineage` |
+| `writers` | block, collector or person whose events fold into it | as a materialization's `writers` | `all \| item $item \| items \| writers` |
 | `readers` | part of the model that reads it now: a stock counting its state, a flow that counted its move, a block that takes or took it, the goals on those, the loops, the dashboards | `id`, `kind`, `name`, `why`, `now`, `when`, `state`, `stuck at`, `system`, `link` | `all \| item $item \| items \| readers` |
-| `causes` | item (a run is one), or event about no item, that caused its events, upstream | `item`, `projection`, `name`, `state`, `what`, `source`, `type`, `caused`, `events`, `hops`, `first`, `last`, `way` | `all \| item $item \| items \| causes` |
+| `causes` | item (a run is one), or event about no item, that caused its events, upstream | `item`, `materialization`, `name`, `state`, `what`, `source`, `type`, `caused`, `events`, `hops`, `first`, `last`, `way` | `all \| item $item \| items \| causes` |
 | `caused` | item (or run) its events caused, downstream | as `causes` | `all \| item $item \| items \| caused` |
-| `associations` | item it is linked to, grouped by association: those its relations name and those naming it (at most 10 an association, then a row of how many more, `link` to them all) | `association` (the group: role, the other kind, how many, cardinality, source), `role`, `projection`, `way`, `count`, `cardinality`, `source`, `declared`, `item`, `said`, `state`, `facts` (the link's own: `predicted setosa`), `more`, `link` | `all \| item $item \| items \| associations \| as table` |
-| `changes` | change it took, oldest first: each field an event changed and each move (also after `item ID` alone) | `time`, `event`, `type`, `kind` (its projection's kind of event), `field` (`state` for a move), `from`, `to`, `op`, `by` (the writer), `rung`, `run`, `part` (the where: the role its writer fills, a valve first, else the block; for a move no block of the model made, the flow that counted it), `flow`, `into` (the stock it came to be counted in), `lane`, `start`, `end` | `all \| item $item \| changes \| as table` |
+| `associations` | item it is linked to, grouped by association: those its relations name and those naming it (at most 10 an association, then a row of how many more, `link` to them all) | `association` (the group: role, the other kind, how many, cardinality, source), `role`, `materialization`, `way`, `count`, `cardinality`, `source`, `declared`, `item`, `said`, `state`, `facts` (the link's own: `predicted setosa`), `more`, `link` | `all \| item $item \| items \| associations \| as table` |
+| `changes` | change it took, oldest first: each field an event changed and each move (also after `item ID` alone) | `time`, `event`, `type`, `kind` (its materialization's kind of event), `field` (`state` for a move), `from`, `to`, `op`, `by` (the writer), `rung`, `run`, `part` (the where: the role its writer fills, a valve first, else the block; for a move no block of the model made, the flow that counted it), `flow`, `into` (the stock it came to be counted in), `lane`, `start`, `end` | `all \| item $item \| changes \| as table` |
 | `through` | contact it had with a part of the model, oldest first: a stay in a stock that counted it (`present in`, a span), a move a flow counted (`moved by`), a block that took it or wrote its events and the roles it fills (`acted on it`), a sensor that counted it (`read it`), a goal on a stock it was in (`counted toward`) (also after `item ID` alone) | `id` (the part), `kind`, `name`, `way`, `start`, `end` (none while still there), `state`, `times`, `now`, `goal`, `by` (a move's event type; a block's `took it` or `wrote it`), `lane`, `link` | `all \| item $item \| through \| as table` |
-| `neighbours` | item it is related to, or that caused or was caused by it | `item`, `projection`, `name`, `state`, `way` (related, upstream, downstream, both), `how`, `events`, `last` | `all \| item $item \| items \| neighbours \| as graph` |
+| `neighbours` | item it is related to, or that caused or was caused by it | `item`, `materialization`, `name`, `state`, `way` (related, upstream, downstream, both), `how`, `events`, `last` | `all \| item $item \| items \| neighbours \| as graph` |
 
-`items` reads any field the projection declares, and these besides, each only when you name it:
+`items` reads any field the materialization declares, and these besides, each only when you name it:
 
 - `entered` (when it entered its state), `events` (how many events it took), `latest` (its latest event's type);
 - `took`: how long it took, from its arrival to when it entered the finished state it is in, or to now while it is
   open (a duration, in seconds; kept by the item index as it folds, so asked of every item at once);
 - `why`, `waiting`, `next`, `evidence`: why it is not done, as `ergostat why` says it (the first 20 rows);
 - `expected done`, `expected by`, `expected why`: the forecast's p50, p90 and why;
-- `projection`, `notes`, `belongs to`, `on the diagrams`, `examples`: what is said beside an item on its page;
+- `materialization`, `notes`, `belongs to`, `on the diagrams`, `examples`: what is said beside an item on its page;
 - `sessions n`, `runs n`, `cost`: its work through its relations;
 - a key inside a JSON field, by its path: `review.round`, `edit.lines[0]` (`show`, `where`, `sort`, and `{review.round}`
   in `say`), read with its other fields in one query.
 
-`item ID | items` is that one item's row, in its projection.
+`item ID | items` is that one item's row, in its materialization.
 
-**The projections as entities** (docs/stories/09-how-do-my-kinds-of-things-relate.md, docs/proposals/associations.md):
-`associations` reads each projection's `relations:` (with `role:`, `cardinality:`, `from:` and `inferred:`) and the
+**The materializations as entities** (docs/stories/09-how-do-my-kinds-of-things-relate.md, docs/proposals/associations.md):
+`associations` reads each materialization's `relations:` (with `role:`, `cardinality:`, `from:` and `inferred:`) and the
 item index's counts of each association's links, kept as it folds (the SQL view `association_counts`): one read for
-every association and one count of items a projection, never the record. `as graph` draws a node a projection (its
+every association and one count of items a materialization, never the record. `as graph` draws a node a materialization (its
 `name`, `objects`, `open`, `key`, `system`, `states`, and `says`, "150 items, no states") and an edge an association,
 its columns as the edge's fields; a subsystem one level in is grouped (`group`), a deeper one folded to one node.
 
 **An item as a node** (docs/stories/07-an-item-as-a-node.md). An item sits in four graphs, and a step reads each:
-its lifecycle (`next`: the states its projection's items are known to move to from where it is, each with its share
+its lifecycle (`next`: the states its materialization's items are known to move to from where it is, each with its share
 of those moves, all time, from the item index's count of each move), its makers (`writers`: who recorded its events;
 `lineage`: for each field, the event that last set it, its writer and rung, its run, when, and why that writer acts,
-beside the kinds of event that are declared to write it), its dependents (`readers`: what counts its projection,
+beside the kinds of event that are declared to write it), its dependents (`readers`: what counts its materialization,
 narrowed to what counts this item now, with each goal's state and where a stuck one stops) and its neighbours
 (`causes`: what its events name as `causedby`, followed through a run's start and events about no item, four steps at
 most; `caused`: the events that name its events, the same way down; `neighbours`: those and its `relations` as one
 table, `as graph` drawing it in the middle). Each reads the item's own fold (its events by its key), the item index and
 the record's indexes (an event by its id, the events that name one as `causedby`), bounded: 200 of its events
 followed, 300 lookups by id and 2,000 of what an event caused at most, said in the answer's notes when cut. A
-`writers` of a projection reads its moves in the window by the source that made each, and the events of its newest 20
-items. `writers` and `readers` after `item ID` alone (no `items`) are refused: say `items` for the item's, or `projection
-P` for its projection's.
+`writers` of a materialization reads its moves in the window by the source that made each, and the events of its newest 20
+items. `writers` and `readers` after `item ID` alone (no `items`) are refused: say `items` for the item's, or `materialization
+P` for its materialization's.
 
 **One item explored** (docs/stories/20-exploring-one-item.md). `changes` is what happened to it, field by field:
 each change from what to what, who made it (`by`, `rung`, `run`) and *where* in the model (`part`: the valve or other
@@ -495,7 +495,7 @@ all | item $item | since 1h | changes | where field = state | show time, from, t
 | `queue` | what waits for a resident's next turn, the owner's words first | `arrived`, `kind` (message, answer, event, item), `type`, `item`, `text`, `from`, `id`, `priority` (owner or work), `block` | `all \| where kind = block and name = integrator \| queue \| as table` |
 | `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |
 | `events` | event the block recorded | (a log) | `all \| keep block.ecs-feed \| events \| as log` |
-| `made` | item its runs made: one an event of its runs landed on | `projection`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
+| `made` | item its runs made: one an event of its runs landed on | `materialization`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
 | `compared` | comparison on its move down the ladder: the incumbent's run beside its candidate's (a candidate's: the role it shadows), newest first | `time`, `item`, `incumbent`, `candidate`, `agreed`, `differed`, `incumbent run`, `candidate run`, `role`, `by`, `phase` | `all \| where kind = block and name = $agent \| compared \| where agreed = disagreed` |
 
 `made` is what an agent produced, not what it did: a page drafter's questions, each with its state (asked, drafted,
@@ -504,8 +504,8 @@ each one caused (`causedby`, the record's index, never a scan), through events a
 to four steps, as the Process map's caused edges do; a run's start and end are never followed, so a run it started
 made its own. A row is an item, newest first: `events` how many of its runs' events landed on it, `first` and `last`
 when, `run` the latest run that made it (a link), `state` and `title` the item's now (its `title`, else `name`,
-`question` or `summary`; `name` its name, as its page says it: a question's words; `about` its other words, a named item's title, else its question, summary or description). `n` is 1, so `show projection, n | as pivot` counts them by projection. An AI block's
-sessions are what its runs made too: `where projection != session` leaves them out. Only events recorded since
+`question` or `summary`; `name` its name, as its page says it: a question's words; `about` its other words, a named item's title, else its question, summary or description). `n` is 1, so `show materialization, n | as pivot` counts them by materialization. An AI block's
+sessions are what its runs made too: `where materialization != session` leaves them out. Only events recorded since
 2026-12-01 say which run made them everywhere; a draft from before then is not listed.
 
 `all | sessions` is every session.
@@ -530,10 +530,10 @@ correcting).
 
 | step | a row for each | columns | example |
 |---|---|---|---|
-| `scopes` | scope of the query's start holding one of them (*Scopes: the model's parts, per view*) | `scope`, `view`, `name`, `elements`, `stocks`, `flows`, `goals`, `projections`, `blocks`, `parts`, `rest`, `overlaps` | `chirp \| scopes \| where view = control` |
+| `scopes` | scope of the query's start holding one of them (*Scopes: the model's parts, per view*) | `scope`, `view`, `name`, `elements`, `stocks`, `flows`, `goals`, `materializations`, `blocks`, `parts`, `rest`, `overlaps` | `chirp \| scopes \| where view = control` |
 | `loops` | feedback loop through them (before a drawing or a select step it widens the parts instead: *Narrowing and widening*) | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
-| `definition` | (one) the part as written in the model, as YAML; after `projection NAME` or `goal NAME`, that one's own | `text` | `chirp \| projection task \| definition` |
-| `assumptions` | choice modelling made about a projection or a block where the record could have read another way (docs/stories/21) | `about`, `of`, `part`, `says`, `reading`, `sure`, `by`, `state`, `value`, `link` | `chirp \| projection task \| assumptions` |
+| `definition` | (one) the part as written in the model, as YAML; after `materialization NAME` or `goal NAME`, that one's own | `text` | `chirp \| materialization task \| definition` |
+| `assumptions` | choice modelling made about a materialization or a block where the record could have read another way (docs/stories/21) | `about`, `of`, `part`, `says`, `reading`, `sure`, `by`, `state`, `value`, `link` | `chirp \| materialization task \| assumptions` |
 | `attention` | thing that needs the owner's attention | `group`, `heading`, `level`, `word`, `what`, `about`, `link`, `says`, `stops at`, ... | `all \| attention` |
 | `inbox` | Inbox entry about the parts selected (what it names, or a goal whose loop holds them); after `all`, the whole Inbox | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `chirp \| goal tasks-running-held \| inbox` |
 | `assist` | (one, after `item` of an Inbox entry its person's role answers in `moving: {phase: assist}`) its AI candidate's help: its state, and once the person answered what it would have decided and whether they agreed; none for any other entry | `role`, `candidate`, `rung`, `phase`, `state`, `said`, `decision`, `why`, `agree`, `agreement` | `all \| item $item \| assist` |
@@ -577,7 +577,7 @@ all | blocks | runs | count, sum cost, p90 took by block | as table
 ```
 
 ```query
-all | projection task | events | rate per minute by time, kind | as series
+all | materialization task | events | rate per minute by time, kind | as series
 ```
 
 ```query
@@ -585,7 +585,7 @@ chirp | count by kind | as table
 ```
 
 What it reads: after `items`, the item index itself (every item the `where` steps before it keep, never only the first
-500); after `events` of a projection, by `time` and `kind`, the projections' count table (the events each kind of
+500); after `events` of a materialization, by `time` and `kind`, the materializations' count table (the events each kind of
 event took); after `moved`, the transitions index. Otherwise the rows the step before read, each step bounded as it is;
 when that step read fewer than it found, the answer says so ("counted over the 500 runs read of 1,204").
 
@@ -606,7 +606,7 @@ chirp | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as
 ```
 
 ```query
-all | projection ergostat.model-change | items | first 1 | say level = 4, what = "{title}", state = "{state}" | as document
+all | materialization ergostat.model-change | items | first 1 | say level = 4, what = "{title}", state = "{state}" | as document
 ```
 
 ### `has` and `lacks`: is a part there
@@ -628,11 +628,11 @@ all | has block.fixer | lacks block.drafter | say says = "Modelling's drafting i
 | `pivot` | a table grouped by its first columns | `all \| where kind = block \| show rung, name, runs in window \| as pivot` | Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap |
 | `distribution` | a histogram and a box of one number | `all \| where kind = block \| runs \| show took \| as distribution` | Distribution, Bars, Table, Stat tiles |
 | `points` | pairs of numbers: X, Y | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points` | XY, Heatmap, Table, Stat tiles |
-| `graph` | nodes and edges | `chirp \| projection task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
+| `graph` | nodes and edges | `chirp \| materialization task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
 | `dynamics` | the stock-and-flow diagram | `chirp \| as dynamics` | Diagram |
 | `control` | the block diagram of control loops (`all`: every one; a goal: its row) | `chirp \| goal tasks-running-held \| as control` | Diagram |
 | `process` | the process map of items moving through states | `chirp \| as process` | Diagram |
-| `schema` | a projection's definition: its states and fields | `chirp \| projection task \| as schema` | Table, Document, Bars, Stat tiles |
+| `schema` | a materialization's definition: its states and fields | `chirp \| materialization task \| as schema` | Table, Document, Bars, Stat tiles |
 | `log` | events, newest first | `all \| keep block.ecs-feed \| events \| as log` | Log, Transcript |
 | `document` | one row's fields, or a definition's text | `all \| keep goal.tasks-running-held \| definition \| as document` | Document, Table, Stat tiles, Bars |
 | `response` | a goal's frequency response | `chirp \| goal tasks-running-held \| as response` | Frequency |
@@ -664,7 +664,7 @@ Some shapes need certain rows:
 - `document` draws one row: narrow the rows to one first (`where name = ...`, `where id = ...`, `first 1`).
 - `distribution` spreads one number: `show` it.
 - `points` pairs two numbers: two parts' readings, or two numbers of each row, `show`n X first.
-- `series` of a projection's `states` is a level a state over time (`show items`), or a stage (`show stage, items`).
+- `series` of a materialization's `states` is a level a state over time (`show items`), or a stage (`show stage, items`).
 - `series` of an aggregation by `time` is a line for each measure and each value of its other groups; of rows whose
   first shown column is a time, a line for each number column, at the rows' own times (`block $agent | sessions | show
   started, cost | as series`).
@@ -680,7 +680,7 @@ can change what a query means.
 | `$item` | an item's id (an Inbox entry's, on its page) | an item's page |
 | `$agent` | a block | an agent's page |
 | `$goal` | a goal's name | a goal's page |
-| `$projection` | a projection's name | a projection's page |
+| `$materialization` | a materialization's name | a materialization's page |
 | `$session` | a session's id | a session's page |
 | `$NAME` | a dashboard variable's value | a dashboard that declares `NAME` |
 
@@ -689,11 +689,11 @@ none is chosen), `where PROP = $NAME` filters nothing, so one query serves both.
 
 ### Following relations: `follow` and `with`
 
-A projection may declare **relations**: a field naming another item (a session's `task`). `follow` goes along one, from
+A materialization may declare **relations**: a field naming another item (a session's `task`). `follow` goes along one, from
 each row to the item it names, and gives that item's rows; `with` keeps the rows and adds the related ones.
 
 ```query
-all | projection session | items | where id = $session | follow task | show state, cluster | as table
+all | materialization session | items | where id = $session | follow task | show state, cluster | as table
 ```
 
 A relation is followed from either side, by its name or its inverse's name: a session names its `task`, so a task
@@ -753,7 +753,7 @@ index's moves.
 **What happened since I last looked.** `since 15m` sets the window to the last fifteen minutes (`since` takes a
 duration, or a moment: `since 2026-12-05T09:00`); `happened` makes a row a happening to the slice's parts: a goal that
 went off or came back (`goal`), an alarm (`alarm`), items that `arrived`, `moved` and `finished` (a row each kind and
-projection, counted), a decision asked about a part (`decision`), runs that failed (`fault`, a row a block). Columns:
+materialization, counted), a decision asked about a part (`decision`), runs that failed (`fault`, a row a block). Columns:
 `part`, `about` (its words), `page` (its page), `time`, `kind`, `what`, `count`, `link`, `bad`. The rows come grouped
 by part, each part's in time.
 
@@ -768,7 +768,7 @@ chirp | since 15m | happened | sum count by time, kind | as series
 **Progress.** `progress` makes a row a goal of the slice: `state`, `setpoint`, `now` and `then` (its value now and
 at the window's start), `gap` and `gap then` (how far from its bound), `closed` and `share` (of the gap), `speed` (the
 gap closing an hour: a straight line through it; negative, it opens), `in reach` (when it would close at that speed),
-`toward` and `says` in words, and `finished` and `finished an hour`: the items of the projections counting its stock
+`toward` and `says` in words, and `finished` and `finished an hour`: the items of the materializations counting its stock
 that finished in the window.
 
 ```query
@@ -795,7 +795,7 @@ all | focus on (all | goals stuck, correcting) | as control
 ```
 
 ```query
-chirp | focus on (chirp | projection task) | forecast | show says | as table
+chirp | focus on (chirp | materialization task) | forecast | show says | as table
 ```
 
 ### Comments and `!!make`
@@ -829,12 +829,12 @@ A query is at most 4,000 characters and 40 steps. `first` is at most 5000, `with
 ## 3. A cookbook
 
 Questions an owner asks of a system of items and the blocks that work them. Each names the kind of panel that draws
-it. Swap `task` for your projection and the names for yours.
+it. Swap `task` for your materialization and the names for yours.
 
 **Which items are stuck, and why?**
 
 ```query
-$system | projection task | items | where state = running | show why, waiting, next | first 20 | as table
+$system | materialization task | items | where state = running | show why, waiting, next | first 20 | as table
 ```
 
 Table. `why` is `ergostat why`'s answer for each row (the first 20).
@@ -884,10 +884,10 @@ all | where kind = block and name = triage | show agreement share | as series
 
 Time chart.
 
-**The open items of a projection, by state, over time.**
+**The open items of a materialization, by state, over time.**
 
 ```query
-$system | projection task | states | where not finished | show items | as series
+$system | materialization task | states | where not finished | show items | as series
 ```
 
 Time chart (stacked: Options, style).
@@ -895,7 +895,7 @@ Time chart (stacked: Options, style).
 **The same by stage: waiting, working.**
 
 ```query
-$system | projection task | states | show stage, items | as series
+$system | materialization task | states | show stage, items | as series
 ```
 
 Time chart.
@@ -903,7 +903,7 @@ Time chart.
 **How long items stay in each state.**
 
 ```query
-$system | projection task | states | show items now, median stay, p90 stay, arrivals | as table
+$system | materialization task | states | show items now, median stay, p90 stay, arrivals | as table
 ```
 
 Bars, or Table.
@@ -911,7 +911,7 @@ Bars, or Table.
 **A histogram of how long items took.**
 
 ```query
-$system | projection task | items | where state = stopped | show took | as distribution
+$system | materialization task | items | where state = stopped | show took | as distribution
 ```
 
 Distribution. `took` is from arrival to finishing; leave the `where` out to spread the open ones too (to now).
@@ -919,7 +919,7 @@ Distribution. `took` is from arrival to finishing; leave the `where` out to spre
 **The items that took longer than an hour.**
 
 ```query
-$system | projection task | items | where took > 1h | show state, took | sort -took | as table
+$system | materialization task | items | where took > 1h | show state, took | sort -took | as table
 ```
 
 Table.
@@ -935,7 +935,7 @@ Distribution.
 **How many events items took, spread.**
 
 ```query
-$system | projection task | items | show events | as distribution
+$system | materialization task | items | show events | as distribution
 ```
 
 Distribution.
@@ -943,7 +943,7 @@ Distribution.
 **Where items go: the moves between states.**
 
 ```query
-$system | projection task | moves | as graph
+$system | materialization task | moves | as graph
 ```
 
 Graph.
@@ -1004,14 +1004,14 @@ all | item $item | items | next | as table
 
 Table; with `item $item | items | show expected done, expected by` for when it is expected done.
 
-**What an agent made: the items its runs' events landed on, newest first, and how many of each projection.**
+**What an agent made: the items its runs' events landed on, newest first, and how many of each materialization.**
 
 ```query
-all | where kind = block and name = $agent | made | where projection != session | show title, projection, state, events, last, run | as table
+all | where kind = block and name = $agent | made | where materialization != session | show title, materialization, state, events, last, run | as table
 ```
 
 ```query
-all | where kind = block and name = $agent | made | where projection != session | show projection, n | as pivot
+all | where kind = block and name = $agent | made | where materialization != session | show materialization, n | as pivot
 ```
 
 Table; Bars for the count.
@@ -1107,11 +1107,11 @@ Log.
 **The questions I asked, and which drafts I kept.**
 
 ```query
-all | projection ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table
+all | materialization ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table
 ```
 
 Table. Each question asked for a page (a Draft with AI question, an Investigate with AI click: modelling's
-`pages: ask`) is an item of the built-in projection `ergostat.question`: where it was asked (`place`: the page, or the
+`pages: ask`) is an item of the built-in materialization `ergostat.question`: where it was asked (`place`: the page, or the
 Inbox entry's kind), the rung that answered it last, its drafts and regenerations and what they cost, and whether you
 kept the page (`state` kept, at `level`: item, one, every or new) or dropped it.
 
@@ -1126,7 +1126,7 @@ SELECT p.value AS place, count(*) AS asked,
 FROM item_fields p
 JOIN item_fields r ON r.id = p.id AND r.field = 'rung'
 JOIN item_list l ON l.id = p.id
-WHERE p.projection = 'ergostat.question' AND p.field = 'place'
+WHERE p.materialization = 'ergostat.question' AND p.field = 'place'
 GROUP BY p.value ORDER BY asked DESC
 ```
 
@@ -1160,18 +1160,18 @@ $system | goal tasks-running-held | inbox | as table
 Decisions. `inbox` keeps the entries about what the steps before it selected: `$system | inbox` this system's,
 `goal NAME | inbox` that goal's loop's (its goal, its stock, the blocks that fill its roles).
 
-**What a projection takes from the record.**
+**What a materialization takes from the record.**
 
 ```query
-$system | projection task | kinds | as table
+$system | materialization task | kinds | as table
 ```
 
 Table.
 
-**A projection's fields and what its items hold.**
+**A materialization's fields and what its items hold.**
 
 ```query
-$system | projection task | as schema
+$system | materialization task | as schema
 ```
 
 Table.
@@ -1208,18 +1208,18 @@ $system | blocks | runs | count by time, outcome | as time-chart
 
 Time chart, bars. Each block's newest runs, as the index keeps them.
 
-**A projection's events a minute, by the kind of event that took them.**
+**A materialization's events a minute, by the kind of event that took them.**
 
 ```query
-$system | projection task | events | rate per minute by time, kind | as series
+$system | materialization task | events | rate per minute by time, kind | as series
 ```
 
-Time chart, stacked bars. Read from the projection's count table, never the events.
+Time chart, stacked bars. Read from the materialization's count table, never the events.
 
 **Arrivals beside finishes, a step at a time.**
 
 ```query
-$system | projection task | moved | sum arrived, sum finished by time | as series
+$system | materialization task | moved | sum arrived, sum finished by time | as series
 ```
 
 Time chart, bars.
@@ -1227,7 +1227,7 @@ Time chart, bars.
 **How many items are in each state now.**
 
 ```query
-$system | projection task | items | count by state | as bars
+$system | materialization task | items | count by state | as bars
 ```
 
 Bars. Every item counted, from the item index.
@@ -1235,7 +1235,7 @@ Bars. Every item counted, from the item index.
 **The moments a change was written.**
 
 ```query
-all | projection ergostat.model-change | moved | where to = accepted | show time, title | as table
+all | materialization ergostat.model-change | moved | where to = accepted | show time, title | as table
 ```
 
 Table; or a Time chart's marks (`marks: {query: ..., label: title}`).
@@ -1243,7 +1243,7 @@ Table; or a Time chart's marks (`marks: {query: ..., label: title}`).
 **A page's head: its name and a count.**
 
 ```query
-all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document
+all | say name = Inbox, decisions waiting = count (all | materialization ergostat.inbox | items | where state = waiting) | as document
 ```
 
 Document (`format: fields`, `crumbs: address`).
@@ -1262,15 +1262,15 @@ count by a field, an exact median of anything.
 
 | view | columns |
 |---|---|
-| `item_list` | `id, projection, state, first, last, entered, events, latest, arrived` |
-| `item_fields` | `id, projection, field, value` |
-| `item_spans` | `id, projection, state, entered, left, entry, reason` (write `"left"` quoted) |
-| `transitions` | `id, projection, at, from_state, to_state, event, type` |
-| `item_numbers` | `id, projection, field, at, value, delta` |
-| `item_labels` | `id, projection, label, value` |
-| `item_state_groups` | `id, projection, state_group` |
+| `item_list` | `id, materialization, state, first, last, entered, events, latest, arrived` |
+| `item_fields` | `id, materialization, field, value` |
+| `item_spans` | `id, materialization, state, entered, left, entry, reason` (write `"left"` quoted) |
+| `transitions` | `id, materialization, at, from_state, to_state, event, type` |
+| `item_numbers` | `id, materialization, field, at, value, delta` |
+| `item_labels` | `id, materialization, label, value` |
+| `item_state_groups` | `id, materialization, state_group` |
 | `events` | `type, source, at, n` (events per type and source, a minute) |
-| one per projection, named for it (`-` as `_`) | `id, state, first, last, entered, events, arrived`, and its `show:` fields |
+| one per materialization, named for it (`-` as `_`) | `id, state, first, last, entered, events, arrived`, and its `show:` fields |
 
 And the stages and forecast views (`item_stages`, `forecast_items`, ...), listed in docs/SPEC.md, *The SQL source*.
 `median(x)` and `percentile(x, p)` are exact.
@@ -1279,7 +1279,7 @@ How many tasks each cluster holds, a count by a field, which no expand step make
 
 ```sql
 select value as cluster, count(*) as n from item_fields
-where projection = 'task' and field = 'cluster' group by value order by n desc
+where materialization = 'task' and field = 'cluster' group by value order by n desc
 ```
 
 Events per source in the window:
@@ -1294,7 +1294,7 @@ PromQL over the metrics ergostat keeps in VictoriaMetrics. Reach for it for a me
 increase, a quantile of a histogram. `$window` is the header's window.
 
 - Each sensor is a metric under its part's name, dashes as underscores: `tasks_running`.
-- Each projection has `PROJECTION_items` (by `state`) and `PROJECTION_transitions_total` (by `from` and `to`):
+- Each materialization has `MATERIALIZATION_items` (by `state`) and `MATERIALIZATION_transitions_total` (by `from` and `to`):
   `sum by (state) (task_items)`.
 - ergostat's own: `ergostat_events_total` (by `source`), `ergostat_run_cost_usd` (by `block`),
   `ergostat_valve_position` (by `valve`), `ergostat_block_output` (by `block`).
@@ -1316,7 +1316,7 @@ type, a value deep in their data, a word anywhere.
 
 - Fields: `type`, `source`, `key` (the item it is about), `time`, `data` (`data.detail.eventName`).
 - Operators: `==`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not`, `in`, `.startswith(TEXT)`,
-  `glob(PATH, 'pattern*')`, `has(TEXT)` (text anywhere in the event), `unexplained()` (events no projection takes).
+  `glob(PATH, 'pattern*')`, `has(TEXT)` (text anywhere in the event), `unexplained()` (events no materialization takes).
   The index answers `==`, `!=`, `.startswith`, `glob`, `has` and `unexplained()` without reading the record; anything
   else is tested on the newest events.
 - Plain words, with no operator, search for them as one phrase: `RDS DB Instance Event`. Words in double quotes are a
@@ -1359,17 +1359,17 @@ chirp | where kind = stock | as log
 sessions, then `| events`.
 
 ```query-fails
-chirp | projection task | items | as dynamics
+chirp | materialization task | items | as dynamics
 ```
 
 **"as dynamics draws parts: it comes before the rows are expanded".** The diagrams (`dynamics`, `control`, `process`)
 draw parts, not rows. Take the expand step out. The same answer only the Diagram draws: choose the Diagram kind.
 
 ```query-fails
-chirp | projection task | stays
+chirp | materialization task | stays
 ```
 
-**"stays follows items: projection NAME | items | stays".** Each expand step follows certain rows. The message says
+**"stays follows items: materialization NAME | items | stays".** Each expand step follows certain rows. The message says
 which; the box offers only the steps that fit.
 
 ```query-fails
@@ -1413,7 +1413,7 @@ then choose Heatmap. `as` takes a kind of panel's name only where it means one s
 `as table`). Write the shape, then choose the kind.
 
 ```query-fails
-chirp | projection task | items | where events > soon
+chirp | materialization task | items | where events > soon
 ```
 
 **"< > <= >= compare a number or a duration (5, 1.5, 30s, 5m, 2h, 1d), not 'soon'".** Write a number, or a number and
@@ -1430,7 +1430,7 @@ $nope | as table
 ```
 
 **"$nope has no value here: the page has no word nope and the dashboard no variable nope".** The page gives
-`$system` everywhere, and `$item`, `$agent`, `$goal`, `$projection`, `$session` only on their own pages. On the
+`$system` everywhere, and `$item`, `$agent`, `$goal`, `$materialization`, `$session` only on their own pages. On the
 Query page, write the value itself.
 
 ```query-fails
@@ -1447,7 +1447,7 @@ all | where kind = block | events | where type = aws.eventbridge | as series
 or draw the filtered ones as a `log`, or count them in SQL (`events` view) or PromQL.
 
 ```query-fails
-chirp | projection task | items | show cluster | as distribution
+chirp | materialization task | items | show cluster | as distribution
 ```
 
 **"as distribution spreads a number, and these rows hold none".** `show` a number: `events`, a numeric field.
@@ -1467,7 +1467,7 @@ an item with no sessions has none.
 
 ### Scopes (docs/proposals/model-shaped-pages.md; 2026-12-06)
 
-`scopes` and `scope NAME`: the parts of each view (dynamics, control, process), each goal's loop, each projection's
+`scopes` and `scope NAME`: the parts of each view (dynamics, control, process), each goal's loop, each materialization's
 lifecycle and the truly separable parts, found by graph analysis and overlapping as the scope graph; a drawing's
 answer says its `segments` and carries the `scope_graph`. A prototype ahead of the owner's approval of its words.
 
@@ -1488,15 +1488,15 @@ each was made, and the parts it passed through, its presence in each stock a spa
 ### Aggregates and the remaining gaps (docs/proposals/model-algebra.md, section 21; 2026-12-04)
 
 - **Aggregations**: `count`, `rate`, `sum C`, `mean C`, `min C`, `max C`, `p50 C`, `p90 C`, joined by commas, then
-  `by` columns and `time [D]`. Read from the item index after `items`, the projections' count table after `events`,
+  `by` columns and `time [D]`. Read from the item index after `items`, the materializations' count table after `events`,
   the transitions index after `moved`; otherwise over the rows read, a cut said.
 - **`say`**: a row of words from a slice (none when it is empty), or each row re-said; values a word, a text with
   `{$var}`, `{$var or words}` and `{column}`, a variable, `count (Q)`, `(Q)`.
 - **`has` and `lacks`**: the slice whole, or nothing, by whether parts are in it (or a query answers anything).
-- **`moved`**: each move as a row, a projection's in the window or items' whole history. `moves` is unchanged.
+- **`moved`**: each move as a row, a materialization's in the window or items' whole history. `moves` is unchanged.
 - **`as series`** draws an aggregation by `time`, and rows whose first shown column is a time.
 - **A key inside a field** is a column after `items`: `show review.round`.
-- **`id pattern`** is the id as routes write it, for a projection keyed by its fields too (`task/*`); **`key fields`**
+- **`id pattern`** is the id as routes write it, for a materialization keyed by its fields too (`task/*`); **`key fields`**
   is its key's fields as a list (none when each event's own item is its key), as a caption's key draws them.
 - **Changed**: a union's `via` is a column only when the query names it (`show …, via`); a group at the start may be
   a union of rows of one kind (`(all | inbox ⏎ $slice | inbox)`); `$slice` has its value inside sub-queries and
@@ -1512,12 +1512,12 @@ is the language, unchanged. `ergostat check` says when they have arrived: it sta
 **What changed.**
 
 - **Plural nouns and words after them select parts.** `goals`, `blocks`, `stocks`, `flows`, `sensors`, `valves`,
-  `controllers`, `auxiliaries`, `parameters`, `projections`, `systems`, `budgets`, `daemons`; several joined by a
+  `controllers`, `auxiliaries`, `parameters`, `materializations`, `systems`, `budgets`, `daemons`; several joined by a
   comma (`stocks, flows`). Words after the noun test it, all of which must hold: a goal's state (`goals stuck`;
   `goals stuck, correcting` for either), a block's rung (`blocks ai failing`), `internal`, `inferred`, any yes-or-no
   reading (`failing`, `daemon`, `alarm`, `quiet`, `ran`, `drawn`), `unwired` and `wired` (`blocks unwired`: wired to
   nothing in the model), `not` before a word, and `in S` for "inside system S".
-- **A singular and a name select a submodel and make it the focus.** `goal X` is X's control loop; `projection P` is
+- **A singular and a name select a submodel and make it the focus.** `goal X` is X's control loop; `materialization P` is
   P and what counts or takes its items; `block B` (new) is B and the roles it fills; `system S` (new) is everything in
   S at any depth (today's `where in S`). Readings and one-row answers after a singular are its focus's:
   `goal $goal | show state | as document` reads the goal, not its loop's other parts.
@@ -1526,7 +1526,7 @@ is the language, unchanged. `ergostat check` says when they have arrived: it sta
 - **Steps that change their answer** (section 5.4 of the proposal): `first` and `sort` on parts keep a slice, so a
   drawing can follow them; `keep A` when A was narrowed away answers empty with a note, not an error; `costs` reads
   the blocks and daemons the slice covers; `events` on a slice reads its cover, so a goal's events include the events
-  folded into its stock's items; `readers` takes up to 50 items; `as process` draws the projections the slice covers.
+  folded into its stock's items; `readers` takes up to 50 items; `as process` draws the materializations the slice covers.
 - **New steps**, each in the proposal: groups of queries in brackets (a union), `in (…)` and `drop (…)` (sub-queries
   that narrow), time steps (`during`, `since`, `between`, `as of`), `unexplained`, `overlap` and `shared` (how
   coupled two systems are, from counts kept as events are folded), and the whole slice drawn when a query on the Query

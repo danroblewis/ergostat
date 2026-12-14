@@ -1,6 +1,6 @@
 # Story 4: an item's work log
 
-Status: **built** (2026-11-30). The direction was agreed with the owner (2026-11-30): Session stays its own projection,
+Status: **built** (2026-11-30). The direction was agreed with the owner (2026-11-30): Session stays its own materialization,
 related to its Task by `relations:`; the item page leads with one timeline. Every open question was answered as
 recommended (the owner, 2026-11-30: "all as recommended, please do all of those"; *The owner's decisions*, below), and
 the mockup and its seven gaps are built: `current`'s `item` page (every design's item page: v1 to v5 draw it), with
@@ -11,7 +11,7 @@ Tests: tests/test_item_work_log.py, tests/test_react_item_work_log.py
 
 **Who:** the owner, at work on a small job system, where each item is nuanced and the work on it is spread over
 its own events, the Claude Code sessions that worked on it, and the block runs that touched it.
-**When:** they open one item (a Task, their own projection `task`) to see what was done on it, by whom, and what was
+**When:** they open one item (a Task, their own materialization `task`) to see what was done on it, by whom, and what was
 said, in order.
 **In their words (2026-11-30):** "I frequently want to know item-specific details ... each item is nuanced ... I
 want to see something like a 'work history' for an item, including transcripts and logs. That might exist on the
@@ -40,30 +40,30 @@ For modelling agents (`ergostat help stories 4`). The work log reads an item's r
 copies of their events. For the story to be possible (docs/MODELLING-WELL.md section 4, *Relate the work to the item it
 is about*):
 
-- **Sessions related to the items they worked on**: the projection of AI sessions (a field shown as `claude-session`)
-  declares the relation on the field naming the item, `relations: {task: {projection: task, inverse: sessions}}`,
+- **Sessions related to the items they worked on**: the materialization of AI sessions (a field shown as `claude-session`)
+  declares the relation on the field naming the item, `relations: {task: {materialization: task, inverse: sessions}}`,
   folded from what the session's events carry (a hook's data, or a `functions:` entry reading the branch or folder).
-  The item's projection gains the inverse and declares nothing. Ergostat guesses nothing: a session naming no item is in
+  The item's materialization gains the inverse and declares nothing. Ergostat guesses nothing: a session naming no item is in
   no work log. A field that names the item but is not a relation (`task_id: text`) is migrated to one; a structural
-  change never drops or renames this relation away. `check` notes a sessions projection related to nothing
+  change never drops or renames this relation away. `check` notes a sessions materialization related to nothing
   (`sessions-unrelated`).
 - **The blocks that work items take them** (`takes:`), so each run names the item it took (`ergostat.run`'s `item`,
   inverse `runs`); nothing else to declare.
-- **The item's projection declares its states** (section 3, *Declare the states*), for the head's band of its states.
+- **The item's materialization declares its states** (section 3, *Declare the states*), for the head's band of its states.
 
 ## The model it reads
 
-The owner's Session stays its own projection (Claude Code's session lines, keyed by the session's id), and says which
+The owner's Session stays its own materialization (Claude Code's session lines, keyed by the session's id), and says which
 Task each session worked on. That one relation is the whole link. The Task gains nothing: the inverse is derived.
 
 ```yaml
-projections:
+materializations:
   session:                         # the owner's own: Claude Code's session lines (claude.* events), a session each
     key: data.session_id
     fields:
       task: {type: text}           # folded from whatever names the task in the session's events (question 3)
     relations:
-      task: {projection: task, inverse: sessions}    # a session works on a task; a task's sessions, derived
+      task: {materialization: task, inverse: sessions}    # a session works on a task; a task's sessions, derived
 ```
 
 A block's runs need the same, once, in ergostat's own `ergostat.run` (gap 3): a run already records the item it took
@@ -114,7 +114,7 @@ ergostat  System jobs v   Overview  Diagrams  Query  Inbox  Goals  Agents   task
 
 | Box | Component | Query | Options |
 |---|---|---|---|
-| A, head | C8 Document, fields | model: `all \| item $item \| items \| show name, state, entered, first, latest, last, sessions n, runs n, cost \| as document` (gap 6 for the counts and cost) | `crumbs: address, kind: "{projection}", trail: true, layout: row` |
+| A, head | C8 Document, fields | model: `all \| item $item \| items \| show name, state, entered, first, latest, last, sessions n, runs n, cost \| as document` (gap 6 for the counts and cost) | `crumbs: address, kind: "{materialization}", trail: true, layout: row` |
 | B, its states | C5 Spans | preset `item-state-timeline` (built: `item $item \| items \| spans`) | `size: l`, `fit: true`, `label_at: inside`, `range: spans` |
 | C, related | C1 Table | model: `all \| item $item \| items \| relations \| as table` (built) | columns relation, other (`link to item`, `text: "{name}"`), state; `size: s`; `says: "Waiting on {waiting on}."` (built) |
 | D, work log | C7 Log | model: `all \| item $item \| items \| with runs \| with sessions \| events \| where via = $show \| as log` (gaps 1, 2, 3, 4) | `changes: true, page: 50, filter: [query], open: {session: transcript, run: log}` (gap 5), `live: true`; `variables: show: {values: {sql: "select 'itself' union all select 'sessions' union all select 'runs'"}, default: all}` (gap 7) |
@@ -135,21 +135,21 @@ Each is ordinary reviewed code; none is a new component (D's inline transcript i
 where it was recorded, read by its item's key through the record's index, never copied into the Task and never
 read by scanning the record.
 
-1. **`follow` by a relation's inverse name.** Today `follow FIELD` follows only a relation the projection declares
+1. **`follow` by a relation's inverse name.** Today `follow FIELD` follows only a relation the materialization declares
    itself. A Task declares none, so `follow sessions` (Session's `task`, from the other side) is refused. *Kept:*
    the item index already keeps every link both ways, one row per link, indexed by the item and by the id it names
    (SPEC, *Relations*). The inverse is one indexed lookup, with no new column.
 2. **An expand step `with REL, ...`:** the rows kept, and the items each row's relation `REL` names (or its inverse)
-   added, one hop, rows of projections without `REL` left as they are. The merged rows carry `via` (`itself`, or
+   added, one hop, rows of materializations without `REL` left as they are. The merged rows carry `via` (`itself`, or
    the relation they came by). It is `follow` that keeps where it came from, so one log reads an item and what is
    related to it. At most 200 items in all; past that it is cut, and the log's `read` line says so. *Kept:* one
    `item_links` lookup per row, as in 1.
-3. **`ergostat.run` declares `item` a relation** (to any projection, inverse `runs`), so an item's runs are one
+3. **`ergostat.run` declares `item` a relation** (to any materialization, inverse `runs`), so an item's runs are one
    lookup. *Kept:* the index already derives a run's object from its `agent.started` as it arrives. Its link row is
    written with it. When the index drops a block's runs past its newest 200 (`runitems.KEPT`), the link rows are
    kept (one small row a run, pruned with the record), so an old item's runs are still found, and each run's two
    events are read by its id while the record keeps them (as its page reads them today). This also means
-   `follow`/`with` reads a relation naming several projections (today `follow` refuses one).
+   `follow`/`with` reads a relation naming several materializations (today `follow` refuses one).
 4. **Several items' events as one history:** `events` after more than one item answers each item's history (its
    events with each one's move and field changes, as one item's does today) merged by time, a page at a time, with
    `via` on each row. Today several items answer the plain event query, without `changes`. *Kept:* each item's
@@ -168,7 +168,7 @@ read by scanning the record.
 
 ## What is reused
 
-- `relations:` as SPEC already defines them (field, `projection`, `inverse`), and `item_links`, both ways.
+- `relations:` as SPEC already defines them (field, `materialization`, `inverse`), and `item_links`, both ways.
 - `follow` (approved 2026-11-29), extended. One item's history (C7 `changes: true`) and `item $item | items | spans`,
   `relations`, `compare`, `placed`, `numbers`, `fields`, as the item page has them.
 - The Transcript's drawing (C18) and its turn margin. The session's own page as it is.
@@ -189,9 +189,9 @@ read by scanning the record.
 
 ## What was built
 
-- Gap 1: `follow` by a relation's inverse name, and through a relation naming several projections (or any).
+- Gap 1: `follow` by a relation's inverse name, and through a relation naming several materializations (or any).
 - Gap 2: `with REL, ...`, each row's `via` and `from`, at most 200 items in all (cut, and said).
-- Gap 3: `ergostat.run`'s `item`, a relation to any projection; `run_links` in the item index (layout 19 to 20).
+- Gap 3: `ergostat.run`'s `item`, a relation to any materialization; `run_links` in the item index (layout 19 to 20).
 - Gap 4: several items' events as one history (the log's profile `work`), paged; `where via = X` asked before reading.
 - Gap 5: C7 `open` and `order`; a session one row (turns, tokens, cost, how long, state), a run one row (block,
   rung, outcome, took, cost, its last line); a run opens to its `log` reading, Story 3's gap 7 (built there, reused
@@ -218,6 +218,6 @@ is the dashboard's top row (a select), and a task with no name says its id as it
 4. **Should `ergostat.run` name its item as a relation for every block, and keep those links past the 200-run
    cap?** *Recommend yes*: it is ergostat's own bookkeeping about runs, not a unit of work, and without it an old
    item's runs vanish from its log.
-5. **Does every item page lead with the work log, or only where a projection declares relations?** *Recommend
+5. **Does every item page lead with the work log, or only where a materialization declares relations?** *Recommend
    every item page* (the `current` design's `item`). With no relations it is the item's own events, as History is
    now, only moved up under the summary.

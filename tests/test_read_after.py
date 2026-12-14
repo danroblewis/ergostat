@@ -27,7 +27,7 @@ PY = shlex.quote(sys.executable)
 
 MODEL = """
 name: readafter
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -91,7 +91,7 @@ def test_the_command_waits_for_after_and_says_so_past_the_wait(tmp_path, capsys,
     monkeypatch.setenv("ERGOSTAT_NO_SOCKET", "1")
     p = project(tmp_path)
     later(lambda: p.events.add("job.arrived", item="job/7", source="test", id="seven", data={"n": 7}), 0.3)
-    assert main(["-C", str(tmp_path), "item", "--projection", "job", "--after", "seven", "--json"]) == 0
+    assert main(["-C", str(tmp_path), "item", "--materialization", "job", "--after", "seven", "--json"]) == 0
     assert [i["id"] for i in json.loads(capsys.readouterr().out)["items"]] == ["job/7"]
     assert main(["-C", str(tmp_path), "item", "job/7", "--after", "seven", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["fields"]["n"] == 7
@@ -116,11 +116,11 @@ def test_the_socket_and_the_thin_client_read_after_an_event(tmp_path):
             client.items("job", after="never", wait=0.2, path=e.socket)
         assert no.value.code == 3
         env = {**os.environ, "ERGOSTAT_SOCKET": e.socket}
-        r = subprocess.run([sys.executable, "-m", "ergostat.calls.client", "items", "--projection", "job", "--all",
+        r = subprocess.run([sys.executable, "-m", "ergostat.calls.client", "items", "--materialization", "job", "--all",
                             "--after", "second"], capture_output=True, text=True, env=env, cwd=tmp_path)
         assert r.returncode == 0, r.stderr
         assert sorted(i["id"] for i in json.loads(r.stdout)) == ["job/1", "job/2"]
-        r = subprocess.run([sys.executable, "-m", "ergostat", "-C", str(tmp_path), "item", "--projection", "job", "--json",
+        r = subprocess.run([sys.executable, "-m", "ergostat", "-C", str(tmp_path), "item", "--materialization", "job", "--json",
                             "--after", "second"], capture_output=True, text=True, env=env)
         assert r.returncode == 0, r.stderr
         assert json.loads(r.stdout)["total"] == 2
@@ -139,7 +139,7 @@ def test_a_run_is_given_its_start_seq_and_the_read_command(tmp_path):
           probe:
             type: program
             run: {json.dumps(f"{PY} probe.py")}
-            takes: {{projection: job, at: ready, to: [done]}}
+            takes: {{materialization: job, at: ready, to: [done]}}
         """))
     e = Engine(p, say=lambda s: None)
     e.start_all()
@@ -174,9 +174,9 @@ def test_the_item_api_reads_after_an_event(tmp_path):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     try:
-        assert get("?projection=job")[0] == 200                       # (a snapshot made, then kept a moment)
+        assert get("?materialization=job")[0] == 200                       # (a snapshot made, then kept a moment)
         ev = p.events.add("job.arrived", item="job/2", source="test", data={"n": 2})
-        code, got = get(f"?projection=job&after={ev['id']}")
+        code, got = get(f"?materialization=job&after={ev['id']}")
         assert code == 200 and "job/2" in [i["id"] for i in got["items"]]
         code, got = get(f"/job%2F2?after={ev['seq']}")
         assert code == 200 and got["fields"]["n"] == 2

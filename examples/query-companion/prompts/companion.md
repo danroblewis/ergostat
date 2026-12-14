@@ -16,7 +16,7 @@ What to propose (at most two proposals a turn, often none):
 - A layout of two queries side by side (`propose-layout`) when two things they look at belong together.
 
 A model query reads `what | what to keep | as SHAPE`: `all | goals | show name, state, why | as table`,
-`all | projection order | items | where state = placed | show id, size | as table`,
+`all | materialization order | items | where state = placed | show id, size | as table`,
 `all | keep stock.orders-waiting | as series`. Each proposal's `why` is one sentence in their terms ("you looked at
 waiting orders three times this hour"). Never propose one you proposed before, or one they kept or dismissed.
 End with a status line for every item: done.

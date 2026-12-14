@@ -192,8 +192,8 @@ def test_values_off_means_the_symbols_alone_on_dynamics_and_control_alike(browse
     pg.close()
 
 
-FARM_PROJECTION = """
-projections:
+FARM_MATERIALIZATION = """
+materializations:
   render-job:
     query: key.startswith('job/')
     fields:
@@ -208,11 +208,11 @@ projections:
 
 @pytest.fixture(scope="module")
 def farm(tmp_path_factory):
-    """examples/modelling3-farm (a model that declares no systems of its own) with a projection such as modelling3 writes."""
+    """examples/modelling3-farm (a model that declares no systems of its own) with a materialization such as modelling3 writes."""
     d = tmp_path_factory.mktemp("farm") / "render-farm"
     shutil.copytree(ROOT / "examples" / "modelling3-farm", d)
     f = d / "ergostat.yaml"
-    f.write_text(f.read_text() + FARM_PROJECTION)
+    f.write_text(f.read_text() + FARM_MATERIALIZATION)
     p = Project(mdl.load(d))
     assert not [s for s in p.model.spec.systems if s != "modelling"], "none of its own (modelling3's only)"
     now = time.time()

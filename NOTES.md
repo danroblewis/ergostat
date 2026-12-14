@@ -79,7 +79,7 @@ result and into providing the right kind of data to a constraint solver to get a
   page, which one chosen by the rest of the model; never given up.
 - **Ergostat's upkeep is out of the page's reach: a default chosen while the owner was away, to overrule** (2026-12-07,
   the page review, deafc0496; not the owner's decision). A takeaway about ergostat's own upkeep of the model (content
-  upkeep: the modelling goal, its loop) is given the distance of ergostat's own projections (z3page.py UNREACHED), so
+  upkeep: the modelling goal, its loop) is given the distance of ergostat's own materializations (z3page.py UNREACHED), so
   no rule asks for it: "off shown first" no longer holds the whole `$system | as control` drawing, with the modelling
   box, on $system's first screen for the stuck modelling goal, and `drop internal | as control` is chosen. The open
   question is the owner's: whether a system's page includes ergostat's own upkeep at all (the default design's query,
@@ -136,7 +136,7 @@ a disturbance is added to the model.
   after, and its edit. The owner accepts or dismisses it; nothing estimated changes the model by
   itself (2026-11-16).
 - **Auto-approving modelling changes** (2026-11-29, the owner's decision: "an option to just auto-approve modeling
-  changes"). With the modelling template's `accept: auto` (or `accept: {structure: auto}`), a projection or a chain
+  changes"). With the modelling template's `accept: auto` (or `accept: {structure: auto}`), a materialization or a chain
   modelling drafted from the record is written as soon as the judge passes it and, with the reviewer on, the
   reviewer passed it, even when it was passed on structure alone. A goal suggested on a chain is control: written
   so only under `accept: {control: auto}`, never by plain `accept: auto` (a setpoint is the owner's unless they say
@@ -190,13 +190,13 @@ a disturbance is added to the model.
   auto the block `page-designer` (a program, every 10 minutes; query/pagedesigner.py) also drafts unasked, each down
   the ladder as an asked one and recorded as a question asked by the page designer (`asked_by: page-designer`), never
   the owner's, so nothing that reads the owner's questions (the promoter, the understanding sensors when they exist)
-  mistakes it for their need: **a page where there is none** (a projection's list and item pages, an Inbox entry kind's
+  mistakes it for their need: **a page where there is none** (a materialization's list and item pages, an Inbox entry kind's
   page, a goal's page; once each); **investigations** (each new Inbox entry, and each goal stuck, at most once a day,
   investigated at once, its panels drawn when the owner opens it, saved only by their Save); **questions asked again**
   (the owner's `ergostat.question` items asked alike at one place twice with none kept, and a query an agent ran in
   two recorded sessions, read from the item views, never the record: a new page there). The promoter's moves stay
   proposals. **Saving**: under `accept: all` a drafted page is written at the level that fits (every item of its
-  projection, every entry of its kind, a new page for a question), recorded by policy (accept: all) and taken back by
+  materialization, every entry of its kind, a new page for a question), recorded by policy (accept: all) and taken back by
   the page's Revert; otherwise it waits as a proposal in the Inbox; a page already saved there is never replaced
   unasked (proposed, or under all saved beside it as a new page naming it). **Spend**: at most `pages-daily` (10)
   drafts a day, and only while more than a fifth of `ai-daily` is left once a call's reservation is taken (as the
@@ -206,7 +206,7 @@ a disturbance is added to the model.
   docs/research/user-understanding-metrics.md; "never time on page"; nothing acts on them yet). Off unless the model
   turns it on (invariant 12): modelling's `record-use: true` (aws-sim's example has it). The page then records each page
   shown and each query run on the Query page (and each `!!make` line) as events (`ergostat.page.viewed`,
-  `ergostat.query.ran`), folded into the built-in projections `ergostat.visit` (a visit's pages, Smith's lostness, its
+  `ergostat.query.ran`), folded into the built-in materializations `ergostat.visit` (a visit's pages, Smith's lostness, its
   rephrase chains) and `ergostat.ask` (one question by its signature, however written: new, repeated, findability,
   answered by a dashboard saved or a goal made with it, still-asked); a query an agent ran in a followed session is an
   ask too. Three auxiliaries of modelling read them, each exogenous (the owner's own asking), no goal on any: S1
@@ -229,21 +229,21 @@ a disturbance is added to the model.
   per-part overrides only for an owner who wants them.
 - **Four model-language forms, approved** (2026-12-06, the owner, of the modelling insight hunt's additions:
   "Model-language additions, yes sure"; docs/proposals/inferred-dynamics-forms.md §2 and §4, the hunt's §5 step 6).
-  (1) **A gauge quantity as a sensor**: `events: {source, type}` reads a field of raw events no projection takes,
+  (1) **A gauge quantity as a sensor**: `events: {source, type}` reads a field of raw events no materialization takes,
   `value: PATH` on a stock (a gauge's newest reading), `sum: PATH` or a count per hour on a flow (SPEC §6, *A field of
   raw events*). (2) **Two loops on one controller**: each loop a block and a goal of its own, one agent filling them
   (invariant 3). (3) **A cascade's outer loop drafted and written**: judged on the setpoint it hands on, held out, as
   an inner loop is on its valves; before, always the owner's to write. (4) **No setpoint gate**: a loop whose records
   say no setpoint is written at the median level it kept, `assumed:` on its goal, and asked in the Inbox (keep it, or
   say the level; SPEC §8, *An assumed setpoint*). Measured on the bench's 31 true loops (7 dyngen cases x 3 seeds and
-  the farm, oracle projections, 6 passes): written 13 to 22, false loops 3 to 3.
+  the farm, oracle materializations, 6 passes): written 13 to 22, false loops 3 to 3.
 - **One modelling3, from the insight hunt's build order** (2026-12-06, steps 1 to 7 of the hunt's report §5, with round
-  13A, on main as one pipeline): projections extracted from identifier values (not searched); controllers scored as
+  13A, on main as one pipeline): materializations extracted from identifier values (not searched); controllers scored as
   "when does it act" plus "how much" on uncensored decisions; per-object loop shapes (a convergence, a scaler law, a
   reaction) drafted in the same pass and judged by being found again on the record held out; every loop a claim with
   a closure test and a timing null; AI labelling of the programs' candidates, off unless the use turns it on. Measured
   by the instrument's per-part grades (precision beside recall, three seeds and more, decoy streams, held-out records
-  never tuned on). Not decided: how an inferred projection may declare its end states (a declared `finished:` fails
+  never tuned on). Not decided: how an inferred materialization may declare its end states (a declared `finished:` fails
   check's `wait-unexplained`), and the per-object forms in docs/proposals/per-object-loops.md.
 
 ## Goals
@@ -257,8 +257,8 @@ a disturbance is added to the model.
   their names (`loop.off`, `loop.holding`: the record's); a crossing reads *missed* and *met*.
 - **What a goal keeps** is said `keeps X ≤ 20`, `keeps X at 0` for a count (a part that cannot go below 0), never
   `holds: X`; its charts shade where it should be.
-- **A stock is projection-backed or measured from outside.** Projection-backed: its sensor counts a projection's
-  items, the projection its unit (a SQL query over the item views). Measured from outside: a program, PromQL, a
+- **A stock is materialization-backed or measured from outside.** Materialization-backed: its sensor counts a materialization's
+  items, the materialization its unit (a SQL query over the item views). Measured from outside: a program, PromQL, a
   builtin measure or a person reads it, unmodelled. Both are stocks; neither is an auxiliary.
 - **A goal is made from a query** (2026-11-30, the owner's decision on the Query page: "Make a goal from this"; an
   alert or a monitor, in ergostat's words, is a goal: a setpoint on what a sensor reads). The owner gives the
@@ -321,7 +321,7 @@ a disturbance is added to the model.
   role-decomposition.md: "yes, absolutely. It should draft a replacement for AI by itself, and it should shadow").
   Modelling drafts a cheaper candidate for an AI role on its own once the owner turns it on (`ladder: draft`, off by
   default: invariant 12; on in examples/aws-sim). A run is compared by what it makes: events by the same result on each
-  item, field by field; actions by name and arguments; a draft (a projection, a model change) agrees when it passes the
+  item, field by field; actions by name and arguments; a draft (a materialization, a model change) agrees when it passes the
   same checks as well. ergostat may add an AI-written Python program as a block, held for the owner's approval first
   (`drafted-programs: ask`, the default; `accept: all` answers it by policy, recorded and undoable; `owner` keeps it
   the owner's whatever `accept` says). `accept: all` may write a split into several blocks (the parts shadow first).
@@ -365,16 +365,16 @@ a disturbance is added to the model.
 ## Records
 
 - **Event**: something that happened. Append-only, never edited.
-- **Projection** (2026-11-26, the owner's decision; was "kind of item"): a way of looking at a set of events, declared
-  under `projections:`. It folds the events whose ids it matches into its own table of the SQLite cache, kept up to
-  date as events come in; people and dashboards query those tables. Several projections may look at the same events.
-  Never "kind" for a projection.
-- **Item**: one id's row of a projection: the fold of that id's events (a projection's items). An event's `item` field
+- **Materialization** (2026-11-26, the owner's decision; was "kind of item"): a way of looking at a set of events, declared
+  under `materializations:`. It folds the events whose ids it matches into its own table of the SQLite cache, kept up to
+  date as events come in; people and dashboards query those tables. Several materializations may look at the same events.
+  Never "kind" for a materialization.
+- **Item**: one id's row of a materialization: the fold of that id's events (a materialization's items). An event's `item` field
   (a printed line may say `key`, the same) is the id it is about.
 - **Handlers** (2026-11-27, the owner's design): each value an expression (`add(1)`, `data.reason`, `set('done')`)
-  of built-in fold functions and the model's own Python `functions:`. Events are facts; the reading is the projection.
-- **The projection workbench's syntax** (2026-11-27, the owner's design, `docs/roadmap/projection-workbench.md`): a
-  projection is `query:` (which events), `key:` (the object each belongs to; `each(...)` for several), `fields:` (what
+  of built-in fold functions and the model's own Python `functions:`. Events are facts; the reading is the materialization.
+- **The materialization workbench's syntax** (2026-11-27, the owner's design, `docs/roadmap/materialization-workbench.md`): a
+  materialization is `query:` (which events), `key:` (the object each belongs to; `each(...)` for several), `fields:` (what
   an object is: each field's type and fold) and `events:` (kinds of event named by the person, each a `when:` and the
   fields it tells); events no kind takes are the remainder, shown, never dropped. The fold is by event time when `time:` names it. `match:`,
   `states:` (now the `one of` field `state`) and `otherwise:` are gone; Save dates the parts that changed.
@@ -394,7 +394,7 @@ a disturbance is added to the model.
   at most 30 labels of 256 characters, finite values, a rate and a live-series cap per sensor, a fault past the cap,
   every refusal said).
 - **Two data sources: `promql` and `sql`** (2026-11-25, the owner's decision). ergostat has exactly two: `promql`, every
-  metric, recorded in VictoriaMetrics, and `sql`, all item data, projected into SQLite (the item views). "All things
+  metric, recorded in VictoriaMetrics, and `sql`, all item data, materialized into SQLite (the item views). "All things
   that are not external systems are stored in promql or sql." The built-in shortcuts (item fields, item moves, items
   per state, events, metric series, a frequency response) are query generators, syntactic sugar in YAML and on the
   dashboard: each writes a PromQL or SQL query and asks it, and the answer shows what it asked. "They are query
@@ -451,7 +451,7 @@ a disturbance is added to the model.
   The design below is the builder's and the coordinator's, **pending the owner's review**). It is a loop of the
   modelling template, on with `pages: ask` (off by default). **The work is questions**: a Draft with AI question in
   the dashboard editor, or an Investigate with AI click on an Inbox entry's or a goal's page (only when clicked), each
-  an item of the built-in projection `ergostat.question` (asked, drafted, kept or dropped: its words, where it was
+  an item of the built-in materialization `ergostat.question` (asked, drafted, kept or dropped: its words, where it was
   asked, the rung that answered, its drafts, regenerations and cost, and the level it was kept at). Stocks
   `questions-open` and `pages-proposed`; flows `questions-asked`, `pages-drafted` (the valve), `pages-kept`,
   `pages-dropped`. **One role, "answer a question with a page"**: the valve proposes a page and never writes the model;
@@ -472,12 +472,12 @@ a disturbance is added to the model.
   `page-promoter` (a program, hourly) proposes a page kept for one item, at a place asked again twice since (answered
   from it, or kept there again), for every such page, as a display change made by it, judged, then the owner's to
   accept in the Inbox ("Make the page kept for “…” the page for every goal"): a rule from then on. The model has
-  that level for a goal, an agent, a declared projection's items and, since 2026-11-30 (the coordinator's gap, **pending
+  that level for a goal, an agent, a declared materialization's items and, since 2026-11-30 (the coordinator's gap, **pending
   the owner's review**), an Inbox entry's kind: **every item of a kind** (SPEC §4f), a save level between this item
-  only and every item of its projection for any projection whose items' keys lead with a kind (`change/KEY`), kept by
-  the kind (`pages: ergostat.inbox: kinds: change:`, a declared projection's `dashboards: kinds:`) and drawn under the
+  only and every item of its materialization for any materialization whose items' keys lead with a kind (`change/KEY`), kept by
+  the kind (`pages: ergostat.inbox: kinds: change:`, a declared materialization's `dashboards: kinds:`) and drawn under the
   item's own; the promoter proposes it for an entry's page ("Make this the page for every change entry?"). A built-in
-  projection's own `show:` (*Save for every entry*) was refused by the server and drawn nowhere; it is kept under
+  materialization's own `show:` (*Save for every entry*) was refused by the server and drawn nowhere; it is kept under
   `pages: ergostat.inbox: show:` now and drawn. A
   place where a rule answers every question is retired (the QUERYING.md cookbook's query says so). The AI rung, `page-drafter`, drafts two to eight panels of the kinds that exist, each run
   and checked as the query drafter checks one (one that fails is retried, then dropped), with the page's words
@@ -486,15 +486,15 @@ a disturbance is added to the model.
   in the browser to step back through. **The query drafter is a block of the template now** (`query-drafter`, with
   `ai: true`): its engine is ergostat/query/drafter.py as before, its brief the template's `query-drafter.md`, its model
   and cap its block's. ergostat/query/pagedrafter.py, lib/draftPage.ts.
-- **A projection edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
-  projection's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
+- **A materialization edited draws the draft's states** (2026-11-29, the owner: "the draft's states"). While a
+  materialization's definition is edited, its page's model queries about it are asked of the draft as tried (`draft: ID`
   beside the query, bound): its graph of states and its states over time draw the draft's states and moves.
 - **Three model query extensions** (2026-11-29, the owner's approval: *"if you want me to approve model query
   extensions, then yes"*; docs/bible/proposals/model-query.md section 12): `follow FIELD` (to the items a relation the
-  projection declares names, never any field) and `field PATH` (a list or map field as rows); **steps** in the model
-  (a projection's `steps:`, or a `processes:` entry for one the model does not define: which states make up each step
+  materialization declares names, never any field) and `field PATH` (a list or map field as rows); **steps** in the model
+  (a materialization's `steps:`, or a `processes:` entry for one the model does not define: which states make up each step
   and who fills it), read as a `step` column and by the value stream, so a design never types the step words; and a
-  projection's own readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals`).
+  materialization's own readings (`objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals`).
 - **One level for a chart** (2026-11-30, D9: decided by Claude for the coordinator, **pending the owner's review**):
   the `query` panel is folded into the components. A panel is a query, a kind and options; changing the kind keeps
   the query and draws it again. The chart families are kinds of their own (`xy`, `frequency`, `distribution`,
@@ -539,7 +539,7 @@ a disturbance is added to the model.
   give names to a query ... if a model query is looked at longer than some time, an AI agent proposes a name for it ...
   we treat named + saved queries as dashboards, put them on the navbar, limit to the best 4 or 5"; it supersedes
   2026-11-30's "no saved queries"). Built as a prototype ahead of approval; the owner decides. A query is an object,
-  `ergostat.query/SIGNATURE` (built-in projection; the signature is `understanding.signature`, the same question
+  `ergostat.query/SIGNATURE` (built-in materialization; the signature is `understanding.signature`, the same question
   however it is written), folded from `ergostat.query.looked` (the Query page, when an answer has been on screen 20 s:
   a look, and the rest of the time as the owner leaves it), `.named`, `.pinned`, `.removed`, `.saved`, `.dismissed`.
   The nav bar shows the pinned, then the most used (time looked at plus half a minute a look, halved every 3 days since
@@ -582,7 +582,7 @@ a disturbance is added to the model.
   model query; ... panels dynamically adjust their rendering format based on their size; reduce white space, fit more
   information on a page"). The alternative page designs v1 to v5 and the header's Design select are removed; the
   default pages (`current`) are model-query panels but one SQL panel the model query cannot say yet (the Overview's
-  *No projection yet*). Each panel draws itself whole, narrow or tiny by its measured width (Design Bible 5.7), and
+  *No materialization yet*). Each panel draws itself whole, narrow or tiny by its measured width (Design Bible 5.7), and
   the page is tightened to a textbook's density. docs/proposals/model-query-interface.md has the inventory.
 
 ## Design stance
@@ -595,7 +595,7 @@ a disturbance is added to the model.
   them itself"; and "it should see other metrics too"). `use: modelling` with `discover: true` (off by default) runs
   sdlab's kalman_lna, vendored as a program of its own (run with ergostat's interpreter, never imported by ergostat), on
   the stocks' recent readings and a few metric series no part of the model reads, when enough new readings have come.
-  What it finds is **inferred** and stays an item of the built-in projection `ergostat.discovery`, never part of the model: it enters
+  What it finds is **inferred** and stays an item of the built-in materialization `ergostat.discovery`, never part of the model: it enters
   the model only through a change the improver proposes (citing `discovery:ID`), the judge passes and `accept` (or the
   owner) writes, as every change does (invariant 11).
 - **An optional extra for an opt-in feature, never imported by the core** (2026-12-01, the owner: "it shouldn't install
@@ -637,6 +637,6 @@ a disturbance is added to the model.
   pipeline `pacing: auto`. aws-sim with modelling3 (`accept: all`, AI off), 3 runs each side at once, 25 minutes, on the
   host: CPU 997, 1000, 993 s (clock) against 934, 962, 925 s; block runs 425, 409, 413 an hour against 220, 241,
   220 (the candidate finder 241 to 42); the unexplained share at 10, 15, 25 minutes the same within a point, as the
-  projections written (10 to 11 each side). A first try (a crossing re-armed 10 minutes after, `rises-by: 100`) was
+  materializations written (10 to 11 each side). A first try (a crossing re-armed 10 minutes after, `rises-by: 100`) was
   slower to draft (the share 0.88 against 0.65 for its first 12 minutes): a key finder whose work was not all done
   waited out its heartbeat.

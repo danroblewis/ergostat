@@ -16,11 +16,11 @@ equations are a corner of the same sums (``Normal.corner``) and raising the capa
 Two uses, one engine:
 
 - stage 1 (``Screen``): a cheap model of what modelling2's validator (the expensive check: each variant compiled,
-  folded over the sample and scored on held-out time) says of a candidate projection, from what the key search already
+  folded over the sample and scored on held-out time) says of a candidate materialization, from what the key search already
   knows of it, values only (its objects, events, kinds, states, fields, key, families, links: never a field's name).
   The validator's verdicts are the labels; its prediction is judged before each verdict is folded in (prequential),
   and the check is spared only where the cheap model is sure and has been right (its error share at or under its goal).
-- stage 2 (``numbers/lsqdynamics.py``): stocks and flows fitted from the inferred projections' states over time.
+- stage 2 (``numbers/lsqdynamics.py``): stocks and flows fitted from the inferred materializations' states over time.
 
 Standard library only; deterministic (the one random choice, which screened candidates are checked anyway, is a hash of
 the seed and the candidate)."""

@@ -1,7 +1,7 @@
 template: modelling
 once: true
 internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
-description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes that also groups the projections into systems, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts projections for the events no projection takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, with ladder on a role drafter that drafts a cheaper candidate for each AI role (a rule from its kept runs, or a program the AI tier writes, replayed before it is offered to shadow the role), and ergostat's judge that tests each change and writes what the policy allows.
+description: The model improved as a loop of its own - its fit a stock held by a goal, what check finds held as requests (a stock with no unit is a check finding, not a request), tiers that answer them (the fixer, a program of mechanical fixes that also groups the materializations into systems, then an AI agent when asked), an improver for the fit, with ai on a drafter that drafts materializations for the events no materialization takes, with discover on a structure finder (sdlab's kalman_lna, a program) that infers from the readings what the model lacks as hints for the improver, with ladder on a role drafter that drafts a cheaper candidate for each AI role (a rule from its kept runs, or a program the AI tier writes, replayed before it is offered to shadow the role), and ergostat's judge that tests each change and writes what the policy allows.
 reading: |
   System dynamics: the model's error is a stock (model-error, read by ergostat's built-in measure
   ergostat.model.fit, the Fit page's total), drained as changes are written (model-mended) and moved either way by
@@ -10,16 +10,16 @@ reading: |
   written never shows in it; model-drift is the residual, the error's net change less model-mended, two-way: the
   record moving on, the world drifting from the model, and a better fit that no change explains. It is one flow, not
   drift beside an "unexplained improvement", because nothing measures the two apart. The changes to the model are items of
-  ergostat's built-in projection ergostat.model-change, whoever made them (the improver's propose lines and ergostat's own
+  ergostat's built-in materialization ergostat.model-change, whoever made them (the improver's propose lines and ergostat's own
   finders alike), counted by state as an aging chain: made and checked (pending-changes), under test
   (changes-testing), passed (passed-changes), written (accepted-changes, a running total); a change made against a
   version of the model since changed leaves as superseded, one the judge fails leaves as failed.
-  What check finds (its findings, a projection's chain, the craft notes, the coherence mismatches once there is record) is
+  What check finds (its findings, a materialization's chain, the craft notes, the coherence mismatches once there is record) is
   work for it too: each a request (ergostat.modelling-request), raised by a collector (requests-raised), counted while it
   is not answered (unanswered-requests) and answered when check no longer finds it. A stock with no unit raises none:
   it is a property of the model, a check finding (no-unit) the Dynamics view marks 'unit ?', so requests-handled never
   counts it; the fixer reads it from check when it runs. The tiers answer them, the
-  cheapest first: the rule tier (fixer, a program: units carried along a flow, a projection's chain of stocks and flows drafted from its record, goals suggested on it for the owner, and the projections at the top level grouped into systems by what links them, a relation, a key they share, the same collector: one or two projections, about ten stocks, a system, and a larger family a parent with subsystems) and, when asked (ai: true), the AI tier (modeller, an AI agent given
+  cheapest first: the rule tier (fixer, a program: units carried along a flow, a materialization's chain of stocks and flows drafted from its record, goals suggested on it for the owner, and the materializations at the top level grouped into systems by what links them, a relation, a key they share, the same collector: one or two materializations, about ten stocks, a system, and a larger family a parent with subsystems) and, when asked (ai: true), the AI tier (modeller, an AI agent given
   each request with the model near it and the modelling guides). Both propose ordinary changes; the judge decides.
   Control: two balancing loops that close the long way. The goal model-fits holds model-error at or under `fit`;
   while it is off the improver runs (an AI agent reading the model as a senior modeller would, a program, or a
@@ -31,12 +31,12 @@ reading: |
     With ai: true a reviewer (an AI agent, haiku by default) reads each structural change and redesign the judge passed,
   deliberately disagreeable, and passes it, sends it back to its author with findings, or rejects it; those kinds are
   written, or offered to the owner, only after its pass, and each author's prompt carries its recent verdicts.
-  A third balancing loop, with ai: true: the events the blocks emit that no projection takes (none reads them, none
-  of its kinds takes them, or its key finds nothing; ergostat's own and a projection's published events never count)
+  A third balancing loop, with ai: true: the events the blocks emit that no materialization takes (none reads them, none
+  of its kinds takes them, or its key finds nothing; ergostat's own and a materialization's published events never count)
   are a stock, unexplained-events, read incrementally (only the record's new events each time), held at 0 by the goal
   events-explained. They are grouped by source and type (and by the envelope's shape for a type that tells nothing),
   each group a request; the owner ignores a group in with: ignore-events. While any wait, the drafter (an AI agent
-  following AGENT-GUIDE §3o: events shape, kinds and query, then projection try and review) drafts a projection, or
+  following AGENT-GUIDE §3o: events shape, kinds and query, then materialization try and review) drafts a materialization, or
   the kinds an existing one lacks, and proposes it; the judge passes it only when the events it targets become
   explained and it adds no event with no key, no refusal, contradiction, split or finding; it waits for the owner,
   who may open it in the workbench and edit it first. Written, it takes the events (events-taken).
@@ -45,7 +45,7 @@ reading: |
   at most every discover-every, the structure finder (a program running sdlab's kalman_lna, vendored, with the discover extra) searches
   the stocks' last discover-points steps, each system's stocks on their own (leaves first, at most discover-most a
   search), with up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures, a stock's outside flow moving
-  with a free series, a persistent drift, a flow held at a limit. Each is an item of the projection ergostat.discovery (found, still-found, gone),
+  with a free series, a persistent drift, a flow held at a limit. Each is an item of the materialization ergostat.discovery (found, still-found, gone),
   inferred: the improver reads the standing ones in its input and may cite one (discovery:ID), and what it proposes
   is judged like any change; nothing the finder finds is written of itself.
   With record-use: true (off by default), the page records its use (the pages the owner opens, the queries they run,
@@ -64,7 +64,7 @@ example: |
       with:
         fit: 0.05                     # the model's replay may be off by a scaled error of at most 0.05
         ai: true                      # the AI tier answers what the rule tier cannot (haiku by default; it costs),
-                                      # and the drafter drafts projections for the events no projection takes
+                                      # and the drafter drafts materializations for the events no materialization takes
         ai-daily: 10                  # the one daily cap for all of modelling's AI (the modeller, the drafter,
                                       # the reviewer, the redesigner and its architecture review): $10 by default
         # model: sonnet               # the one model for all of modelling's AI (haiku by default; the daily
@@ -76,7 +76,7 @@ example: |
           description: auto           # so is a description, a unit and an equation; the structure waits for the owner
           unit: auto
           equation: auto
-        # accept: auto                # or: write every change the judge and reviewer pass, the projections and
+        # accept: auto                # or: write every change the judge and reviewer pass, the materializations and
         #                             # chains modelling drafts too, except removals and rewires (and goals:
         #                             # those only with accept: {control: auto})
 params:
@@ -136,7 +136,7 @@ params:
     default: 10
     min: 0
     max: 1000
-    description: "the one daily cap for all of modelling's AI, in dollars a day (0 to 1000; 10 by default): the modeller, the drafter, the reviewer, the redesigner and its architecture review all spend from it, and none of their calls starts past it. It is a safety ceiling, not an allowance to use up: modelling's AI runs only when there is work for it (open requests the rule tier cannot answer, events no projection takes, changes waiting for a review, a system due for redesign, the once-a-day architecture review), never because money is left. A call starts only when its reservation (the most its prompt and longest answer could cost; the drafter's, draft-budget) fits in what is left of ai-daily today; while the reviewer is on, a quarter of ai-daily is kept for it, so the others stop at three quarters. Two optional limits within it: redesign.daily (the redesigner and the reviewer together) and draft-budget (one drafter session). The modeller's and the drafter's calls go one at a time; a call that reports more than its reservation is charged what it reported, so the day can end above ai-daily by that one call's overrun, and none starts after it until the day's spend is back under. A spend ledger that cannot be read means no call"
+    description: "the one daily cap for all of modelling's AI, in dollars a day (0 to 1000; 10 by default): the modeller, the drafter, the reviewer, the redesigner and its architecture review all spend from it, and none of their calls starts past it. It is a safety ceiling, not an allowance to use up: modelling's AI runs only when there is work for it (open requests the rule tier cannot answer, events no materialization takes, changes waiting for a review, a system due for redesign, the once-a-day architecture review), never because money is left. A call starts only when its reservation (the most its prompt and longest answer could cost; the drafter's, draft-budget) fits in what is left of ai-daily today; while the reviewer is on, a quarter of ai-daily is kept for it, so the others stop at three quarters. Two optional limits within it: redesign.daily (the redesigner and the reviewer together) and draft-budget (one drafter session). The modeller's and the drafter's calls go one at a time; a call that reports more than its reservation is charged what it reported, so the day can end above ai-daily by that one call's overrun, and none starts after it until the day's spend is back under. A spend ledger that cannot be read means no call"
   redesign:
     type: map
     means: {"true": {when: auto}, "on": {when: auto}, auto: {when: auto}, ask: {when: ask}, "false": {when: "off"}, "off": {when: "off"}}
@@ -150,7 +150,7 @@ params:
   draft-every:
     type: duration
     default: 10m
-    description: 'the least time between the drafter''s runs while events no projection takes wait (with ai: true)'
+    description: 'the least time between the drafter''s runs while events no materialization takes wait (with ai: true)'
   draft-budget:
     type: number
     default: 0.5
@@ -162,11 +162,11 @@ params:
     default: 4
     min: 1
     max: 16
-    description: the event requests (groups of events no projection takes) given to one drafter session
+    description: the event requests (groups of events no materialization takes) given to one drafter session
   events-every:
     type: duration
     default: 2m
-    description: 'how often the record''s new events are read for what no projection takes (with ai: true)'
+    description: 'how often the record''s new events are read for what no materialization takes (with ai: true)'
   ignore-events:
     type: any
     default: []
@@ -216,17 +216,17 @@ params:
     description: 'the longest before each window its replay starts (the judge''s own default: 6h)'
   accept:
     type: any
-    description: 'who writes a change the judge passed, and what is left for you. accept: auto leaves removals, rewires, renames, redesigns and goals for you; accept: all leaves only actions on the world (a valve''s action held by actions: or a block''s gated classes: actions: {CLASS: allow} or ergostat bypass answers those). Under all, every other decision the Inbox would ask you about modelling''s own model and pages is answered by policy with the option that makes the change, recorded as by policy (accept: all) and kept in the Inbox''s answered history: a model change accepted, a ladder move or return made, a page promoted for every such page, a held request handed back to modelling (its drafted projection accepted when the judge passed it); each tried at most 3 times, then said as a fault, and never past ai-daily. A block''s tripped breaker is reset by policy after a cool-down (a minute, doubled each time), at most 6 times in 24 hours, then left to you (never for a block with actions:). Still yours under all: a person''s report, an advised command, a step test, and a request only you can answer (a fact or a setting only you know). The words: owner, auto, all (every change the judge and the reviewer pass, written at once, removals, rewires, goals and redesigns too; each recorded as by policy, accept: all), or a map of kind (parameter, equation, structure, description, unit, rename, redesign, control) to either. owner (the default for every kind): it waits for you in the Inbox. auto: write every change the judge passes, and the reviewer too when it is on, except removals and rewires; it promotes parameter, equation, structure, description and unit, so the projections and chains modelling drafts from the record are written too (even one passed on structure alone). A rename, a redesign and a goal modelling suggests are written only when named: rename: auto, redesign: auto, control: auto (a goal''s setpoint is yours unless you say so). Always waiting for you, whatever this says: a change that removes a part, one that rewires a chain the model already has (a drafted chain of its own new stocks is not a rewire), and a redesign that changes control. What auto writes is recorded as by policy (accept: KIND: auto), never as yours. A redesign is judged on the record it has, its fit allowed 10% worse'
+    description: 'who writes a change the judge passed, and what is left for you. accept: auto leaves removals, rewires, renames, redesigns and goals for you; accept: all leaves only actions on the world (a valve''s action held by actions: or a block''s gated classes: actions: {CLASS: allow} or ergostat bypass answers those). Under all, every other decision the Inbox would ask you about modelling''s own model and pages is answered by policy with the option that makes the change, recorded as by policy (accept: all) and kept in the Inbox''s answered history: a model change accepted, a ladder move or return made, a page promoted for every such page, a held request handed back to modelling (its drafted materialization accepted when the judge passed it); each tried at most 3 times, then said as a fault, and never past ai-daily. A block''s tripped breaker is reset by policy after a cool-down (a minute, doubled each time), at most 6 times in 24 hours, then left to you (never for a block with actions:). Still yours under all: a person''s report, an advised command, a step test, and a request only you can answer (a fact or a setting only you know). The words: owner, auto, all (every change the judge and the reviewer pass, written at once, removals, rewires, goals and redesigns too; each recorded as by policy, accept: all), or a map of kind (parameter, equation, structure, description, unit, rename, redesign, control) to either. owner (the default for every kind): it waits for you in the Inbox. auto: write every change the judge passes, and the reviewer too when it is on, except removals and rewires; it promotes parameter, equation, structure, description and unit, so the materializations and chains modelling drafts from the record are written too (even one passed on structure alone). A rename, a redesign and a goal modelling suggests are written only when named: rename: auto, redesign: auto, control: auto (a goal''s setpoint is yours unless you say so). Always waiting for you, whatever this says: a change that removes a part, one that rewires a chain the model already has (a drafted chain of its own new stocks is not a rewire), and a redesign that changes control. What auto writes is recorded as by policy (accept: KIND: auto), never as yours. A redesign is judged on the record it has, its fit allowed 10% worse'
   pages:
     default: "off"
     choices: ["off", ask, auto]
     means: {"true": ask, "on": ask, "false": "off", "all": auto}
-    description: 'answering a question with a page (off by default): off (or false), ask (or true, or on), or auto (or all); any other word is an error check says. The work is questions (the built-in projection ergostat.question), each answered by the one role "answer a question with a page", a valve that proposes a page, filled down the ladder: the lowest rung that can answer first. ask: only when you ask on a page ("Draft with AI" in the dashboard editor, "Investigate with AI" on an Inbox entry or a goal, a !!make line). auto: that, and the page designer also works unasked (the block page-designer, every 10 minutes, at most pages-daily drafts a day): a page drafted where there is none (a projection''s item and list pages, an Inbox entry kind''s page, a goal''s page, once each); each new Inbox entry and each goal turning stuck investigated at once, so its panels are there when you open it; and a page drafted for a question asked again at one place (questions asked alike there, queries an agent ran in two sessions). Each is recorded as asked by the page designer, never as yours. Under accept: all a drafted page is saved at the level that fits (every item of its projection, every entry of its kind, a new page for a question), recorded by policy, and Revert takes it back; otherwise it waits as a proposal in the Inbox. A page you saved by hand is never replaced unasked (proposed instead, or under all saved beside it as a new page). Its AI rungs (the page drafter, and the page adapter) need ai: true and spend from ai-daily; unasked, only while more than a fifth of ai-daily is left (skipped and counted when it is tight, never queued)'
+    description: 'answering a question with a page (off by default): off (or false), ask (or true, or on), or auto (or all); any other word is an error check says. The work is questions (the built-in materialization ergostat.question), each answered by the one role "answer a question with a page", a valve that proposes a page, filled down the ladder: the lowest rung that can answer first. ask: only when you ask on a page ("Draft with AI" in the dashboard editor, "Investigate with AI" on an Inbox entry or a goal, a !!make line). auto: that, and the page designer also works unasked (the block page-designer, every 10 minutes, at most pages-daily drafts a day): a page drafted where there is none (a materialization''s item and list pages, an Inbox entry kind''s page, a goal''s page, once each); each new Inbox entry and each goal turning stuck investigated at once, so its panels are there when you open it; and a page drafted for a question asked again at one place (questions asked alike there, queries an agent ran in two sessions). Each is recorded as asked by the page designer, never as yours. Under accept: all a drafted page is saved at the level that fits (every item of its materialization, every entry of its kind, a new page for a question), recorded by policy, and Revert takes it back; otherwise it waits as a proposal in the Inbox. A page you saved by hand is never replaced unasked (proposed instead, or under all saved beside it as a new page). Its AI rungs (the page drafter, and the page adapter) need ai: true and spend from ai-daily; unasked, only while more than a fifth of ai-daily is left (skipped and counted when it is tight, never queued)'
   assistant:
     default: "off"
     choices: ["off", ask]
     means: {"true": ask, "on": ask, "false": "off"}
-    description: 'the Query page''s assistant (off by default): off (or false), or ask (or true, or on). The work is asks (the built-in projection ergostat.query-ask): what you say to it on the Query page, with the page as it is (its query, each section it shows and what each answers). The one role "answer on the Query page" is filled down the ladder: the program page-answers reads the asks it can with no AI (set goal NAME to <= 5, set parameter NAME to 3, set block NAME''s PARAMETER to 2, make PROJECTION.FIELD a number, show it as table, what is on this page); with ai: true, the AI agent page-assistant answers anything else, and a change it asks for is said in the program''s words. A change is previewed before anything is written, exactly from the record where it can (a goal''s setpoint on its own readings: how often it would have been off; a field''s type, its objects folded again), and simulated with the model where it cannot (the loops running ahead before and after, the same start and draws, in scenarios: arrivals three times, an outage, a cost spike, with how far today''s model can be trusted beside it); then proposed as a model change, for the judge and then you in the Inbox (or the accept policy). Asked only, never on its own; its AI rung spends from ai-daily'
+    description: 'the Query page''s assistant (off by default): off (or false), or ask (or true, or on). The work is asks (the built-in materialization ergostat.query-ask): what you say to it on the Query page, with the page as it is (its query, each section it shows and what each answers). The one role "answer on the Query page" is filled down the ladder: the program page-answers reads the asks it can with no AI (set goal NAME to <= 5, set parameter NAME to 3, set block NAME''s PARAMETER to 2, make MATERIALIZATION.FIELD a number, show it as table, what is on this page); with ai: true, the AI agent page-assistant answers anything else, and a change it asks for is said in the program''s words. A change is previewed before anything is written, exactly from the record where it can (a goal''s setpoint on its own readings: how often it would have been off; a field''s type, its objects folded again), and simulated with the model where it cannot (the loops running ahead before and after, the same start and draws, in scenarios: arrivals three times, an outage, a cost spike, with how far today''s model can be trusted beside it); then proposed as a model change, for the judge and then you in the Inbox (or the accept policy). Asked only, never on its own; its AI rung spends from ai-daily'
   pages-daily:
     type: integer
     default: 10
@@ -239,11 +239,11 @@ params:
   record-use:
     type: bool
     default: false
-    description: "recording the owner's use of the page (off by default), so the page designer's sensors of understanding can say whether its pages answer at a glance (docs/research/user-understanding-metrics.md; never time on a page). On, the page records each page shown and each query run on the Query page (and each !!make line) as events in the project's own record (ergostat.page.viewed, ergostat.query.ran), folded into the built-in projections ergostat.visit (each visit: its pages, its queries, its rephrase chains) and ergostat.ask (each question, the same however it was written: when and how often asked, by the owner or by an agent in a session the project follows, and whether a page answers it). Its readings: asked-again, unresolved-chains and asked-of-agents. Nothing acts on them: they are shown, for you and the page designer to read. Off again, nothing more is recorded"
+    description: "recording the owner's use of the page (off by default), so the page designer's sensors of understanding can say whether its pages answer at a glance (docs/research/user-understanding-metrics.md; never time on a page). On, the page records each page shown and each query run on the Query page (and each !!make line) as events in the project's own record (ergostat.page.viewed, ergostat.query.ran), folded into the built-in materializations ergostat.visit (each visit: its pages, its queries, its rephrase chains) and ergostat.ask (each question, the same however it was written: when and how often asked, by the owner or by an agent in a session the project follows, and whether a page answers it). Its readings: asked-again, unresolved-chains and asked-of-agents. Nothing acts on them: they are shown, for you and the page designer to read. Off again, nothing more is recorded"
   discover:
     type: bool
     default: false
-    description: "structure discovery (off by default): the structure finder, a program (sdlab's kalman_lna, vendored, run with ergostat's own interpreter; it needs the optional extra: uv tool install 'ergostat[discover]', numpy, scipy and numba, never installed at runtime, and without it does not run and check says so; no AI, no money), searches the model's own stocks' readings and up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures between two that are, a stock's outside flow moving with a free series, a persistent unexplained drift, a flow held at a limit (connections in use held at a pool's size while latency rises). Each is an item of the projection ergostat.discovery, inferred, a hint for the improver (its input's discovery), never part of the model until a change built on it is judged and accepted. It runs when there are discover-after new readings since its last search, at most every discover-every"
+    description: "structure discovery (off by default): the structure finder, a program (sdlab's kalman_lna, vendored, run with ergostat's own interpreter; it needs the optional extra: uv tool install 'ergostat[discover]', numpy, scipy and numba, never installed at runtime, and without it does not run and check says so; no AI, no money), searches the model's own stocks' readings and up to discover-free free series (metric series no part of the model reads) for what the model lacks: a flow between two stocks, a stock nobody measures between two that are, a stock's outside flow moving with a free series, a persistent unexplained drift, a flow held at a limit (connections in use held at a pool's size while latency rises). Each is an item of the materialization ergostat.discovery, inferred, a hint for the improver (its input's discovery), never part of the model until a change built on it is judged and accepted. It runs when there are discover-after new readings since its last search, at most every discover-every"
   discover-every:
     type: duration
     default: 1h
@@ -303,48 +303,48 @@ stocks:
     unit: changes
     description: changes to the model made and checked, waiting for the judge
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       state: checked
       every: ${count-every}
   changes-testing:
     unit: changes
     description: changes being replayed on the record that comes after them
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       state: testing
       every: ${count-every}
   passed-changes:
     unit: changes
     description: passed by the judge, waiting to be written (by the owner, for a change to the structure)
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       state: passed
       every: ${count-every}
   unanswered-requests:
     unit: requests
     description: what check finds that modelling is still working on (open, or with a change waiting); one held for the owner or more record leaves the count, so requests-handled can be met
     sensor:
-      projection: ergostat.modelling-request
+      materialization: ergostat.modelling-request
       state: [open, proposed]
       where: {source: [check, craft, coherence, fit, chain, redesign, architecture]}   # (the events' requests: unexplained-events)
       every: ${count-every}
   unexplained-events:
     if: ${ai}
     unit: events
-    description: events in the record no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    description: events in the record no materialization takes (ergostat's own, a materialization's published ones and the ignored left out)
     items:                            # its groups, by source and type: the sensor sums their counts
-      projection: ergostat.unexplained
+      materialization: ergostat.unexplained
       state: [unexplained, judging, reviewing, sent-back, waiting, held]
     sensor:
       run: ${lib} modelling events
       every: ${events-every}
-      description: the record's new events, read for what no projection takes
+      description: the record's new events, read for what no materialization takes
   answered-requests:
     unit: requests
     description: requests answered, check no longer finding them
     cumulative: true
     sensor:
-      projection: ergostat.modelling-request
+      materialization: ergostat.modelling-request
       state: answered
       every: ${count-every}
   accepted-changes:
@@ -352,7 +352,7 @@ stocks:
     description: changes accepted and written into the model
     cumulative: true
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       state: accepted
       every: ${count-every}
   questions-open:
@@ -360,7 +360,7 @@ stocks:
     unit: questions
     description: questions asked for a page that no page answers yet (asked, not drafted)
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       state: asked
       every: ${count-every}
   pages-proposed:
@@ -368,7 +368,7 @@ stocks:
     unit: pages
     description: pages proposed for a question and shown unsaved, waiting for the owner to keep or drop them
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       state: drafted
       every: ${count-every}
   asks-open:
@@ -376,7 +376,7 @@ stocks:
     unit: asks
     description: things asked of the Query page's assistant that it has not answered yet
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       state: asked
       every: ${count-every}
   changes-asked-waiting:
@@ -384,7 +384,7 @@ stocks:
     unit: changes
     description: changes asked for on the Query page, previewed and proposed, waiting for the judge and then for you (or the accept policy)
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       state: previewed
       every: ${count-every}
   new-readings:
@@ -402,7 +402,7 @@ auxiliaries:                          # the readings of "answer a question with 
     description: the share of the questions asked for a page that a rule or a program answered, with no AI (rising is the ladder working)
     driven-by: [+flow.pages-served, +flow.pages-found]
     sensor:
-      query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN value IN ('rule', 'program') THEN 1.0 ELSE 0.0 END), 0) FROM item_fields WHERE projection = 'ergostat.question' AND field = 'rung'"}
+      query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN value IN ('rule', 'program') THEN 1.0 ELSE 0.0 END), 0) FROM item_fields WHERE materialization = 'ergostat.question' AND field = 'rung'"}
       every: ${count-every}
   cost-per-question:
     if: ${pages} != off
@@ -410,7 +410,7 @@ auxiliaries:                          # the readings of "answer a question with 
     description: what answering a question with a page cost, on average (its drafts and regenerations)
     driven-by: +flow.pages-found
     sensor:
-      query: {source: sql, sql: "SELECT coalesce(avg(value), 0) FROM item_fields WHERE projection = 'ergostat.question' AND field = 'cost_usd'"}
+      query: {source: sql, sql: "SELECT coalesce(avg(value), 0) FROM item_fields WHERE materialization = 'ergostat.question' AND field = 'cost_usd'"}
       every: ${count-every}
   regenerations-per-kept:
     if: ${pages} != off
@@ -418,7 +418,7 @@ auxiliaries:                          # the readings of "answer a question with 
     description: the regenerations a page took before the owner kept it, on average
     driven-by: +flow.pages-kept
     sensor:
-      query: {source: sql, sql: "SELECT coalesce(avg(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id WHERE f.projection = 'ergostat.question' AND f.field = 'regenerations' AND l.state = 'kept'"}
+      query: {source: sql, sql: "SELECT coalesce(avg(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id WHERE f.materialization = 'ergostat.question' AND f.field = 'regenerations' AND l.state = 'kept'"}
       every: ${count-every}
   kept-share:
     if: ${pages} != off
@@ -426,7 +426,7 @@ auxiliaries:                          # the readings of "answer a question with 
     description: the share of the pages proposed that the owner kept (of those kept or dropped); by rung, a query (docs/QUERYING.md)
     driven-by: [+flow.pages-kept, -flow.pages-dropped]
     sensor:
-      query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN state = 'kept' THEN 1.0 ELSE 0.0 END), 0) FROM item_list WHERE projection = 'ergostat.question' AND state IN ('kept', 'dropped')"}
+      query: {source: sql, sql: "SELECT coalesce(avg(CASE WHEN state = 'kept' THEN 1.0 ELSE 0.0 END), 0) FROM item_list WHERE materialization = 'ergostat.question' AND state IN ('kept', 'dropped')"}
       every: ${count-every}
   asked-again:                        # the sensors of understanding (record-use: true): shown, nothing acts on them
     if: ${record-use}
@@ -434,7 +434,7 @@ auxiliaries:                          # the readings of "answer a question with 
     description: "questions you asked again (S1): asked on two days or more with no page that answers them (repeated), asked again although a dashboard asks the same (findability: the answer is on a page you did not find), or asked again after a page or a goal was made to answer them (still asked). One question is one query however it is written (its signature), yours on the Query page or one an agent ran for you in a session the project follows"
     exogenous: true                   # the owner's own asking: nothing in the model moves it
     sensor:
-      query: {source: sql, sql: "SELECT count(*) FROM item_list WHERE projection = 'ergostat.ask' AND state IN ('repeated', 'findability', 'still-asked')"}
+      query: {source: sql, sql: "SELECT count(*) FROM item_list WHERE materialization = 'ergostat.ask' AND state IN ('repeated', 'findability', 'still-asked')"}
       every: ${count-every}
   unresolved-chains:
     if: ${record-use}
@@ -442,7 +442,7 @@ auxiliaries:                          # the readings of "answer a question with 
     exogenous: true
     description: "rephrase chains over the last week that ended nowhere (S2): two queries or more on the Query page, each within 5 minutes of the last and sharing half its words, whose last one failed or where a !!make was asked; a chain whose last query answered, or was kept on a dashboard or made a goal, is resolved and not counted (iteration is how one explores)"
     sensor:
-      query: {source: sql, sql: "SELECT coalesce(sum(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id AND l.projection = f.projection WHERE f.projection = 'ergostat.visit' AND f.field = 'chains_unresolved' AND l.last > unixepoch() - 604800"}
+      query: {source: sql, sql: "SELECT coalesce(sum(f.value), 0) FROM item_fields f JOIN item_list l ON l.id = f.id AND l.materialization = f.materialization WHERE f.materialization = 'ergostat.visit' AND f.field = 'chains_unresolved' AND l.last > unixepoch() - 604800"}
       every: ${count-every}
   asked-of-agents:
     if: ${record-use}
@@ -450,7 +450,7 @@ auxiliaries:                          # the readings of "answer a question with 
     exogenous: true
     description: "questions put to an agent over the last week (S3): the distinct queries of the project's data an agent ran in a session the project follows (an ergostat MCP tool's query, an ergostat command that reads, the page's /api/query), each a question no page answered for you; each is asked of its question too, so asked-again sees it when it comes again"
     sensor:
-      query: {source: sql, sql: "SELECT count(*) FROM item_fields WHERE projection = 'ergostat.ask' AND field = 'agent_at' AND CAST(value AS REAL) > unixepoch() - 604800"}
+      query: {source: sql, sql: "SELECT count(*) FROM item_fields WHERE materialization = 'ergostat.ask' AND field = 'agent_at' AND CAST(value AS REAL) > unixepoch() - 604800"}
       every: ${count-every}
 flows:
   model-drift:                        # the record moving on, and the world changing under the model: nothing in the model drives it
@@ -468,7 +468,7 @@ flows:
       - +stock.model-error
       - {cause: +flow.changes-accepted, instant: true}
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: accepted
       sum: fit_gained
       over: ${over}
@@ -476,15 +476,15 @@ flows:
     to: pending-changes
     description: changes made by the improver and ergostat's own finders (each checked at once, or refused)
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: made
       where: {made_by: [improver, improver-by-hand, ergostat]}
       over: ${over}
   changes-made-by-owner:
     to: pending-changes
-    description: changes the owner made by hand (a projection, a goal or a dashboard saved on the page); no block of modelling's makes them, so no valve is drawn on them
+    description: changes the owner made by hand (a materialization, a goal or a dashboard saved on the page); no block of modelling's makes them, so no valve is drawn on them
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: made
       where: {made_by: owner}
       over: ${over}
@@ -494,7 +494,7 @@ flows:
     description: changes the rule tier made for the requests (each checked at once, or refused)
     driven-by: +stock.unanswered-requests
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: made
       where: {made_by: fixer}
       over: ${over}
@@ -505,7 +505,7 @@ flows:
     description: change sets the redesigner made, each many edits judged together (or refused)
     driven-by: +stock.unanswered-requests
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: made
       where: {made_by: redesigner}
       over: ${over}
@@ -515,26 +515,26 @@ flows:
     description: changes the AI tier made for the requests (each checked at once, or refused)
     driven-by: +stock.unanswered-requests
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: made
       where: {made_by: modeller}
       over: ${over}
   changes-made-by-drafter:
     if: ${ai}
     to: pending-changes
-    description: projections the drafter drafted, or kinds of event it added to one, for events no projection takes
+    description: materializations the drafter drafted, or kinds of event it added to one, for events no materialization takes
     driven-by:                        # what is unexplained, and a draft the reviewer sent back: drafted again (rework)
       - +stock.unexplained-events
       - {unless: "${review.when|auto} == off", value: +flow.changes-sent-back}   # as changes-sent-back is there
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: made
       where: {made_by: drafter}
       over: ${over}
   unexplained-arrived:
     if: ${ai}
     to: unexplained-events
-    description: events arriving that no projection takes (the stock's rises)
+    description: events arriving that no materialization takes (the stock's rises)
     sensor:
       changes: rises
       over: ${over}
@@ -542,13 +542,13 @@ flows:
   events-taken:
     if: ${ai}
     from: unexplained-events
-    function: write                   # (the Blocks diagram's valve: an explained event is a projection written)
-    description: unexplained events a drafted projection takes as it is written (each change's explained, as the judge counted it)
+    function: write                   # (the Blocks diagram's valve: an explained event is a materialization written)
+    description: unexplained events a drafted materialization takes as it is written (each change's explained, as the judge counted it)
     driven-by:
       - +stock.unexplained-events
       - {cause: +flow.changes-accepted, instant: true}
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: accepted
       sum: explained
       over: ${over}
@@ -567,14 +567,14 @@ flows:
       - +stock.unanswered-requests
       - {cause: +flow.changes-accepted, instant: true}
     sensor:
-      projection: ergostat.modelling-request
+      materialization: ergostat.modelling-request
       entering: answered
       over: ${over}
   changes-superseded:                 # made against a version of the model since changed
     from: pending-changes
     driven-by: +stock.pending-changes
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: superseded
       over: ${over}
   tests-started:
@@ -582,7 +582,7 @@ flows:
     to: changes-testing
     driven-by: +stock.pending-changes
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: testing
       over: ${over}
   changes-passed:
@@ -590,14 +590,14 @@ flows:
     to: passed-changes
     driven-by: +stock.changes-testing
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: passed
       over: ${over}
   changes-failed:
     from: changes-testing
     driven-by: +stock.changes-testing
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: failed
       over: ${over}
   changes-sent-back:
@@ -609,7 +609,7 @@ flows:
     description: "passed changes the reviewer rejected or sent back with its findings: each finished there; its author drafts a new change (the rework)"
     driven-by: +stock.passed-changes
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       leaving: passed
       where: {review.verdict: [reject, revise]}
       over: ${over}
@@ -618,7 +618,7 @@ flows:
     to: accepted-changes
     driven-by: +stock.passed-changes
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: accepted
       over: ${over}
   questions-asked:
@@ -626,7 +626,7 @@ flows:
     to: questions-open
     description: questions the owner asked for a page (a Draft with AI question, an Investigate with AI click)
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: asked
       over: ${over}
   pages-served:
@@ -637,7 +637,7 @@ flows:
     description: pages a saved page answers where it applies (the rule rung, drawn already, no AI)
     driven-by: +stock.questions-open
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: drafted
       where: {rung: rule}
       over: ${over}
@@ -649,7 +649,7 @@ flows:
     description: pages kept for an alike question at the same place, offered as they are (the program rung, no AI)
     driven-by: +stock.questions-open
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: drafted
       where: {rung: program}
       over: ${over}
@@ -662,7 +662,7 @@ flows:
     description: pages kept for a nearby question, adapted by the page adapter (the narrow AI rung)
     driven-by: +stock.questions-open
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: drafted
       where: {rung: narrow-ai}
       over: ${over}
@@ -675,7 +675,7 @@ flows:
     description: pages the page drafter drafted whole (the AI rung)
     driven-by: +stock.questions-open
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: drafted
       where: {rung: ai}
       over: ${over}
@@ -684,7 +684,7 @@ flows:
     from: pages-proposed
     description: pages the owner saved for a question, at the level they chose
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: kept
       over: ${over}
   pages-dropped:
@@ -692,7 +692,7 @@ flows:
     from: pages-proposed
     description: pages the owner left unsaved (cancelled, or left the page)
     sensor:
-      projection: ergostat.question
+      materialization: ergostat.question
       entering: dropped
       over: ${over}
   asks-made:
@@ -700,7 +700,7 @@ flows:
     to: asks-open
     description: "what the owner asked of the Query page's assistant (a disturbance to it, no valve of ours)"
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: asked
       over: ${over}
   asks-answered:
@@ -710,7 +710,7 @@ flows:
     description: asks the program page-answers answered with no AI (a question answered, or a simulation said)
     driven-by: +stock.asks-open
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: answered
       where: {rung: program}
       over: ${over}
@@ -722,7 +722,7 @@ flows:
     description: asks the AI agent page-assistant answered in words (the AI rung)
     driven-by: +stock.asks-open
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: answered
       where: {rung: ai}
       over: ${over}
@@ -734,7 +734,7 @@ flows:
     description: changes asked for on the Query page, previewed and proposed (by either rung)
     driven-by: +stock.asks-open
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: previewed
       over: ${over}
   asks-failed:
@@ -742,7 +742,7 @@ flows:
     from: asks-open
     description: asks that could not be answered, or changes that could not be proposed (with why)
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: failed
       over: ${over}
   changes-asked-applied:
@@ -750,7 +750,7 @@ flows:
     from: changes-asked-waiting
     description: changes asked for on the Query page and written to the model (by you, or the accept policy)
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: applied
       over: ${over}
   changes-asked-denied:
@@ -758,7 +758,7 @@ flows:
     from: changes-asked-waiting
     description: changes asked for on the Query page and dismissed, refused or let go
     sensor:
-      projection: ergostat.query-ask
+      materialization: ergostat.query-ask
       entering: denied
       over: ${over}
   readings-arrived:
@@ -787,7 +787,7 @@ loops:
 processes:
   unexplained-stream:                 # the steps of the drafter's work, as the value stream draws them and tables say them
     if: ${ai}
-    projection: ergostat.unexplained
+    materialization: ergostat.unexplained
     description: each unexplained-events item from the queue before Draft to written, who fills each step
     steps:
       Draft: {queue: [unexplained], states: [sent-back], by: drafter}
@@ -809,7 +809,7 @@ goals:
     stock: unexplained-events
     hold: "<= 0"
     tolerance: 0
-    description: every event the blocks emit taken by a projection (or ignored by the owner)
+    description: every event the blocks emit taken by a materialization (or ignored by the owner)
   questions-answered:
     if: ${pages} != off
     stock: questions-open
@@ -913,7 +913,7 @@ blocks:
     if: ${ai}
     type: ai
     function: draft
-    description: drafts the projections that take the events no projection takes, tried and reviewed on the record, proposed for the owner
+    description: drafts the materializations that take the events no materialization takes, tried and reviewed on the record, proposed for the owner
     goal: events-explained
     prompt: ${folder}/drafter.md
     run: ${lib} modelling draft --model ${ai-model} --budget ${draft-budget} --most ${draft-most} --daily ${ai-daily} --timeout ${timeout:seconds}

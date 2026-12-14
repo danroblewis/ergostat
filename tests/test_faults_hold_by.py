@@ -25,7 +25,7 @@ RUN = ('v=${ERGOSTAT_ITEM#ticket/}; v=${v%%-*}; if [ -f "slow-$v" ]; then sleep 
 
 BODY = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -42,7 +42,7 @@ projections:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready{faults}}
+    takes: {materialization: ticket, at: ready{faults}}
     pool: 3
     lease: {attempts: 9}
     run: {run}

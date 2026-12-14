@@ -1,8 +1,8 @@
 """The whole-model dry run before modelling writes any change (numbers/dryrun.py; the owner, 2026-12-02: modelling may
-delete and modify projections, stocks and flows, but it must be impossible for it to write YAML that does not compile
+delete and modify materializations, stocks and flows, but it must be impossible for it to write YAML that does not compile
 or check). A change's texts put over the model's files in memory, compiled, checked with no new error, every dependent
-of a projection still resolving; refused with the reasons otherwise, and nothing written. And several small changes to
-one projection, waiting, made one change (``improve._batch``)."""
+of a materialization still resolving; refused with the reasons otherwise, and nothing written. And several small changes to
+one materialization, waiting, made one change (``improve._batch``)."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ name: m
 stocks:
   open-tickets:
     unit: tickets
-    sensor: {projection: ticket, state: open, every: 1m}
-projections:
+    sensor: {materialization: ticket, state: open, every: 1m}
+materializations:
   ticket:
     query: source == 'desk'
     key: ticket
@@ -51,7 +51,7 @@ dashboards:
   desk:
     title: Desk
     panels:
-      - {panel: bars, query: {preset: projection-stays, projection: note}, size: m}
+      - {panel: bars, query: {preset: materialization-stays, materialization: note}, size: m}
 """
 
 
@@ -75,13 +75,13 @@ def test_a_change_that_leaves_the_model_as_good_passes(tmp_path):
 def test_a_change_that_does_not_compile_is_refused_saying_why(tmp_path):
     p = project(tmp_path / "m")
     path = Path(p.model.path)
-    got = dr.run(p, {str(path): MODEL.replace("sensor: {projection: ticket", "sensor: {projection: nowhere")})
+    got = dr.run(p, {str(path): MODEL.replace("sensor: {materialization: ticket", "sensor: {materialization: nowhere")})
     assert not got["ok"] and got["new_errors"]
     got = dr.run(p, {str(path): MODEL + "stocks: [\n"})            # not YAML at all
     assert not got["ok"] and got["new_errors"]
 
 
-def test_a_projection_taken_away_while_something_reads_it_is_refused(tmp_path):
+def test_a_materialization_taken_away_while_something_reads_it_is_refused(tmp_path):
     p = project(tmp_path / "m")
     path = Path(p.model.path)
     no_note = without(MODEL, "  note:\n", "dashboards:")              # the dashboard still names it
@@ -97,7 +97,7 @@ def test_a_projection_taken_away_while_something_reads_it_is_refused(tmp_path):
     assert got["ok"], got                                             # nothing reads it: it may go
 
 
-def test_a_state_a_sensor_counts_taken_from_its_projection_is_refused(tmp_path):
+def test_a_state_a_sensor_counts_taken_from_its_materialization_is_refused(tmp_path):
     p = project(tmp_path / "m")
     got = dr.run(p, {str(p.model.path): MODEL.replace("values: [open, closed]", "values: [new, closed]")})
     assert not got["ok"]
@@ -139,7 +139,7 @@ def _waiting(p, title: str, edit: ye.Edit, parts) -> str:
     return pid
 
 
-def test_small_changes_to_one_projection_are_batched_into_one(tmp_path, monkeypatch):
+def test_small_changes_to_one_materialization_are_batched_into_one(tmp_path, monkeypatch):
     p = project(tmp_path / "m")
     path = Path(p.model.path)
     ls = MODEL.split("\n")
@@ -157,7 +157,7 @@ def test_small_changes_to_one_projection_are_batched_into_one(tmp_path, monkeypa
             raise im.ProposeError(str(e)) from None
         return {"kind": "structure", "said_kind": "structure", "parts": raw.get("parts") or [], "title": raw["title"],
                 "edit": im.joined(es_), "reasons": raw.get("reasons"), "confidence": raw.get("confidence"),
-                "projections_changed": [r.split(".", 1)[1] for r in raw.get("parts") or []]}
+                "materializations_changed": [r.split(".", 1)[1] for r in raw.get("parts") or []]}
     monkeypatch.setattr(im, "validate", validate)
     b = ls.index("    query: source == 'notes'") + 1
     second = ye.Edit(str(path), [ye.Hunk(b, [ls[b - 1]], ["    query: source == 'notes' or source == 'memos'"])])
@@ -167,13 +167,13 @@ def test_small_changes_to_one_projection_are_batched_into_one(tmp_path, monkeypa
     assert got["status"] == "proposed" and got["batched"] == [first], got
     assert pr.batched_into(p, first) == got["id"]
     x = pr.stored(p)[got["id"]]
-    assert first not in pr.stored(p) and x["batched"] == [first] and x["title"].startswith("2 changes to projection note")
+    assert first not in pr.stored(p) and x["batched"] == [first] and x["title"].startswith("2 changes to materialization note")
     texts = ye.apply_together([ye.Edit.from_dict(d) for d in x["edit"]["files"]])
     assert "      by: text" in texts[str(path)] and "'memos'" in texts[str(path)]
     assert dr.run(p, texts)["ok"]
     other = ye.Edit(str(path), [ye.Hunk(1, ["name: m"], ["name: m", "# the desk"])])
     alone = im.submit(p, "modeller", {"kind": "structure", "parts": ["items.ticket"], "title": "ticket, said",
                                       "edit": {"files": [other.as_dict()]}, "confidence": 0.7,
-                                      "reasons": [{"says": "another projection", "evidence": "none"}]})
-    assert alone["status"] == "proposed" and not alone.get("batched")    # another projection: its own change
+                                      "reasons": [{"says": "another materialization", "evidence": "none"}]})
+    assert alone["status"] == "proposed" and not alone.get("batched")    # another materialization: its own change
     monkeypatch.setattr(im, "validate", raw_validate)

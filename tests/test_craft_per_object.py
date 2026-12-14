@@ -27,7 +27,7 @@ CODES = set(craft.PER_OBJECT)
 
 DEPLOYMENT = """\
 name: deploys
-projections:
+materializations:
   deployment:
     description: a deployment of a service
     query: type.startswith('deployment.')
@@ -48,7 +48,7 @@ stocks:
   checkout-short:
     unit: deployments
     description: whether checkout is short of its replicas
-    sensor: {projection: deployment, state: short, where: {name: checkout}}
+    sensor: {materialization: deployment, state: short, where: {name: checkout}}
 goals:
   checkout-ready:
     description: checkout has all its replicas
@@ -60,7 +60,7 @@ blocks:
     description: scales a deployment up
     run: "true"
     goal: checkout-ready
-    takes: {projection: deployment, at: short, to: ready}
+    takes: {materialization: deployment, at: short, to: ready}
 """
 AGGREGATE = (DEPLOYMENT.replace("checkout-short", "deployments-short").replace("checkout-ready", "all-ready")
              .replace(", where: {name: checkout}", "")
@@ -71,7 +71,7 @@ AGGREGATE = (DEPLOYMENT.replace("checkout-short", "deployments-short").replace("
 # release valve cannot run
 DORMANT = """\
 name: shop
-projections:
+materializations:
   order:
     description: an order
     query: key.startswith('order/')
@@ -110,7 +110,7 @@ blocks:
     description: sends the held orders
     run: "true"
     goal: none-held
-    takes: {projection: order, at: held, to: sent}
+    takes: {materialization: order, at: held, to: sent}
     out: flow.releasing
 """
 # the same reading with nothing in the model that moves it: a flag read off one machine
@@ -130,7 +130,7 @@ goals:
 
 PAGED = """\
 name: pager
-projections:
+materializations:
   alert:
     description: an alert
     query: key.startswith('alert/')
@@ -147,18 +147,18 @@ stocks:
   firing-alerts:
     unit: alerts
     description: alerts firing, nobody paged yet
-    sensor: {projection: alert, state: firing}
+    sensor: {materialization: alert, state: firing}
 flows:
   alerts-fired:
     to: firing-alerts
     unit: alerts
     description: alerts as they fire
-    sensor: {projection: alert, entering: firing, from: outside}
+    sensor: {materialization: alert, entering: firing, from: outside}
   alerts-paged:
     from: firing-alerts
     unit: alerts
     description: alerts someone was paged for
-    sensor: {projection: alert, entering: paged}
+    sensor: {materialization: alert, entering: paged}
 """
 
 

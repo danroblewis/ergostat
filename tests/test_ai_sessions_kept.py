@@ -1,6 +1,6 @@
 """Every AI agent's session is kept, with no YAML (sessionlog.py): an ``ai`` block's own ``claude -p`` and the modelling
 tiers' calls are given a session id, Claude Code's file for it is copied (the token scrubbed) and read into the record as
-``claude.*`` events about the run's session item, the built-in ``session`` projection folds them into the conversation,
+``claude.*`` events about the run's session item, the built-in ``session`` materialization folds them into the conversation,
 and the agent's and the run's pages ask for them (``GET /api/events?sessions=``)."""
 
 import json
@@ -97,7 +97,7 @@ def test_an_ai_blocks_session_ends_up_as_claude_events_on_its_runs_session_item(
     res = evs[2]["data"]["tool_results"][0]
     assert res["truncated"] and len(res["text"]) == tr.LIMIT, "a big text keeps its head"
 
-    f = its.detail(p.events, p.model.spec, item)["fields"]      # the built-in projection folds the conversation
+    f = its.detail(p.events, p.model.spec, item)["fields"]      # the built-in materialization folds the conversation
     assert [m["role"] for m in f["messages"]] == ["user", "assistant"] and "I cannot" in f["messages"][1]["text"]
     assert [c["name"] for c in f["tool_calls"]] == ["Bash"] and f["tool_results"][0]["tool_use_id"] == "t1"
     assert f["tokens_in"] == 10 and f["tokens_out"] == 5 and f["turns"] == 2

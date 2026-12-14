@@ -45,7 +45,7 @@ def test_a_stuck_goal_is_the_top_takeaway_and_an_id_list_rates_low():
     assert top["kind"] == "state" and top["about"] == ["goal.changes-through"] and top["level"] == "off"
     assert top["key"] == "state:goal.changes-through:off"
     assert any(w[0] == "off" for w in top["why"])
-    ids = tk(ids_answer(), "all | projection instance | items | first 20 | as table", "items")
+    ids = tk(ids_answer(), "all | materialization instance | items | first 20 | as table", "items")
     assert ids and max(t["importance"] for t in ids) < 3 < top["importance"]
     count = next(t for t in ids if t["rests_on"] == ["count"])
     # (a list's bare size is existence, near zero whatever it lists: the owner's decision, 2026-12-07, option (c))
@@ -55,8 +55,8 @@ def test_a_stuck_goal_is_the_top_takeaway_and_an_id_list_rates_low():
 
 
 def test_more_cells_of_ids_do_not_rate_higher():
-    small = tk(ids_answer(5, 5), "all | projection x | items | as table")
-    big = tk(ids_answer(200, 200), "all | projection x | items | as table")
+    small = tk(ids_answer(5, 5), "all | materialization x | items | as table")
+    big = tk(ids_answer(200, 200), "all | materialization x | items | as table")
     assert max(t["importance"] for t in big) <= max(t["importance"] for t in small)
     assert len(big) <= len(small) + 1
 
@@ -334,7 +334,7 @@ def test_a_drawing_whose_wires_another_draws_says_that_drawings_structure():
 def test_a_column_of_no_state_says_nothing():
     a = {"shape": "table", "rows": [[f"ticket/{i}", None, 1000.0 + i] for i in range(20)],
          "columns": [{"name": "id"}, {"name": "state"}, {"name": "first", "type": "time"}]}
-    got = T.takeaways_for({"id": "p", "query": "all | projection routed-ticket | items | as table", "answer": a}, {})
+    got = T.takeaways_for({"id": "p", "query": "all | materialization routed-ticket | items | as table", "answer": a}, {})
     assert not [t for t in got if t["kind"] == "state"]
 
 
@@ -344,7 +344,7 @@ def test_an_item_the_engine_status_calls_off_is_named_off_whatever_its_state_wor
     cols = [{"name": "id", "type": "text", "role": "link"}, {"name": "state", "type": "text", "role": "dim"},
             {"name": "first", "type": "time"}, {"name": "last", "type": "time"}]
     a = {"shape": "table", "columns": cols, "rows": [["ergostat.fault/accept-all/x", "open", 1000.0, 2000.0]], "total": 1}
-    q = "all | projection ergostat.fault | items | where state = 'open' | as table"
+    q = "all | materialization ergostat.fault | items | where state = 'open' | as table"
     assert not [t for t in tk(a, q) if t.get("level") == "off"]
     off = [t for t in tk(a, q, status={"ergostat.fault/accept-all/x": "off"}) if t.get("level") == "off"]
     assert [t["says"] for t in off] == ["ergostat.fault/accept-all/x is open"]
@@ -390,12 +390,12 @@ def test_the_progress_table_says_a_goal_s_value_against_its_setpoint_of_the_goal
 
 def test_a_tables_tile_conveys_only_the_number_it_draws():
     """A table drawn as stat tiles draws each row's LAST column (general.tsx tableTiles): its other values are not
-    conveyed (c34: the projection's readings as tiles, "events taken: 66" counted, the tiles drawing 0)."""
+    conveyed (c34: the materialization's readings as tiles, "events taken: 66" counted, the tiles drawing 0)."""
     a = {"shape": "table", "columns": [{"name": "id", "type": "text"}, {"name": "events taken", "type": "number"},
                                        {"name": "open", "type": "number"}],
-         "rows": [["projection.routed-ticket", 66, 0]], "total": 1}
+         "rows": [["materialization.routed-ticket", 66, 0]], "total": 1}
     ch = characteristics(a)
-    got = {t["says"]: t for t in tk(a, "$system | projection x | readings | as table")}
+    got = {t["says"]: t for t in tk(a, "$system | materialization x | readings | as table")}
     tile = next(r for r in G.renderings(ch, "stat") if r["component"] == "stat" and r["form"] == "whole")
     assert not T.conveys(got["events taken: 66"], tile, 6, None, ch)
     assert T.conveys(got["open: 0"], tile, 6, None, ch)

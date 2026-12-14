@@ -271,7 +271,7 @@ On the old plan's Build for 2.8:
 
 - **Keep:** the after-check run by ergostat, never left to the worker. It exists as claims (§12g) and the
   intent judge (§12i), and C extends it from claimed effects to expected ones.
-- **Change:** the current-state projection in every session's start. Keep the `state` part, but stop
+- **Change:** the current-state materialization in every session's start. Keep the `state` part, but stop
   treating it as the before-check; it is the observer's initial estimate, refreshed by D, and the real
   before-check is A's permissive at actuation. Its content should be what is in flight on the item's
   neighbourhood and the owner's latest ask, which the benchmark asked for.

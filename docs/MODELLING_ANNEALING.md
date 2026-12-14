@@ -1,6 +1,6 @@
-# modelling_annealing: projections inferred by simulated annealing
+# modelling_annealing: materializations inferred by simulated annealing
 
-`modelling_annealing` infers the projections your raw event record holds, with programs only (no AI, no money), like
+`modelling_annealing` infers the materializations your raw event record holds, with programs only (no AI, no money), like
 [modelling2](MODELLING2.md). The difference is the search. modelling2 builds one structure greedily, one decision after
 another. modelling_annealing keeps one current structure and improves it by **simulated annealing**: it proposes a
 random neighbour each step and accepts or rejects it at a temperature that cools over time and warms again when the
@@ -17,7 +17,7 @@ uses:
   modelling:
     use: modelling_annealing
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 Remove the `with:` settings it does not take (`check` names them). Then run `ergostat check` and restart, or let the
@@ -25,7 +25,7 @@ engine reload. It takes these settings:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `accept` | owner | `all`: each projection the judge passes is written at once (by policy); `auto`: the same for what was drafted; owner: each waits for you in the Inbox |
+| `accept` | owner | `all`: each materialization the judge passes is written at once (by policy); `auto`: the same for what was drafted; owner: each waits for you in the Inbox |
 | `seed` | 0 | the walk's random seed; the same seed and the same record give the same walk |
 | `t0` | 0.2 | the first temperature, in bits an event (a move this much worse is taken about one time in three) |
 | `cooling` | 0.98 | the share of the temperature each step leaves |
@@ -45,14 +45,14 @@ Its state lives in `<state>/modelling_annealing/infer.db`, beside modelling2's a
   **`annealed`** (`temperature <= t-min`). There are two auxiliaries. **`energy`** is the best structure's bits an
   event, and it falls as the walk finds better structures. **`acceptance`** is the share of the last 50 steps taken:
   high while hot, falling as it cools. The rest are modelling2's stocks: `fields-waiting`, `candidates-folded`,
-  `candidates-validated`, `candidates-written`, `unexplained-events`, `violations`, `projections-drifting`, and the
+  `candidates-validated`, `candidates-written`, `unexplained-events`, `violations`, `materializations-drifting`, and the
   share `unexplained-share`.
 - **The Blocks diagram**: the block **`annealer`** (a program on the program rung) acts while `annealed` is off, with
   `in: temperature` and `out: cooling`. Beside it are `profiler`, `candidate-finder`, `validator`, `candidate-writer`,
   `drift-checker` and the `judge`, all as in modelling2. There is no `key-finder`: the annealer runs the key search.
-- **Projections pages** (`/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`) and `/ergostat.unexplained`, as
-  with modelling2. A candidate here is a projection of the best structure.
-- **The Inbox** (when `accept:` is left as owner) and **your `ergostat.yaml`** (each written projection stamped
+- **Materializations pages** (`/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`) and `/ergostat.unexplained`, as
+  with modelling2. A candidate here is a materialization of the best structure.
+- **The Inbox** (when `accept:` is left as owner) and **your `ergostat.yaml`** (each written materialization stamped
   `# inferred:`), as with modelling2.
 
 ## How it works
@@ -97,7 +97,7 @@ probability `exp(-dE / T)`. Hot, the walk explores and climbs out of a local bes
 
 **The temperature is a stock.** Each step cools it by the share `1 - cooling` (with the defaults, about 230 steps take
 it from 0.2 to 0.002). When the fold finds families of events that are new or grown by a quarter, it reheats the
-temperature to at least `reheat`. So does the drift checker when a written projection drifts (the healer's CUSUM).
+temperature to at least `reheat`. So does the drift checker when a written materialization drifts (the healer's CUSUM).
 The walk then explores again from where it rested.
 
 **Best so far.** The walk may accept a worse structure, but that structure is never written. The best structure seen
@@ -119,10 +119,10 @@ ticket event under it as unexplained and more, since each host's "object" is ope
 | Search | greedy: each class's key by tests against chance, classes joined by inclusion, one structure | infer's structure as the start, then a random walk over whole structures, scored by one energy |
 | Knob | none | `temperature`, a stock with a goal; `seed`; `cooling`; `reheat` |
 | When it searches | when a family is due (`keys-due`, block `key-finder`) | while the temperature is over `t-min` (block `annealer`); new data reheats it |
-| What is written | every validated candidate of the search | the projections of the best structure seen, then modelling2's validator and judge |
+| What is written | every validated candidate of the search | the materializations of the best structure seen, then modelling2's validator and judge |
 | Deterministic | yes | yes, given `seed` |
 
-Known limits, as measured on the benchmark's synthetic cases (`research/projection-inference/bench`,
+Known limits, as measured on the benchmark's synthetic cases (`research/materialization-inference/bench`,
 `methods_annealing.py`):
 
 - Before 2026-12-02 the energy treated a second kind of object named by the same id (a CI rollout named by its
@@ -133,5 +133,5 @@ Known limits, as measured on the benchmark's synthetic cases (`research/projecti
 
 ## Going back
 
-Change `use: modelling_annealing` back to `use: modelling2` or `use: modelling`. The projections it wrote stay in
+Change `use: modelling_annealing` back to `use: modelling2` or `use: modelling`. The materializations it wrote stay in
 your model. Its state folder is left in place; delete it to start afresh.

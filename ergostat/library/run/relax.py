@@ -115,7 +115,7 @@ def reading(key: str, field: str, default=0.0, path=None):
 
 
 def emitter(p, proj: str):
-    """A method's generation (or controller) told as events of the template's projection ``proj``."""
+    """A method's generation (or controller) told as events of the template's materialization ``proj``."""
     def put(iid: str, state: str, data: dict) -> None:
         if p is not None:
             p.events.add(f"{proj}.{state}", item=f"{proj}/{iid}", source="ergostat", data=data)

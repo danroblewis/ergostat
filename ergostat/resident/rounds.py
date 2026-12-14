@@ -17,7 +17,7 @@ block's sums, ``live`` and ``seats_waiting``.
   reserve by at most one turn's cost.
 - **Time.** Each turn is given an equal share of what remains of the block's ``timeout``.
 - **Acting.** Each session has its own sandbox file listing what it holds; the actions server refuses an action
-  naming an item of the resident's projection it does not hold (``actions/server.py``)."""
+  naming an item of the resident's materialization it does not hold (``actions/server.py``)."""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ class Rounds:
     def items_now(self, b) -> list[tuple[str, str]]:
         from ..spec import items as its
         r = b.resident
-        _, _, got = its.in_states(self.p.events, self.spec, r.projection, list(r.states) or None, items=True)
+        _, _, got = its.in_states(self.p.events, self.spec, r.materialization, list(r.states) or None, items=True)
         got = sorted(got, key=lambda i: (i.entered or 0, i.id))
         return [(i.id, asg.key_of(r.by, i.id, i.fields)) for i in got]
 
@@ -325,7 +325,7 @@ class Rounds:
 
     def sandbox_of(self, env: dict, lane: Lane, holds: list) -> dict | None:
         """This turn's sandbox copied to the session's own file, with what it holds (the actions server refuses an
-        item of the resident's projection it does not hold)."""
+        item of the resident's materialization it does not hold)."""
         f = env.get("ERGOSTAT_SANDBOX")
         from pathlib import Path
         if not f or not Path(f).is_file():
@@ -334,7 +334,7 @@ class Rounds:
         from ..actions import sandbox as sb
         b = self.block()
         cfg = {**sb.load(f), "resident": self.name, "holder": lane.item, "holds": list(holds),
-               "projection": b.resident.projection}
+               "materialization": b.resident.materialization}
         stable = self.p.dir / "sandbox" / f"resident-{self.name}-{lane.slot}.json"
         stable.parent.mkdir(parents=True, exist_ok=True)
         tmp = stable.with_suffix(".tmp")

@@ -1,7 +1,7 @@
 """The genetic algorithm over whole structures, and the loop that holds its population's diversity. Pure and seeded: the
 same space, table, population and seed give the same next generation.
 
-A **structure** (a genome) is one choice for every candidate projection the inference drafted (a *gene*): ``off``, or
+A **structure** (a genome) is one choice for every candidate materialization the inference drafted (a *gene*): ``off``, or
 one of its *options* (a variant of its draft: full, its states its kinds of event, no state, its main kind alone, and
 the same under another key that passed the key test). The candidates of one inferred group (one group of event
 families, its parts and the whole they were split from) are one *unit* of crossover: a child takes each unit whole
@@ -10,7 +10,7 @@ from one parent or the other.
 A structure's **score** is the bits it saves on the sample's held-out events (``options.evaluate``: each chosen option's
 prior and held-out code against the same events left raw, less its invariant penalties: violations, fitness short of
 the setting, broken constraints), summed over its genes; two chosen options taking the same events with the same keys
-(half of the fewer's, as modelling2's duplicate) are one projection twice: only the better counts, the other costs
+(half of the fewer's, as modelling2's duplicate) are one materialization twice: only the better counts, the other costs
 ``DUP`` bits. An option not yet evaluated counts nothing (it is *missing*).
 
 Each **generation**: every member scored from the table (the evaluations are cached; at most ``evals`` new ones a
@@ -27,10 +27,10 @@ import random
 
 OFF = "off"
 ELITE = 2                    # members kept unchanged each generation
-DUP = 16.0                   # bits a duplicate (a projection chosen twice) costs: a projection's own prior
+DUP = 16.0                   # bits a duplicate (a materialization chosen twice) costs: a materialization's own prior
 RATE_MIN = 0.02              # the mutation rate's floor and ceiling (the controller's limits)
 RATE_MAX = 0.6
-OVERLAP = 0.5                # the share of the fewer's events, and of its keys, two options share to be one projection
+OVERLAP = 0.5                # the share of the fewer's events, and of its keys, two options share to be one materialization
 
 
 def rng_of(seed, generation: int) -> random.Random:

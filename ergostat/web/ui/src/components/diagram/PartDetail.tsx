@@ -1,5 +1,5 @@
 import { useCallback, useMemo, type ReactNode } from "react";
-import { agentHref, diagramHref, goalHref, projectionHref } from "../../lib/hrefs";
+import { agentHref, diagramHref, goalHref, materializationHref } from "../../lib/hrefs";
 import { sigValue } from "./layout";
 import { SolvedDashboard } from "../panels/DashboardView";
 import { useDashboards } from "../../state/dashboards";
@@ -28,17 +28,17 @@ function PointsChart({ points, label }: { points: [number, number][]; label: str
   return <Chart times={points.map((p) => p[0])} series={[{ label, values: points.map((p) => p[1]) }]} height={120} />;
 }
 
-/** What a stock is measured from (SPEC §6), as its panel's rows: a projection's items with the SQL the count amounts
+/** What a stock is measured from (SPEC §6), as its panel's rows: a materialization's items with the SQL the count amounts
  *  to and its items one click away, or what reads it from outside (the command, the query), unmodelled. */
 export function measuredRows(m: Measured | null | undefined): [ReactNode, ReactNode][] {
   if (!m) return [];
   const items = measuredItemsHref(m);
   return [
     ["measured from", <span data-measured-from={m.from}>{measuredWords(m)}</span>],
-    ["projection", m.from === "projection" && m.projection ? <AppLink to={projectionHref(m.projection)}>{m.projection}</AppLink> : null],
-    ["its query", m.from === "projection" && m.sql ? <code className="sql">{m.sql}</code> : null],
+    ["materialization", m.from === "materialization" && m.materialization ? <AppLink to={materializationHref(m.materialization)}>{m.materialization}</AppLink> : null],
+    ["its query", m.from === "materialization" && m.sql ? <code className="sql">{m.sql}</code> : null],
     [m.how === "promql" ? "its PromQL" : m.how === "program" || m.how === "daemon" ? "its command" : "it reads", m.from === "outside" && m.text ? <code>{m.text}</code> : null],
-    ["its items", items ? <AppLink to={items}>{m.items?.projection}{m.items?.state?.length ? `, ${m.items.state.join(", ")}` : ""}</AppLink> : null],
+    ["its items", items ? <AppLink to={items}>{m.items?.materialization}{m.items?.state?.length ? `, ${m.items.state.join(", ")}` : ""}</AppLink> : null],
   ];
 }
 
@@ -306,11 +306,11 @@ export function ProcessPanel({ n, g }: { n: any; g: any }) {
   return (
     <>
       <div className="kind">{n.kind === "activity" ? (g.by === "states" ? "State" : "Activity") : n.kind === "start" ? "Start" : "End"}</div>
-      <h2>{n.label} <span className="muted">({n.projection})</span></h2>
+      <h2>{n.label} <span className="muted">({n.materialization})</span></h2>
       <Fields caption="Counts" fields={rows([["times", n.count], ["items", n.items], ["now in it", n.now]])} />
       <h3>Came from</h3>{lines(into, (e) => e.source)}
       <h3>Went on to</h3>{lines(out, (e) => e.target)}
-      <p><AppLink to={projectionHref(n.projection)}>The {n.projection} items</AppLink></p>
+      <p><AppLink to={materializationHref(n.materialization)}>The {n.materialization} items</AppLink></p>
     </>
   );
 }

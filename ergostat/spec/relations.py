@@ -1,18 +1,18 @@
-"""Relations between items (SPEC §5a, *Relations*): a projection declares typed relations to other items, each a field
+"""Relations between items (SPEC §5a, *Relations*): a materialization declares typed relations to other items, each a field
 holding the ids it names, folded as a set (the ``relation`` fold rule: ids added, or ``{set, add, remove}``) with
-its history like any field's. Across projections: a ticket's ``parent`` is an epic.
+its history like any field's. Across materializations: a ticket's ``parent`` is an epic.
 
 ```yaml
-projections:
+materializations:
   ticket:
     id: ticket/*
     relations:
-      blocked_by: ticket                 # a projection (or a list of them); precedence: it comes after them
+      blocked_by: ticket                 # a materialization (or a list of them); precedence: it comes after them
       parent: epic                       # a group: the Graph view hangs its children off it
-      duplicates: {projection: ticket, inverse: duplicated_by}
+      duplicates: {materialization: ticket, inverse: duplicated_by}
 ```
 
-What a relation is, besides its projections: ``precedence`` (its targets come first: the item is ready only once each is
+What a relation is, besides its materializations: ``precedence`` (its targets come first: the item is ready only once each is
 finished), ``inverse`` (the other direction's name, derived by ergostat: ``blocks``, ``children``) and ``group`` (a
 parent). ``blocked_by``, ``after`` and ``depends_on`` are precedence unless said otherwise; ``parent`` is a group.
 
@@ -31,7 +31,7 @@ INVERSES = {"blocked_by": "blocks", "after": "before", "depends_on": "dependents
             "duplicates": "duplicated_by", "relates_to": "related_from"}
 GROUPS = ("parent",)
 REL_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
-REL_KEYS = {"projection", "precedence", "inverse", "group", "starts_at", "done_when", "description", "role",
+REL_KEYS = {"materialization", "precedence", "inverse", "group", "starts_at", "done_when", "description", "role",
             "cardinality", "from", "facts", "inferred"}
 CARDINALITIES = ("1:1", "1:N", "N:1", "N:M")                # an association's, written (docs/proposals/associations.md)
 EVENT_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:/-]*$")  # ``from:``: a kind of event or an event's type
@@ -43,13 +43,13 @@ def inverse_of(name: str) -> str:
 
 
 def compile_relations(c, m, what: str, rules: dict) -> dict[str, Relation]:
-    """A projection's ``relations:``, each ``name: PROJECTION``, ``name: [PROJECTION, ...]`` or ``name: {projection:, precedence:, inverse:,
+    """A materialization's ``relations:``, each ``name: MATERIALIZATION``, ``name: [MATERIALIZATION, ...]`` or ``name: {materialization:, precedence:, inverse:,
     group:}``; its field folds by ``relation`` unless ``fold:`` says ``union`` or ``replace``."""
     raw = m.get("relations")
     if raw is None:
         return {}
     if not isinstance(raw, dict):
-        c.err(f"{what}.relations: a map of relation: the projection it names (blocked_by: ticket)", m.at("relations"), "not-a-map")
+        c.err(f"{what}.relations: a map of relation: the materialization it names (blocked_by: ticket)", m.at("relations"), "not-a-map")
         return {}
     out: dict[str, Relation] = {}
     for name, v in raw.items():
@@ -58,24 +58,24 @@ def compile_relations(c, m, what: str, rules: dict) -> dict[str, Relation]:
             c.err(f"{what}.relations: {name!r} is not a relation's name (a field name: lowercase letters, digits, _ "
                   f"and -: blocked_by)", at, "bad-relation")
             continue
-        opts = v if isinstance(v, dict) else {"projection": v}
+        opts = v if isinstance(v, dict) else {"materialization": v}
         if isinstance(v, dict):
             c.keys(v, REL_KEYS, f"{what}.relations.{name}")
-        kinds = opts.get("projection")
+        kinds = opts.get("materialization")
         kinds = [kinds] if isinstance(kinds, str) else kinds
         if not isinstance(kinds, list) or not kinds or not all(isinstance(k, str) and k for k in kinds):
-            c.err(f"{what}.relations.{name}: the projection it names, or a list of projections (blocked_by: ticket)", at,
+            c.err(f"{what}.relations.{name}: the materialization it names, or a list of materializations (blocked_by: ticket)", at,
                   "bad-relation")
             continue
         prec, group = opts.get("precedence", name in PRECEDENCE), opts.get("group", name in GROUPS)
         if not isinstance(prec, bool) or not isinstance(group, bool):
             c.err(f"{what}.relations.{name}: precedence: and group: are true or false", at, "bad-relation")
             continue
-        far = [remote_of(c.doc.remotes, c.doc.sections.get("projections") or {}, str(k)) for k in kinds]
+        far = [remote_of(c.doc.remotes, c.doc.sections.get("materializations") or {}, str(k)) for k in kinds]
         remote, there = next((x for x in far if x[0]), ("", ""))
-        if remote:                                  # a remote's projection: read beside ours, never gating (SPEC §5a)
+        if remote:                                  # a remote's materialization: read beside ours, never gating (SPEC §5a)
             if len(kinds) > 1:
-                c.err(f"{what}.relations.{name}: a relation naming a remote's projection names only that projection", at,
+                c.err(f"{what}.relations.{name}: a relation naming a remote's materialization names only that materialization", at,
                       "bad-relation")
                 continue
             if opts.get("precedence") is True:
@@ -94,7 +94,7 @@ def compile_relations(c, m, what: str, rules: dict) -> dict[str, Relation]:
         starts = opts.get("starts_at", [])
         starts = [starts] if isinstance(starts, str) else starts
         if not isinstance(starts, list) or not all(isinstance(s, str) and s for s in starts):
-            c.err(f"{what}.relations.{name}.starts_at: a list of the target projection's states ([approved])", at,
+            c.err(f"{what}.relations.{name}.starts_at: a list of the target materialization's states ([approved])", at,
                   "bad-relation")
             continue
         if starts and not prec:
@@ -154,7 +154,7 @@ def _plain(x) -> bool:
 
 
 def remote_of(remotes, local, kind: str) -> tuple[str, str]:
-    """(remote, its projection's name there) when ``kind`` is a remote's (``incidents-incident``): not a local projection (local
+    """(remote, its materialization's name there) when ``kind`` is a remote's (``incidents-incident``): not a local materialization (local
     first), and named ``R-K`` for a remote ``R`` (the longest that fits); else ("", "")."""
     if kind in local:
         return "", ""
@@ -164,30 +164,30 @@ def remote_of(remotes, local, kind: str) -> tuple[str, str]:
 
 
 def check_relations(c, spec) -> None:
-    """Once every projection is known: each relation names projections of the model, or one its remote serves (as last read;
+    """Once every materialization is known: each relation names materializations of the model, or one its remote serves (as last read;
     one it no longer serves, or a remote never read, is a finding: the model still compiles)."""
     from .load import Problem
     for k in spec.items.values():
         for r in k.relations.values():
             if r.remote:
                 info = spec.remotes.get(r.remote) or {}
-                if r.there not in (info.get("projections") or {}):
+                if r.there not in (info.get("materializations") or {}):
                     ver = info.get("version")
                     c.problems.append(Problem(
-                        "finding", f"projection {k.name}.relations.{r.name}: projection {r.kinds[0]} is not in remote "
-                        f"{r.remote}'s model" + (f" (version {ver}): it has no projection {r.there}" if ver else
+                        "finding", f"materialization {k.name}.relations.{r.name}: materialization {r.kinds[0]} is not in remote "
+                        f"{r.remote}'s model" + (f" (version {ver}): it has no materialization {r.there}" if ver else
                                                  " (it has not been read)") + "; no line is drawn to it",
-                        k.where, "remote-reference-unresolved", f"projections.{k.name}"))
+                        k.where, "remote-reference-unresolved", f"materializations.{k.name}"))
                 continue
             for t in r.kinds:
                 if t not in spec.items:
-                    c.err(f"projection {k.name}.relations.{r.name}: {t!r} is not a projection" + c.suggest(t, spec.items),
+                    c.err(f"materialization {k.name}.relations.{r.name}: {t!r} is not a materialization" + c.suggest(t, spec.items),
                           k.where, "unknown-ref")
             check_starts_at(c, spec, k, r)
 
 
 def check_starts_at(c, spec, k, r) -> None:
-    """Each ``starts_at`` state is a state of a projection the relation names, and not one it counts as finished or paused
+    """Each ``starts_at`` state is a state of a materialization the relation names, and not one it counts as finished or paused
     (``messages: done:``, else its last state other than ``leased`` and ``dead``; ``messages: paused:``; ``dead``): a
     finished target blocks nothing already. ``leased`` is refused: a held target counts by the state it was taken
     from (``precedence.starts``), so name that one."""
@@ -197,7 +197,7 @@ def check_starts_at(c, spec, k, r) -> None:
     last = lambda t: [x for x in t.states or [] if x not in (LEASED, DEAD)][-1:]      # noqa: E731
     for s in r.starts_at:
         has = [t for t in targets if s in (t.states or [])]
-        where = f"projection {k.name}.relations.{r.name}.starts_at: {s!r}"
+        where = f"materialization {k.name}.relations.{r.name}.starts_at: {s!r}"
         if s == LEASED:
             c.err(f"{where}: a leased target counts by the state it was taken from, so name that state", k.where,
                   "starts-at-leased")
@@ -219,20 +219,20 @@ def ids_in(v) -> list[str]:
 
 
 def links_of(kind, fields: dict) -> list[tuple[str, str]]:
-    """(relation, target id) for each link an item's fields hold, by its projection's relations."""
+    """(relation, target id) for each link an item's fields hold, by its materialization's relations."""
     if kind is None or not kind.relations:
         return []
     return [(r, t) for r, x in kind.relations.items() if not x.source for t in ids_in(fields.get(r))]
 
 
 def from_events(kind) -> list:
-    """A projection's relations whose links its events make (``from:``), not a field."""
+    """A materialization's relations whose links its events make (``from:``), not a field."""
     return [r for r in (getattr(kind, "relations", None) or {}).values() if r.source]
 
 
 def names_event(kind, r, e: dict) -> bool:
     """Whether event ``e``, folded into an item of ``kind``, is of the kind relation ``r``'s ``from:`` names: its type,
-    or the projection's kind of event that takes it (``predicted``, ``run.predicted``)."""
+    or the materialization's kind of event that takes it (``predicted``, ``run.predicted``)."""
     if e.get("type") == r.source:
         return True
     if getattr(kind, "handlers", None) is None:
@@ -256,6 +256,6 @@ def any_relations(spec) -> bool:
 
 
 def precedence_names(spec) -> dict[str, set[str]]:
-    """Projection → its precedence relations."""
+    """Materialization → its precedence relations."""
     return {n: {r.name for r in k.relations.values() if r.precedence}
             for n, k in (getattr(spec, "items", None) or {}).items() if k.relations}

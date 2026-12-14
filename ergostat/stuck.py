@@ -182,8 +182,8 @@ def _finding(kind: str, x: dict) -> str:
 
 def changes_of(p, since: float) -> dict[str, dict]:
     """The changes to the model made since ``since``, from the changes table (superseded ones too)."""
-    from .spec import projections
-    return {pid: {**f, "id": pid, "state": st} for pid, (st, f) in projections.stored(p, "change", since=since).items()}
+    from .spec import materializations
+    return {pid: {**f, "id": pid, "state": st} for pid, (st, f) in materializations.stored(p, "change", since=since).items()}
 
 
 def changes_step(spec, made: list[dict], by: list[str]) -> dict | None:
@@ -271,7 +271,7 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
         return {**out, "stuck": True, "says": c}
     if ag is not None and (ag.every or ag.cron) and _missed(ag, last["time"], now):
         return {**out, "stuck": True, "says": f"the {name} has not run for {ago}{on}"}
-    from .spec.projections import query
+    from .spec.materializations import query
     runs = query(p, "agent.ran", item=name, n=RUNS, until=now)
     nothing = runs and not any(sum(int((r.get("data") or {}).get(k) or 0) for k in MADE) for r in runs)
     start = runs[0]["time"] - float((runs[0].get("data") or {}).get("seconds") or 0) if runs else now
@@ -314,7 +314,7 @@ def effects(p, spec, b, since: float, until: float) -> dict | None:
 def nothing_since(p, name: str, now: float) -> bool:
     """Whether a block's last runs produced nothing (``agent.ran``'s counts all 0): a person who reported with
     ``--done 0`` and acted through files."""
-    from .spec.projections import query
+    from .spec.materializations import query
     runs = query(p, "agent.ran", item=name, n=RUNS, until=now)
     return bool(runs) and not any(sum(int((r.get("data") or {}).get(k) or 0) for k in MADE) for r in runs)
 

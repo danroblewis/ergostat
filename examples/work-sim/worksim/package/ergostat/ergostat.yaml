@@ -21,7 +21,7 @@ daemons:
     run: python3 -I collect.py --every 5
     description: the workspace (SIM_WORKSPACE, else ./workspace) read every 5 seconds; one event per change, hashes not text
 
-projections:
+materializations:
   comment:
     system: review
     description: one reviewer comment, wherever it arrived (a Word comment, a 3PAO matrix row, an agency CSV row, a mail)
@@ -38,9 +38,9 @@ projections:
       cites: text
       applied_in: text
     relations:
-      on: {projection: section, precedence: false, role: is about}
-      duplicate_of: {projection: comment, precedence: false, role: duplicates}
-      sections: {projection: section, precedence: false, role: applied in}
+      on: {materialization: section, precedence: false, role: is about}
+      duplicate_of: {materialization: comment, precedence: false, role: duplicates}
+      sections: {materialization: section, precedence: false, role: applied in}
     events:
       received:
         when: type == 'comment.received'
@@ -96,24 +96,24 @@ stocks:
     system: review
     unit: comments
     description: comments received with no response yet, or reopened by the reviewer
-    sensor: {projection: comment, state: [received, reopened]}
+    sensor: {materialization: comment, state: [received, reopened]}
   answered-unapplied:
     system: review
     unit: comments
     description: comments answered "accept" whose cited section has not changed yet (the stock that kills reviews)
-    sensor: {projection: comment, state: answered}
+    sensor: {materialization: comment, state: answered}
   waiting-on-owner:
     system: review
     unit: comments
     description: comments escalated to the owner (a date, new prose, an agency's stricter ask)
-    sensor: {projection: comment, state: escalated}
+    sensor: {materialization: comment, state: escalated}
 
 flows:
-  comments-arriving: {system: review, to: comments-untriaged, description: reviewer comments arriving (a disturbance), sensor: {projection: comment, entering: received}}
-  answering: {system: review, from: comments-untriaged, to: answered-unapplied, description: comments answered accept or partial, sensor: {projection: comment, entering: answered}}
-  declining: {system: review, from: comments-untriaged, description: comments declined with the existing text or a decision cited, sensor: {projection: comment, entering: declined}}
-  escalating: {system: review, from: comments-untriaged, to: waiting-on-owner, description: comments only the owner can decide, sensor: {projection: comment, entering: escalated}}
-  applying: {system: review, from: answered-unapplied, description: answered comments whose cited section changed, sensor: {projection: comment, entering: applied}}
+  comments-arriving: {system: review, to: comments-untriaged, description: reviewer comments arriving (a disturbance), sensor: {materialization: comment, entering: received}}
+  answering: {system: review, from: comments-untriaged, to: answered-unapplied, description: comments answered accept or partial, sensor: {materialization: comment, entering: answered}}
+  declining: {system: review, from: comments-untriaged, description: comments declined with the existing text or a decision cited, sensor: {materialization: comment, entering: declined}}
+  escalating: {system: review, from: comments-untriaged, to: waiting-on-owner, description: comments only the owner can decide, sensor: {materialization: comment, entering: escalated}}
+  applying: {system: review, from: answered-unapplied, description: answered comments whose cited section changed, sensor: {materialization: comment, entering: applied}}
 
 goals:
   none-untriaged:

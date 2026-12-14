@@ -1,7 +1,7 @@
 """The last layout each page was seen in (the page-layout solver's ``Remembered``, lib/layout/solve.ts), kept on the
 server for every viewer, not in one browser: placement is per page (the owner's decision).
 
-**A page's layout is an object**: an item of the built-in projection ``ergostat.layout``, its key the page's key (a path
+**A page's layout is an object**: an item of the built-in materialization ``ergostat.layout``, its key the page's key (a path
 pattern: ``/``, ``/goals``, ``/goal/*``), its id ``ergostat.layout/HASH``, folded from its events:
 
 - ``ergostat.layout.seen``: ``page`` (the key), ``band`` (``wide``, ``medium`` or ``narrow``) and the placement under

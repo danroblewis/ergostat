@@ -49,12 +49,12 @@ read), and `numbers/blockmodels.py` `identify` (called from impact and closedloo
 
 **The fix still needed:** read `refused` from the item index (`its.project(..., transcript=False)`, or the `ix`
 etamodel already has: the index keeps each item's `refused`, `spec/items.py`); in `counts`, use the items its first
-loop already projected; at the least skip `TRANSCRIPT_TYPES` and cache by (item, last seq). **The test needed:** a
+loop already materialized; at the least skip `TRANSCRIPT_TYPES` and cache by (item, last seq). **The test needed:** a
 performance test with many expired items and long transcripts, bounding the time of `measures.counts`,
 `etamodel.read` and `blockmodels.identify` (against main's), besides the tests above.
 
 **Done (2026-11-20).** Merged origin/main (clean). `refused_expiries` now reads what each item refused from folds
-already in hand: the caller's (`items`, by id: `measures.counts` passes the items its first loop projected), else the
+already in hand: the caller's (`items`, by id: `measures.counts` passes the items its first loop materialized), else the
 item index (`ix`, which `etamodel.read` passes on; else the record's, `transcript=False`, caught up: the index is the
 cache by each item's last event), and folds only an item neither holds, its transcript left out. It answers only for
 the expiries it was given. `counts` narrows the expiries to its kinds and, with `@BLOCK`, to the block before asking.

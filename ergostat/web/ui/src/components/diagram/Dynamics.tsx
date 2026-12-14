@@ -29,7 +29,7 @@ export interface Acts {
   sel: string | null;
 }
 
-/** A stock's mark for what it is measured from (SPEC §6): a projection's items (a little list, its items one click
+/** A stock's mark for what it is measured from (SPEC §6): a materialization's items (a little list, its items one click
  *  away), or read from outside the model (an arrow in from its edge: unmodelled). None without a sensor. */
 function MeasuredMark({ n }: { n: any }) {
   const navigate = useNavigate();
@@ -42,7 +42,7 @@ function MeasuredMark({ n }: { n: any }) {
     <g className={`sd-measured sd-measured-${m.from}${href ? " linked" : ""}`} data-measured={m.from} transform="translate(5,5)" onClick={go}>
       <title>{title}</title>
       <rect width={12} height={10} fill="transparent" stroke="none" />
-      {m.from === "projection"
+      {m.from === "materialization"
         ? <path d="M1,1.5 H11 M1,5 H11 M1,8.5 H11" />
         : <path d="M0,5 H8 M5,2 L8.5,5 L5,8" />}
     </g>
@@ -75,7 +75,7 @@ function Stock({ n, w, h }: { n: any; w: number; h: number }) {
   );
 }
 
-/** A projection that counts no stock or flow yet: a dashed frame with words, never drawn as failing. */
+/** A materialization that counts no stock or flow yet: a dashed frame with words, never drawn as failing. */
 function Pending({ n, w, h }: { n: any; w: number; h: number }) {
   return (
     <g className="sd-pending" data-pending={n.label}>

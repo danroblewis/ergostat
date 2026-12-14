@@ -21,7 +21,7 @@ from ergostat.store import Project
 KIND = """
 name: n
 storage: {{events: {backend}}}
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -43,7 +43,7 @@ projections:
 TAKES = KIND + """
 stocks:
   ready:
-    sensor: {{projection: job, state: ready, every: 1h}}
+    sensor: {{materialization: job, state: ready, every: 1h}}
 goals:
   nothing-waits:
     stock: ready
@@ -53,7 +53,7 @@ blocks:
     type: program
     goal: nothing-waits
     run: "echo '{{\\"event\\": \\"job.done\\"}}'"
-    takes: {{projection: job, at: ready, to: [done]}}
+    takes: {{materialization: job, at: ready, to: [done]}}
     pool: 40
 """
 

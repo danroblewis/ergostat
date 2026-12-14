@@ -12,16 +12,16 @@ from ergostat.store import Project
 
 PANELS = [
     # (title, component, its query, draw)
-    ("Bars", "bars", {"sql": "select state, count(*) as n from item_list where projection = 'ticket' group by state"}, {}),
-    ("Fields", "document", {"sql": "select id, state, events from item_list where projection = 'ticket' order by id limit 1"},
+    ("Bars", "bars", {"sql": "select state, count(*) as n from item_list where materialization = 'ticket' group by state"}, {}),
+    ("Fields", "document", {"sql": "select id, state, events from item_list where materialization = 'ticket' order by id limit 1"},
      {"format": "fields"}),
-    ("Log", "log", {"model": "all | projection ticket | events | as log"}, {}),
-    ("Graph", "graph", {"model": "all | projection ticket | moves | as graph"}, {}),
+    ("Log", "log", {"model": "all | materialization ticket | events | as log"}, {}),
+    ("Graph", "graph", {"model": "all | materialization ticket | moves | as graph"}, {}),
     ("Diagram", "diagram", {"model": "all | goal inbox-short | as dynamics"}, {}),
-    ("Spread", "distribution", {"sql": "select events from item_list where projection = 'ticket'"}, {"form": "histogram"}),
-    ("Boxes", "distribution", {"sql": "select state, events from item_list where projection = 'ticket'"}, {"form": "box"}),
-    ("Pairs", "xy", {"sql": "select last, events from item_list where projection = 'ticket'"}, {"form": "scatter"}),
-    ("Heat", "heatmap", {"sql": "select last, events from item_list where projection = 'ticket'"}, {}),
+    ("Spread", "distribution", {"sql": "select events from item_list where materialization = 'ticket'"}, {"form": "histogram"}),
+    ("Boxes", "distribution", {"sql": "select state, events from item_list where materialization = 'ticket'"}, {"form": "box"}),
+    ("Pairs", "xy", {"sql": "select last, events from item_list where materialization = 'ticket'"}, {"form": "scatter"}),
+    ("Heat", "heatmap", {"sql": "select last, events from item_list where materialization = 'ticket'"}, {}),
     ("Candles", "candlestick", {"model": "all | keep stock.inbox | as candlestick"}, {}),
 ]
 

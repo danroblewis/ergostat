@@ -17,7 +17,7 @@ from ergostat.web.server import Live
 from .test_series import spec_project
 
 SNAP = {"at": 0.0, "window": 3600}
-COUNT = "SELECT count(*) AS n FROM item_list WHERE projection = 'pr' AND state = 'review'"
+COUNT = "SELECT count(*) AS n FROM item_list WHERE materialization = 'pr' AND state = 'review'"
 
 
 def ask(source, text, **kw):
@@ -84,9 +84,9 @@ def test_a_sql_query_that_is_not_one_number_is_refused_saying_how_to_reduce_it(t
     for n in range(2):
         p.events.add("pr.opened", item=f"pr/{n}")
     with pytest.raises(gf.GoalError, match="answers 2 rows.*reduce"):
-        gf.draft(Live(p), p, ask("sql", "SELECT id FROM item_list WHERE projection = 'pr'"))
+        gf.draft(Live(p), p, ask("sql", "SELECT id FROM item_list WHERE materialization = 'pr'"))
     with pytest.raises(gf.GoalError, match="sensor has no page"):
-        gf.draft(Live(p), p, ask("sql", "SELECT count(*) FROM item_list WHERE projection = :projection"))
+        gf.draft(Live(p), p, ask("sql", "SELECT count(*) FROM item_list WHERE materialization = :materialization"))
 
 
 def test_an_events_query_is_counted_in_sql_instead(tmp_path):

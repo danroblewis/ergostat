@@ -15,7 +15,7 @@ from ergostat.spec import items as its
 from ergostat.store import Project
 
 MODEL = """
-projections:
+materializations:
   session:
     query: key.startswith('session/')
     fields:
@@ -41,7 +41,7 @@ projections:
 stocks:
   sessions-open:
     sensor:
-      projection: session
+      materialization: session
       state: open
 """
 

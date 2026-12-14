@@ -99,7 +99,7 @@ function combos(k: number, band: Band, short = false): number[][] {
 // the query hierarchy
 
 const NAME_OF: Record<string, string> = { time: "from,to", part: "part", field: "field", system: "insystem", goal: "goalname",
-  projection: "projectionname", block: "blockname", item: "itemid" };
+  materialization: "materializationname", block: "blockname", item: "itemid" };
 
 /** The names a dimension's selection is written to (never a word the page owns: system, goal, item ...). */
 export function namesOf(dim: string): string[] {
@@ -1065,7 +1065,7 @@ export function narrowed(text: string, step: { at: Accept["at"]; text: string })
   let i: number;
   if (step.at === "time" || step.at === "parts") {
     i = 1;
-    const select = /^(item|goal|keep|projection|loop|scope|around|connecting|path|focus|about|budget|drop|where|during|since|between|fold|open)\b/;
+    const select = /^(item|goal|keep|materialization|loop|scope|around|connecting|path|focus|about|budget|drop|where|during|since|between|fold|open)\b/;
     if (step.at === "time") while (i < segs.length && select.test(segs[i])) i++;
   } else {
     i = segs.length;

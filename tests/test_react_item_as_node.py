@@ -1,4 +1,4 @@
-"""Story 6 on the page, over the "Story 1 at 15 minutes" fixture with its goal stuck: a projection's list of objects comes
+"""Story 6 on the page, over the "Story 1 at 15 minutes" fixture with its goal stuck: a materialization's list of objects comes
 first on its page, with the rest folded while the address chooses a state."""
 
 from __future__ import annotations

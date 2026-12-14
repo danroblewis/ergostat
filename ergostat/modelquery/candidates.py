@@ -3,7 +3,7 @@ custom dashboard pages and replacing them with an intelligent dashboard layout a
 dashboard by itself").
 
 A base query is of one kind, read from its steps (the page's ``$slice`` written out first): a system (or ``all``), a
-list of goals or of blocks, one goal, one item, one block (an agent's), one projection, or one of the perspectives
+list of goals or of blocks, one goal, one item, one block (an agent's), one materialization, or one of the perspectives
 (since, progress, forecast, focus). Each kind has a bounded list of questions; each question is a model query (the base
 with steps after it, or the text before the perspective with other steps), the component that draws its answer and
 the options it is drawn with, and the question it answers in a short line. The page's solver chooses among them (and
@@ -11,7 +11,7 @@ the bare slice's sections, 12.2): which are on the page, folded, or left out, an
 
 Where the questions come from: the hand-built default pages' queries (lib/designs/current.json) were read as the
 specification of what each kind of thing needs, and written here as rules by kind, never as a copy of a page: the
-same rules give every goal, item, block, projection and system its questions, whatever its page.
+same rules give every goal, item, block, materialization and system its questions, whatever its page.
 
 A page's purpose. Two pages may have the same base query: the Overview and the Diagrams are both ``$slice`` of a
 system. What tells them apart is what the page is for, said beside its base query (``purpose:`` in the design): a
@@ -43,7 +43,7 @@ BLOCK_COLS = [{"name": "name", "title": "block", "format": "link", "to": "agent"
 RUN_COLS = [{"name": "id", "title": "when", "format": "link", "to": "item", "text": "{started|ago}"},
             {"name": "block", "format": "link", "to": "agent"}, {"name": "outcome", "off": "failed"},
             {"name": "took", "format": "duration", "none": ""}]
-PROJ_COLS = [{"name": "name", "title": "projection", "format": "link", "to": "projection"}]
+PROJ_COLS = [{"name": "name", "title": "materialization", "format": "link", "to": "materialization"}]
 HEAD = {"format": "fields", "layout": "row", "crumbs": "address", "name": "name"}
 FIELDS = {"format": "fields"}
 
@@ -54,18 +54,18 @@ def Q(id_, says, steps, panel, draw=None, purpose=BOTH, **more):
 
 # A system's purpose (the owner, 2026-12-06: "I don't really know what the purpose of this system is ... If a system is
 # meant to produce some outcome, a primary projection (or several) reaches its end state: I might want to see how many
-# reach their end state in the time period and the rates they do that"). Its work: the projections in it (or in the
-# systems inside it) whose items reach a finished state, read from the model (``purpose_projections``), never named
+# reach their end state in the time period and the rates they do that"). Its work: the materializations in it (or in the
+# systems inside it) whose items reach a finished state, read from the model (``purpose_materializations``), never named
 # here; ``{work}`` is their names. Asked of ``within``: the slice with what is inside it (at the top level, all).
 PURPOSE = [
     Q("purpose", "Its work done",
-      "projections | where name in ({work}) | show name, title, finished, finished an hour, not finished, "
+      "materializations | where name in ({work}) | show name, title, finished, finished an hour, not finished, "
       "finished states | sort -finished | as table", "stat",
-      {"value": "finished", "label": ["title", "name"], "href": "name", "to": "projection",
+      {"value": "finished", "label": ["title", "name"], "href": "name", "to": "materialization",
        "of": ["{finished states}, {finished an hour} an hour; {not finished} open", "{finished states}"],
        "empty": "None of its work reached its end in the window."}, (NOW,), of="within", importance=3.2, lead=True),
     Q("purpose-rate", "Its work done, over the window",
-      "projections | where name in ({work}) | moved | where finished = 1 | count by time, projection | as time-chart",
+      "materializations | where name in ({work}) | moved | where finished = 1 | count by time, materialization | as time-chart",
       "time-chart", {"style": "bars", "legend": "below", "coarsen": 30,
                      "empty": "None of its work reached its end in the window."},
       (NOW,), of="within", importance=2.4),
@@ -81,9 +81,9 @@ RULES: dict[str, list[dict]] = {
           quiet=True),
         Q("health", "Is anything alarming or failing?", "blocks alarm | as table", "stat",
           {"count": True, "hide_zero": True, "empty": "No alarm raised."}, (NOW,)),
-        Q("glance", "What does it hold now, by projection?",
-          "projections | drop internal | where objects | show name, title, by state, objects, open | as table", "stat",
-          {"label": ["title", "name"], "href": "name", "to": "projection", "of": ["unfinished of {objects}"],
+        Q("glance", "What does it hold now, by materialization?",
+          "materializations | drop internal | where objects | show name, title, by state, objects, open | as table", "stat",
+          {"label": ["title", "name"], "href": "name", "to": "materialization", "of": ["unfinished of {objects}"],
            "segments": "by state", "hide_zero": True, "empty": "Nothing is on the record here in the window."}, (NOW,)),
         Q("inside", "Which systems are inside it?", "systems | show name, goals inside, inside | as table", "table",
           {"columns": [{"name": "name", "title": "system", "format": "link", "to": "system"},
@@ -112,16 +112,16 @@ RULES: dict[str, list[dict]] = {
                        {"name": "failed in window", "title": "failed"}, {"name": "took p50", "format": "duration"},
                        {"name": "took p90", "format": "duration"}], "empty": "No block has run in the window."}, (NOW,)),
         Q("feedback", "Which feedback loops does it close?", "feedback | as table", "table", {}, (STRUCTURE,)),
-        Q("projections", "Which projections are drawn, and how big are they?",
-          "projections drawn | show name, objects, drawn, process map | as table", "table",
+        Q("materializations", "Which materializations are drawn, and how big are they?",
+          "materializations drawn | show name, objects, drawn, process map | as table", "table",
           {"columns": [*PROJ_COLS, {"name": "objects", "title": "items", "format": "number"}, {"name": "drawn"},
                        {"name": "process map", "none": ""}]}, (STRUCTURE,)),
-        Q("relate", "How do its projections relate?", "projections | drop internal | associations | as graph", "graph",
+        Q("relate", "How do its materializations relate?", "materializations | drop internal | associations | as graph", "graph",
           {"layout": "right", "counts": False}, (STRUCTURE,)),
-        Q("associations", "Which projection links to which?", "projections | drop internal | associations | as table",
+        Q("associations", "Which materialization links to which?", "materializations | drop internal | associations | as table",
           "table", {}, (STRUCTURE,), quiet=True),
-        Q("quiet", "Which projections saw nothing in the window?",
-          "projections | drop internal | show name, title, quiet | where quiet | as table", "table",
+        Q("quiet", "Which materializations saw nothing in the window?",
+          "materializations | drop internal | show name, title, quiet | where quiet | as table", "table",
           {"columns": PROJ_COLS}, (NOW,), quiet=True),
     ],
     # ---- a list of goals ($system | goals)
@@ -184,8 +184,8 @@ RULES: dict[str, list[dict]] = {
     # ---- one item (all | item ID)
     "item": [
         Q("head", "What is it, and where is it now?",
-          "items | show id, projection, name, state, entered, first, latest, last, runs n, cost | as document",
-          "document", {**HEAD, "kind": "{projection}", "columns": [{"name": "state"}, {"name": "entered", "format": "ago"}]},
+          "items | show id, materialization, name, state, entered, first, latest, last, runs n, cost | as document",
+          "document", {**HEAD, "kind": "{materialization}", "columns": [{"name": "state"}, {"name": "entered", "format": "ago"}]},
           head=True),
         Q("what", "What are its fields?", "items | fields | as document", "document",
           {"format": "fields", "layout": "row", "empty": "No fields."}),
@@ -234,7 +234,7 @@ RULES: dict[str, list[dict]] = {
           {"layout": "row", "values": "live", "mark": {"stops": "off"}, "notes": "stuck"}, fit=True),
         Q("episodes", "What has happened to it, episode by episode?", "episodes | as table", "table",
           {"page": 10, "flex": "why"}, quiet=True),
-        Q("made", "What did it make?", "made | where projection != session | as table", "table",
+        Q("made", "What did it make?", "made | where materialization != session | as table", "table",
           {"page": 10, "empty": "Nothing it made is on the record."}),
         Q("sessions", "Which AI sessions did it hold?", "sessions | sort -started | as table", "table", {},
           quiet=True),
@@ -252,10 +252,10 @@ RULES: dict[str, list[dict]] = {
           "| as transcript", "transcript", {"cut": 6}, quiet=True),
         Q("queue", "What waits for its next turn?", "where resident | queue | as table", "table", {}, quiet=True),
     ],
-    # ---- one projection: its items and how they move
-    "projection": [
+    # ---- one materialization: its items and how they move
+    "materialization": [
         Q("head", "What is it, and how many items does it hold?",
-          "projections | show name, title, id pattern, objects, not finished, system, description | as document",
+          "materializations | show name, title, id pattern, objects, not finished, system, description | as document",
           "document", {"format": "fields", "heading": 1, "name": "name", "under": "description",
                        "columns": [{"name": "objects", "title": "items", "format": "number"},
                                    {"name": "not finished", "format": "number"}]}, head=True),
@@ -274,7 +274,7 @@ RULES: dict[str, list[dict]] = {
           "states | where not finished | show items | as series", "time-chart", {"style": "stacked"}),
         Q("counted", "What in the model counts its items?", "counted | as table", "table",
           {"group": ["kind"], "group_head": "{kind}", "empty": "Nothing in the model counts these items."}, quiet=True),
-        Q("associations", "Which other projections do its items link to?", "associations | as table", "table", {},
+        Q("associations", "Which other materializations do its items link to?", "associations | as table", "table", {},
           quiet=True),
         Q("kinds", "Which kinds of event make its items?", "kinds | as table", "table", {}, quiet=True),
         Q("definition", "How is it defined?", "definition | as document", "document",
@@ -291,7 +291,7 @@ RULES: dict[str, list[dict]] = {
     "progress": [
         Q("each", "How far has each goal come, and how fast?", "as table", "table", {}),
         Q("finished", "How many items finished, step by step?",
-          "projections | drop internal | moved | where finished = 1 | count by time, projection | as time-chart",
+          "materializations | drop internal | moved | where finished = 1 | count by time, materialization | as time-chart",
           "time-chart", {"style": "bars", "empty": "No item finished in the window."}, of="slice"),
         Q("values", "What has each goal's value been over the window?",
           "goals | show name, y over window, allowed lo, allowed hi | as table", "table", {}, of="slice"),
@@ -311,7 +311,7 @@ RULES: dict[str, list[dict]] = {
         Q("ranked", "What do they hold, ranked?", "show via, kind, name, state | as table", "table", {}),
     ],
 }
-# a projection's own questions, beside every projection's: the decisions' projection (ergostat.inbox) is what waits for
+# a materialization's own questions, beside every materialization's: the decisions' materialization (ergostat.inbox) is what waits for
 # the owner (NOTES: "for you" is decisions)
 OWN = {
     "ergostat.inbox": [
@@ -328,7 +328,7 @@ def _kind_of_steps(steps) -> str:
     """The kind of what a query's steps leave: the last step that names one."""
     kind = "system"
     for s in steps:
-        if s.name in ("goal", "item", "block", "projection"):
+        if s.name in ("goal", "item", "block", "materialization"):
             kind = s.name
         elif s.name == "system":
             kind = "system"
@@ -361,20 +361,20 @@ def kind_of(text: str, slice_text: str | None) -> tuple[str, int | None]:
     return _kind_of_steps([*steps, *q.steps]), persp
 
 
-def purpose_projections(spec, system: str | None, finished_of) -> list[str]:
-    """The projections a system's work is: those defined in it or in a system inside it (process.kinds_of), the model's
-    own (answer.own_projection: not ergostat's, not a template's), whose items reach a finished state (``finished_of(name)``: declared, or what the
+def purpose_materializations(spec, system: str | None, finished_of) -> list[str]:
+    """The materializations a system's work is: those defined in it or in a system inside it (process.kinds_of), the model's
+    own (answer.own_materialization: not ergostat's, not a template's), whose items reach a finished state (``finished_of(name)``: declared, or what the
     record shows they never leave), in their declared order; at most three."""
     from ..process import kinds_of
-    from .answer import own_projection
+    from .answer import own_materialization
     out = []
     for k in kinds_of(spec, system or None):
-        if not own_projection(spec, k):            # (ergostat's own, the built-in session, a template's: not its work)
+        if not own_materialization(spec, k):            # (ergostat's own, the built-in session, a template's: not its work)
             continue
         try:
             if finished_of(k):
                 out.append(k)
-        except Exception:                           # (a projection the index cannot read now: not its work)
+        except Exception:                           # (a materialization the index cannot read now: not its work)
             continue
     return out[:3]
 
@@ -384,7 +384,7 @@ def candidates(model, text: str, slice_text: str | None, ok=None, within: str | 
     """The questions a base query offers (its kind's), each a model query, its component and options, the line it
     answers, the purposes it serves; those the model cannot answer (``ok(query)`` false: the analyser refuses it) left
     out. ``kind``: the base's kind. ``within``: the slice with what is inside it (``all`` at the top level); ``work``:
-    its purpose projections (``purpose_projections``): a system's purpose questions are asked of them."""
+    its purpose materializations (``purpose_materializations``): a system's purpose questions are asked of them."""
     q = parse(text)
     kind, persp = kind_of(text, slice_text)
     base = text.strip()
@@ -395,7 +395,7 @@ def candidates(model, text: str, slice_text: str | None, ok=None, within: str | 
     if kind == "system" and work and persp is None:
         rules = [{**r, "steps": r["steps"].replace("{work}", ", ".join(work))} for r in PURPOSE] + rules
     last = q.steps[-1] if q.steps else None
-    if kind == "projection" and last is not None and last.name == "projection":
+    if kind == "materialization" and last is not None and last.name == "materialization":
         rules += OWN.get(getattr(last.args.get("name"), "text", ""), [])
     # (a page taken from a list (the goals, the blocks) and narrowed to another kind: the list's questions too,
     # asked of the list itself, $slice)
@@ -431,10 +431,10 @@ SCOPED = [
     ("goals", "Are {name}'s goals met?", "goals | show name, state, keeps, value, unit, how far, why | as table",
      "table", {"columns": [*GOAL_COLS, {"name": "why", "none": ""}], "flex": "why"}, ("goal",)),
     ("purpose", "How much of {name}'s work reached its end?",
-     "projections | show name, title, finished, finished an hour, not finished, finished states | sort -finished | as table",
-     "stat", {"value": "finished", "label": ["title", "name"], "href": "name", "to": "projection",
+     "materializations | show name, title, finished, finished an hour, not finished, finished states | sort -finished | as table",
+     "stat", {"value": "finished", "label": ["title", "name"], "href": "name", "to": "materialization",
               "of": ["{finished states}, {finished an hour} an hour; {not finished} open", "{finished states}"],
-              "empty": "None of its work reached its end in the window."}, ("projection",)),
+              "empty": "None of its work reached its end in the window."}, ("materialization",)),
     ("runs-by-outcome", "How did {name}'s blocks' runs end?", "blocks | runs | count by time, outcome | as time-chart",
      "time-chart", {"style": "bars", "legend": "below", "empty": "No block of it ran in the window."}, ("block",)),
 ]

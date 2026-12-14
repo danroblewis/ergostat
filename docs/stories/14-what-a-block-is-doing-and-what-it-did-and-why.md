@@ -317,7 +317,7 @@ From the engine's run traces (another session's build), the names here this stor
 - **G3. A block's readings** (engine names): `history` (`runs`, `episodes` or `turns`: a resident's), `now` (one
   sentence of what it is doing, as mockup 1's grey lines), `now since` (a time); and on the Blocks answer's node, for the side
   panel.
-- **G4. Episodes**: a continuous block's history, `ergostat.episode/BLOCK/EVENT-ID`, a projection of its own (not in
+- **G4. Episodes**: a continuous block's history, `ergostat.episode/BLOCK/EVENT-ID`, a materialization of its own (not in
   `ergostat.run`), folded from `controller.decided` (switched on, switched off), `setting.stepped` (stepped) and
   `ergostat.daemon.started`, `.restarted`, `.failed`, `.stopped` (started, restarted, given up, stopped); fields
   `block`, `kind`, `start`, `rung` and the trace's; its end is the next episode's start. The step `... | episodes`
@@ -359,6 +359,6 @@ Not from the engine:
    window (the run's took, times 10)? Recommended: from 5 minutes before to the goal's next met, at most an hour.
 5. **Compared, on every run.** Show *Compared* only while the role is on the move (shadow, approval), or always when
    any comparison names the run? Recommended: whenever one names it (the comparison is kept with the run).
-6. **Why does it think this, on a derived value of a projection** (a state set by a fold rule, not a run): link to the
+6. **Why does it think this, on a derived value of a materialization** (a state set by a fold rule, not a run): link to the
    event that set it and the fold rule that took it? Recommended: yes, *from EVENT* with the rule's name, as mockup 4's
    last row.

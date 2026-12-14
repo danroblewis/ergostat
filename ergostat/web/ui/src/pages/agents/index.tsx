@@ -3,9 +3,9 @@ import { EditableDashboard, useEditing } from "../../components/panels/EditableD
 import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
 
-/* Agents (/agents, /SYSTEM/agents), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
+/* Agents (/agents, /SYSTEM/agents), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in materialization
    ergostat.agent (each agent of the model an object, always with its rung, folded from its runs: its summary, a
-   document of its projection's readings, the page's heading; its graph of states; what its objects hold; its objects), with the agents' own panels: the ladder,
+   document of its materialization's readings, the page's heading; its graph of states; what its objects hold; its objects), with the agents' own panels: the ladder,
    every agent by rung from the most general to none with what each costs in the window, and the daemons (a table of
    the model query's daemon parts, quiet: drawn when there are any). An agent's own page is its object's (pages/agents/AgentPage.tsx). Edited in place, it is saved as the
    dashboard named agents of that system, drawn here in place of this page. */

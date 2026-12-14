@@ -19,7 +19,7 @@ NOW = time.time()
 
 MODEL = """
 name: review
-projections:
+materializations:
   comment:
     query: key.startswith('comment/')
     fields:
@@ -36,15 +36,15 @@ projections:
 stocks:
   agreed-unapplied:
     unit: comments
-    sensor: {projection: comment, state: [agreed, claim-rejected]}
+    sensor: {materialization: comment, state: [agreed, claim-rejected]}
   applied-unverified:
     unit: comments
-    sensor: {projection: comment, state: applied}
+    sensor: {materialization: comment, state: applied}
 flows:
-  agreeing: {to: agreed-unapplied, sensor: {projection: comment, entering: agreed}}
-  claiming: {from: agreed-unapplied, to: applied-unverified, sensor: {projection: comment, entering: applied}}
-  verifying: {from: applied-unverified, sensor: {projection: comment, entering: verified}}
-  claims-rejected: {from: applied-unverified, to: agreed-unapplied, sensor: {projection: comment, entering: claim-rejected}}
+  agreeing: {to: agreed-unapplied, sensor: {materialization: comment, entering: agreed}}
+  claiming: {from: agreed-unapplied, to: applied-unverified, sensor: {materialization: comment, entering: applied}}
+  verifying: {from: applied-unverified, sensor: {materialization: comment, entering: verified}}
+  claims-rejected: {from: applied-unverified, to: agreed-unapplied, sensor: {materialization: comment, entering: claim-rejected}}
 """
 
 

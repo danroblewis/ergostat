@@ -62,7 +62,7 @@ while True:
 
 MODEL = """
 name: a
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -79,7 +79,7 @@ projections:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     daemon: {run: RUN, outlive-engine: true}
 """
 

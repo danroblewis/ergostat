@@ -23,7 +23,7 @@ from .select import GOAL_STATES, PROPS
 
 MOST_PARTS = 400               # a kind's parts offered, at most (a model of thousands still completes the first)
 RUNGS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
-NAMED = {"goal": "goal", "projection": "projection", "budget": "budget", "loop": None, "item": None, "about": None,
+NAMED = {"goal": "goal", "materialization": "materialization", "budget": "budget", "loop": None, "item": None, "about": None,
          "scope": None}
 
 
@@ -93,17 +93,17 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "through": (frozenset({None, "items"}), "through"),
 }
 # Each expand step that takes parts: the kinds of part it reads among them, as answer._expand reads them (its "no goal
-# among these parts", "follows blocks" ...); a step not named reads any part. ``projection`` is a projection or a part
-# one counts (answer._covered_projections); ``item`` is one item (``item ID``). Read by the candidate generator
+# among these parts", "follows blocks" ...); a step not named reads any part. ``materialization`` is a materialization or a part
+# one counts (answer._covered_materializations); ``item`` is one item (``item ID``). Read by the candidate generator
 # (layout/candidates_gen.py), so a step added here is offered wherever its parts are, with no change there.
 READS: dict[str, tuple[str, ...]] = {
-    **{s: ("projection",) for s in ("states", "fields", "moves", "kinds", "counted", "moved", "writers",
+    **{s: ("materialization",) for s in ("states", "fields", "moves", "kinds", "counted", "moved", "writers",
                                     "readers", "associations")},
-    "items": ("projection", "item"),                     # (item I | items: the item's own row, in its projection)
+    "items": ("materialization", "item"),                     # (item I | items: the item's own row, in its materialization)
     **{s: ("goal",) for s in ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals")},
     **{s: ("block",) for s in ("runs", "made", "compared", "turns", "queue")},
-    "sessions": ("block", "item"), "episodes": ("block", "daemon"), "definition": ("projection", "block", "goal"),
-    "assumptions": ("projection", "block"), "changes": ("item",), "through": ("item",), "assist": ("item",),
+    "sessions": ("block", "item"), "episodes": ("block", "daemon"), "definition": ("materialization", "block", "goal"),
+    "assumptions": ("materialization", "block"), "changes": ("item",), "through": ("item",), "assist": ("item",),
     "questions": ("item",),
 }
 # the expand steps that follow ONE item's row (item I | items | STEP), as their errors say; and those that need words
@@ -112,7 +112,7 @@ ONE_ITEM = ("refused", "spans", "relations", "compare", "placed", "numbers", "bu
             "caused", "neighbours")
 NEEDS_WORDS = ("follow", "field", "with")
 WORDS_ALL = {"with": "relations"}       # (with relations: every relation of it, either way: the words that need none)
-ONE_PROJECTION = ("fields", "moves", "kinds", "writers")   # (of parts: "follows one projection; these parts hold N")
+ONE_MATERIALIZATION = ("fields", "moves", "kinds", "writers")   # (of parts: "follows one materialization; these parts hold N")
 GROUP_ONLY = ("overlap",)                                  # (follows a group of two or more slices: (A ⏎ B) | overlap)
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
@@ -154,7 +154,7 @@ class _GraphOnly:
 
 def _count_parts(model, q, values: dict, own: list | None = None) -> int | None:
     """How many parts the selecting steps (and the ``where`` steps on parts) leave, on the model's graph alone: never a
-    store, the snapshot or the record. None when a step would need one (``item``, ``projection``, a ``where`` on a
+    store, the snapshot or the record. None when a step would need one (``item``, ``materialization``, a ``where`` on a
     reading or a goal's state), or a variable has no value here."""
     from .answer import State, _goal_itself, _select, _start, _unfiltered_steps, _where
     from .select import Binding, Selection, start_parts, stuck_of
@@ -294,7 +294,7 @@ def _held(model, head: str) -> str | None:
 
 def slice_parts(model, text: str, values: dict) -> set | None:
     """The parts a slice's text leaves, on the model's graph alone (its selecting, narrowing and noun steps); None
-    when a step needs more than the graph (a projection's submodel, a reading) or the text is not a slice."""
+    when a step needs more than the graph (a materialization's submodel, a reading) or the text is not a slice."""
     from .answer import State, _select, _start, _top, _unfiltered_steps, _where
     from .select import Binding, Selection, start_parts, stuck_of
     try:
@@ -366,7 +366,7 @@ def _renderings(model, head: str, values: dict, held: str | None) -> list[dict]:
 
 
 def _columns(model, head: str, held: str | None) -> list[dict]:
-    """The columns the rows held really have (rows.py's own lists; a projection's items its declared fields too), or
+    """The columns the rows held really have (rows.py's own lists; a materialization's items its declared fields too), or
     a slice's properties."""
     from .rows import NO_ROWS
     from .select import PROPS
@@ -379,7 +379,7 @@ def _columns(model, head: str, held: str | None) -> list[dict]:
     if kind == "items":
         spec = getattr(model, "spec", None)
         import re as _re
-        m = _re.search(r"\bprojection\s+([A-Za-z0-9_.\-]+)", head)
+        m = _re.search(r"\bmaterialization\s+([A-Za-z0-9_.\-]+)", head)
         names = [m.group(1)] if m else []
         from .rows import ITEM_MORE, item_fields
         for k in names:

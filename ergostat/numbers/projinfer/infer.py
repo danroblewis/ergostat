@@ -1,5 +1,5 @@
-"""Infer fold-up projections from a raw event record, with no AI: the owner's manual workflow as a program
-(productionised from research/projection-inference/infer.py for the modelling2 template; run on a bounded sample of
+"""Infer fold-up materializations from a raw event record, with no AI: the owner's manual workflow as a program
+(productionised from research/materialization-inference/infer.py for the modelling2 template; run on a bounded sample of
 the record kept by ``store.py``, never on the whole record).
 
 The record is one mush of events. Nothing is assumed about which field is a key; the event's `type`, `source` and
@@ -13,20 +13,20 @@ ergostat's `item` are fields like the rest. The stages, each small and countable
                 found level by level (keys.py: pairs, triples, at most four, as
                 HyUCC and TANE search unique column combinations); refined by a second field when that field splits
                 each object's events into consecutive objects (a version within a service).
- 3. projections the classes as kinds of object by inclusion dependencies between their keys' values, found from
+ 3. materializations the classes as kinds of object by inclusion dependencies between their keys' values, found from
                 the values, beyond chance (joins.py: the id found under any field name, the owner's "expand the id
                 across all events"); a kind contained one way in another is a step of its objects or another kind of
                 object named by its ids (a relation, a link); a field naming another kind's objects makes the event
-                about them too (an assignment about an order, its courier and its vehicle: in several projections),
+                about them too (an assignment about an order, its courier and its vehicle: in several materializations),
                 or is a link.
- 4. folds       per projection: scope fields (constant per object, few values: account, region, namespace: the
+ 4. folds       per materialization: scope fields (constant per object, few values: account, region, namespace: the
                 composite key's prefix), attributes (constant per object), changing fields (set by later events),
                 readings (periodic numeric classes), the state signal (a class label or a field), start and finished
-                states, links to other projections (a field whose values are another projection's keys).
+                states, links to other materializations (a field whose values are another materialization's keys).
  5. validation  invariants checked on the folded items: one start, nothing after a finished state, transitions seen
                 before, attributes constant, at-least-once duplicates.
 
-Standard library only. `infer(times, rows)` returns the projections as plain dicts.
+Standard library only. `infer(times, rows)` returns the materializations as plain dicts.
 """
 
 import math
@@ -175,7 +175,7 @@ CHANCE = True              # the key test against chance and the lifetime test (
 # (switches for measuring each part of the key search alone on the benchmark; all on in use)
 SEVERAL = True             # keys of several fields by the level-wise search (keys.py)
 STRICT = True              # a constant never a key, no pass by groups of one row (off: as before step 3)
-# a projection's state field (or none) chosen by the score (score.py: prior and held-out code length) instead of fold's
+# a materialization's state field (or none) chosen by the score (score.py: prior and held-out code length) instead of fold's
 # formula. Off: measured on the benchmark, 2026-12-02, each dataset alone, it lost a kind of the tuning suite (longlife's
 # documents, taken before by a candidate whose formula-chosen state field kept it from being read as measurements), 4
 # finished states and 2 states, mean event F1 0.850 -> 0.847. A class's key chosen by the score among the fields that
@@ -678,7 +678,7 @@ def rows_has(v) -> bool:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Stage 3: projections
+# Stage 3: materializations
 
 
 class DSU:
@@ -831,7 +831,7 @@ def commonest_shape(vals) -> str:
 
 
 def join(rows, times, cls, subj, universe):
-    """Projections: the classes as kinds of object by inclusion dependencies between their key domains
+    """Materializations: the classes as kinds of object by inclusion dependencies between their key domains
     (``joins.object_types``: contained both ways, one lifecycle cut by the record read, siblings; a group contained one
     way a step of the other's objects, or another kind of object it names: a relation)."""
     from . import joins as jn
@@ -948,7 +948,7 @@ def reports_status(st: dict) -> bool:
 
 
 def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, links_from, refs=frozenset()):
-    """Describe one projection from its items' rows."""
+    """Describe one materialization from its items' rows."""
     # fields seen, per class, per item
     nitems = len(item_rows)
     life = [c for c in group_classes if not labels[c]["reading"]]
@@ -1350,7 +1350,7 @@ def validate(rows, times, item_rows, fold_, life_set):
 
 def reset() -> None:
     """The module's state of one search (and joins' and draft's) forgotten: each inference starts from nothing, so that
-    the same events give the same projections whatever was inferred before in the process."""
+    the same events give the same materializations whatever was inferred before in the process."""
     global WINDOW, UNIT, cls_of_row
     from . import draft, joins
     LABELS.clear()
@@ -1367,7 +1367,7 @@ def reset() -> None:
 
 
 def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=None, choose=None) -> dict:
-    """The projections the rows hold. ``vc``: how many events of the whole record hold each value (the store's index,
+    """The materializations the rows hold. ``vc``: how many events of the whole record hold each value (the store's index,
     numbers by field: ``vkey(p, x, {})``); else counted over the rows. ``profiles``: each field's value profile over
     the whole record read (the store's, ``profile.py``); else made from the rows. The fields' domains are found from
     the profiles first (``domains.py``), and numbers are indexed by their domain. ``window``: the record read's first
@@ -1508,7 +1508,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
             if h in groups:
                 own = list(subj[c]["key"][:1]) if c in groups[h] else []    # (its own key and the other object's)
                 via[h][c] = own + sorted(p for p in ps if p not in own)
-    projections = []
+    materializations = []
     for g, cs in sorted(groups.items(), key=lambda kv: -sum(len(cls[c]) for c in kv[1])):
         item_rows, used, labels, same = built[g]
         for c, ps in via.get(g, {}).items():
@@ -1551,10 +1551,10 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
         f["events"] = len({i for ix in item_rows.values() for i in ix})
         f["item_keys"] = list(item_rows)[:5]
         f["_item_rows"] = item_rows
-        projections.append(f)
+        materializations.append(f)
     tm["folds"] = _t.perf_counter() - t0
     unexplained = [c for c in cls if c not in subj]
-    return {"classes": {c: len(ix) for c, ix in cls.items()}, "subjects": subj, "projections": projections,
+    return {"classes": {c: len(ix) for c, ix in cls.items()}, "subjects": subj, "materializations": materializations,
             "unkeyed": unexplained, "timing": tm, "joins": joined["tests"], "relations": joined["relations"],
             "references": refs["tests"], "domains": kept, "vc": vc,
             "groups": {g: list(cs) for g, cs in groups.items()}}

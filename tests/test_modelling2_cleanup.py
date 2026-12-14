@@ -1,4 +1,4 @@
-"""modelling2's cleanup of the written projections (SPEC §12e2, *Cleanup*; numbers/projinfer/cleanup.py): each held
+"""modelling2's cleanup of the written materializations (SPEC §12e2, *Cleanup*; numbers/projinfer/cleanup.py): each held
 to fixed bars (one poor from the start removed, with the reason), retired for real (idle, or superseded by its
 verified new version, only when nothing reads it, restored when its events come back), and similar pairs merged
 (one object) or related (two objects sharing an id); each tried, simulated and dry-run before it is written, one at
@@ -30,7 +30,7 @@ uses:
   modelling:
     use: modelling2
     with: {accept: all, shadow-windows: 0}
-projections:
+materializations:
 """
 # (no window in shadow: what is tested here is the cleanup; the change pipeline's shadow is test_changepipe.py's)
 
@@ -217,10 +217,10 @@ def test_health_is_held_to_fixed_bars(tmp_path):
     assert order["keyed_share"] == 1.0 and order["explained_share"] >= 0.9
 
 
-def test_a_projection_poor_from_the_start_is_removed_with_its_reason(tmp_path, monkeypatch):
-    """A written projection keyed by a constant (one host): the healer never sees it (it holds its own level); held
+def test_a_materialization_poor_from_the_start_is_removed_with_its_reason(tmp_path, monkeypatch):
+    """A written materialization keyed by a constant (one host): the healer never sees it (it holds its own level); held
     to the fixed bars it explains nothing, so its removal is proposed with the reason, simulated (its events go back
-    to no projection: said, not a failure), and written by accept: all."""
+    to no materialization: said, not a failure), and written by accept: all."""
     monkeypatch.setattr(m2, "CLEANUP_LOOK", 1)
     monkeypatch.setattr(m2, "POOR_LOOKS", 2)
     p = project(tmp_path, BEAT, ORDER)
@@ -238,14 +238,14 @@ def test_a_projection_poor_from_the_start_is_removed_with_its_reason(tmp_path, m
     p = judged(p)
     assert "beat" not in p.model.spec.items and "order" in p.model.spec.items
     x = pr.stored(p)[x["id"]]
-    assert x["state"] == "accepted" and "go back to no projection" in x["verdict"]["why"], x["verdict"]
+    assert x["state"] == "accepted" and "go back to no materialization" in x["verdict"]["why"], x["verdict"]
     orders(p, 45, 5, t + H, shipped=False)
     got = look(p)
     assert got["written"] == 1 and not got["proposed"], got
 
 
-def test_an_idle_projection_is_retired_and_restored_when_its_events_come_back(tmp_path, monkeypatch):
-    """A projection none of whose kinds of event came for longer than the idle window (of record), read by nothing:
+def test_an_idle_materialization_is_retired_and_restored_when_its_events_come_back(tmp_path, monkeypatch):
+    """A materialization none of whose kinds of event came for longer than the idle window (of record), read by nothing:
     its removal proposed and written (reversible: the record keeps every event); when its events come again, the
     removal is undone through the judge."""
     monkeypatch.setattr(m2, "CLEANUP_LOOK", 1)
@@ -270,11 +270,11 @@ def test_an_idle_projection_is_retired_and_restored_when_its_events_come_back(tm
     assert "legacy" in p.model.spec.items
 
 
-def test_a_projection_read_by_a_stock_is_never_retired(tmp_path, monkeypatch):
+def test_a_materialization_read_by_a_stock_is_never_retired(tmp_path, monkeypatch):
     monkeypatch.setattr(m2, "CLEANUP_LOOK", 1)
     p = project(tmp_path, LEGACY, ORDER)
     model = tmp_path / "ergostat.yaml"
-    model.write_text(model.read_text() + "stocks:\n  things:\n    unit: things\n    sensor:\n      projection: legacy\n")
+    model.write_text(model.read_text() + "stocks:\n  things:\n    unit: things\n    sensor:\n      materialization: legacy\n")
     p = again(p)
     monkeypatch.chdir(tmp_path)
     now = time.time()
@@ -285,9 +285,9 @@ def test_a_projection_read_by_a_stock_is_never_retired(tmp_path, monkeypatch):
     assert not got["proposed"] and any(f["what"] == "idle" and "stock.things" in f["says"] for f in got["found"]), got
 
 
-def test_one_object_in_two_projections_is_merged(tmp_path, monkeypatch):
+def test_one_object_in_two_materializations_is_merged(tmp_path, monkeypatch):
     """An order's lifecycle written in two (created and paid; shipped): the same ids, the same customer and total on
-    each: one object. The merge passes the blunt invariant check, is simulated, and written: one projection reading
+    each: one object. The merge passes the blunt invariant check, is simulated, and written: one materialization reading
     all three kinds of event, the other gone."""
     monkeypatch.setattr(m2, "CLEANUP_LOOK", 1)
     p = project(tmp_path, ORDER, SHIPPED)
@@ -319,9 +319,9 @@ def test_two_objects_sharing_an_id_are_related_not_merged(tmp_path, monkeypatch)
     runs(p, 40, 10, time.time() + 600)
     p = judged(p)
     assert {"run", "rollout"} <= set(p.model.spec.items)
-    body = yaml.safe_load((tmp_path / "ergostat.yaml").read_text())["projections"]["rollout"]
+    body = yaml.safe_load((tmp_path / "ergostat.yaml").read_text())["materializations"]["rollout"]
     rel = body["relations"]["run_ref"]
-    assert rel["projection"] == "run" and rel["cardinality"] == "1:1" and rel["inferred"].startswith("ergostat.model-change/")
+    assert rel["materialization"] == "run" and rel["cardinality"] == "1:1" and rel["inferred"].startswith("ergostat.model-change/")
     assert p.model.spec.items["rollout"].relations["run_ref"].kinds == ["run"]
 
 
@@ -365,7 +365,7 @@ def test_a_merge_of_two_lifecycles_fails_the_blunt_check():
 
 
 def test_one_cleanup_at_a_time(tmp_path, monkeypatch):
-    """A poor projection and a similar pair at once: one change proposed, the next only once it is decided."""
+    """A poor materialization and a similar pair at once: one change proposed, the next only once it is decided."""
     monkeypatch.setattr(m2, "CLEANUP_LOOK", 1)
     monkeypatch.setattr(m2, "POOR_LOOKS", 1)
     p = project(tmp_path, BEAT, ORDER, SHIPPED)
@@ -381,7 +381,7 @@ def test_one_cleanup_at_a_time(tmp_path, monkeypatch):
 
 
 
-def test_a_projection_superseded_by_its_verified_new_version_is_removed(tmp_path, monkeypatch):
+def test_a_materialization_superseded_by_its_verified_new_version_is_removed(tmp_path, monkeypatch):
     """The key's format changed upstream and the healer wrote order-v2 beside order: once order-v2 holds at the bars
     for a few looks and nothing reads order, order's removal is proposed and written (the record keeps its events)."""
     from tests import test_modelling2 as tm
@@ -396,7 +396,7 @@ def test_a_projection_superseded_by_its_verified_new_version_is_removed(tmp_path
         made = made or next((x for x in cleanups(p) if x["cleanup"]["what"] == "superseded"), None)
         if made:
             break
-    assert made and made["cleanup"]["projections"] == ["order"], [x["title"] for x in cleanups(p)]
+    assert made and made["cleanup"]["materializations"] == ["order"], [x["title"] for x in cleanups(p)]
     assert "order-v2" in made["reason"]
     p = judged(p)
     assert "order" not in p.model.spec.items and "order-v2" in p.model.spec.items
@@ -434,12 +434,12 @@ def _versions(tmp_path: Path, extra: str) -> Project:
 stocks:
   pod-ip-pod:
     inferred: ergostat.model-change/0a1b2c3d
-    sensor: {projection: pod-ip, state: pod}
+    sensor: {materialization: pod-ip, state: pod}
 flows:
   pod-ip-new-to-pod:
     inferred: ergostat.model-change/0a1b2c3d
     to: pod-ip-pod
-    sensor: {projection: pod-ip, entering: pod, over: 1h}
+    sensor: {materialization: pod-ip, entering: pod, over: 1h}
 goals:
   pod-ip-pod-held:
     inferred: ergostat.model-change/0a1b2c3d
@@ -453,7 +453,7 @@ goals:
     return Project(m)
 
 
-def test_a_superseded_projections_own_parts_go_with_it_once_its_new_version_has_stocks(tmp_path):
+def test_a_superseded_materializations_own_parts_go_with_it_once_its_new_version_has_stocks(tmp_path):
     """aws-sim's pod-ip, drafted again as pod (keyed by name, its phase its state): the stocks, flows and goals
     modelling inferred on pod-ip read it, so the cleanup never removed it, and the engine folded both. Once pod has
     stocks of its own (modelling3 drafted them again there), pod-ip goes with its own parts, in one change; before,
@@ -463,7 +463,7 @@ def test_a_superseded_projections_own_parts_go_with_it_once_its_new_version_has_
     assert set(deps) == {"stock.pod-ip-pod", "flow.pod-ip-new-to-pod", "goal.pod-ip-pod-held"}
     own, why = m2.moved_parts(p.model.spec, "pod-ip", "pod", deps)
     assert own == [] and "no stocks of its own" in why
-    moved = "  pod-running:\n    inferred: ergostat.model-change/0a1b2c3d\n    sensor: {projection: pod, state: Running}\n"
+    moved = "  pod-running:\n    inferred: ergostat.model-change/0a1b2c3d\n    sensor: {materialization: pod, state: Running}\n"
     text = (tmp_path / "a" / "ergostat.yaml").read_text().replace("stocks:\n", "stocks:\n" + moved)
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "ergostat.yaml").write_text(text)
@@ -490,9 +490,9 @@ def test_a_superseded_projections_own_parts_go_with_it_once_its_new_version_has_
     assert m2.moved_parts(p.model.spec, "pod-ip", "pod", m2.readers(p.model.spec, "pod-ip"))[0] == []
 
 
-def test_a_merge_takes_of_the_dropped_projection_only_what_names_the_kept_ones_objects():
-    """A cluster's Events name the pods a projection holds, and also the ReplicaSets and nodes they are about; a
-    projection of them keyed by the object they involve is mostly the pods' (a pair: merged). Merged whole, each
+def test_a_merge_takes_of_the_dropped_materialization_only_what_names_the_kept_ones_objects():
+    """A cluster's Events name the pods a materialization holds, and also the ReplicaSets and nodes they are about; a
+    materialization of them keyed by the object they involve is mostly the pods' (a pair: merged). Merged whole, each
     ReplicaSet and node would enter the pods' first state and be counted as a pod: the merge narrows the Events' kind
     to those about pods (by the field telling the objects' kinds apart), and leaves out a kind of event naming no pod
     at all (an app's name), the events left out no part of its check (``cleanup.narrowed``)."""
@@ -565,7 +565,7 @@ def test_a_merge_takes_of_the_dropped_projection_only_what_names_the_kept_ones_o
         assert chk["ok"], chk
 
 
-def test_a_projection_holding_anothers_objects_again_is_the_copy():
+def test_a_materialization_holding_anothers_objects_again_is_the_copy():
     """The pods keyed by their address beside the pods keyed by name (the address on all but their first event), and
     the running pods alone: each holds the pods again, one object each, and is the copy; the pods by name are not a
     copy of either (``cleanup.duplicate``)."""
@@ -616,8 +616,8 @@ def test_a_projection_holding_anothers_objects_again_is_the_copy():
         assert cl.duplicate(f["pod"], f["pod-ip"]) is None and cl.duplicate(f["pod"], f["pod-2"]) is None
 
 
-def test_a_projections_events_about_other_kinds_of_object_are_narrowed_away():
-    """A pods projection that takes the cluster's Events keyed by the object they involve holds the nodes they are
+def test_a_materializations_events_about_other_kinds_of_object_are_narrowed_away():
+    """A pods materialization that takes the cluster's Events keyed by the object they involve holds the nodes they are
     about too, each in its first state as a pod: narrowed by the field saying what kind of object an Event is about,
     to its pods; never by another field (``cleanup.own_narrowed``)."""
     import tempfile
@@ -668,17 +668,17 @@ def test_a_projections_events_about_other_kinds_of_object_are_narrowed_away():
         assert cl.own_narrowed(new, cl.folded(m2._compiled_kind(p, "pod", new), evs)) is None
 
 
-def test_a_projection_a_pending_change_reads_is_one_it_stands_on(monkeypatch):
-    """A change not yet written that reads a projection (a shape's loop on the pods' lives, at the judge) keeps it
-    from the duplicate cleanup: removing it would supersede the change, and the projection would be drafted again."""
+def test_a_materialization_a_pending_change_reads_is_one_it_stands_on(monkeypatch):
+    """A change not yet written that reads a materialization (a shape's loop on the pods' lives, at the judge) keeps it
+    from the duplicate cleanup: removing it would supersede the change, and the materialization would be drafted again."""
     from ergostat.library.run import modelling2 as m2
     from ergostat.numbers import proposals as pr
-    edit = [{"add": "stocks", "name": "pod-live", "set": {"sensor": {"projection": "pod-life", "state": "live"}}},
+    edit = [{"add": "stocks", "name": "pod-live", "set": {"sensor": {"materialization": "pod-life", "state": "live"}}},
             {"add": "auxiliaries", "name": "pod-missing", "set": {"sensor": {"query": {
                 "source": "sql", "sql": "SELECT COUNT(*) FROM replicaset_desired p"}}}}]
     monkeypatch.setattr(pr, "stored", lambda p: {
         "a1": {"id": "a1", "status": "pending", "edit": edit},
-        "b2": {"id": "b2", "status": "written", "edit": [{"set": {"sensor": {"projection": "pod-ip"}}}]}})
+        "b2": {"id": "b2", "status": "written", "edit": [{"set": {"sensor": {"materialization": "pod-ip"}}}]}})
     assert m2.pending_readers(None, "pod-life") == [pr.item_of("a1")]
     assert m2.pending_readers(None, "replicaset-desired") == [pr.item_of("a1")]
     assert m2.pending_readers(None, "pod-ip") == [] and m2.pending_readers(None, "pod") == []

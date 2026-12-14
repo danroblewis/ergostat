@@ -147,7 +147,7 @@ def test_a_search_is_the_same_given_its_seed_and_never_worse_than_the_inference(
 
 
 @pytest.mark.parametrize("use", sorted(TEMPLATES))
-def test_a_stream_becomes_a_written_projection_and_the_method_is_seen(tmp_path, monkeypatch, capsys, use):
+def test_a_stream_becomes_a_written_materialization_and_the_method_is_seen(tmp_path, monkeypatch, capsys, use):
     from ergostat.library.run import __main__ as run_main
     key, method = TEMPLATES[use]
     p = project(tmp_path, use)

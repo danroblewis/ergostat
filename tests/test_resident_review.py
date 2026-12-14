@@ -111,7 +111,7 @@ def test_split_pool_gather_review_revise_and_close(tmp_path, monkeypatch):
                        ("change.proposed", "lead"), ("change.returned", "reviewer"), ("change.proposed", "lead"),
                        ("change.approved", "reviewer"), ("change.closed", "lead")], seq
         # fan-out: three parts, each written by a session of its own (the pool), every part done before the gather
-        parts = ask(p, "all | projection part | items | show id, state, change | sort id | as table")
+        parts = ask(p, "all | materialization part | items | show id, state, change | sort id | as table")
         assert [(r["id"], r["state"]) for r in parts] == [("part/1", "done"), ("part/2", "done"), ("part/3", "done")]
         pool = ask(p, "all | blocks | where name = pool and resident | sessions | show id, key | as table")
         assert sorted(r["key"] for r in pool) == ["part/1", "part/2", "part/3"]

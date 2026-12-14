@@ -3,7 +3,7 @@ is derived from its page's slice (12.8).
 
 - ``slice_of(resolved)``: what an address resolves to (spec/routes.py ``resolve``) as its slice: a system and its
   overview ``S`` (the top level's ``$system``), its goals ``S | goals``, its agents ``S | blocks``, a goal
-  ``S | goal X``, an agent ``S | block X``, a projection ``S | projection P``, an item ``S | item ID``.
+  ``S | goal X``, an agent ``S | block X``, a materialization ``S | materialization P``, an item ``S | item ID``.
 - ``slice_of_address(spec, path)``: the same from the address itself (``/tasks/goals/tasks-running-held``).
 - ``derivation(text, page)``: how a panel's model query stands to its page's slice: ``derived`` (it starts from
   ``$slice``), ``union`` (a group at the start holding ``$slice``: a widening said in the query), ``written out``
@@ -25,7 +25,7 @@ _WORD = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?\[\]]*\Z")
 # the system's own pages (spec/dashboards.py PAGES) → the step after the system its slice takes
 PAGE_STEP = {"goals": "goals", "agents": "blocks"}
 # a page of one thing → the singular its slice ends in, and the page's word it names
-ONE = {"goal": ("goal", "goal"), "agent": ("block", "agent"), "projection": ("projection", "projection"),
+ONE = {"goal": ("goal", "goal"), "agent": ("block", "agent"), "materialization": ("materialization", "materialization"),
        "item": ("item", "item"), "session": ("item", "session")}
 
 
@@ -44,11 +44,11 @@ def slice_of(r: dict | None) -> str | None:
     if kind == "system":
         return start
     if kind == "dashboard":
-        if r.get("projection"):
-            return f"{start} | projection {_name(r['projection'])}"
+        if r.get("materialization"):
+            return f"{start} | materialization {_name(r['materialization'])}"
         step = PAGE_STEP.get(str(r.get("name", "")).rsplit(".", 1)[-1])
         return f"{start} | {step}" if step else start
-    if kind in ("goal", "agent", "projection", "item"):
+    if kind in ("goal", "agent", "materialization", "item"):
         word = ONE[kind][0]
         name = r.get("id") if kind == "item" else r.get("name")
         return f"{s or 'all'} | {word} {_name(str(name))}"
@@ -68,7 +68,7 @@ def slice_of_address(spec, path: str) -> str | None:
 
 def _page_of_one(spec, path: str) -> str | None:
     """An address the route table does not name, drawn by the page all the same (Resolve.tsx): an item's page by its id
-    (``/item/ID``), and a projection's list or one of its items under its own name at the top level (ergostat's own,
+    (``/item/ID``), and a materialization's list or one of its items under its own name at the top level (ergostat's own,
     ``/ergostat.ladder``, ``/ergostat.run/BLOCK/ID``), which the table names only once it has items."""
     from urllib.parse import unquote
     segs = [unquote(s) for s in path.split("?")[0].split("/") if s]
@@ -76,7 +76,7 @@ def _page_of_one(spec, path: str) -> str | None:
         return f"all | item {_name('/'.join(segs[1:]))}"
     known = getattr(spec, "items", None) or {}
     if segs and segs[0] in known:
-        return f"all | projection {_name(segs[0])}" if len(segs) == 1 else f"all | item {_name('/'.join(segs))}"
+        return f"all | materialization {_name(segs[0])}" if len(segs) == 1 else f"all | item {_name('/'.join(segs))}"
     return None
 
 
@@ -106,7 +106,7 @@ def _same_start(a: Query, b: Query) -> bool:
 def derivation(text: str, page: str) -> tuple[str, str]:
     """``(verdict, why)``: how a panel's model query stands to its page's slice (12.8): ``derived``, ``union``,
     ``written out`` or ``off`` (see the module). ``page``: the page's kind (overview, goals, agents, goal, agent,
-    projection, item, session; anything else reads as a system's page). A query that cannot be read is ``off``."""
+    materialization, item, session; anything else reads as a system's page). A query that cannot be read is ``off``."""
     try:
         q = parse(text)
     except QueryError as e:
@@ -124,9 +124,9 @@ def derivation(text: str, page: str) -> tuple[str, str]:
     new = migrate(text).new
     # (the same slice in other words: a singular by where (left by the migration's focus rule), the system's parts
     # from all by in $system)
-    new = re.sub(r"\|\s*where kind = (goal|block|projection|item) and name = (\$[A-Za-z_][A-Za-z0-9_-]*)\s*(?=\||$)",
+    new = re.sub(r"\|\s*where kind = (goal|block|materialization|item) and name = (\$[A-Za-z_][A-Za-z0-9_-]*)\s*(?=\||$)",
                  r"| \1 \2 ", new)
-    new = re.sub(r"^\s*all\s*\|\s*(goals|blocks|stocks|projections|systems)\s+in \$system\b", r"$system | \1", new)
+    new = re.sub(r"^\s*all\s*\|\s*(goals|blocks|stocks|materializations|systems)\s+in \$system\b", r"$system | \1", new)
     try:
         mine = parse(new)
     except QueryError:

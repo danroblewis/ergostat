@@ -1,4 +1,4 @@
-"""``ergostat.goal`` and ``ergostat.agent``, the built-in projections of the model's goals and agents (SPEC §8, *A goal
+"""``ergostat.goal`` and ``ergostat.agent``, the built-in materializations of the model's goals and agents (SPEC §8, *A goal
 is an object*; §9.1, *An agent is an object*): one object per goal, ``ergostat.goal/<name>``, and per agent,
 ``ergostat.agent/<name>``, folded from the events the engine writes already, so nothing more is written for them:
 
@@ -19,7 +19,7 @@ As ``ergostat.run`` reads its runs (runitems.py), these events are about the goa
 object, so each is read here as the object's own (``derive``: the same event, its id, type, time and seq, about the
 object, its data the object's fields, marked ``MARK``); a reading of ``model.changed`` takes the type of what it says
 (``ergostat.goal.added``, ``.removed``, ``ergostat.agent.added``, ``.retired``), its id the change's own. The item index
-folds these readings as the events arrive (it reads them already, beside the items' own: projections.LOOSE), a
+folds these readings as the events arrive (it reads them already, beside the items' own: materializations.LOOSE), a
 separate reading of each event from the run's (never the same reading folded twice). What the model says of the goal
 or agent at the time of the reading (what it holds, its system, its loop's blocks; an agent's type, schedule, what it
 serves) is on each reading; how it holds now (the stuck line, open-loop, stale) is the snapshot's, shown on its page.
@@ -73,13 +73,13 @@ def agent_kind() -> ItemKind:
 
 
 def kinds(spec) -> dict:
-    """These projections of ``spec`` (when they are in its projections)."""
+    """These materializations of ``spec`` (when they are in its materializations)."""
     items = getattr(spec, "items", None) or {}
     return {n: items[n] for n in (GOAL, AGENT) if n in items}
 
 
 def ours(id) -> str | None:
-    """The projection a reading's id is of (None: neither)."""
+    """The materialization a reading's id is of (None: neither)."""
     s = str(id or "")
     return GOAL if s.startswith(GOAL + "/") else AGENT if s.startswith(AGENT + "/") else None
 
@@ -152,7 +152,7 @@ def _reading(e: dict, item: str, data: dict, type: str | None = None) -> dict:
 
 
 def derive(e: dict, spec=None, want=(GOAL, AGENT)) -> list[dict]:
-    """The goals' and agents' own readings of one event (none for any other): ``want``, the projections asked for."""
+    """The goals' and agents' own readings of one event (none for any other): ``want``, the materializations asked for."""
     t, name = e.get("type"), e.get("item")
     d = e.get("data") if isinstance(e.get("data"), dict) else {}
     if t == CHANGED:

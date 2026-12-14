@@ -9,7 +9,7 @@ A model writes "5%" once: as a parameter, or as a goal's setpoint, and every oth
 
 Where each is read:
 
-- a projection's expressions (``query:``, ``when:``, an event kind's values, a computed field's ``from:``, ``emit:``):
+- a materialization's expressions (``query:``, ``when:``, an event kind's values, a computed field's ``from:``, ``emit:``):
   ``param.*`` and ``goal.*.setpoint/.band`` as **declared**, bound into the expression when the model is compiled (a
   fold must give the same object on every rebuild, so a value that moves as ergostat runs is refused there). The values
   read are in the item index's key, so a changed parameter or setpoint folds the record again;
@@ -78,7 +78,7 @@ def _number(v):
 
 
 def declared_from_doc(sections) -> dict:
-    """The declared numbers straight from the model's sections (before they are compiled: a projection is compiled
+    """The declared numbers straight from the model's sections (before they are compiled: a materialization is compiled
     before the parameters and goals): ``param.NAME`` and ``goal.NAME.setpoint`` / ``.band``. A value that does not
     read is left out (its own section says why)."""
     from ..durations import DurationError, parse_duration
@@ -247,10 +247,10 @@ def sql_binds_for(spec, signals: dict | None = None) -> dict:
     return {sql_name(r): have.get(r) for r in names}
 
 
-# ---- folds: the declared numbers bound into a projection's expressions at compile time
+# ---- folds: the declared numbers bound into a materialization's expressions at compile time
 
 class Binding:
-    """What the projections being compiled may read (the declared numbers), and what they did read (in the item
+    """What the materializations being compiled may read (the declared numbers), and what they did read (in the item
     index's key: a change folds the record again)."""
 
     def __init__(self, values: dict):

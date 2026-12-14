@@ -204,7 +204,7 @@ label.check { display: inline-flex; align-items: center; gap: var(--sp-1); curso
 a.runstate:hover { text-decoration: underline; }
 .waits { font-size: var(--text-sm); color: var(--ink); white-space: nowrap; }   /* a count beside its words, plain */
 /* the tabs take the room beside the header's other parts and scroll sideways past it (the owner, 2026-12-01: a model
-   of many projections ran off the page); a menu among them is fixed, placed by its button (Menu.tsx), never clipped */
+   of many materializations ran off the page); a menu among them is fixed, placed by its button (Menu.tsx), never clipped */
 .bar nav { display: flex; align-self: stretch; gap: var(--sp-1); flex: 1 1 0; min-width: 0; flex-wrap: nowrap;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .bar nav .menu-pop { position: fixed; }
@@ -568,12 +568,12 @@ figure.plot-fig { margin: 0 0 var(--sp-3); }
 .plot-data table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .plot-data th, .plot-data td { padding: 0 var(--sp-2); text-align: right; font-weight: normal; }
 .plot-data thead th { color: var(--muted); }
-/* the Items page: each projection's cumulative flow, its states named at the right; its cycle times under its table */
+/* the Items page: each materialization's cumulative flow, its states named at the right; its cycle times under its table */
 .cfd { display: grid; grid-template-columns: minmax(0, 1fr) 12em; gap: var(--sp-4); align-items: center; margin: 0 0 var(--sp-3); }
 .cfd-states { display: flex; flex-direction: column; gap: var(--sp-0); }
 .cfd .swatch { display: inline-block; width: var(--sp-2); height: var(--sp-2); margin-right: var(--sp-2); vertical-align: baseline; }
 .chart.cycle { margin: var(--sp-3) 0 var(--sp-4); max-width: 72rem; }
-/* each system a group that folds away; its projections' charts side by side, about three across a laptop,
+/* each system a group that folds away; its materializations' charts side by side, about three across a laptop,
    two then one on narrower screens (each chart follows its card's width: mountPlot) */
 .sys-group { border-top: var(--hair) solid var(--line); }
 .sys-group + .sys-group { margin-top: var(--sp-2); }
@@ -582,45 +582,45 @@ figure.plot-fig { margin: 0 0 var(--sp-3); }
 .sys-head .tri { display: inline-block; width: 1em; color: var(--muted); }
 .sys-head .muted { font-size: var(--text); }
 .sys-head .sys-desc { font-size: var(--text-sm); }
-.page h3.projection-head { font-size: var(--text); font-weight: 600; margin: var(--sp-5) 0 var(--sp-2); }
-.page h3.projection-head .muted { font-weight: 400; }
-/* a projection's pager, in its bar and under its table */
+.page h3.materialization-head { font-size: var(--text); font-weight: 600; margin: var(--sp-5) 0 var(--sp-2); }
+.page h3.materialization-head .muted { font-weight: 400; }
+/* a materialization's pager, in its bar and under its table */
 .pager { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-left: var(--sp-3); font-weight: 400; }
 .pager.foot { display: flex; margin: var(--sp-2) 0 0; }
-.projection-flows { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-6); margin: var(--sp-3) 0 var(--sp-5); }
-.projection-flow { flex: 1 1 24rem; min-width: min(20rem, 100%); max-width: 36rem; }
-.projection-flow .cfd { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; margin: 0; }
-.projection-flow .chart-plot { min-width: 0; overflow: hidden; }
-.projection-flow .cfd-states { flex-wrap: wrap; align-content: flex-start; max-height: 7.5rem; gap: 0 var(--sp-3); font-size: var(--text-sm); }
-.projection-flow .cfd-states .stbox:not(.some):not(.on) { display: none; }
+.materialization-flows { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-6); margin: var(--sp-3) 0 var(--sp-5); }
+.materialization-flow { flex: 1 1 24rem; min-width: min(20rem, 100%); max-width: 36rem; }
+.materialization-flow .cfd { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; margin: 0; }
+.materialization-flow .chart-plot { min-width: 0; overflow: hidden; }
+.materialization-flow .cfd-states { flex-wrap: wrap; align-content: flex-start; max-height: 7.5rem; gap: 0 var(--sp-3); font-size: var(--text-sm); }
+.materialization-flow .cfd-states .stbox:not(.some):not(.on) { display: none; }
 @media (max-width: 40rem) {
-  .projection-flow .cfd { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-  .projection-flow .cfd-states { flex-direction: row; max-height: none; }
+  .materialization-flow .cfd { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .materialization-flow .cfd-states { flex-direction: row; max-height: none; }
 }
-/* a projection's bar (kinds.js), the same on the Items page and the projection's page */
-/* the projection's page: its sections stack, each within the page's width */
-.projection-page .projection-flow { max-width: none; }
-.projection-page .projection-sect { min-width: 0; max-width: 100%; }
-.projection-page details.projection-sect { margin: var(--sp-5) 0; }
-.projection-page details.projection-sect > summary { font-size: var(--text-lg); font-weight: 600; cursor: pointer; }
-.projection-def { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); overflow-wrap: anywhere; }
-.projection-def dt { color: var(--muted); }
-.projection-def dd { margin: 0; }
-@media (max-width: 40rem) { .projection-def { grid-template-columns: minmax(0, 1fr); } .projection-def dd { margin-bottom: var(--sp-2); } }
-.projection-flow > .states { margin: var(--sp-1) 0 0; }
+/* a materialization's bar (kinds.js), the same on the Items page and the materialization's page */
+/* the materialization's page: its sections stack, each within the page's width */
+.materialization-page .materialization-flow { max-width: none; }
+.materialization-page .materialization-sect { min-width: 0; max-width: 100%; }
+.materialization-page details.materialization-sect { margin: var(--sp-5) 0; }
+.materialization-page details.materialization-sect > summary { font-size: var(--text-lg); font-weight: 600; cursor: pointer; }
+.materialization-def { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); overflow-wrap: anywhere; }
+.materialization-def dt { color: var(--muted); }
+.materialization-def dd { margin: 0; }
+@media (max-width: 40rem) { .materialization-def { grid-template-columns: minmax(0, 1fr); } .materialization-def dd { margin-bottom: var(--sp-2); } }
+.materialization-flow > .states { margin: var(--sp-1) 0 0; }
 /* the overview (kinds.js): a dense grid of small cards, each chart's legend at its right but on a phone */
-.projection-overview .sys-head { margin: var(--sp-1) 0; }
-.projection-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--sp-2) var(--sp-4); margin: 0 0 var(--sp-2); }
-.projection-card { min-width: 0; max-width: none; }
-.projection-card .kname { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.projection-card .projection-counts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.projection-card .cfd-states { max-height: 4.25rem; line-height: 1.25; }
-.projection-card-groups { grid-column: span 2; }        /* a card with its groups' rows (kinds.js): room for them */
-.projections-quiet { font-size: var(--text-sm); }
-.projection-flow .kname { color: var(--ink); font-weight: 600; }
-.projection-flow .kname.on { color: var(--accent); }
-.projection-flow .kname .mono { font-weight: 400; color: var(--muted); margin-left: var(--sp-1); }
-/* a projection's progress per group, on its card (itemsets.js groupRows): a compact row a group, its bar */
+.materialization-overview .sys-head { margin: var(--sp-1) 0; }
+.materialization-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--sp-2) var(--sp-4); margin: 0 0 var(--sp-2); }
+.materialization-card { min-width: 0; max-width: none; }
+.materialization-card .kname { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.materialization-card .materialization-counts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.materialization-card .cfd-states { max-height: 4.25rem; line-height: 1.25; }
+.materialization-card-groups { grid-column: span 2; }        /* a card with its groups' rows (kinds.js): room for them */
+.materializations-quiet { font-size: var(--text-sm); }
+.materialization-flow .kname { color: var(--ink); font-weight: 600; }
+.materialization-flow .kname.on { color: var(--accent); }
+.materialization-flow .kname .mono { font-weight: 400; color: var(--muted); margin-left: var(--sp-1); }
+/* a materialization's progress per group, on its card (itemsets.js groupRows): a compact row a group, its bar */
 .gp-rows { display: flex; flex-direction: column; gap: var(--sp-0); margin: var(--sp-2) 0 0; font-size: var(--text-sm); }
 .gp-row { display: grid; grid-template-columns: minmax(6rem, 12rem) minmax(4rem, 1fr) 3.5em minmax(0, 10rem);
   gap: var(--sp-2); align-items: center; color: var(--ink); padding: 0 var(--sp-1); border-radius: var(--radius); }
@@ -653,7 +653,7 @@ figure.plot-fig { margin: 0 0 var(--sp-3); }
 .edge.measure .info { stroke: var(--sensor-line); stroke-dasharray: 4 3; }
 .edge.signal .info { stroke: var(--sensor-line); }
 .edge.action .info { stroke: var(--ctl-line); stroke-width: 1.8; }
-/* the Process view (process.js): plain ink, how often as the line's weight, the lines between projections dashed */
+/* the Process view (process.js): plain ink, how often as the line's weight, the lines between materializations dashed */
 .pm-frame.pm-remote > rect.frame { stroke-dasharray: 9 5; }
 .pm-frame .pm-title { fill: var(--ink); font-size: var(--canvas-lg); font-weight: 600; }
 .pm-frame rect.hull-grip { fill: transparent; stroke: none; cursor: move; }
@@ -862,7 +862,7 @@ svg.sd .node .sd-exo { font-style: italic; font-size: var(--canvas-sm); }
 svg.sd .node .sd-nounit { fill: var(--sd-muted); font-style: italic; }
 svg.sd .node .sd-shadow { fill: var(--sd-muted); font-size: var(--canvas); }
 svg.sd .sd-stock { fill: var(--sd-paper); stroke: var(--sd-ink); stroke-width: 1.5; }
-/* what a stock is measured from (SPEC §6): a little list for a projection's items, an arrow in for outside */
+/* what a stock is measured from (SPEC §6): a little list for a materialization's items, an arrow in for outside */
 svg.sd .sd-measured path { fill: none; stroke: var(--sd-muted); stroke-width: 1.3; stroke-linecap: round; }
 svg.sd .sd-measured.linked { cursor: pointer; }
 svg.sd .sd-measured.linked:hover path { stroke: var(--sd-ink); }
@@ -921,7 +921,7 @@ svg.sd .node .sd-flow-block { font-size: var(--canvas); }
 svg.sd .node .sd-flow-block .sd-rung { fill: var(--sd-muted); }
 svg.sd .node .sd-flow-block .sd-block-name { fill: var(--sd-ink); }
 svg.sd .node .sd-value { font-size: var(--canvas); }
-/* a projection with no chain yet: a dashed frame and words, never failing */
+/* a materialization with no chain yet: a dashed frame and words, never failing */
 svg.sd .sd-pending-frame { fill: var(--sd-paper); stroke: var(--sd-muted); stroke-width: 1; stroke-dasharray: 5 4; }
 svg.sd .node .sd-pending-name { font-size: var(--canvas-lg); font-weight: 600; }
 svg.sd .node .sd-pending-says { font-size: var(--canvas); }
@@ -998,7 +998,7 @@ tbody.group th small { font-weight: normal; font-size: var(--text-sm); }
 .hints li.bad { color: var(--bad); }
 .hints li.warn { color: var(--warn); }
 
-/* Items: each projection one line, its states as counts */
+/* Items: each materialization one line, its states as counts */
 .states, .track { display: flex; gap: var(--sp-1) var(--sp-2); align-items: baseline; flex-wrap: wrap; }
 .track { margin: 0 0 var(--sp-4); }
 .arrow { color: var(--muted); }                /* 3:1 or more on the page, in both themes */
@@ -1441,7 +1441,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 /* the Inbox's count in the nav: a plain number beside its word, no fill (invariant 13) */
 .nav-count.nav-inbox { color: var(--ink); font-variant-numeric: tabular-nums; }
 
-/* a projection's graph of states (StateGraph.tsx): chips placed over an SVG of the moves made between them */
+/* a materialization's graph of states (StateGraph.tsx): chips placed over an SVG of the moves made between them */
 .state-graph { margin: var(--sp-1) 0 0; max-width: 100%; overflow-x: auto; }
 .state-graph .sg-canvas { position: relative; }
 .state-graph .sg-under { pointer-events: none; }
@@ -1472,7 +1472,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .state-graph .sg-edge.linked:hover path:not(.sg-hit) { stroke: var(--accent); }
 .state-graph .sg-edge.linked:hover text { fill: var(--accent); }
 .state-graph .sg-edge .sg-end { fill: var(--ink); }
-/* a projection card's small chart of its states over the window: what it plots said, its states as its colours */
+/* a materialization card's small chart of its states over the window: what it plots said, its states as its colours */
 .flow-chart-fig { margin: 0; }
 .flow-legend { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); align-items: center; line-height: 1.4; }
 .flow-key { display: inline-flex; align-items: center; gap: var(--sp-0); }

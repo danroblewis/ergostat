@@ -106,7 +106,7 @@ def test_the_slip_band_and_who_answers_by_policy():
 
 
 def test_the_pages_read_what_was_assumed_by_a_model_query(tmp_path):
-    """The projection page's *What modelling assumed* and a controller's *Its loop, as modelling found it* are the row
+    """The materialization page's *What modelling assumed* and a controller's *Its loop, as modelling found it* are the row
     word ``assumptions`` drawn by a table (lib/designs/current.json): configuration, no new component."""
     import json
     from pathlib import Path
@@ -121,10 +121,10 @@ def test_the_pages_read_what_was_assumed_by_a_model_query(tmp_path):
                         .read_text())
     flat = lambda ps: [y for x in ps for y in ([x] if "row" not in x else flat(x["panels"]))]   # noqa: E731
     q = {k: next(x for x in flat(design["pages"][k]["panels"]) if x.get("id") == "assumed")["query"]["model"]
-         for k in ("projection", "part-controller")}
+         for k in ("materialization", "part-controller")}
     now = time.time()
     rows = lambda text: answer(Live(p), p, text, {}, now - 3600, now, 60, time.monotonic() + 30, False)  # noqa: E731
-    said = json.dumps(rows(q["projection"].replace("$slice", "all | projection job")), default=str)
+    said = json.dumps(rows(q["materialization"].replace("$slice", "all | materialization job")), default=str)
     assert "finished: none of the" in said and "observed-dispatch" not in said, said[:2000]
     said = json.dumps(rows(q["part-controller"].replace("$slice", "all | block observed-dispatch-decision")), default=str)
     assert "a program could do this" in said and "it watches job-started" in said and "finished:" not in said, said[:2000]

@@ -55,7 +55,7 @@ export function pLoc(lags: number[]): number {
   return pOfSum(baseSum(lags));
 }
 
-/** The panel's sightings, in visits ago: the page's trace when it has one (a projection folded from panel.seen
+/** The panel's sightings, in visits ago: the page's trace when it has one (a materialization folded from panel.seen
  *  events, ARCHITECTURE §7), else one sighting a visit ago when the remembered layout showed it, else none. */
 export function sightings(x: TermInput, id: string): number[] {
   const t = x.ctx.page.trace?.[id];

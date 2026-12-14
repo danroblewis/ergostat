@@ -15,14 +15,14 @@ export function graphOf(view: ViewKey, data: any): any | undefined {
 export function emptyText(g: any, view: ViewKey): string | null {
   if (!g || g.nodes.length) return null;
   if (view === "process")
-    // (what is on the record is not what moved in the window: a projection with items none of which moved in it is said
+    // (what is on the record is not what moved in the window: a materialization with items none of which moved in it is said
     // so, and one with no states has no moves between states to map; the owner, 2026-12-06, read "nothing on the
-    // record" of a projection holding 214 items)
-    return (g.projections || []).length ? processEmpty(g.projections) : "No projections here: its parts are counted by sensors.";
+    // record" of a materialization holding 214 items)
+    return (g.materializations || []).length ? processEmpty(g.materializations) : "No materializations here: its parts are counted by sensors.";
   return g.subset ? `${g.subset.says}.` : view === "blocks" ? "No control system here: no goal, and no block that acts." : "Nothing to draw: the model is empty.";
 }
 
-/** Why a process map has nothing to draw, projection by projection. */
+/** Why a process map has nothing to draw, materialization by materialization. */
 export function processEmpty(ks: { name: string; states?: string[] }[]): string {
   const stateless = ks.filter((k) => !(k.states || []).length).map((k) => k.name);
   const names = ks.map((k) => k.name).join(", ");

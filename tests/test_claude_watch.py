@@ -197,8 +197,8 @@ def test_the_example_passes_check_and_its_panels_answer(demo, tmp_path):
     assert seen["said"] == "Review the proposal's costs: two findings, both small."
 
 
-def test_tokens_are_sent_as_news_so_the_session_projection_sums_them_right(tmp_path):
-    """The session projection sums tokens_in and tokens_out: progress and ran carry what is new, never the total again."""
+def test_tokens_are_sent_as_news_so_the_session_materialization_sums_them_right(tmp_path):
+    """The session materialization sums tokens_in and tokens_out: progress and ran carry what is new, never the total again."""
     root = tmp_path / "projects" / "demo"
     done = play.write(root, 40, 0)
     w, got = watch(root, tmp_path, progress=0.0)
@@ -247,7 +247,7 @@ def test_a_workflow_watched_while_it_runs_has_its_agents_under_it(tmp_path):
     for g in [{"event": "session.started", "item": i, "data": d} for i, d in first.items()] + got:
         p.events.add(g["event"], item=g["item"], source="watch", data=g["data"])
     now = time.time()
-    rows = answer(Live(p), p, "all | projection session | items | show id, parent, workflow, phase, label, outcome, "
+    rows = answer(Live(p), p, "all | materialization session | items | show id, parent, workflow, phase, label, outcome, "
                               "cost_usd, state | as table", {}, now - 3600, now + 5, 60, time.monotonic() + 20, False)
     got_rows = {r[0]: r[1:] for r in rows["rows"]}
     assert got_rows[wf][:2] == ["session/cc-s1", "wfname"] and got_rows[wf][4] == "finished"
@@ -258,7 +258,7 @@ def test_a_workflow_watched_while_it_runs_has_its_agents_under_it(tmp_path):
     assert [r[0] for r in sub["rows"]] == [agent]
     # (the parent said once: no parent_id beside it; a count and a where by the relation read the one id it holds)
     assert all("parent_id" not in g["data"] for g in got) and "parent_id" not in first[agent]
-    by = answer(Live(p), p, "all | projection session | items | where parent = 'session/cc-s1' | count by parent "
+    by = answer(Live(p), p, "all | materialization session | items | where parent = 'session/cc-s1' | count by parent "
                             "| as table", {}, now - 3600, now + 5, 60, time.monotonic() + 20, False)
     assert by["rows"] == [["session/cc-s1", 1]]
 

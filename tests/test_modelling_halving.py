@@ -2,7 +2,7 @@
 successive halving. Its settings load; it never sits beside another modelling template; its rungs are nested slices of
 whole objects; the incumbent is replaced only by a challenger beating it on the same slice; the bracket's size falls
 as the incumbent keeps its place and is restored on new data; it is deterministic given the seed; and a stream of
-events becomes a written projection under accept: all, in its own state folder."""
+events becomes a written materialization under accept: all, in its own state folder."""
 
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def test_the_incumbent_keeps_its_place_unless_beaten_on_the_same_slice(monkeypat
     assert state["challengers"] == 27
 
 
-def test_a_stream_becomes_a_written_projection_in_its_own_state(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_in_its_own_state(tmp_path, monkeypatch, capsys):
     p = project(tmp_path, "{accept: all, trials: 3, slice: 50}")
     orders(p, 40)
     monkeypatch.chdir(tmp_path)

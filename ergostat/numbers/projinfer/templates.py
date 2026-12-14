@@ -17,7 +17,7 @@ The **derived fields** of a message-like field ``F`` (``derive``), each then pro
 - ``F~tplK.J``: the value's token ``J`` (from 0) where template ``K`` has a parameter, its punctuation stripped
   (``STRIP``): the id inside the message.
 
-Each can be said in the projection language without a new function (``expr``, ``when``): a token is
+Each can be said in the materialization language without a new function (``expr``, ``when``): a token is
 ``F.split()[J].strip(...)``, a template ``F.split()[0] == 'Job' and F.split()[2] == 'started' and ...`` with its length.
 
 Bounded: ``FIELDS`` fields mined, ``CLUSTERS`` templates a field, ``DISTINCT`` distinct values counted a field (by a
@@ -193,7 +193,7 @@ def match(tpls: dict, t: list) -> int | None:
     return best
 
 
-# ---- the derived fields' paths, and what reads them in the projection language
+# ---- the derived fields' paths, and what reads them in the materialization language
 
 TPL = re.compile(r"^(.*)~tpl(\d+)\.(\d+)$")
 ACTIVE: dict = {}          # the message-like fields of the search running (Miner.messages()): path -> {number: tokens}

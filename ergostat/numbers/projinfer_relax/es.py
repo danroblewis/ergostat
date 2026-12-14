@@ -17,7 +17,7 @@ rounded structure, and ``sigma`` grows by ``GROW``; when nearly every pair diffe
 
 The best rounded structure seen is kept (``best``), and the search is **settled** after ``patience`` generations without
 a better one; a new sample (the key search's run on new data) opens it again. Each generation's members and its update
-are told to ``emit`` (the template writes them as events of its generation projection, whose folds give the
+are told to ``emit`` (the template writes them as events of its generation materialization, whose folds give the
 generation's mean and standard deviation of fitness).
 
 The thresholds take one mirrored pair a step (``thresholds_step``), each side an inference at those thresholds."""

@@ -143,7 +143,7 @@ def test_a_run_whose_only_output_is_a_gated_action_that_ran_or_is_held_produced_
 
 
 def drafted(tmp_path, monkeypatch, review: bool = True):
-    """Modelling's events-explained off, the stand-in drafter's projection proposed and passed by the judge."""
+    """Modelling's events-explained off, the stand-in drafter's materialization proposed and passed by the judge."""
     from ergostat.numbers import drafter as dr
     from ergostat.numbers import judge as jd
     from ergostat.numbers import unexplained as ux
@@ -194,7 +194,7 @@ def test_a_reviewer_the_changes_say_reviewed_is_never_said_never_run(tmp_path, m
     p, pid = drafted(tmp_path, monkeypatch)
     before = entry(p, "events-explained")["stuck"]
     assert before == "the model-reviewer has never run (every 2m)", before     # (no word of it anywhere: so it is)
-    pr.event(p, "c0ffee", "made", {"title": "projection x drafted", "kind": "structure", "made_by": "drafter"},
+    pr.event(p, "c0ffee", "made", {"title": "materialization x drafted", "kind": "structure", "made_by": "drafter"},
              source="drafter")
     pr.event(p, "c0ffee", "sent-back", {"review": {"verdict": "revise", "by": "model-reviewer", "summary": "one finding",
                                                    "findings": [{"check": "time", "says": "fold by the event's time"}]}},
@@ -209,7 +209,7 @@ name: t
 agents:
   owner:
     kind: person
-projections:
+materializations:
   comment:
     query: key.startswith('comment/')
     fields:
@@ -222,9 +222,9 @@ projections:
 stocks:
   undecided:
     unit: comments
-    sensor: {projection: comment, state: received}
+    sensor: {materialization: comment, state: received}
 flows:
-  agreeing: {from: undecided, sensor: {projection: comment, entering: agreed}}
+  agreeing: {from: undecided, sensor: {materialization: comment, entering: agreed}}
 goals:
   none-undecided:
     stock: undecided

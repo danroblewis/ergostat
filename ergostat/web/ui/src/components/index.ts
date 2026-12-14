@@ -8,9 +8,9 @@ export {
   Page, Section, AppLink, Muted, Note, Empty, Loading, ErrorNote, Async, StatusWord, Rung, Button, Select, Check,
   Filters, Fold, Tabs, Rich, Dl,
 } from "./ui";
-export { AgentLink, ItemLink, ProjectionLink } from "./links";
+export { AgentLink, ItemLink, MaterializationLink } from "./links";
 export { EventsTable, EventDetail, useShowEvent, changeOf, type RecordEvent } from "./events";
-export { ProjectionGraph, FieldValue, isShort, hiddenStates } from "./items";
+export { MaterializationGraph, FieldValue, isShort, hiddenStates } from "./items";
 export { Chart, Plot, PanelFrame, usePanelResults, Spark, FlowChart, valueText, type Series, type PlotSeries } from "./charts";
 export { GoalDetail } from "./GoalDetail";
 export { Segmented, SearchBox, Pager, PAGE_SIZES, FinishedToggle, FinishedNote, Meta, SystemGroup } from "./controls";

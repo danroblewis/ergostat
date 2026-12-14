@@ -3,7 +3,7 @@ import type { Drafter } from "../../lib/draft";
 import type { Vocabulary } from "./modelQuery";
 
 /** What the query editor is given: the source the text is asked of (promql, sql, the events language as
-    `expression`, the model query as `model`; a projection's definition as `yaml`), the text, and what it says when the
+    `expression`, the model query as `model`; a materialization's definition as `yaml`), the text, and what it says when the
     text changes. */
 export interface QueryEditorProps {
   source: "sql" | "promql" | "yaml" | "expression" | "model";

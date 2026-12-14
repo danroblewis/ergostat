@@ -497,9 +497,9 @@ def test_a_dismissed_finding_returns_when_its_part_changes(tmp_path):
     p, r, eid = held_request(tmp_path)
     answer.answer(p, p.model.spec, eid, "deny", note="not now")
     text = p.model.path.read_text()
-    assert "sensor: {projection: alert, state: triaged, every: 2s}" in text
-    p.model.path.write_text(text.replace("sensor: {projection: alert, state: triaged, every: 2s}",
-                                         "sensor: {projection: alert, state: triaged, every: 3s}"))
+    assert "sensor: {materialization: alert, state: triaged, every: 2s}" in text
+    p.model.path.write_text(text.replace("sensor: {materialization: alert, state: triaged, every: 2s}",
+                                         "sensor: {materialization: alert, state: triaged, every: 3s}"))
     q = Project(mdl.load(tmp_path))                                       # another part changed: still dismissed
     assert rq.sync(q)["reopened"] == 0 and rq.stored(q)[r["id"]]["state"] == "dismissed"
     text = p.model.path.read_text()

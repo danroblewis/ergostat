@@ -4,7 +4,7 @@ name: render-farm
 
 uses:
   modelling:
-    use: modelling3              # programs only, no AI: projections, then stocks, flows and loops (docs/MODELLING3.md)
+    use: modelling3              # programs only, no AI: materializations, then stocks, flows and loops (docs/MODELLING3.md)
     with:
       accept: all                # write each change the judge passes, by policy (leave it out: each waits in the Inbox)
 

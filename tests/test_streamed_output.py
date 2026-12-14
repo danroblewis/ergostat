@@ -23,7 +23,7 @@ PY = shlex.quote(sys.executable)
 
 FINDINGS = """
 name: s
-projections:
+materializations:
   finding:
     query: key.startswith('finding/')
     fields:
@@ -239,7 +239,7 @@ def test_a_burst_of_ten_thousand_lines_from_a_program_that_never_reads_its_input
 
 LEASED = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -260,7 +260,7 @@ projections:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     pool: 1
     run: {run}
     lease: {lease}

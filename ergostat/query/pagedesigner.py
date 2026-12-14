@@ -4,7 +4,7 @@
 (``pagedrafter.answer``: rule, program, narrow AI, AI), and recorded as a question asked by the page designer
 (``asked_by: page-designer``), never by the owner, so nothing that reads the owner's questions mistakes it for theirs:
 
-1. **A page where there is none** (``nowhere``): a projection the model declares with no list or item page saved, an
+1. **A page where there is none** (``nowhere``): a materialization the model declares with no list or item page saved, an
    Inbox entry's kind with no page for every entry of it, a goal with no page of its own: drafted once each.
 2. **Investigations** (``investigations``): each new Inbox entry, and each goal stuck (at most once a day), investigated
    at once, so the panels are there when the owner opens it (``ready``: the page asks with ``ready: true``).
@@ -14,7 +14,7 @@
 4. The promoter's moves are proposals already (``pagedrafter.promote``).
 
 **Saving** (``save``): under ``accept: all`` a drafted page (of 1 and 3) is written at the level that fits (a
-projection's list or item page for every item of it, the page of every entry of a kind, a new page for a question),
+materialization's list or item page for every item of it, the page of every entry of a kind, a new page for a question),
 recorded by policy (``applied.policy``, and the question kept by it); the page's Revert takes it back. Otherwise it
 waits as a proposal in the Inbox (a display change made by the page designer). A page already saved there (the
 owner's) is never replaced unasked: it is proposed, or under ``all`` the draft is saved beside it as a new page, its
@@ -66,16 +66,16 @@ def _sql(live, p, text: str, params: dict | None = None) -> list:
 
 def drafted_today(live, p, now: float) -> int:
     """The questions the designer asked in the last day (the item views, never the record)."""
-    rows = _sql(live, p, "select count(*) as n from item_fields f join item_list l on l.id = f.id and l.projection = "
-                "f.projection where f.projection = 'ergostat.question' and f.field = 'asked_by' and f.value = :by "
+    rows = _sql(live, p, "select count(*) as n from item_fields f join item_list l on l.id = f.id and l.materialization = "
+                "f.materialization where f.materialization = 'ergostat.question' and f.field = 'asked_by' and f.value = :by "
                 "and l.first > cast(:after as real)", {"by": DESIGNER, "after": now - DAY})
     return int((rows[0] if rows else [0])[-1] or 0)
 
 
 def _asked_with(live, p, field: str, value: str, since: float = 0.0) -> bool:
     """Whether the designer asked a question with ``field`` = ``value`` (since ``since``): once each."""
-    return bool(_sql(live, p, "select f.id from item_fields f join item_fields g on g.id = f.id and g.projection = "
-                     "f.projection join item_list l on l.id = f.id and l.projection = f.projection where f.projection = "
+    return bool(_sql(live, p, "select f.id from item_fields f join item_fields g on g.id = f.id and g.materialization = "
+                     "f.materialization join item_list l on l.id = f.id and l.materialization = f.materialization where f.materialization = "
                      "'ergostat.question' and f.field = 'asked_by' and f.value = :by and g.field = :field and g.value = "
                      ":v and l.first >= cast(:after as real) limit 1", {"by": DESIGNER, "field": field, "v": value, "after": since}))
 
@@ -102,28 +102,28 @@ def room(p, spec) -> str | None:
 
 # ---- what is due: each a {trigger, ask, save?, key} (``save``: where it is written, and its words)
 
-def _latest(live, p, projection: str) -> str | None:
-    rows = _sql(live, p, "select id from item_list where projection = :p order by last desc limit 1", {"p": projection})
+def _latest(live, p, materialization: str) -> str | None:
+    rows = _sql(live, p, "select id from item_list where materialization = :p order by last desc limit 1", {"p": materialization})
     return str(rows[0][0]) if rows else None
 
 
 def nowhere(live, p, spec) -> list[dict]:
-    """A projection with no list or item page saved, an Inbox entry's kind with no page for every entry of it, a goal
+    """A materialization with no list or item page saved, an Inbox entry's kind with no page for every entry of it, a goal
     with no page of its own: one draft each, once."""
     out = []
-    owned = {(d.projection, d.role) for d in (getattr(spec, "dashboards", None) or {}).values() if d.projection}
+    owned = {(d.materialization, d.role) for d in (getattr(spec, "dashboards", None) or {}).values() if d.materialization}
     for name, k in sorted((getattr(spec, "items", None) or {}).items()):
         if name.startswith("ergostat.") or getattr(k, "where", None) is None:
             continue
         item = _latest(live, p, name)
         for role, place, question in (
-                ("list", f"projection:{name}", f"Which {name} items are there, how many in each state, and which need me?"),
+                ("list", f"materialization:{name}", f"Which {name} items are there, how many in each state, and which need me?"),
                 ("show", f"item:{name}", f"What is this {name} item doing, where is it stuck, and what happened to it?")):
             if (name, role) in owned or _asked_with(live, p, "place", place):
                 continue
-            bind = {"projection": name, **({"item": item} if role == "show" and item else {})}
+            bind = {"materialization": name, **({"item": item} if role == "show" and item else {})}
             out.append({"trigger": "no page", "ask": {"question": question, "place": place, "bind": bind},
-                        "save": ({"projection": name, "role": role}, f"the {role} page of every {name} item", "one")})
+                        "save": ({"materialization": name, "role": role}, f"the {role} page of every {name} item", "one")})
     from ..inbox import entries as en
     kinds = (getattr(spec, "kind_pages", None) or {}).get("ergostat.inbox", {})
     seen = set()
@@ -138,7 +138,7 @@ def nowhere(live, p, spec) -> list[dict]:
         out.append({"trigger": "no page", "ask": {"question": f"What does a {kind} entry ask of me, and what do I need "
                                                   "to know to answer it?", "place": place,
                                                   "bind": {"item": f"ergostat.inbox/{e['id']}"}},
-                    "save": ({"level": "kind", "projection": "ergostat.inbox", "kind": kind}, f"every {kind} entry", "kind")})
+                    "save": ({"level": "kind", "materialization": "ergostat.inbox", "kind": kind}, f"every {kind} entry", "kind")})
     goals = (getattr(spec, "item_pages", None) or {}).get("ergostat.goal", {})
     every = any(getattr(d, "page", None) == "goal" for d in (getattr(spec, "dashboards", None) or {}).values())
     if "ergostat.goal" in (getattr(spec, "items", None) or {}) and not every:
@@ -149,7 +149,7 @@ def nowhere(live, p, spec) -> list[dict]:
             out.append({"trigger": "no page", "ask": {"question": f"Is the goal {g} met, what keeps it, and what would "
                                                       "move it?", "place": place,
                                                       "bind": {"goal": g, "item": f"ergostat.goal/{g}"}},
-                        "save": ({"level": "item", "projection": "ergostat.goal", "item": g}, f"the goal {g}", "item")})
+                        "save": ({"level": "item", "materialization": "ergostat.goal", "item": g}, f"the goal {g}", "item")})
     return out
 
 
@@ -194,8 +194,8 @@ def agent_queries(live, p, since: float) -> dict[str, dict]:
     """The queries an agent ran in the recorded sessions active since ``since`` (their ``tool_calls`` as the item views
     hold them): signature → ``{text, source, sessions}``. A call's ``query`` (or ``sql``, ``promql``) input, or an
     ``ergostat ...`` command it ran; the signature its words lowered, the spaces made one."""
-    rows = _sql(live, p, "select f.id, f.value from item_fields f join item_list l on l.id = f.id and l.projection = "
-                f"f.projection where f.field = 'tool_calls' and l.last > cast(:after as real) order by l.last desc limit {RECENT}",
+    rows = _sql(live, p, "select f.id, f.value from item_fields f join item_list l on l.id = f.id and l.materialization = "
+                f"f.materialization where f.field = 'tool_calls' and l.last > cast(:after as real) order by l.last desc limit {RECENT}",
                 {"after": since})
     out: dict[str, dict] = {}
     for sid, value in rows:
@@ -225,7 +225,7 @@ def again(live, p, spec, now: float) -> list[dict]:
     agent ran in two sessions or more: a new page drafted for each, once."""
     rows = _sql(live, p, "select l.id, l.state, max(case when f.field = 'question' then f.value end), "
                 "max(case when f.field = 'place' then f.value end), max(case when f.field = 'asked_by' then f.value end) "
-                "from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.projection = "
+                "from item_list l join item_fields f on f.id = l.id and f.materialization = l.materialization where l.materialization = "
                 f"'ergostat.question' and l.first > cast(:after as real) group by l.id order by l.last desc limit {RECENT}",
                 {"after": now - 30 * DAY})
     mine = [(str(q or ""), str(pl or "")) for _, _, q, pl, by in rows if by == DESIGNER]
@@ -267,11 +267,11 @@ def again(live, p, spec, now: float) -> list[dict]:
 def _there(spec, to: dict) -> bool:
     """Whether a page is saved where ``to`` writes already (the owner's, by hand or accepted)."""
     if to.get("level") == "kind":
-        return to["kind"] in (getattr(spec, "kind_pages", None) or {}).get(to["projection"], {})
+        return to["kind"] in (getattr(spec, "kind_pages", None) or {}).get(to["materialization"], {})
     if to.get("level") == "item":
-        return to["item"] in (getattr(spec, "item_pages", None) or {}).get(to["projection"], {})
+        return to["item"] in (getattr(spec, "item_pages", None) or {}).get(to["materialization"], {})
     if "role" in to:
-        return any(d.projection == to["projection"] and d.role == to["role"] for d in spec.dashboards.values())
+        return any(d.materialization == to["materialization"] and d.role == to["role"] for d in spec.dashboards.values())
     return str(to.get("name") or "") in spec.dashboards
 
 
@@ -357,14 +357,14 @@ def design(live, p, most: int, now: float | None = None) -> dict:
 def ready(live, p, item: str) -> dict:
     """The designer's investigation of ``item``, drafted already (the page asks it when the entry or goal is opened): its
     answer as ``pagedrafter.answer`` gives one, or ``{ok: false, none: true}``."""
-    rows = _sql(live, p, "select f.id from item_fields f join item_fields g on g.id = f.id and g.projection = "
-                "f.projection join item_list l on l.id = f.id and l.projection = f.projection where f.projection = "
+    rows = _sql(live, p, "select f.id from item_fields f join item_fields g on g.id = f.id and g.materialization = "
+                "f.materialization join item_list l on l.id = f.id and l.materialization = f.materialization where f.materialization = "
                 "'ergostat.question' and f.field = 'asked_by' and f.value = :by and g.field = 'investigated' and "
                 "g.value = :item and l.state = 'drafted' order by l.last desc limit 1", {"by": DESIGNER, "item": item})
     if not rows:
         return {"ok": False, "none": True}
     of = str(rows[0][0])
-    evs = p.events.query(n=None, item=of, type=f"{pd.PROJECTION}.drafted")
+    evs = p.events.query(n=None, item=of, type=f"{pd.MATERIALIZATION}.drafted")
     d = next((e["data"] for e in reversed(evs) if isinstance((e.get("data") or {}).get("page"), list)
               and e["data"]["page"]), None)
     if d is None:

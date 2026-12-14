@@ -19,7 +19,7 @@ from ergostat.store import Project
 T0 = 1_700_000_000.0
 
 MODEL = """
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:
@@ -59,7 +59,7 @@ projections:
     relations:
       blocked_by: ticket
       parent: epic
-      duplicates: {projection: [ticket, epic], inverse: duplicated_by}
+      duplicates: {materialization: [ticket, epic], inverse: duplicated_by}
 messages:
   done: {ticket: [done], epic: [shipped]}
 """
@@ -94,15 +94,15 @@ def test_a_kind_declares_relations_with_their_defaults(tmp_path):
 
 
 @pytest.mark.parametrize("rel,says", [
-    ("blocked_by: story", "'story' is not a projection"),
+    ("blocked_by: story", "'story' is not a materialization"),
     ("Blocked: ticket", "is not a relation's name"),
-    ("blocked_by: {projection: ticket, precedence: maybe}", "precedence: and group: are true or false"),
-    ("blocked_by: {projection: ticket, inverse: blocked_by}", "the other direction's name"),
-    ("blocked_by: {projection: ticket, colour: red}", "colour"),
+    ("blocked_by: {materialization: ticket, precedence: maybe}", "precedence: and group: are true or false"),
+    ("blocked_by: {materialization: ticket, inverse: blocked_by}", "the other direction's name"),
+    ("blocked_by: {materialization: ticket, colour: red}", "colour"),
 ])
 def test_a_relation_that_is_not_one_is_an_error(tmp_path, rel, says):
     got = problems(tmp_path, f"""
-        projections:
+        materializations:
           ticket:
             match:
               key: ticket/*
@@ -114,7 +114,7 @@ def test_a_relation_that_is_not_one_is_an_error(tmp_path, rel, says):
 
 
 STARTS = """
-    projections:
+    materializations:
       ticket:
         query: key.startswith('ticket/')
         fields:
@@ -129,39 +129,39 @@ STARTS = """
 
 
 def test_starts_at_naming_an_unknown_state_is_refused(tmp_path):
-    got = problems(tmp_path, STARTS.format(rel="blocked_by: {projection: ticket, starts_at: [reveiw]}"))
+    got = problems(tmp_path, STARTS.format(rel="blocked_by: {materialization: ticket, starts_at: [reveiw]}"))
     assert [g.split(":")[0] for g in got] == ["starts-at-unknown-state"], got
     assert "did you mean review" in got[0]
-    assert problems(tmp_path, STARTS.format(rel="blocked_by: {projection: ticket, starts_at: [review]}")) == []
+    assert problems(tmp_path, STARTS.format(rel="blocked_by: {materialization: ticket, starts_at: [review]}")) == []
 
 
 def test_starts_at_on_a_group_relation_is_refused(tmp_path):
-    got = problems(tmp_path, STARTS.format(rel="parent: {projection: ticket, starts_at: [review]}"))
+    got = problems(tmp_path, STARTS.format(rel="parent: {materialization: ticket, starts_at: [review]}"))
     assert [g.split(":")[0] for g in got] == ["starts-at-not-precedence"], got
-    got = problems(tmp_path, STARTS.format(rel="relates_to: {projection: ticket, starts_at: [review]}"))
+    got = problems(tmp_path, STARTS.format(rel="relates_to: {materialization: ticket, starts_at: [review]}"))
     assert [g.split(":")[0] for g in got] == ["starts-at-not-precedence"], got
 
 
 @pytest.mark.parametrize("state", ["done", "on-hold"])
 def test_starts_at_naming_a_finished_or_paused_state_is_refused(tmp_path, state):
-    got = problems(tmp_path, STARTS.format(rel=f"blocked_by: {{projection: ticket, starts_at: [{state}]}}"))
+    got = problems(tmp_path, STARTS.format(rel=f"blocked_by: {{materialization: ticket, starts_at: [{state}]}}"))
     assert [g.split(":")[0] for g in got] == ["starts-at-finished"], got
 
 
 TAKEN = """
-    projections:
+    materializations:
       gap:
         query: key.startswith('gap/')
         fields:
           state:
             values: [todo, approved, merged]
         relations:
-          depends_on: {{projection: gap, starts_at: [{state}]}}
+          depends_on: {{materialization: gap, starts_at: [{state}]}}
     blocks:
       dev:
         type: program
         run: "true"
-        takes: {{projection: gap, at: todo, unblocked: true}}
+        takes: {{materialization: gap, at: todo, unblocked: true}}
 """
 
 
@@ -175,7 +175,7 @@ def test_starts_at_on_a_taken_kind_with_no_done_reads_its_own_last_state(tmp_pat
 
 def test_takes_unblocked_needs_a_precedence_relation(tmp_path):
     got = problems(tmp_path, """
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -186,7 +186,7 @@ def test_takes_unblocked_needs_a_precedence_relation(tmp_path):
           dev:
             type: program
             run: "true"
-            takes: {projection: ticket, at: todo, unblocked: true}
+            takes: {materialization: ticket, at: todo, unblocked: true}
 """)
     assert any("no precedence relation" in g for g in got), got
 
@@ -396,7 +396,7 @@ systems:
   knowledge: {description: what is known}
   building: {description: the gaps}
   support: {description: the tickets}
-projections:
+materializations:
   gap:
     query: key.startswith('gap/')
     system: building
@@ -491,7 +491,7 @@ def test_a_systems_graph_draws_no_other_systems_items_and_says_where_they_are(tm
     ans = graph(p, p.model, {"at": T0 + 10, "window": 3600}, {"kinds": ["review"], "system": ["knowledge"]})
     assert [x["id"] for x in ans["items"]] == ["review/1"]                  # no gap, no session: not even a stub
     assert ans["outside"] == [] and ans["edges"] == [] and ans["waits"] is False
-    assert ans["about"] == [{"projection": "review", "rel": "gap", "to": "gap", "system": "building"}]
+    assert ans["about"] == [{"materialization": "review", "rel": "gap", "to": "gap", "system": "building"}]
     assert ans["items"][0]["links"] == {"gap": ["gap/c"]}                  # listed on its card, not drawn
 
 
@@ -523,7 +523,7 @@ def test_an_item_waiting_on_another_systems_item_is_projected_after_it(tmp_path)
 
 RELATED = """
 systems: {planning: {description: planned}, delivery: {description: built}}
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     system: planning
@@ -574,11 +574,11 @@ def test_the_gaps_own_system_keeps_its_chain_and_critical_path(tmp_path):
     spec = p.model.spec
     plain = pr.build(p.events, spec, ["gap"], T0 + 10, T0 - 10)
     mine = pr.build(p.events, spec, ["gap"], T0 + 10, T0 - 10, own=["gap", "session"])
-    gaps = lambda g: [x["id"] for x in g["items"] if x["projection"] == "gap"]   # noqa: E731
+    gaps = lambda g: [x["id"] for x in g["items"] if x["materialization"] == "gap"]   # noqa: E731
     assert gaps(plain) == gaps(mine) and {"gap/a", "gap/b", "gap/c"} == set(gaps(plain))   # the depends_on chain
     assert plain["critical"] == mine["critical"] and plain["end"] == mine["end"]
     prec = lambda g: sorted((e["from"], e["to"]) for e in g["edges"] if e["kind"] == "precedence")   # noqa: E731
     assert prec(plain) == prec(mine) == [("gap/a", "gap/b"), ("gap/b", "gap/c")]
-    assert mine["outside"] == [] and not any(x["projection"] == "session" for x in mine["items"])   # about a gap: not pulled
+    assert mine["outside"] == [] and not any(x["materialization"] == "session" for x in mine["items"])   # about a gap: not pulled
 
 

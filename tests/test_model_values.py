@@ -1,5 +1,5 @@
 """The model's numbers everywhere (SPEC §7b, *The model's numbers everywhere*; spec/modelvalues.py): ``param.NAME``,
-``goal.NAME.setpoint`` / ``.band`` in a projection's expressions (declared, bound at compile time, in the index's
+``goal.NAME.setpoint`` / ``.band`` in a materialization's expressions (declared, bound at compile time, in the index's
 key), ``${REF}`` in a block's ``run:``, an ``expr:`` and a ``takes: where:`` (live), and ``:param_NAME`` in SQL."""
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ parameters:
   bad-share: 0.05
   lr: 0.1
   wait: 30m
-projections:
+materializations:
   epoch:
     query: type.startswith('epoch.')
     key: n
@@ -44,7 +44,7 @@ projections:
         state: "'scored'"
 stocks:
   queue:
-    sensor: {projection: epoch, state: scored}
+    sensor: {materialization: epoch, state: scored}
 auxiliaries:
   error-now: {}
 goals:
@@ -69,7 +69,7 @@ def problems(tmp_path, text: str, level: str = "error") -> list[tuple[str, str]]
     return [(x.code, x.message) for x in got if x.level == level]
 
 
-def test_a_projection_reads_parameters_and_a_goals_setpoint_and_band(tmp_path):
+def test_a_materialization_reads_parameters_and_a_goals_setpoint_and_band(tmp_path):
     p = project(tmp_path)
     p.events.add("epoch.scored", data={"n": 1, "error": 0.055, "round": 2}, at=T0)
     p.events.add("epoch.scored", data={"n": 2, "error": 0.2, "round": 2}, at=T0 + 1)
@@ -101,7 +101,7 @@ def test_a_fold_refuses_a_value_that_moves_and_a_name_that_is_none(tmp_path):
     assert any("missing" in m for _, m in computed), computed
 
 
-def test_a_parameter_read_only_by_a_projection_is_used(tmp_path):
+def test_a_parameter_read_only_by_a_materialization_is_used(tmp_path):
     from ergostat.spec import read
     (tmp_path / "ergostat.yaml").write_text(MODEL)
     _, got = read(tmp_path / "ergostat.yaml", extremes=False)
@@ -114,7 +114,7 @@ blocks:
   trainer:
     type: program
     run: "echo ${param.lr} ${goal.accurate.setpoint} ${aux.error-now}"
-    takes: {projection: epoch, at: scored, where: {round: "${aux.error-now}"}}
+    takes: {materialization: epoch, at: scored, where: {round: "${aux.error-now}"}}
   scaled:
     type: expr
     in: {q: stock.queue}
@@ -165,7 +165,7 @@ SQL = MODEL.replace("auxiliaries:\n", """\
     sensor:
       query:
         source: sql
-        sql: "select count(*) * :param_bad_share + coalesce(:aux_error_now, 0) + :goal_accurate_band * 0 as n from item_list where projection = 'epoch'"
+        sql: "select count(*) * :param_bad_share + coalesce(:aux_error_now, 0) + :goal_accurate_band * 0 as n from item_list where materialization = 'epoch'"
 auxiliaries:
 """)
 

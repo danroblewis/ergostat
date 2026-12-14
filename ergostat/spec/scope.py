@@ -5,7 +5,7 @@ defined at the top level (``TOP``, the default system, the root above the top-le
 is written. What it *belongs to* is worked out here, and it may belong to many systems:
 
 1. **Defined.** A thing defined in a system is in that system.
-2. **Crossing.** Every edge of the model joins some things (a flow its stocks, a sensor its part and the projection it
+2. **Crossing.** Every edge of the model joins some things (a flow its stocks, a sensor its part and the materialization it
    counts, ...: ``EDGES`` below). The systems the things are defined in are nodes of the system tree; the edge is in
    every system on the paths from each of them up to their lowest common ancestor (LCA), that ancestor included, and
    so is every thing it joins. An edge inside one system touches that system alone and adds nothing. One between a
@@ -14,7 +14,7 @@ is written. What it *belongs to* is worked out here, and it may belong to many s
    system between them, when the subsystem is deeper); one between two top-level systems is in both and at the top
    level. What stays inside a subsystem is not in its parent: nothing percolates up but what an edge carries.
 3. **Carried.** A few things come with the part they belong to, wherever that part is: a sensor is in every system
-   its stock, flow or auxiliary is in, and the projection the sensor counts with it (the items that flow along a
+   its stock, flow or auxiliary is in, and the materialization the sensor counts with it (the items that flow along a
    flow crossing from intake to delivery are in both, as the flow is); an agent is in every system a block it fills
    is in. Never the other way: filling a role never changes the role (NOTES.md: agents fill roles; they are not
    roles), so a block is never brought into the system its agent is defined in.
@@ -24,16 +24,16 @@ is written. What it *belongs to* is worked out here, and it may belong to many s
    marked ``needed``: the view shows it only while it is stuck (``modelquery.select.shown``).
 
 Nothing is transitive beyond this: a thing in a system because an edge brought it there brings only its sensors
-(and what they count) and its agent with it, never what it is joined to. A QA subsystem's own projection stays in
+(and what they count) and its agent with it, never what it is joined to. A QA subsystem's own materialization stays in
 QA until a part counting it is used outside QA; a stock in QA that its parent reads is in the parent, and the flow
 that drains it inside QA is not.
 
 A thing in a system it is not defined in is **ancillary** there, and says why (each edge that brought it). Ergostat's
-own projections (``ergostat.*``, and any the model did not write) are defined nowhere: such a one is in each system
+own materializations (``ergostat.*``, and any the model did not write) are defined nowhere: such a one is in each system
 whose parts use it, ancillary there, and in none otherwise (ergostat adds nothing of its own accord).
 
 Left out: dashboards (scoped to a system by where they are written, not by the graph), events (in no system), a
-projection's ``about:`` (names parts item by item, in the record, not in the model), a block's ``on:`` (event types)
+materialization's ``about:`` (names parts item by item, in the record, not in the model), a block's ``on:`` (event types)
 and ``takes: faults: healthy:``; a join's children are a relation's (counted as that relation).
 """
 
@@ -42,10 +42,10 @@ from __future__ import annotations
 from .ir import Ref, Spec
 
 TOP = ""                        # the top level: the default system, everything defined in no system
-OWN = None                      # defined nowhere: ergostat's own projections, until the model uses one
+OWN = None                      # defined nowhere: ergostat's own materializations, until the model uses one
 
 KINDS = (("stock", "stocks"), ("flow", "flows"), ("auxiliary", "auxiliaries"), ("parameter", "parameters"),
-         ("goal", "goals"), ("block", "blocks"), ("sensor", "sensors"), ("projection", "projections"),
+         ("goal", "goals"), ("block", "blocks"), ("sensor", "sensors"), ("materialization", "materializations"),
          ("agent", "agents"))
 PLURAL = dict(KINDS)
 
@@ -75,7 +75,7 @@ class _Scope:
         self.tables = {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries,
                        "parameter": spec.parameters, "goal": spec.goals,
                        "block": {n: b for n, b in spec.blocks.items() if not b.implied},   # its goal's: the goal says it
-                       "projection": spec.items, "agent": spec.agents,
+                       "materialization": spec.items, "agent": spec.agents,
                        "sensor": {str(x.ref): x for x in spec.sensors()}}
         self.systems = [TOP, *spec.systems]
         self.homes: dict[tuple, str | None] = {}
@@ -91,7 +91,7 @@ class _Scope:
     def _home(self, kind: str, x) -> str | None:
         if kind == "sensor":
             return self.home(Ref(x.of.kind, x.of.name))
-        if kind == "projection" and not x.system and (x.where is None or x.name.startswith("ergostat.")):
+        if kind == "materialization" and not x.system and (x.where is None or x.name.startswith("ergostat.")):
             return OWN
         return getattr(x, "system", None) or TOP
 
@@ -161,8 +161,8 @@ class _Scope:
         for x in s.sensors():
             part = self.node(Ref(x.of.kind, x.of.name))
             me = f"sensor {x.ref}"
-            if x.items and ("projection", k := x.items.get("kind")) in self.homes:
-                self.edge([part, ("projection", k)], f"{me} on {self.said(part)} counts {self.said(('projection', k))}")
+            if x.items and ("materialization", k := x.items.get("kind")) in self.homes:
+                self.edge([part, ("materialization", k)], f"{me} on {self.said(part)} counts {self.said(('materialization', k))}")
             if x.changes and (st := self.node(Ref("stock", x.changes.get("stock") or ""))):
                 self.edge([part, st], f"{me} on {self.said(part)} reads the readings of {self.said(st)}")
         for g in s.goals.values():
@@ -188,23 +188,23 @@ class _Scope:
             for t in b.targets():
                 if (n := self.node(t)) and n != me:
                     self.edge([me, n], f"{self.said(me)} {verbs.get(t.kind, 'writes')} {self.said(n)}")
-            if b.takes is not None and ("projection", b.takes.kind) in self.homes:
-                p = ("projection", b.takes.kind)
+            if b.takes is not None and ("materialization", b.takes.kind) in self.homes:
+                p = ("materialization", b.takes.kind)
                 self.edge([me, p], f"{self.said(me)} takes {self.said(p)} items")
         for k in s.items.values():
-            me = ("projection", k.name)
+            me = ("materialization", k.name)
             for rel in k.relations.values():
                 for q in rel.kinds:
-                    if q != k.name and ("projection", q) in self.homes:
-                        self.edge([me, ("projection", q)],
-                                  f"{self.said(me)}'s relation {rel.name} names {self.said(('projection', q))}")
+                    if q != k.name and ("materialization", q) in self.homes:
+                        self.edge([me, ("materialization", q)],
+                                  f"{self.said(me)}'s relation {rel.name} names {self.said(('materialization', q))}")
 
     def carried(self) -> None:
-        """Sensors with their part and the projection a sensor counts with it, agents with the blocks they fill,
+        """Sensors with their part and the materialization a sensor counts with it, agents with the blocks they fill,
         wherever those are."""
         for name, x in self.tables["sensor"].items():
             part = (x.of.kind, x.of.name)
-            counted = ("projection", x.items.get("kind")) if x.items else None
+            counted = ("materialization", x.items.get("kind")) if x.items else None
             for system in self.systems:
                 if self.homes.get(part) != system and part in self.got[system]:
                     self.put(system, ("sensor", name), f"sensor {name} is on {self.said(part)}")
@@ -290,7 +290,7 @@ def _views(spec: Spec) -> dict:
 
 
 def transparent(spec: Spec, system: str | None) -> bool:
-    """The system defines no stock, flow, auxiliary, goal or block of its own (collectors, agents, projections and
+    """The system defines no stock, flow, auxiliary, goal or block of its own (collectors, agents, materializations and
     ancillary parts do not count): a box of it beside nothing would say nothing."""
     return not _views(spec)["own"].get(system or TOP)
 

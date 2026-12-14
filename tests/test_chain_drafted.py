@@ -1,6 +1,6 @@
-"""Modelling turns a projection into the model (SPEC §12e, *The chain from a projection*) once a goal reads it
-(docs/proposals/associations.md section 5: a goal first, then the chain it needs; a projection no goal reads is a
-sound entity, never chained of modelling's own accord): the rule tier drafts a projection's stocks and flows from its
+"""Modelling turns a materialization into the model (SPEC §12e, *The chain from a materialization*) once a goal reads it
+(docs/proposals/associations.md section 5: a goal first, then the chain it needs; a materialization no goal reads is a
+sound entity, never chained of modelling's own accord): the rule tier drafts a materialization's stocks and flows from its
 record (a stock per state where items wait, a flow per move they made, measured from the moves, first-order equations
 whose times are the record's stays), the judge passes it, the reviewer reads it with its evidence, the owner accepts
 it and the engine reads it; no goals are suggested on it of modelling's own accord. The record is the EC2 simulator's
@@ -29,7 +29,7 @@ from tests.fixtures.ec2_stream import Fleet, seconds
 
 INSTANCE = """\
 name: aws
-projections:
+materializations:
   instance:
     description: an EC2 instance, from its state-change notifications
     query: data.source == 'aws.ec2'
@@ -55,7 +55,7 @@ GOAL = """\
 auxiliaries:
   oldest-pending:
     unit: hours
-    sensor: {projection: instance, state: pending, measure: oldest}
+    sensor: {materialization: instance, state: pending, measure: oldest}
 goals:
   pending-on-time:
     auxiliary: oldest-pending
@@ -154,8 +154,8 @@ def test_the_chain_is_drawn_from_the_states_and_the_moves(tmp_path):
     assert "from outside only" in ch["sensors"]["instances-arrived"]
     assert "every item leaving stopped goes to pending" in ch["sensors"]["instances-stopped-to-pending"]
     diff = raw["edit"]["files"][0]["diff"]
-    assert "sensor: {projection: instance, entering: pending, from: outside}" in diff
-    assert "sensor: {projection: instance, entering: shutting-down, from: running}" in diff
+    assert "sensor: {materialization: instance, entering: pending, from: outside}" in diff
+    assert "sensor: {materialization: instance, entering: shutting-down, from: running}" in diff
     assert "  instances-terminated:" not in diff                           # where items leave: an outflow, not a stock
     # first-order outflows, their times the record's mean stays, the shares of a state left two ways summing to one
     eq = ch["equations"]
@@ -178,17 +178,17 @@ def test_a_move_counts_only_its_own_items_with_from(tmp_path):
     p = project(tmp_path / "m", INSTANCE + textwrap.dedent("""\
         stocks:
           pend:
-            sensor: {projection: instance, state: pending}
+            sensor: {materialization: instance, state: pending}
         flows:
           arrived:
             to: pend
-            sensor: {projection: instance, entering: pending, from: outside, over: 3d}
+            sensor: {materialization: instance, entering: pending, from: outside, over: 3d}
           restarted:
             to: pend
-            sensor: {projection: instance, entering: pending, from: stopped, over: 3d}
+            sensor: {materialization: instance, entering: pending, from: stopped, over: 3d}
           entered:
             to: pend
-            sensor: {projection: instance, entering: pending, over: 3d}
+            sensor: {materialization: instance, entering: pending, over: 3d}
         """))
     fleet_record(p)
     from ergostat.spec.engine import read_sensor
@@ -222,11 +222,11 @@ def rule_tier(p) -> list[str]:
 
 @pytest.mark.slow
 def test_no_goal_reads_it_no_chain_is_asked_for(tmp_path):
-    """A projection whose items move, that no goal reads: an entity, never chained of modelling's own accord."""
+    """A materialization whose items move, that no goal reads: an entity, never chained of modelling's own accord."""
     p = project(tmp_path / "m", INSTANCE + MODELLING)
     fleet_record(p, days=0.5)
     rq.sync(p)
-    assert not [r for r in rq.current(p) if r["code"] in ("projection-not-chained", "chain-without-goal")]
+    assert not [r for r in rq.current(p) if r["code"] in ("materialization-not-chained", "chain-without-goal")]
 
 
 @pytest.mark.slow
@@ -234,11 +234,11 @@ def test_a_goal_asks_for_the_chain_and_modelling_drafts_it(tmp_path):
     p = project(tmp_path / "m", INSTANCE + GOAL + MODELLING)
     fleet_record(p)
     rq.sync(p)
-    (r,) = [r for r in rq.current(p) if r["code"] == "projection-not-chained"]
-    assert r["tier"] == "rule" and r["about"] == "projections.instance"
+    (r,) = [r for r in rq.current(p) if r["code"] == "materialization-not-chained"]
+    assert r["tier"] == "rule" and r["about"] == "materializations.instance"
     (pid,) = rule_tier(p)                                                  # the rule tier: one change, the chain
     x = pr.stored(p)[pid]
-    assert x["kind"] == "structure" and x["made_by"] == "fixer" and x["chain"]["projection"] == "instance"
+    assert x["kind"] == "structure" and x["made_by"] == "fixer" and x["chain"]["materialization"] == "instance"
     assert x.get("rewires") and x.get("new_chain")                         # it adds a chain: the owner's, or auto's
     assert rq.sync(p)["proposed"] == 1
     got = jd.run(p, "judge")
@@ -332,7 +332,7 @@ def test_with_accept_auto_the_drafted_chain_and_with_control_auto_its_goals_are_
 
 JOB = """\
 name: jobs
-projections:
+materializations:
   job:
     description: a job, from its start and end
     query: type.startswith('job.')
@@ -350,14 +350,14 @@ projections:
 
 @pytest.mark.slow
 def test_a_chain_of_one_waiting_state_is_drafted_once_never_again_under_free_names(tmp_path):
-    """The owner (2026-12-01): sessions-running, sessions-running-2, -3 and -4, the same chain four times. A projection
+    """The owner (2026-12-01): sessions-running, sessions-running-2, -3 and -4, the same chain four times. A materialization
     whose items wait in one state (running; ran is where they leave, never declared final) was still "not chained" with
     its one stock, so the rule tier drafted it again under free names and accept: all wrote each."""
     p = project(tmp_path / "m", JOB + """\
 auxiliaries:
   oldest-running:
     unit: hours
-    sensor: {projection: job, state: running, measure: oldest}
+    sensor: {materialization: job, state: running, measure: oldest}
 goals:
   running-on-time:
     auxiliary: oldest-running
@@ -373,7 +373,7 @@ goals:
                          "at": t0 + 20 + n % 13})
     p.events.add_many(rows)
     rq.sync(p)
-    (r,) = [r for r in rq.current(p) if r["code"] == "projection-not-chained"]
+    (r,) = [r for r in rq.current(p) if r["code"] == "materialization-not-chained"]
     (pid,) = rule_tier(p)
     jd.run(p, "judge")
     rv.run(p, call=passing)
@@ -382,7 +382,7 @@ goals:
     assert "jobs-running" in p.model.spec.stocks and "jobs-running-2" not in p.model.spec.stocks
     rq.sync(p)
     assert rq.stored(p)[r["id"]]["state"] == "answered"                    # its one waiting state has its stock
-    assert not [x for x in rq.current(p) if x["code"] == "projection-not-chained"]
+    assert not [x for x in rq.current(p) if x["code"] == "materialization-not-chained"]
     from ergostat.numbers import chaindraft as cd
     with pytest.raises(cd.NoChain, match="has its stock already"):         # and asked anyway, it drafts no copy
         cd.draft(p, p.model.spec, "job")

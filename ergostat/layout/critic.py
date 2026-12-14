@@ -82,7 +82,7 @@ DEG_PER_PX = 0.0213
 PAGE_PAD = 16.0                                        # the page's side margin (measured on the live page at 1280)
 ROW_HEAD = 41.0                                        # a dashboard row's heading and the 24 px above it (measured)
 HEIGHT = {"diagram": 432.0, "graph": 288.0, "log": 288.0, "document": 80.0, "decisions": 160.0, "transcript": 288.0}
-ASKED = {"slice", "system", "row", "item", "goal", "agent", "projection", "session", "field", "n", "offset", "q",
+ASKED = {"slice", "system", "row", "item", "goal", "agent", "materialization", "session", "field", "n", "offset", "q",
          "sort", "finished", "state_", "look_"}      # page words, not a variable a panel on the page sets
 AS_KIND = {"table": "table", "schema": "table", "series": "time-chart", "time-chart": "time-chart", "stat": "stat",
            "spans": "spans", "document": "document", "log": "log", "decisions": "decisions", "transcript": "transcript",

@@ -59,7 +59,7 @@ def item(p, pid):
     return its.detail(p.events, p.model.spec, f"{KIND}/{pid}")
 
 
-# ---- the built-in projection, and the record as the only store
+# ---- the built-in materialization, and the record as the only store
 
 def test_every_project_has_the_built_in_kind_and_none_may_take_its_prefix(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(QUEUE)
@@ -69,7 +69,7 @@ def test_every_project_has_the_built_in_kind_and_none_may_take_its_prefix(tmp_pa
     assert {"refused", "failed", "dismissed", "superseded", "sent-back", "rejected"} <= set(k.states)
     assert {"accepted", "rejected", "sent-back", "superseded"} <= set(k.finished) and "reviewing" not in k.finished
     assert k.on[f"{KIND}.passed"] == "passed"
-    (tmp_path / "ergostat.yaml").write_text(QUEUE + "projections:\n  mine:\n    query: key.startswith('ergostat.model-change/')\n    fields:\n      state:\n        values: [a]\n")
+    (tmp_path / "ergostat.yaml").write_text(QUEUE + "materializations:\n  mine:\n    query: key.startswith('ergostat.model-change/')\n    fields:\n      state:\n        values: [a]\n")
     assert any(x.code == "reserved-id" for x in read(tmp_path / "ergostat.yaml")[1])
 
 

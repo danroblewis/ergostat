@@ -70,7 +70,7 @@ def find(project, spec: Spec, window: float = WINDOW, now: float | None = None) 
         if not b.machine:
             continue
         # an amount is commanded only by a commander that gives one: an onoff's or a compare's 1 is a switch, not an
-        # amount; and a block none of whose runs reports a move (its work reaches the stock through events a projection
+        # amount; and a block none of whose runs reports a move (its work reaches the stock through events a materialization
         # folds) is not seen moving less
         amounts = any(c.type not in GATES for c in spec.commanders_of(b.name))
         runs = [e for e in ev.query(n=200, type="agent.ran", item=b.name, since=since)

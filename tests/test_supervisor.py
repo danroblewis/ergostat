@@ -26,7 +26,7 @@ from ergostat.store import Project
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "supervisor-sre"
 FAKE = Path(__file__).with_name("resident_fake_claude.py")
 
-PROJECTION = """  team-outage:
+MATERIALIZATION = """  team-outage:
     description: a team, while its chat says it is in an outage
     query: type == 'chat.message' and has('outage')
     key: team
@@ -56,7 +56,7 @@ def asked(p, text="add a loop that tells me when a team seems to be in an outage
 
 def proposal(mid: str) -> dict:
     return {"kind": "structure", "title": "which team is in an outage", "parts": ["items.team-outage"],
-            "edit": {"file": "ergostat.yaml", "replace": "actions:", "with": PROJECTION},
+            "edit": {"file": "ergostat.yaml", "replace": "actions:", "with": MATERIALIZATION},
             "reasons": [{"says": "the owner asked for a loop on teams in an outage", "evidence": f"asked:{mid}"}],
             "verify": "items of team-outage appear for the team whose incident thread says outage"}
 
@@ -183,7 +183,7 @@ def test_the_owner_asks_and_the_supervisor_proposes_and_it_is_written(tmp_path, 
         "calls": [["model_file", {}], ["query", {"text": "select id, team from thread", "source": "sql"}],
                   ["try_change", {"propose": change}]],
         "lines": [{"propose": change},
-                  {"answer": {"message": "{message}", "says": "I propose a projection team-outage; it checks"}}]}}))
+                  {"answer": {"message": "{message}", "says": "I propose a materialization team-outage; it checks"}}]}}))
     monkeypatch.setenv("ERGOSTAT_CLAUDE", f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE))}")
     monkeypatch.setenv("FAKE_RULES", str(rules))
     monkeypatch.setenv("FAKE_LOG", str(log))

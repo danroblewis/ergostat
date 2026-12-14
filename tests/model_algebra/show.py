@@ -8,4 +8,4 @@ from .gen_model import draw
 if __name__ == "__main__":
     d = draw(int(sys.argv[1]))
     print(d.yaml)
-    print("# stocks:", d.stocks, "goals:", d.goals, "projections:", d.projections, "counted:", d.counted)
+    print("# stocks:", d.stocks, "goals:", d.goals, "materializations:", d.materializations, "counted:", d.counted)

@@ -1,6 +1,6 @@
 """One item's states over time and its relations as the model query's (``item I | items | spans``, ``item I | items |
 relations``; the item-state-timeline and item-relations kinds they replaced: deleted): read from the item's fold, its
-events alone, never the record's. Its spans from its moves, else its ``state`` field's changes (a projection with no
+events alone, never the record's. Its spans from its moves, else its ``state`` field's changes (a materialization with no
 states), each with what moved it (its kind of event, its source and why) in words; its relations both ways, each
 related item's name, title and state, each relation's rule, and what it waits on that is not finished."""
 
@@ -58,7 +58,7 @@ def test_an_items_spans_from_its_moves_with_what_moved_it(work):
 
 def test_an_item_with_no_moves_has_its_state_fields_changes_as_spans(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
-        projections:
+        materializations:
           job:
             query: key.startswith('job/')
         """))
@@ -69,7 +69,7 @@ def test_an_item_with_no_moves_has_its_state_fields_changes_as_spans(tmp_path):
     rs = rows(ask(p, SPANS, {"item": "job/1"}))
     assert [r["state"] for r in rs] == ["queued", "running"]
     assert rs[0]["start"] == pytest.approx(NOW - 300) and rs[0]["end"] == pytest.approx(NOW - 200)
-    assert rs[1]["by"] == "event"     # (its projection's one kind of event)
+    assert rs[1]["by"] == "event"     # (its materialization's one kind of event)
 
 
 def test_relations_both_ways_with_name_rule_state_and_what_it_waits_on(work):
@@ -91,9 +91,9 @@ def test_none_and_many_items(work):
     assert rows(ask(work, RELATIONS, {"item": "epic/none"})) == []
     assert rows(ask(work, SPANS, {"item": "x/9"})) == []
     with pytest.raises(QueryError, match="relations follows one item"):
-        ask(work, "all | projection ticket | items | relations | as table")
+        ask(work, "all | materialization ticket | items | relations | as table")
     # spans reads several (Story 5, G2): a lane an item, each row its item
-    rs = rows(ask(work, "all | projection ticket | items | spans | as table"))
+    rs = rows(ask(work, "all | materialization ticket | items | spans | as table"))
     assert {r["item"] for r in rs} == {"ticket/1", "ticket/2"} and all(r["via"] == "itself" for r in rs)
 
 

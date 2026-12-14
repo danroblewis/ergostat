@@ -224,7 +224,7 @@ export function bucketed(series: TSeries[], seconds: number): TSeries[] {
   });
 }
 
-/** At most `most` buckets (C3's `coarsen`, projection-arrivals' rule): each run of `k` neighbouring buckets merged into
+/** At most `most` buckets (C3's `coarsen`, materialization-arrivals' rule): each run of `k` neighbouring buckets merged into
  *  one at its last time, counts summed, a rate their mean (it stays a rate), a level its last value (a level is not
  *  summed); `k` the fewest that fit. Series of fewer buckets are as they were. */
 export function coarsened(series: TSeries[], most: number): { series: TSeries[]; k: number } {

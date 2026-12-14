@@ -1,5 +1,5 @@
-"""The page's addresses per system (SPEC §4f, *Addresses*; docs/roadmap/systems-and-projections.md, step 5): one
-segment at a time from the top level, each a dashboard, a projection, ``goals``, ``agents`` or a subsystem; a thing's
+"""The page's addresses per system (SPEC §4f, *Addresses*; docs/roadmap/systems-and-materializations.md, step 5): one
+segment at a time from the top level, each a dashboard, a materialization, ``goals``, ``agents`` or a subsystem; a thing's
 deeper address redirects to its top-most; two things at one address of one scope are a collision. Python's helpers
 (spec/routes.py) and the page's (web/ui/src/lib/systemRoutes.ts, run with node) answer the same shared cases
 (tests/fixtures/route_cases.json)."""
@@ -53,12 +53,12 @@ def test_a_shadowed_name_is_a_finding_naming_both_and_a_thing_with_no_address_an
     _, probs = table_of(tmp_path, "order")
     said = [p for p in probs if p.code == "address-shadowed"]
     assert [p.level for p in said] == ["finding", "finding"]
-    assert said[0].message == ("address shadowed: /factory/ticket is system ticket in factory, so projection ticket is "
+    assert said[0].message == ("address shadowed: /factory/ticket is system ticket in factory, so materialization ticket is "
                                "not addressed there; it is at /ticket")
     assert not [p for p in probs if p.level == "error"]
     _, probs = table_of(tmp_path, "unreachable")
     errs = sorted(p.about for p in probs if p.code == "address-unreachable")
-    assert errs == ["projection.query", "projection.static", "system.api", "system.goals", "system.review"]
+    assert errs == ["materialization.query", "materialization.static", "system.api", "system.goals", "system.review"]
     assert {p.level for p in probs if p.code == "address-unreachable"} == {"error"}
     with pytest.raises(SpecError, match="no address"):
         load(tmp_path / "unreachable" / "ergostat.yaml")
@@ -97,17 +97,17 @@ def test_the_route_table_is_served(tmp_path):
     p = write(tmp_path, MODELS["factory"]["files"])
     got = server.api(server.Live(Project(mdl.load(p.parent))), "route-table", {})
     assert got["scopes"]["intake"]["path"] == "/factory/intake"
-    assert got["projections"]["ticket"]["in"] == ["factory", "intake", "delivery"]
+    assert got["materializations"]["ticket"]["in"] == ["factory", "intake", "delivery"]
     assert json.loads(json.dumps(got)) == got
 
 
-def test_a_keyed_projections_items_are_at_their_key_and_keep_their_ids(tmp_path):
-    """A projection keyed by its events' data (``key: [account, region, instance_id]``) is open: its items' ids are
-    the key's parts joined (``acct-1/us-east-1/i-0abc``), whole, so the address is /PROJECTION/ACCOUNT/REGION/ID and
+def test_a_keyed_materializations_items_are_at_their_key_and_keep_their_ids(tmp_path):
+    """A materialization keyed by its events' data (``key: [account, region, instance_id]``) is open: its items' ids are
+    the key's parts joined (``acct-1/us-east-1/i-0abc``), whole, so the address is /MATERIALIZATION/ACCOUNT/REGION/ID and
     reads back the id unchanged; a glob query's items keep their prefix out of the address, as the implied id's do."""
     t, _ = table_of(tmp_path, "keyed")
-    assert t["projections"]["instance"]["open"] and not t["projections"]["ticket"]["open"]
-    item = {"kind": "item", "id": "acct-1/us-east-1/i-0abc", "projection": "instance"}
+    assert t["materializations"]["instance"]["open"] and not t["materializations"]["ticket"]["open"]
+    item = {"kind": "item", "id": "acct-1/us-east-1/i-0abc", "materialization": "instance"}
     assert href(t, item) == "/cloud/instance/acct-1/us-east-1/i-0abc"
     assert resolve(t, "/cloud/instance/acct-1/us-east-1/i-0abc")["id"] == "acct-1/us-east-1/i-0abc"
     assert href(t, {"kind": "item", "id": "ticket/4"}) == "/ticket/4"

@@ -2,7 +2,7 @@
 a goal's short address leads to its page, the attention table's goal links are at the goal's system, the Inbox's
 "from" agent is a link, a goal page's loops are links to them drawn alone, the Blocks diagram's summing junctions carry
 their signs, a feedback loop's tag on Diagrams is a link, the nav's + buttons say what they make, a preset panel
-opens in the editor as its query, and a built-in projection's items come before its schema."""
+opens in the editor as its query, and a built-in materialization's items come before its schema."""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def test_the_navs_plus_buttons_say_what_they_make_and_the_menu_says_what_is_not_
     pg = opened(browser, site + "/overview?design=current")
     # the nav drawn whole first: a + drawn again under a still pointer is not hovered until the pointer moves
     pg.locator("#nav a", has_text="Task").wait_for(timeout=WAIT)
-    for name, words in (("New dashboard", "new dashboard"), ("New projection", "new projection")):
+    for name, words in (("New dashboard", "new dashboard"), ("New materialization", "new materialization")):
         plus = pg.get_by_role("button", name=name)
         plus.hover()                                                    # said under it, never taking the bar's room
         plus.locator(".nav-new-words", has_text=words).wait_for(state="visible", timeout=WAIT)

@@ -7,7 +7,7 @@ import { literal, narrowed, pathExpr } from "./draft";
 import { EventList, n, short, type QEvent } from "./common";
 import type { Suggested, Suggestions } from "./KindsStep";
 
-/* Step 2, the query (POST /api/events/query): which events the projection reads, over the whole record; each change
+/* Step 2, the query (POST /api/events/query): which events the materialization reads, over the whole record; each change
    says what it added and dropped, and how it was answered (from the index, exact or evaluated; a scan; a sample). */
 
 export const SPANS = [

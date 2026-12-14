@@ -37,8 +37,8 @@ export const emptyVocabulary = (): Vocabulary => ({ systems: [], steps: { select
 const WORDS = new Set(["within", "along", "to", "where", "edges", "and", "or", "not", "in", "all", "through", "by", "per"]);
 // the model algebra's words (docs/proposals/model-algebra.md 20.1): the plural nouns and the singulars, steps of their own
 const NOUNS = new Set(["goals", "blocks", "stocks", "flows", "sensors", "valves", "controllers", "auxiliaries", "parameters",
-  "projections", "systems", "budgets", "daemons"]);
-const STEP_WORDS = new Set([...NOUNS, "goal", "projection", "block", "item", "loop", "budget", "system", "keep", "around",
+  "materializations", "systems", "budgets", "daemons"]);
+const STEP_WORDS = new Set([...NOUNS, "goal", "materialization", "block", "item", "loop", "budget", "system", "keep", "around",
   "connecting", "path", "about", "drop", "fold", "open", "loops", "in", "where", "show", "sort", "first", "during", "since",
   "between", "unexplained", "shared", "against", "overlap", "feedback", "as",
   // section 21: the aggregations, say, has and lacks, moved
@@ -46,7 +46,7 @@ const STEP_WORDS = new Set([...NOUNS, "goal", "projection", "block", "item", "lo
 // the time words (section 11, 9.9): `as of`, `during`, `since start`, `between ... and`, `against 1d ago`
 const TIME_WORDS = new Set(["during", "since", "between", "against", "of", "ago", "start"]);
 const PART_STEPS = new Set(["connecting", "path", "around", "keep"]);
-const NAMED_STEPS: Record<string, string> = { goal: "goal", projection: "projection", budget: "budget" };
+const NAMED_STEPS: Record<string, string> = { goal: "goal", materialization: "materialization", budget: "budget" };
 
 const T = { step: Tag.define(), time: Tag.define(), word: Tag.define(), pipe: Tag.define(), kind: Tag.define(), name: Tag.define(),
   prop: Tag.define(), variable: Tag.define(), comment: Tag.define(), value: Tag.define() };
@@ -79,7 +79,7 @@ function modelLanguage(get: () => Vocabulary) {
         st.inPart = false;
         if (stream.match(/^[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*/)) return "name";
       }
-      const kinds = v.kinds.length ? v.kinds : ["stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block", "goal", "projection", "budget"];
+      const kinds = v.kinds.length ? v.kinds : ["stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block", "goal", "materialization", "budget"];
       const kind = stream.match(new RegExp(`^(?:${kinds.join("|")})\\.`), false);
       if (kind && !st.atStep && !st.first) {
         stream.match(/^[a-z]+\./);

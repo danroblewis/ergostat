@@ -7,18 +7,18 @@ blocks:
   integrator:
     type: ai
     resident:
-      items: {projection: change, states: [requested, ready, failed]}   # unhandled while in these
+      items: {materialization: change, states: [requested, ready, failed]}   # unhandled while in these
       handoff: 120000           # context tokens at which it writes its state and a fresh session takes over
       gap: 20s                  # the least time between turns (default 10s)
       turns-an-hour: 40         # the most turns in an hour (default 60): a breaker on a resident that spins
 ```
 
 ``sessions:`` shares its items out between sessions (docs/proposals/re-entrant-residents.md, SPEC §9.3): ``by: one``
-(none: the one session, as built), ``item`` (a session each) or a field its projection declares (a session per value:
+(none: the one session, as built), ``item`` (a session each) or a field its materialization declares (a session per value:
 affinity), at most ``most`` sessions holding items, ``items-each`` items in each, an idle process kept ``warm``, a
 session holding nothing ``idle`` long ended, and taken up again for its items within ``keep``; ``at-once`` sessions
 take their turns together, each in its own process (none: 1, one after another; at most ``most``). ``with:`` under
-``items:`` names relations of the projection whose items each held item is given with (its members).
+``items:`` names relations of the materialization whose items each held item is given with (its members).
 
 ``resident:`` on an **agent** (owner, 2026-12-05: resident agents as daemons, filling several blocks): one session
 fills every ``ai`` block naming that agent. Each block still says what it is responsible for (its ``resident:
@@ -45,7 +45,7 @@ from . import daemon_of
 KEYS = {"items", "handoff", "gap", "turns-an-hour", "description", "sessions"}
 AGENT_KEYS = {"handoff", "gap", "turns-an-hour", "description"}
 BOUNDS = ("handoff", "gap", "turns-an-hour")      # a shared session's: said on its agent, never on one of its blocks
-ITEM_KEYS = {"projection", "states", "with"}
+ITEM_KEYS = {"materialization", "states", "with"}
 SESSION_KEYS = {"by", "most", "items-each", "warm", "idle", "keep", "at-once"}
 WARM = 240.0                # seconds an idle process is kept open (the prompt cache lives about 5 minutes)
 IDLE = 1800.0               # seconds a session holding nothing lives on
@@ -60,12 +60,12 @@ NOT_WITH = ("run", "takes", "pool", "daemon")
 
 @dataclass(frozen=True)
 class Resident:
-    projection: str | None = None        # the items it is responsible for ...
+    materialization: str | None = None        # the items it is responsible for ...
     states: tuple = ()                   # ... while they are in these (any, when empty)
     handoff: int = HANDOFF
     gap: float = GAP
     turns_an_hour: int = TURNS_AN_HOUR
-    by: str = "one"                      # one | item | a field of the projection
+    by: str = "one"                      # one | item | a field of the materialization
     most: int = 1                        # sessions holding items at once
     items_each: int = ONE_EACH           # items one session holds at once
     warm: float = WARM
@@ -156,18 +156,18 @@ def section(c, spec) -> None:
             continue
         items = raw.get("items") or {}
         if not isinstance(items, dict):
-            c.err(f"{what}.items: a map: projection, states", b.where, "bad-resident")
+            c.err(f"{what}.items: a map: materialization, states", b.where, "bad-resident")
             items = {}
         if hasattr(items, "at"):
             c.keys(items, ITEM_KEYS, f"{what}.items")
-        proj = items.get("projection")
+        proj = items.get("materialization")
         states = items.get("states") or []
         if isinstance(states, str):
             states = [states]
         if proj is not None:
             k = spec.items.get(str(proj))
             if k is None:
-                c.err(f"{what}.items.projection: {proj} is no projection of the model", b.where, "unknown-ref")
+                c.err(f"{what}.items.materialization: {proj} is no materialization of the model", b.where, "unknown-ref")
                 proj = None
             elif k.states:
                 unknown = [s for s in states if s not in k.states]
@@ -175,7 +175,7 @@ def section(c, spec) -> None:
                     c.err(f"{what}.items.states: {', '.join(map(str, unknown))} not among {proj}'s states "
                           f"({', '.join(k.states)})", b.where, "unknown-ref")
         elif states:
-            c.err(f"{what}.items: states without a projection", b.where, "bad-resident")
+            c.err(f"{what}.items: states without a materialization", b.where, "bad-resident")
         handoff = raw.get("handoff", HANDOFF)
         if isinstance(handoff, bool) or not isinstance(handoff, int) or handoff < 10_000:
             c.err(f"{what}.handoff: context tokens, a whole number of 10000 or more", b.where, "bad-number")
@@ -223,15 +223,15 @@ def section(c, spec) -> None:
 
 
 def holding(spec) -> None:
-    """The session projection's relations, for a model with a resident of many sessions (docs/proposals/
+    """The session materialization's relations, for a model with a resident of many sessions (docs/proposals/
     re-entrant-residents.md 5.1): ``holds`` (the items a session holds now, folded whole by replace; its kinds the
-    residents' projections, its inverse ``held_by`` on each), ``held`` (every item it ever held, its inverse
+    residents' materializations, its inverse ``held_by`` on each), ``held`` (every item it ever held, its inverse
     ``sessions``: an item's page counts and shows the sessions that worked it, 6.3); ``parent`` (a session's parent session, its inverse
     ``subagents``: built into the session kind, written by ergostat/claude_watch.py). A model with no resident of many compiles
     the session kind as before."""
     from ..spec.ir import SESSION, Relation
-    kinds = sorted({b.resident.projection for b in spec.blocks.values()
-                    if getattr(b, "resident", None) is not None and b.resident.many and b.resident.projection})
+    kinds = sorted({b.resident.materialization for b in spec.blocks.values()
+                    if getattr(b, "resident", None) is not None and b.resident.many and b.resident.materialization})
     k = spec.items.get(SESSION)
     if not kinds or k is None:
         return
@@ -246,17 +246,17 @@ def holding(spec) -> None:
 
 
 def _with(c, b, spec, items: dict, proj, what: str) -> tuple:
-    """``items.with``: relations of the projection, either way (a field it declares as a relation, or the inverse of
-    another projection's relation to it)."""
+    """``items.with``: relations of the materialization, either way (a field it declares as a relation, or the inverse of
+    another materialization's relation to it)."""
     raw = items.get("with")
     if raw is None:
         return ()
     names = [raw] if isinstance(raw, str) else raw
     if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
-        c.err(f"{what}.items.with: a list of relations of its projection", b.where, "bad-resident")
+        c.err(f"{what}.items.with: a list of relations of its materialization", b.where, "bad-resident")
         return ()
     if not proj:
-        c.err(f"{what}.items.with: needs items.projection", b.where, "bad-resident")
+        c.err(f"{what}.items.with: needs items.materialization", b.where, "bad-resident")
         return ()
     known = relations_of(spec, str(proj))
     bad = [x for x in names if x not in known]
@@ -267,7 +267,7 @@ def _with(c, b, spec, items: dict, proj, what: str) -> tuple:
 
 
 def relations_of(spec, proj: str) -> dict[str, tuple[str, str, str]]:
-    """A projection's relations both ways: name → (out | in, the projection declaring it, its field)."""
+    """A materialization's relations both ways: name → (out | in, the materialization declaring it, its field)."""
     out: dict[str, tuple[str, str, str]] = {}
     k = spec.items.get(proj)
     for r in (k.relations if k else {}):

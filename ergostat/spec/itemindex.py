@@ -1,15 +1,15 @@
 """The item index (SPEC §4b, §5a): every item's fold kept on disk, followed as events arrive.
 
-``<state>/items/<key>.db``, one SQLite file per fold (the model's projections, and whether a
+``<state>/items/<key>.db``, one SQLite file per fold (the model's materializations, and whether a
 transcript's lines are folded in), shared by every process on the record (the runner, the page,
 the command line): whichever asks first after events arrive folds them, under SQLite's write lock,
 a chunk at a time, and the others read what it wrote. A process that starts reads the index; it
 folds only what is newer than it.
 
-- a table per projection (``"items/NAME"``, and ``unprojected`` for the ids no projection matches), and the view
-  ``items`` of them all: per item (one projection's fold of one id's events: an id that several projections match is
-  an item of each, folded by each one's rules) its projection, state, times, counts and its document (``body``: its
-  fields, what was refused and its aggregates' running state, packed by ``codec.py``); projections, states and event
+- a table per materialization (``"items/NAME"``, and ``unmaterialized`` for the ids no materialization matches), and the view
+  ``items`` of them all: per item (one materialization's fold of one id's events: an id that several materializations match is
+  an item of each, folded by each one's rules) its materialization, state, times, counts and its document (``body``: its
+  fields, what was refused and its aggregates' running state, packed by ``codec.py``); materializations, states and event
   types are numbers (``names``). Every other table names an item by its row's number (``rid``), unique across them.
 - ``moves``: every move of every item (when, from, to, by which event), so a flow counted from
   items reads only its window, and a count of items in a state reads only that state.
@@ -26,7 +26,7 @@ folds only what is newer than it.
   A relation made from events (``from: run.predicted``, docs/proposals/associations.md) keeps a link for each pair of
   items one event of that kind folds into (``ev``: its kind of event; ``facts``: the fields of it the link keeps), as
   the fold takes the event, never found later by a scan.
-- ``link_ends`` and ``link_counts``: per association (the declaring projection and its relation), how many links each
+- ``link_ends`` and ``link_counts``: per association (the declaring materialization and its relation), how many links each
   item at each end has, and the links in all and the items at each end with at least one, kept as links are added and
   taken out: an association's cardinality (``association_counts``) is a read, never a count over its links.
 - ``run_links``: each run's item (``ergostat.run``'s relation ``item``, inverse ``runs``: the item a run took), one
@@ -34,17 +34,17 @@ folds only what is newer than it.
   ``runitems.KEPT`` and pruned with the record (its start gone): an old item's runs are still one lookup.
 - ``number_log`` and ``numbers``: each change of an item's numeric field (when, the value, by how much) and each
   item's value now (``itemnumbers.py``), so a chart of a field reads its kind, field and window and decodes no body.
-- ``records``, ``marks``, ``voids``, ``asks``: what the status answer reads from the record (``projections.py``),
+- ``records``, ``marks``, ``voids``, ``asks``: what the status answer reads from the record (``materializations.py``),
   followed in the same transactions.
-- ``kind_events``: per projection, how many of its objects' events of each kind (its kind of event, else the type)
+- ``kind_events``: per materialization, how many of its objects' events of each kind (its kind of event, else the type)
   were folded in each minute, and its remainder's (the events it reads that no kind of event takes: ev 0), kept when
-  events are taken out: a projection's events over time read only its window's
+  events are taken out: a materialization's events over time read only its window's
   minutes (``itemstats.py``), never the record.
-- ``shared_events``: per minute, per source (its block: the source up to its first ``/``) and per set of projections
-  that folded them, how many events (none: the events no projection folds), kept as the fold routes each event, never
-  found later by a scan: how many events two systems' projections both fold, and what one system's blocks send that
-  only another's projections take, are reads of the window's minutes (``shared_counts``; docs/proposals/model-algebra.md
-  10.3, 10.5, D15). One row added to per event at most, whatever the number of projections taking it; kept when
+- ``shared_events``: per minute, per source (its block: the source up to its first ``/``) and per set of materializations
+  that folded them, how many events (none: the events no materialization folds), kept as the fold routes each event, never
+  found later by a scan: how many events two systems' materializations both fold, and what one system's blocks send that
+  only another's materializations take, are reads of the window's minutes (``shared_counts``; docs/proposals/model-algebra.md
+  10.3, 10.5, D15). One row added to per event at most, whatever the number of materializations taking it; kept when
   events are taken out, as ``kind_events``.
 - ``event_counts`` and ``carried``, for the item metrics (``itemmetrics.py``): how many events of each type and
   source were recorded in each minute (every event, about an item or not, but transcript lines and roll-up
@@ -90,9 +90,9 @@ from pathlib import Path
 
 from ..leases import PREFIX as LEASE_PREFIX
 from ..store import damaged
-from . import codec, emit, itemnumbers, projections
+from . import codec, emit, itemnumbers, materializations
 from .about import parts_named
-from .items import SNAPSHOT, TRANSCRIPT_TYPES, Item, fold, projections_of, reads_all, routes, text_of
+from .items import SNAPSHOT, TRANSCRIPT_TYPES, Item, fold, materializations_of, reads_all, routes, text_of
 from . import runitems
 from .relations import from_events, link_facts, links_of, names_event
 from .runitems import MARK as RUN_MARK
@@ -107,20 +107,20 @@ VERSION = 25                # of the index's layout: a different one is rebuilt 
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
-#                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per projection,
-#                             an id folded by every projection that matches it; 12: kind_events; 13: the goals' and
+#                             9: both; 10: each sensor's newest sensor.failed in latest; 11: a table per materialization,
+#                             an id folded by every materialization that matches it; 12: kind_events; 13: the goals' and
 #                             agents' objects, modelitems.py; 14: each move's event's source, a flow's rate by source;
-#                             15: kind_events counts each projection's remainder, ev REMAINDER; 16: a projection naming
+#                             15: kind_events counts each materialization's remainder, ev REMAINDER; 16: a materialization naming
 #                             its events' own time, time:, times its moves by it, a state delivered late placed;
-#                             17: item_events, each event of an item a projection keys by its data; 18: a run's lease's
+#                             17: item_events, each event of an item a materialization keys by its data; 18: a run's lease's
 #                             end folded into its run, lease_end and given_back; 19: event_counts counts every event
 #                             recorded, about an item or not; 20: run_links, a run's item kept past the cap; 21: stays, each
 #                             state's entries and closed stays in log-spaced buckets, folded as moves are;
 #                             22: ladder.* kept in marks, each role's ladder events read from there; 23: links from
 #                             events (from:) with their facts, and each association's counts, link_ends and link_counts;
 #                             24: moves.back, the state a move out of a lease's hold was taken from;
-#                             25: shared_events, each minute's events by source and the projections that folded them)
-REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
+#                             25: shared_events, each minute's events by source and the materializations that folded them)
+REMAINDER = 0               # kind_events' ev of a materialization's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
 CHUNK = 50_000              # events folded per transaction: other processes read and write between them
@@ -162,7 +162,7 @@ create table if not exists event_counts (type text not null, source text not nul
     primary key (type, source, at)) without rowid;
 create table if not exists carried (t real, name text, labels text, value real);
 create table if not exists kind_events (kind integer, ev integer, at real, n integer, primary key (kind, at, ev)) without rowid;
-create table if not exists emits (n integer primary key autoincrement, projection text, ev text);
+create table if not exists emits (n integer primary key autoincrement, materialization text, ev text);
 create table if not exists item_events (rid integer, seq integer, ev text, primary key (rid, seq)) without rowid;
 create index if not exists item_events_seq on item_events(seq);
 create table if not exists run_links (item text, run text, t real, primary key (item, run)) without rowid;
@@ -171,7 +171,7 @@ create table if not exists shared_events (at real, src text, projs text, n integ
 create table if not exists stays (kind integer, state integer, b integer, n integer, primary key (kind, state, b)) without rowid;
 create index if not exists run_links_t on run_links(t);
 """
-UNPROJECTED = "unprojected"    # the table of the ids no projection matches
+UNMATERIALIZED = "unmaterialized"    # the table of the ids no materialization matches
 ROWS = """
 create table if not exists {t} (
     rid integer primary key, id text unique not null, kind integer, state integer,
@@ -247,18 +247,18 @@ def quantile(buckets: dict[int, int], extra: list[float], q: float) -> float | N
 
 
 def table_of(kind: str | None) -> str:
-    """The table a projection's rows are kept in (``"items/NAME"``), quoted; ``unprojected`` for an id no projection
+    """The table a materialization's rows are kept in (``"items/NAME"``), quoted; ``unmaterialized`` for an id no materialization
     matches."""
-    return '"' + ("items/" + kind).replace('"', '""') + '"' if kind else UNPROJECTED
+    return '"' + ("items/" + kind).replace('"', '""') + '"' if kind else UNMATERIALIZED
 
 
 def layout(kinds) -> str:
-    """A table per projection, one for the ids none matches, and ``items``, every row of them (each row an item: one
-    projection's fold of one id's events), as one view. An index file is for one set of projections (its name holds
+    """A table per materialization, one for the ids none matches, and ``items``, every row of them (each row an item: one
+    materialization's fold of one id's events), as one view. An index file is for one set of materializations (its name holds
     them: ``kinds_key``), so its tables are made once."""
     names = sorted(kinds)
-    tables = [table_of(k) for k in names] + [UNPROJECTED]
-    rows = "".join(ROWS.format(t=t, i=f"p{n}" if t != UNPROJECTED else "u") for n, t in enumerate(tables))
+    tables = [table_of(k) for k in names] + [UNMATERIALIZED]
+    rows = "".join(ROWS.format(t=t, i=f"p{n}" if t != UNMATERIALIZED else "u") for n, t in enumerate(tables))
     cols = "rid, id, kind, state, first, last, newest, entered, n, latest, arrived, raw, raw_first, body, text"
     return rows + "create view if not exists items as " + " union all ".join(f"select {cols} from {t}" for t in tables) + ";\n"
 
@@ -286,7 +286,7 @@ def touches(e: dict) -> list[str]:
 
 
 def kinds_key(spec) -> tuple:
-    """What a fold depends on in the model: its projections (a change being tried shares the index
+    """What a fold depends on in the model: its materializations (a change being tried shares the index
     when it leaves them as they are)."""
     return tuple((k.name, k.id, tuple(k.states), tuple(sorted(k.on.items())), tuple(sorted(k.fold.items())),
                   tuple(sorted((n, r.source, tuple(r.facts)) for n, r in (getattr(k, "relations", None) or {}).items())),
@@ -510,7 +510,7 @@ class Index:
     def __init__(self, path: Path, spec, transcript: bool, idle: float = IDLE):
         self.path, self.spec, self.transcript, self.idle = path, spec, transcript, idle
         self.kinds = dict(getattr(spec, "items", None) or {})
-        # each projection's relations made from events (from:): their links written as the fold takes those events
+        # each materialization's relations made from events (from:): their links written as the fold takes those events
         self._from = {n: rs for n, k in self.kinds.items() if (rs := from_events(k))}
         self.lock = threading.RLock()
         self._db: sqlite3.Connection | None = None
@@ -618,7 +618,7 @@ class Index:
                 c.execute("pragma synchronous=normal")
                 c.execute("pragma cache_size=-16000")         # 16 MB of pages, at most
                 c.execute("pragma temp_store=memory")
-                c.executescript(SCHEMA + layout(self.kinds) + projections.SCHEMA)   # (an older layout is another file:
+                c.executescript(SCHEMA + layout(self.kinds) + materializations.SCHEMA)   # (an older layout is another file:
                 #                                                                       its name holds VERSION)
                 if c.execute("select 1 from meta where key = 'steps'").fetchone() is None:
                     _steps_from_moves(c)                       # (a file from before ``steps``: counted once, here)
@@ -664,20 +664,20 @@ class Index:
         return self.names.get(name, -1)
 
     def kinds_of(self, id: str) -> list:
-        """Every projection that folds ``id`` (``[None]`` when none matches: its row is in ``unprojected``)."""
+        """Every materialization that folds ``id`` (``[None]`` when none matches: its row is in ``unmaterialized``)."""
         ks = self._kinds_of.get(id)
         if ks is None:
-            ks = (projections_of(self.spec, id) if self.kinds else []) or [None]
+            ks = (materializations_of(self.spec, id) if self.kinds else []) or [None]
             if len(self._kinds_of) > 200_000:
                 self._kinds_of.clear()
             self._kinds_of[id] = ks
         return ks
 
     def routes(self, e: dict, left: list | None = None, every: list | None = None) -> list[tuple]:
-        """Every (projection, item) event ``e`` folds into (``items.routes``); for a model whose projections all read
-        their events by item id alone, by the id's projections, kept. ``left``: each projection it is the remainder of
+        """Every (materialization, item) event ``e`` folds into (``items.routes``); for a model whose materializations all read
+        their events by item id alone, by the id's materializations, kept. ``left``: each materialization it is the remainder of
         (read, no kind of event takes it) is added to it."""
-        if str(e.get("source") or "").startswith("projection:"):   # a projection's own (SPEC §5a): read when named
+        if str(e.get("source") or "").startswith("materialization:"):   # a materialization's own (SPEC §5a): read when named
             return routes(self.spec, e, left, every) if self.kinds else []
         if str(e.get("item") or "").startswith(RUN + "/"):          # a run's: only what is derived (runitems.py)
             k = self.kinds.get(RUN) if self.kinds else None
@@ -703,7 +703,7 @@ class Index:
             ([(None, e["item"])] if "/" in str(e.get("item") or "") else [])
 
     def _every(self, k, e: dict, by: dict) -> list[str]:
-        """The items a broadcast (``every()`` in a key, SPEC §5a) of projection ``k`` may reach: those this fold made
+        """The items a broadcast (``every()`` in a key, SPEC §5a) of materialization ``k`` may reach: those this fold made
         or changed already, and those on disk (in one of its states, when it names some); the fold passes over the
         rest (``ItemKind.passes_over``)."""
         got = k.keys_of(e)
@@ -719,17 +719,17 @@ class Index:
         return list(dict.fromkeys(ids + [r[0] for r in rows]))
 
     def tables(self) -> list[str]:
-        """Every table of rows: one per projection, then ``unprojected``."""
-        return [table_of(k) for k in sorted(self.kinds)] + [UNPROJECTED]
+        """Every table of rows: one per materialization, then ``unmaterialized``."""
+        return [table_of(k) for k in sorted(self.kinds)] + [UNMATERIALIZED]
 
     def rows(self, kind: str | None) -> str:
-        """What a read of ``kind``'s items reads: its own table (``""``: the ids no projection matches), or the view of
-        every table (None: any projection; one this index does not have: none of them, by its ``kind = ?``)."""
-        return UNPROJECTED if kind == "" else table_of(kind) if kind in self.kinds else "items"
+        """What a read of ``kind``'s items reads: its own table (``""``: the ids no materialization matches), or the view of
+        every table (None: any materialization; one this index does not have: none of them, by its ``kind = ?``)."""
+        return UNMATERIALIZED if kind == "" else table_of(kind) if kind in self.kinds else "items"
 
     def _numbered(self) -> None:
         """Under the write lock: the rows' greatest number, across every table, so the next row made is numbered one
-        more (``_rid``): rows are numbered in the order they were made, whatever their projection (``counts.py``
+        more (``_rid``): rows are numbered in the order they were made, whatever their materialization (``counts.py``
         follows the new ones by it)."""
         self._next = max(self.db.execute(f"select coalesce(max(rid), 0) from {t}").fetchone()[0] for t in self.tables())
 
@@ -745,7 +745,7 @@ class Index:
         return r[0] if r else default
 
     def first_own(self, default=None):
-        """The earliest move any item made, by its event's own time (a projection's ``time:``: a backfill's are
+        """The earliest move any item made, by its event's own time (a materialization's ``time:``: a backfill's are
         earlier than the record's recording of them); kept as a minimum while folding, never a scan."""
         got = getattr(self, "_first_own", None)
         if got is None:
@@ -858,7 +858,7 @@ class Index:
             self._set_meta(emit_from=last)                  # (what it folds again publishes nothing: emit.py)
         elif int(self._meta("gen")) != gen:
             self._reconcile(events)                         # events taken out (rolled up, pruned): items gone go
-            projections.again(self, events, seq)            # and what the status reads folded again from what is left
+            materializations.again(self, events, seq)            # and what the status reads folded again from what is left
         self._set_meta(gen=gen)
         mark = self._meta("emit_from")
         if mark is None:                                    # (an index made before emit:: from here on)
@@ -866,14 +866,14 @@ class Index:
             mark = seq
         self.emit_from = int(mark)
         self._numbered()
-        every = reads_all(self.spec)                        # a projection keyed by its events' data: every event read
+        every = reads_all(self.spec)                        # a materialization keyed by its events' data: every event read
         read = events.query(n=None, after_seq=seq, skip=skip, first=CHUNK)   # every event: each counted (event_counts)
         new = read if every else [e for e in read if "/" in str(e.get("item") or "")]
         top = max([seq, *(e["seq"] for e in read)])
         finished = len(read) < CHUNK
         if finished:
             top = max(top, last)                            # every item event up to ``last`` is folded
-        got, other = projections.loose(events, seq, top, CHUNK)
+        got, other = materializations.loose(events, seq, top, CHUNK)
         if len(got) >= CHUNK:                             # as many of the status's own: up to the last of them
             top, finished = got[-1]["seq"], False
             new = [e for e in new if e["seq"] <= top]
@@ -892,7 +892,7 @@ class Index:
         want = tuple(modelitems.kinds(self.spec)) if self.kinds else ()
         own = modelitems.derived(self.spec, [e for e in other if e["type"] in modelitems.TYPES], want) if want else []
         self._count(read)
-        self._took: dict = {}                               # each event's id: the projections that folded it
+        self._took: dict = {}                               # each event's id: the materializations that folded it
         self._fold(new + runs + own)                        # (and each goal's and agent's: modelitems.py)
         self._count_shared(read, self._took)
         self._took = None
@@ -901,14 +901,14 @@ class Index:
         if eps:
             self._cap_runs({e["data"]["block"] for e in eps if e["data"].get("block")}, episodeitems)
         status = {e["seq"]: e for e in [e for e in new if not every or "/" in str(e.get("item") or "")] + other}
-        projections.follow(self, [status[q] for q in sorted(status)])
+        materializations.follow(self, [status[q] for q in sorted(status)])
         self._set_meta(seq=top)
         self.seq, self.gen = top, gen
         return finished
 
     def _reset(self) -> None:
         for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "link_ends", "link_counts", "run_links", "number_log", "numbers", "names", "meta", "event_counts",
-                  "carried", "kind_events", "shared_events", "emits", *projections.TABLES):
+                  "carried", "kind_events", "shared_events", "emits", *materializations.TABLES):
             self.db.execute(f"delete from {t}")
         self.names, self.rnames = {None: None}, {None: None}
         self.cache.clear()
@@ -995,8 +995,8 @@ class Index:
 
     def _count_shared(self, read: list[dict], took: dict) -> None:
         """``shared_events``: every event read (no roll-up snapshot) counted in the minute it starts in, by its source's
-        block and the set of projections that folded it (``took``, as ``_fold`` routed it): one dict entry an event,
-        whatever the number of projections, and one row written per minute, source and set."""
+        block and the set of materializations that folded it (``took``, as ``_fold`` routed it): one dict entry an event,
+        whatever the number of materializations, and one row written per minute, source and set."""
         per: dict[tuple, int] = {}
         for e in read:
             if e["type"] == SNAPSHOT:
@@ -1012,8 +1012,8 @@ class Index:
 
     @_reading
     def shared_counts(self, since: float, until: float) -> list[tuple[str, frozenset, int]]:
-        """The events of ``[since, until]`` by source (its block) and the set of projections that folded them (empty:
-        none did), as ``(source, projections, n)``: read from the window's minutes of ``shared_events`` (a minute's
+        """The events of ``[since, until]`` by source (its block) and the set of materializations that folded them (empty:
+        none did), as ``(source, materializations, n)``: read from the window's minutes of ``shared_events`` (a minute's
         events in the minute they start in, so a window's first and last minutes count whole), never the record."""
         rows = self.db.execute("select src, projs, sum(n) from shared_events where at >= ? and at <= ? group by 1, 2",
                                (math.floor(since / 60) * 60.0, until)).fetchall()
@@ -1021,14 +1021,14 @@ class Index:
                 for src, projs, n in rows]
 
     def _fold(self, new: list[dict]) -> None:
-        by: dict[tuple, list[dict]] = {}                     # an item: (projection, id), and its events
-        left: dict[tuple, int] = {}                          # (projection, minute): its remainder's events counted
+        by: dict[tuple, list[dict]] = {}                     # an item: (materialization, id), and its events
+        left: dict[tuple, int] = {}                          # (materialization, minute): its remainder's events counted
         made: dict[tuple, dict] = {}                         # an item: the links its events of a from: make
         for e in new:
             rest: list = []
             wide: list = []
             got = self.routes(e, rest, wide)
-            for k in wide:                                   # a broadcast: into every item of its projection it reaches
+            for k in wide:                                   # a broadcast: into every item of its materialization it reaches
                 got = got + [(k, i) for i in self._every(k, e, by)]
             for k, key in got:
                 by.setdefault((k.name if k else None, key), []).append(e)
@@ -1154,13 +1154,13 @@ class Index:
         while len(self.cache) > CACHED:
             self.cache.popitem(last=False)
         if published:                                       # its outbox, in this transaction: the engine records them
-            self.db.executemany("insert into emits(projection, ev) values (?, ?)",
-                                [(x["data"]["projection"], json.dumps(x, default=str)) for x in published])
+            self.db.executemany("insert into emits(materialization, ev) values (?, ?)",
+                                [(x["data"]["materialization"], json.dumps(x, default=str)) for x in published])
 
     def _event_links(self, e: dict, got: list[tuple], made: dict) -> None:
-        """The links event ``e`` makes (``from:``): for each item it folds into whose projection has a relation made from
-        events of its kind, a link to each item of the projection the relation names it also folds into (else the one
-        its data names by that projection's name: ``{run, flower}``), with the facts it keeps; kept in ``made`` by the
+        """The links event ``e`` makes (``from:``): for each item it folds into whose materialization has a relation made from
+        events of its kind, a link to each item of the materialization the relation names it also folds into (else the one
+        its data names by that materialization's name: ``{run, flower}``), with the facts it keeps; kept in ``made`` by the
         item, written once its row's number is known."""
         for k, key in got:
             for r in self._from.get(k.name if k is not None else None, ()):
@@ -1258,18 +1258,18 @@ class Index:
 
     @_reading
     def association_counts(self) -> list[dict]:
-        """Each association's counts as kept (``link_counts``): its projection, relation, links, the items at each end
+        """Each association's counts as kept (``link_counts``): its materialization, relation, links, the items at each end
         with at least one and the most one item has at each end (each an indexed read of ``link_ends``)."""
         out = []
         for kn, r, links, a, b in self.db.execute("select kind, rel, links, linked0, linked1 from link_counts").fetchall():
             most = [self.db.execute("select max(n) from link_ends where kind is ? and rel = ? and side = ?",
                                     (kn, r, side)).fetchone()[0] or 0 for side in (0, 1)]
-            out.append({"projection": self.name(kn), "relation": self.name(r), "links": links, "from linked": a,
+            out.append({"materialization": self.name(kn), "relation": self.name(r), "links": links, "from linked": a,
                         "to linked": b, "from most": most[0], "to most": most[1]})
         return out
 
     def _count_kinds(self, by: dict) -> None:
-        """``kind_events``: each projection's events of each kind per minute (a snapshot and ergostat's own lease
+        """``kind_events``: each materialization's events of each kind per minute (a snapshot and ergostat's own lease
         bookkeeping not counted)."""
         per: dict[tuple, int] = {}
         for (kn, _), evs in by.items():
@@ -1416,7 +1416,7 @@ class Index:
         return it.state not in done_states(k, self.left(k.name), declared)
 
     def _rows_of(self, keys: list[tuple]) -> dict[tuple, tuple]:
-        """The rows of these items, (projection, id), by item."""
+        """The rows of these items, (materialization, id), by item."""
         by: dict[str | None, list[str]] = {}
         for kind, id in keys:
             by.setdefault(kind, []).append(id)
@@ -1450,8 +1450,8 @@ class Index:
 
     @_reading
     def event_ids(self, kind: str, id: str) -> list[str] | None:
-        """The ids of the events projection ``kind`` (one keying its objects by their data) folded into item ``id``, in
-        the record's order; None when the index does not keep them (a projection whose events name their item)."""
+        """The ids of the events materialization ``kind`` (one keying its objects by their data) folded into item ``id``, in
+        the record's order; None when the index does not keep them (a materialization whose events name their item)."""
         k = self.kinds.get(kind) if self.kinds else None
         if k is None or k.by_item or self.known(kind) == -1:
             return None
@@ -1460,8 +1460,8 @@ class Index:
 
     @_reading
     def keyed_since(self, kinds, after: int, until: int) -> dict[str, set[str]]:
-        """Of the projections ``kinds`` keying their objects by their events' data, the items an event recorded after seq
-        ``after`` (up to ``until``) folded into, by projection: those an event about another id changed (a ``key:``
+        """Of the materializations ``kinds`` keying their objects by their events' data, the items an event recorded after seq
+        ``after`` (up to ``until``) folded into, by materialization: those an event about another id changed (a ``key:``
         read from its data, an ``each(...)``), which a look following the events' own ids does not see."""
         out: dict[str, set[str]] = {}
         for kind in kinds:
@@ -1540,7 +1540,7 @@ class Index:
 
     @_reading
     def still(self, ids, keys, at: float, kind: str | None = None) -> set[str]:
-        """Of ``ids`` (``kind``'s items; with none, each id's items of every projection), those whose fields ``keys``
+        """Of ``ids`` (``kind``'s items; with none, each id's items of every materialization), those whose fields ``keys``
         (``lease.back``: ``lease``'s too) no event after ``at`` may have changed (``touches``), and whose events came in
         time order around ``at``: what came by then is a prefix of their fold, so those fields now, and their moves up
         to ``at``, are theirs as of then."""
@@ -1782,8 +1782,8 @@ class Index:
     @_reading
     def links_from(self, ids) -> list[tuple[str, str, str]]:
         """(item, relation, the id it names) of each link the items ``ids`` hold (the ``@about`` links are not to items);
-        a link two projections' items of one id hold, once (``items.relation_of``: the relation is the one declaring
-        projection's)."""
+        a link two materializations' items of one id hold, once (``items.relation_of``: the relation is the one declaring
+        materialization's)."""
         ids, out = list(ids), []
         for i in range(0, len(ids), 500):
             part = ids[i:i + 500]
@@ -1800,7 +1800,7 @@ class Index:
         for i in range(0, len(ids), 500):
             part = ids[i:i + 500]
             # (the links by their index on dst, then their rows' ids by rid: joined to ``items``, the UNION ALL of every
-            #  projection's table, SQLite read every table whole for each, 10-110 ms a call on a long run)
+            #  materialization's table, SQLite read every table whole for each, 10-110 ms a call on a long run)
             got = self.db.execute(f"select distinct rid, rel, dst from links where dst in ({','.join('?' * len(part))})",
                                   part).fetchall()
             rids = sorted({r for r, _, _ in got})
@@ -1942,14 +1942,14 @@ class Index:
                 self.db.execute("rollback")
                 raise
 
-    records = _reading(projections.records)          # what the status reads (projections.py)
-    marked = _reading(projections.marked)
-    asked = _reading(projections.asked)
-    newer = _reading(projections.newer)
-    latest_of = _reading(projections.latest_of)
-    ticks_of = _reading(projections.ticks_of)
-    ticked = _reading(projections.ticked)
-    amounts = _reading(projections.amounts)
+    records = _reading(materializations.records)          # what the status reads (materializations.py)
+    marked = _reading(materializations.marked)
+    asked = _reading(materializations.asked)
+    newer = _reading(materializations.newer)
+    latest_of = _reading(materializations.latest_of)
+    ticks_of = _reading(materializations.ticks_of)
+    ticked = _reading(materializations.ticked)
+    amounts = _reading(materializations.amounts)
 
     def close(self) -> None:
         """Its file closed (opened again when next used)."""
@@ -2108,7 +2108,7 @@ def reindex(events, spec) -> dict:
 
 def record_start(p) -> float | None:
     """The record's first moment, for "Since start" (the whole record): its earliest event, by the time the store
-    recorded it or, for a projection's items, by their events' own time (a backfill's, hours before it was recorded),
+    recorded it or, for a materialization's items, by their events' own time (a backfill's, hours before it was recorded),
     whichever is earlier. Both kept, never a scan: the store's ``first_time`` and the item index's ``first_own``."""
     got = [t for t in (p.events.first_time(),) if t is not None]
     spec = getattr(getattr(p, "model", None), "spec", None)

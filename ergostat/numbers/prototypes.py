@@ -8,11 +8,11 @@ the template each message it carries is of (``templates.py``). Two events are ne
 of their weight (a weighted Jaccard distance, 0 for the same, 1 for nothing shared).
 
 Events of one family (source and type) are grouped into **kinds** by their nearness to prototypes. A kind is a label:
-a teacher's (``p:CANDIDATE``: the validated projection that took the event, ergostat's own expensive check standing in
+a teacher's (``p:CANDIDATE``: the validated materialization that took the event, ergostat's own expensive check standing in
 for the iris models' species) or, before any teacher, the method's own (``k:N``: the first sight, a kind founded where
 an event was near nothing known). The stage-1 classes of ``projinfer.infer`` are then made from the kinds
 (``classer``): a family of one kind stays one class; a family of several is split by the field whose values tell its
-kinds apart best (``AGREE`` of its events or more, a field the projection language can match on), recursively, and
+kinds apart best (``AGREE`` of its events or more, a field the materialization language can match on), recursively, and
 the key search, joins and lifecycle are projinfer's own, unchanged.
 
 The three learners differ only in how a kind's prototypes are kept and learned (each a small, bounded step):

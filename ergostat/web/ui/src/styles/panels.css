@@ -72,7 +72,7 @@
 .page-head { margin: 0; padding-right: calc(var(--sp-7) * 1.5); }       /* (the page's Edit sits at its right) */
 /* the page's head panel: no rule above it (the page's top is its edge) and no empty title row */
 .panel:has(.page-head:not([data-heading])) { border-top: 0; }
-/* C8 as a heading of its own (heading: 2): a projection's name, its facts small and grey beside it, its description under */
+/* C8 as a heading of its own (heading: 2): a materialization's name, its facts small and grey beside it, its description under */
 .page-head[data-heading] { padding-right: 0; }
 .page .page-head-name[data-level="2"], .page .page-head-name[data-level="3"] { font-size: var(--text); }
 .page-head[data-heading] .page-head-line { gap: 0 var(--sp-3); }

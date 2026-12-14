@@ -5,7 +5,7 @@ import { EditableDashboard, useEditing } from "../../components/panels/EditableD
 import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
 
-/* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in projection
+/* Goals (/goals, /SYSTEM/goals), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in materialization
    ergostat.goal (each goal of the model an object, folded from its crossings: its summary, the page's heading; its
    graph of states; what its objects hold; its objects), with the goals' own panels: what needs attention (the model query's
    attention step), each goal off saying where its loop is stuck, the quiet systems (drawn only when a system is quiet)

@@ -14,7 +14,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: notes
-projections:
+materializations:
   change:
     query: key.startswith('change/')
     fields:

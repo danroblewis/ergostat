@@ -71,8 +71,8 @@ def test_the_record_gives_back_the_world_events_as_a_recording(tmp_path):
 
 
 @pytest.mark.slow
-def test_the_farm_replayed_drafts_its_projection_in_simulated_minutes(tmp_path):
-    """modelling3 on the render farm's first seven minutes (examples/modelling3-farm): the job projection is drafted and
+def test_the_farm_replayed_drafts_its_materialization_in_simulated_minutes(tmp_path):
+    """modelling3 on the render farm's first seven minutes (examples/modelling3-farm): the job materialization is drafted and
     written (live, about five minutes in), here in well under the seven minutes it takes live."""
     root = tmp_path / "farm"
     root.mkdir()
@@ -83,5 +83,5 @@ def test_the_farm_replayed_drafts_its_projection_in_simulated_minutes(tmp_path):
     p, took = replay(root, rec)
     assert p.returncode == 0, p.stdout + p.stderr
     assert "replay: " in p.stdout and "events recorded" in p.stdout
-    assert "\nprojections:\n  job:\n" in (root / "ergostat.yaml").read_text(), p.stdout
+    assert "\nmaterializations:\n  job:\n" in (root / "ergostat.yaml").read_text(), p.stdout
     assert took < 7 * 60

@@ -4,9 +4,9 @@ alternatives, in bits.
 A candidate is scored by how short a code it gives the events it is about: the **description length**. Fewer bits is
 better; the posterior of one alternative against others is ``2 ** -bits``, normalised (``posterior``).
 
-**Prior** (``prior``): the bits to write the projections down: each projection, each kind of event it takes (one of the
+**Prior** (``prior``): the bits to write the materializations down: each materialization, each kind of event it takes (one of the
 sample's classes), each field it names (its key's, its state's, its attributes': one of the sample's fields) and each
-state. Fewer, simpler projections are more likely before any event is seen. What a projection learns from the events
+state. Fewer, simpler materializations are more likely before any event is seen. What a materialization learns from the events
 (its transition and value frequencies) is paid for by the likelihood itself, as a prequential code does.
 
 **Likelihood** (``code``): windowed prequential prediction of events after a time ``T``, from counts fitted on the
@@ -53,7 +53,7 @@ FIT = 0.5                  # the share of the events' time fitted before any is 
 WINDOWS = 5                # the windows after it, each scored with the counts fitted before it
 FIELDS = 32                # fields coded at most (the commonest of the events coded; the rest left alike out of every
                            # alternative: the comparison is fair, only less sharp)
-PROJECTION = 16.0          # bits a projection costs before what it names (its name, its query)
+MATERIALIZATION = 16.0          # bits a materialization costs before what it names (its name, its query)
 ATTR_OBJECTS = 10          # objects of the fit an attribute is seen constant in, before a change of it is a merge
 SKIP = frozenset({"id", "causedby", "seq", "time", "type", "source"})   # an event's own id and time are coded alike by
                            # every alternative, its type and source by its kind
@@ -365,10 +365,10 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
             "finished": sorted(map(str, finished))[:20], "attributes": sorted(attrs)[:40]}
 
 
-def prior(projections: int, kinds: int, fields_named: int, states: int, n_classes: int, n_fields: int) -> float:
-    """The bits to write the projections down: each projection, each kind of event (one of the sample's classes), each
+def prior(materializations: int, kinds: int, fields_named: int, states: int, n_classes: int, n_fields: int) -> float:
+    """The bits to write the materializations down: each materialization, each kind of event (one of the sample's classes), each
     field named (key, state, attributes: one of the sample's fields), each state."""
-    return (PROJECTION * projections + kinds * math.log2(n_classes + 1) + fields_named * math.log2(n_fields + 1)
+    return (MATERIALIZATION * materializations + kinds * math.log2(n_classes + 1) + fields_named * math.log2(n_fields + 1)
             + states * math.log2(states + 1))
 
 
@@ -834,7 +834,7 @@ def _gain(real: dict, nulls: list) -> dict:
 
 
 # The weight of each term in the log-odds (natural log) that a candidate is a real kind of object, fitted by logistic
-# regression on the benchmark's tuning candidates (research/projection-inference/bench: seeds 101, 103, 104, 105 and
+# regression on the benchmark's tuning candidates (research/materialization-inference/bench: seeds 101, 103, 104, 105 and
 # aws-sim 6 to 9, every candidate the validator held, labelled a true kind when half its events or more are one true
 # type's; never the held-out suite). Each term's weight times its value is its log Bayes factor of "an object" against
 # "not an object" (a naive-Bayes reading of the logistic fit); their sum, with the prior odds (``bias``), is the

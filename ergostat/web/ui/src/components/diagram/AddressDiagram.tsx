@@ -17,9 +17,9 @@ import { graphOf, type ViewKey } from "./useLayout";
    diagram.js's pageDiagram): one control system, drawn three ways (Dynamics, Blocks, Process), its controls drawn over
    it (the view's tabs, the system drawn, the crumbs, the Process view's nodes, numbers and paths, around and the
    subset with their ×, open or close every system), every choice kept in the address (?view=, open=, around=, item=,
-   projection=; the Process view's projections=, by=, paths=, show=), asked again every 2.5 s; going into a system goes
+   materialization=; the Process view's materializations=, by=, paths=, show=), asked again every 2.5 s; going into a system goes
    to its Diagrams; a click on a part opens its detail beside the page (PartDetail.tsx: the app's detail, not a panel).
-   The panels that read the same diagram (legend, feedback-loops, control-loops, diagram-projections, with `views:`)
+   The panels that read the same diagram (legend, feedback-loops, control-loops, diagram-materializations, with `views:`)
    ask the same graph (graphParams), so a page that asks it once (SharedAnswers) hands it to all of them. */
 
 export const VIEWS: { key: ViewKey; label: React.ReactNode; title: string }[] = [
@@ -27,7 +27,7 @@ export const VIEWS: { key: ViewKey; label: React.ReactNode; title: string }[] = 
   { key: "blocks", label: <>Blocks<span className="what"> · what is controlled</span></>, title: "The control system as a block diagram" },
   { key: "process", label: <>Process<span className="what"> · what happened</span></>, title: "The process map: how items really moved, from the record" },
 ];
-const KEEP = ["view", "around", "open", "item", "projection", "projections", "by", "paths", "show", "window", "at"];
+const KEEP = ["view", "around", "open", "item", "materialization", "materializations", "by", "paths", "show", "window", "at"];
 
 export function AddressDiagram({ system = "" }: { system?: string }) {
   const [q, setQ] = useSearchParams();
@@ -35,7 +35,7 @@ export function AddressDiagram({ system = "" }: { system?: string }) {
   const view = viewOf(q);
   const around = q.get("around") || "";
   const params = graphParams(view, system, q);
-  const item = String(params.item), projection = String(params.projection);
+  const item = String(params.item), materialization = String(params.materialization);
   const show = q.get("show") || "";
   const { status } = useStatus();
   const detail = useDetail();
@@ -93,7 +93,7 @@ export function AddressDiagram({ system = "" }: { system?: string }) {
   return (
     <div className="diagram-addressed">
       <DiagramCanvas g={g} view={view} show={show} acts={{ pick, toggleSystem, drill, sel: detail.key }}
-        scope={`${view}|${system}|${around}|${item}|${projection}`}
+        scope={`${view}|${system}|${around}|${item}|${materialization}`}
         labelledBy="diagram-caption" file={file} onBackground={detail.close}
         waiting={st.error ? <>{st.error}</> : "Loading…"}>
         <div className="toolbar">
@@ -124,9 +124,9 @@ export function AddressDiagram({ system = "" }: { system?: string }) {
             </>
           )}
           {around && <span className="around">around <b>{around}</b> <button type="button" className="ghost" aria-label="Clear" onClick={() => go({ around: "" })}>×</button></span>}
-          {(item || projection) && (
-            <span className="around subset">{item ? <>what <b>{item}</b> passed through </> : <>what every <b>{projection}</b> touches </>}
-              <button type="button" className="ghost" aria-label="Clear" onClick={() => go({ item: "", projection: "" })}>×</button></span>
+          {(item || materialization) && (
+            <span className="around subset">{item ? <>what <b>{item}</b> passed through </> : <>what every <b>{materialization}</b> touches </>}
+              <button type="button" className="ghost" aria-label="Clear" onClick={() => go({ item: "", materialization: "" })}>×</button></span>
           )}
           {view !== "process" && (
             <Menu label="⋯" className="dots" title="More: open or close every system">

@@ -1,4 +1,4 @@
-"""Chart series are ink, never a hue (invariant 13; docs/DESIGN.md §8.1): on a projection's page and a dashboard of
+"""Chart series are ink, never a hue (invariant 13; docs/DESIGN.md §8.1): on a materialization's page and a dashboard of
 lines, stacked areas and bars, in the light theme and the dark, every drawn series' stroke and fill is near grey. The
 canvases' every painted pixel is read, and the SVG charts' strokes and fills; neither may carry chroma."""
 
@@ -20,10 +20,10 @@ dashboards:
   inks:
     title: Inks
     panels:
-      - {panel: time-chart, title: Lines, query: {preset: projection-events, projection: ticket}, draw: {style: line}}
-      - {panel: time-chart, title: Stacked, query: {preset: projection-events, projection: ticket},
+      - {panel: time-chart, title: Lines, query: {preset: materialization-events, materialization: ticket}, draw: {style: line}}
+      - {panel: time-chart, title: Stacked, query: {preset: materialization-events, materialization: ticket},
          draw: {style: area, stack: stacked}}
-      - {panel: time-chart, query: {preset: projection-events, projection: ticket}}
+      - {panel: time-chart, query: {preset: materialization-events, materialization: ticket}}
       - {panel: distribution, title: Spread, query: {sql: "select events from item_list"}}
       - {panel: xy, title: Points, query: {sql: "select first, events from item_list"}}
 """

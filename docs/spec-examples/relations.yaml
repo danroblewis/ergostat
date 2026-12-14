@@ -1,5 +1,5 @@
 # Relations between items (SPEC section 5a, Relations): epics of tickets that wait on one another.
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:
@@ -42,23 +42,23 @@ projections:
         '...': data
     relations:
       blocked_by: ticket                            # precedence: ready once each ticket it names is done
-      parent: epic                                  # cross-projection; a group: the Graph hangs it off its epic
-      duplicates: {projection: [ticket, epic], inverse: duplicated_by}
-      relates_to: {projection: ticket, precedence: false}
+      parent: epic                                  # cross-materialization; a group: the Graph hangs it off its epic
+      duplicates: {materialization: [ticket, epic], inverse: duplicated_by}
+      relates_to: {materialization: ticket, precedence: false}
     show: [title, blocked_by]
 messages:
   done: {ticket: [done], epic: [shipped]}
 stocks:
   todo:
     unit: tickets
-    sensor: {projection: ticket, state: todo, every: 5s}
+    sensor: {materialization: ticket, state: todo, every: 5s}
   reviewers:
     unit: people
     sensor: {manual: true}                          # how many reviewers are free: the reviewer's pool now
 flows:
   started:
     from: todo
-    sensor: {projection: ticket, entering: doing, over: 10m}
+    sensor: {materialization: ticket, entering: doing, over: 10m}
 goals:
   nothing-waits:
     stock: todo
@@ -68,11 +68,11 @@ blocks:
     type: program
     goal: nothing-waits
     run: ./work.sh
-    takes: {projection: ticket, at: todo, to: [review], unblocked: true}   # only unblocked tickets, the critical first
+    takes: {materialization: ticket, at: todo, to: [review], unblocked: true}   # only unblocked tickets, the critical first
     pool: 2
     out: flow.started
   reviewer:
     type: program
     run: ./review.sh
-    takes: {projection: ticket, at: review, to: [done, todo]}
+    takes: {materialization: ticket, at: review, to: [done, todo]}
     pool: {now: stock.reviewers, most: 3}          # (SPEC section 9.5) the stock read at each dispatch, never above 3

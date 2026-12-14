@@ -16,7 +16,7 @@ A takeaway is a proposition about the model, made true by the data:
   lib/layout/elements: ``row3/c1``, ``tile0/number``, ``pane0/line1``, ``node:<id>``);
 - ``about``: the model parts it is about (``goal.x``, ``stock.y``; a part's kind its ROLE);
 - ``importance`` = ``base`` (by kind, and by the role of what it is about: a goal or a loop above a stock or a flow
-  above a block or a projection above raw records) + ``surprise`` (off, warning, a change large against the window's
+  above a block or a materialization above raw records) + ``surprise`` (off, warning, a change large against the window's
   own variation, a step, a peak, an outlier, something new, the part the page is about); ``why`` lists each term;
 - ``key``: its redundancy key (two panels conveying the same proposition share it);
 - ``content``: what it is drawn from (``identifier`` for a list of ids and nothing more: CONTENT AWARENESS, a column of
@@ -48,9 +48,9 @@ from .characteristics import LEVEL, STATE_COLUMNS, _level_of, characteristics
 KIND_BASE = {"state": 2.0, "value": 1.5, "trend": 1.5, "structure": 1.5, "comparison": 1.0, "distribution": 1.0,
              "sequence": 0.5}
 # the role of what a takeaway is about: a goal (its value against its setpoint) and a loop first; the dynamics' parts;
-# the agents and projections; raw records (items, runs, events) and lists of ids last
+# the agents and materializations; raw records (items, runs, events) and lists of ids last
 ROLE_BASE = {"goal": 4.0, "loop": 4.0, "stock": 2.5, "flow": 2.5, "auxiliary": 2.0, "budget": 2.0, "parameter": 1.0,
-             "sensor": 1.5, "controller": 1.5, "valve": 1.5, "block": 1.5, "projection": 1.5, "system": 1.5,
+             "sensor": 1.5, "controller": 1.5, "valve": 1.5, "block": 1.5, "materialization": 1.5, "system": 1.5,
              "daemon": 1.0, "decision": 2.0, "item": 0.5, "run": 0.5, "event": 0.5, "record": 0.5, "": 1.0}
 SURPRISE = {"off": 6.0, "warning": 3.0, "change": 3.0, "step": 2.0, "peak": 1.0, "outlier": 2.0, "new": 1.0}
 # relevance to the page's subject is graph distance (the owner, 2026-12-06): a takeaway about the subject itself adds
@@ -65,10 +65,10 @@ EXISTENCE = 0.1           # a list's bare size ("7 parts", "40 events"): near ze
 
 KINDS = ("value", "state", "trend", "comparison", "distribution", "structure", "sequence")
 PART_KINDS = ("goal", "stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block",
-              "projection", "budget", "daemon", "system", "loop")
+              "materialization", "budget", "daemon", "system", "loop")
 # a query's last noun says what its rows are (the model query's sources, docs/bible/proposals/model-query.md)
 NOUNS = {"goals": "goal", "blocks": "block", "stocks": "stock", "flows": "flow", "auxiliaries": "auxiliary",
-         "projections": "projection", "systems": "system", "budgets": "budget", "feedback": "loop", "loops": "loop",
+         "materializations": "materialization", "systems": "system", "budgets": "budget", "feedback": "loop", "loops": "loop",
          "items": "item", "runs": "run", "events": "event", "inbox": "decision", "costs": "record", "parts": "",
          "daemons": "daemon", "parameters": "parameter",
          # (the expand steps whose rows are records, not parts: a block's episodes are episodes, never "48 blocks new")
@@ -155,7 +155,7 @@ def distances(context: dict) -> dict:
     return near
 
 
-MEASURED = ("stock", "flow", "auxiliary", "budget", "goal", "projection")   # what a sensor's reading may be the quantity of
+MEASURED = ("stock", "flow", "auxiliary", "budget", "goal", "materialization")   # what a sensor's reading may be the quantity of
 
 
 def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
@@ -593,7 +593,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         for i, r in enumerate(rows):
             pid, prole = row_parts[i]
             x = _num(cell(r, qcol))
-            if x is not None and (prole or "") in ("stock", "flow", "auxiliary", "budget", "projection"):
+            if x is not None and (prole or "") in ("stock", "flow", "auxiliary", "budget", "materialization"):
                 as_value.add(i)
                 o.add("value", f"{r[ki]} is {_fmt(x)}", [f"row:{i}:{qcol}", f"row:{i}:{key}"], [pid], prole,
                       f"value:{pid}", content="" if x else "absence")
@@ -905,7 +905,7 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
             cover = max(others, key=lambda w: (len(w), sorted(w))) if others else mine
             drawn = "w" + hashlib.sha1(json.dumps(sorted(cover)).encode()).hexdigest()[:11]
         o.add("structure", f"{len(ids)} parts in {layers} stages" + (f" ({', '.join(kinds)})" if kinds else ""),
-              ["drawing"], [], "projection" if shape == "process" else "", f"structure:drawing:{drawn}")
+              ["drawing"], [], "materialization" if shape == "process" else "", f"structure:drawing:{drawn}")
     # (a part wired to nothing in the model: what the model does not explain, invariant 7: a program whose effects no
     # stock, flow or loop captures; said as that part's own state, the same proposition wherever it is drawn)
     elsewhere = {x for e in _edges(o.context) for x in e} if getattr(o, "context", None) else set()
@@ -1150,7 +1150,7 @@ def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: d
         if r[0] == "row" and r[2] == (_key_of(chars)):
             return (f"tile{i}/label", inside(parts.get(f"label{i}")))
         # (a table's tile draws one number, its row's LAST column or the one its options name (general.tsx
-        # tableTiles, pivot statOf): another column's value is not drawn. c34's projection page: its readings table
+        # tableTiles, pivot statOf): another column's value is not drawn. c34's materialization page: its readings table
         # as tiles, "events taken: 66" counted conveyed, the tiles drawing the last column, 0 and "–")
         if r[0] == "row" and len(r) > 2 and r[2] and chars.get("shape") in ("table", "pivot"):
             opts = rendering.get("options") or {}

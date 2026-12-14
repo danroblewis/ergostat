@@ -1,9 +1,9 @@
 """The ``sql`` data source (SPEC §4e, *The SQL source*): SQLite's SQL over the stable, read-only views of the asking
-project's own items (_itemviews.py): all item data, projected into SQLite. It is one of ergostat's two sources (with
+project's own items (_itemviews.py): all item data, materialized into SQLite. It is one of ergostat's two sources (with
 ``promql``), always there, never declared: its connection is the project's record. The built-in item shortcuts (item
 fields, item moves, items per state, events) are SQL written by query/sources.py and asked here (``rows``).
 A query is one SELECT. ``:since``, ``:until`` and ``:step`` are the panel's window (Unix seconds); the page's words
-(``:system``, ``:projection``, ``:item``, ...: query/parse.py PARAMS) are bound parameters too, never text written into
+(``:system``, ``:materialization``, ``:item``, ...: query/parse.py PARAMS) are bound parameters too, never text written into
 the query: a page word (query/parse.py ADDRESS) the query reads that the page has not given is refused, naming it,
 unless the query tests ``:WORD is null`` (all or one); the table's own words (``:field``, ``:n``, ...) null when not given. It may take 10 s or
 less (the request's remaining time), answer 5,000 rows and 8 MB, and make values of 16 MB; past any it is stopped and

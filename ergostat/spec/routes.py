@@ -1,32 +1,32 @@
-"""The page's addresses, from what each system contains (SPEC §4f, *Addresses*; docs/roadmap/systems-and-projections.md).
+"""The page's addresses, from what each system contains (SPEC §4f, *Addresses*; docs/roadmap/systems-and-materializations.md).
 
 ``/api`` and ``/static`` are the server's (the remote API is under ``/api/remote/``). Every other address is read one
 segment at a time from the top level (the scope ``TOP``, ""). In a scope a name goes to the first of (the fixed order):
 
 1. a dashboard the model writes in that system (``dashboards:`` in a file whose ``defaults: system:`` is it; at the top
    level, one in a file that names no system), by its own name (``factory.review`` is ``review`` in ``factory``). One
-   named as a default replaces that default there; one named as a projection the scope contains is that projection's
-   list dashboard there, the projection's items still under it (neither is a shadowing);
+   named as a default replaces that default there; one named as a materialization the scope contains is that materialization's
+   list dashboard there, the materialization's items still under it (neither is a shadowing);
 2. a default dashboard: ``overview``, ``diagrams``, ``goals``, ``agents``, ``events``. ``goals/NAME`` and
    ``agents/NAME`` are a goal's and an agent's show dashboards, for a goal or agent the scope contains;
 3. a subsystem: what follows is read in it;
-4. a projection the scope contains (scope.py: defined or ancillary there): ``NAME`` its list, ``NAME/REST`` one of its
+4. a materialization the scope contains (scope.py: defined or ancillary there): ``NAME`` its list, ``NAME/REST`` one of its
    items, REST what its id glob's ``*`` matched (``factory/intake/ticket/1234`` at ``.../ticket/1234``; a glob that is
-   not PREFIX* writes the whole id). Between two of one rank (two projections, or two goals under ``goals/``), the one
+   not PREFIX* writes the whole id). Between two of one rank (two materializations, or two goals under ``goals/``), the one
    defined in that scope, then the first in the model's order.
 
 At the top level ``api`` and ``static`` go to the server before all of these.
 
 **Names.** A thing is named in a scope by its own name, except a part a remote or a template's instance made
 (``spec.belongs``: its system and its short name), which inside that system (it, or a system within it) is named by
-its short name: the remote ``incidents``'s ``ticket`` projection, ``incidents-ticket`` model-wide, is
+its short name: the remote ``incidents``'s ``ticket`` materialization, ``incidents-ticket`` model-wide, is
 ``/incidents/ticket``, its subsystem ``incidents-triage`` is ``/incidents/triage``, its goal ``incidents-full``
 ``/incidents/goals/full``; outside it, the full name.
 
 **Shadowed.** A thing that loses its name at a scope is not addressed there (a finding, ``address-shadowed``, naming
 both things and the scope). A thing is *at* the scopes that contain it where it holds its name.
 
-**The top-most address.** A projection, item, goal or agent may be at several scopes. Its address read in a scope
+**The top-most address.** A materialization, item, goal or agent may be at several scopes. Its address read in a scope
 redirects to the highest scope on that scope's own chain (it and the systems it is within, up to the top level) that
 it is at, when that is higher: ``/factory/intake/ticket/1234`` redirects to ``/factory/ticket/1234`` once a flow makes
 ``ticket`` cross into ``factory``, and to ``/ticket/1234`` once it is at the top level; a scope where its name is taken
@@ -36,8 +36,8 @@ them in the model's order on a tie. Never sideways from a scope: an agent carrie
 ``qa`` (and not into ``factory``) is at both, and neither redirects. A dashboard is only where it is written; a system
 only under its parent (scope.py does not compute systems as things that cross: an open question).
 
-**Errors.** A thing some scope contains that is at none (shadowed everywhere it is: a top-level system or projection
-named ``api`` or ``static``, a subsystem named as a default dashboard or as a dashboard its parent writes, a projection
+**Errors.** A thing some scope contains that is at none (shadowed everywhere it is: a top-level system or materialization
+named ``api`` or ``static``, a subsystem named as a default dashboard or as a dashboard its parent writes, a materialization
 whose name is taken in every scope that contains it) has no address: an error (``address-unreachable``), and the model
 does not load. Nothing else is: two things never share an address, since each name in a scope goes to one of them.
 
@@ -58,23 +58,23 @@ DEFAULTS = ("overview", "diagrams", "goals", "agents", "query", "inbox")
 # (the perspectives' pages, since, progress, forecast and focus, were removed by the owner on 2026-12-06: their steps are
 #  the model query's, asked on the Query page; the page leads their old addresses there, web/ui/src/Resolve.tsx)
 SHOWS = {"goals": "goal", "agents": "agent"}        # a default dashboard whose next segment names one thing
-# the built-in projections whose list is a default dashboard and whose objects are the things under it (modelitems.py):
-# the projection is at its system's Goals or Agents, an object at its goal's or agent's own address
+# the built-in materializations whose list is a default dashboard and whose objects are the things under it (modelitems.py):
+# the materialization is at its system's Goals or Agents, an object at its goal's or agent's own address
 PAGED = {"ergostat.goal": ("goals", "goal"), "ergostat.agent": ("agents", "agent")}
-RANK = {"server": 0, "dashboard": 1, "default": 2, "system": 3, "projection": 4}
+RANK = {"server": 0, "dashboard": 1, "default": 2, "system": 3, "materialization": 4}
 
 
 def table(spec) -> dict:
     """The route table: ``{"reserved", "defaults", "scopes": {SCOPE: {"within", "name", "path", "segments": {SEGMENT:
-    {"kind": "dashboard" | "projection" | "system", "name", ("default": True | "projection": NAME)}}, "goals" and
-    "agents": {SEGMENT: NAME}}}, "projections": {NAME: {"id", "defined_in", "in": [SCOPE, ...], "at": {SCOPE:
+    {"kind": "dashboard" | "materialization" | "system", "name", ("default": True | "materialization": NAME)}}, "goals" and
+    "agents": {SEGMENT: NAME}}}, "materializations": {NAME: {"id", "defined_in", "in": [SCOPE, ...], "at": {SCOPE:
     SEGMENT}}}, "goals" and "agents": {NAME: {"defined_in", "in", "at"}}, "dashboards": {NAME: SCOPE}, "shadowed":
     [...], "unaddressed": [...]}``. ``in`` lists the scopes that contain it, in the model's order, ``at`` those where
     it holds its name (and the name); ``defined_in`` is None for ergostat's own. A scope's ``name`` is its segment
     under its parent."""
     sc = scope(spec) if spec is not None else {TOP: {"within": None, "systems": [], "contains": {}}}
     belongs = (getattr(spec, "belongs", None) or {}) if spec is not None else {}
-    out: dict = {"reserved": list(RESERVED), "defaults": list(DEFAULTS), "scopes": {}, "projections": {}, "goals": {},
+    out: dict = {"reserved": list(RESERVED), "defaults": list(DEFAULTS), "scopes": {}, "materializations": {}, "goals": {},
                  "agents": {}, "dashboards": {}, "shadowed": [], "unaddressed": []}
     chains = {s: _sc_chain(sc, s) for s in sc}
 
@@ -95,7 +95,7 @@ def table(spec) -> dict:
 
     keys: dict[tuple[str, str], list[str]] = {}     # (plural, name) → its belongs keys
     defined: dict[tuple[str, str], set] = {}
-    for plural, into, one in (("projections", "projections", "projection"), ("goals", "goals", "goal"),
+    for plural, into, one in (("materializations", "materializations", "materialization"), ("goals", "goals", "goal"),
                               ("agents", "agents", "agent"), ("blocks", "agents", "block")):
         for name, got in sc.items():                # a block is the page's agent too (/api/agents/NAME: its runs)
             for row in got["contains"].get(plural, []):
@@ -105,10 +105,10 @@ def table(spec) -> dict:
                 keys.setdefault((into, row["name"]), []).append(f"{one}.{row['name']}")
                 if row["status"] == "defined":
                     defined.setdefault((into, row["name"]), set()).add(name)
-    for into in ("projections", "goals", "agents"):         # each scope's list in the model's scope order
+    for into in ("materializations", "goals", "agents"):         # each scope's list in the model's scope order
         for name, thing in out[into].items():
             thing["in"].sort(key=list(sc).index)
-    for name, thing in out["projections"].items():
+    for name, thing in out["materializations"].items():
         k = spec.items.get(name)
         thing["id"] = k.id if k is not None else f"{name}/*"
         thing["open"] = bool(k is not None and k.open)      # its items not told by its id glob: their ids whole
@@ -139,24 +139,24 @@ def table(spec) -> dict:
             claim(d, {"kind": "dashboard", "name": d, "default": True})
         for child in got["systems"]:
             claim(out["scopes"][child]["name"], {"kind": "system", "name": child})
-        rows = got["contains"].get("projections", [])
+        rows = got["contains"].get("materializations", [])
         for row in sorted(rows, key=lambda r: r["status"] != "defined"):
             n = row["name"]
-            claim(named(keys[("projections", n)], n, s), {"kind": "projection", "name": n})
+            claim(named(keys[("materializations", n)], n, s), {"kind": "materialization", "name": n})
         for seg, said in claims.items():
             said.sort(key=lambda e: RANK["default" if e.get("default") else e["kind"]])     # (stable: model order)
             kept, rest = dict(said[0]), said[1:]
             if kept["kind"] == "dashboard" and not kept.get("default"):
                 rest = [e for e in rest if not e.get("default")]            # a model's dashboard replaces a default
-                p = next((e for e in rest if e["kind"] == "projection"), None)
-                if p is not None:                       # and is a projection's list dashboard there
-                    kept["projection"] = p["name"]
-                    out["projections"][p["name"]]["at"][s] = seg
+                p = next((e for e in rest if e["kind"] == "materialization"), None)
+                if p is not None:                       # and is a materialization's list dashboard there
+                    kept["materialization"] = p["name"]
+                    out["materializations"][p["name"]]["at"][s] = seg
                     rest = [e for e in rest if e is not p]
             for e in rest:
                 lost.append((s, seg, kept, e))
-            if kept["kind"] == "projection":
-                out["projections"][kept["name"]]["at"][s] = seg
+            if kept["kind"] == "materialization":
+                out["materializations"][kept["name"]]["at"][s] = seg
             if kept["kind"] != "server":
                 here["segments"][seg] = kept
         for into in ("goals", "agents"):            # goals/NAME, agents/NAME: their own names, one each
@@ -170,7 +170,7 @@ def table(spec) -> dict:
                 out[into][ns[0]]["at"][s] = seg
                 for n in ns[1:]:
                     lost.append((s, f"{into}/{seg}", {"kind": into[:-1], "name": ns[0]}, {"kind": into[:-1], "name": n}))
-    for into in ("projections", "goals", "agents"):         # each thing's scopes in the model's scope order
+    for into in ("materializations", "goals", "agents"):         # each thing's scopes in the model's scope order
         for thing in out[into].values():
             thing["at"] = {x: thing["at"][x] for x in sorted(thing["at"], key=list(sc).index)}
 
@@ -182,7 +182,7 @@ def table(spec) -> dict:
         at = f"{out['scopes'][s]['path'].rstrip('/')}/{seg}"
         if e["kind"] == "system":
             elsewhere = None
-        elif e["kind"] in ("projection", "goal", "agent"):
+        elif e["kind"] in ("materialization", "goal", "agent"):
             elsewhere = href(out, {"kind": e["kind"], "name": e["name"]})
         else:
             elsewhere = None
@@ -200,13 +200,13 @@ def table(spec) -> dict:
             out["unaddressed"].append({"kind": "system", "name": s, "message": (
                 f"system {s} has no address: {out['scopes'][parent]['path'].rstrip('/')}/{seg} is {_said(kept)}"
                 + ("" if kept["kind"] == "server" else f" in {_where(parent)}") + "; rename one")})
-    for into in ("projections", "goals", "agents"):
+    for into in ("materializations", "goals", "agents"):
         for n, thing in out[into].items():
             if thing["in"] and not thing["at"]:
                 takers = [f"{_said(k)} in {_where(s)}" for s, _seg, k, e in lost if e["name"] == n
-                          and e["kind"] == ("projection" if into == "projections" else into[:-1])]
-                out["unaddressed"].append({"kind": into[:-1] if into != "projections" else "projection", "name": n,
-                                           "message": f"{into[:-1] if into != 'projections' else 'projection'} {n} "
+                          and e["kind"] == ("materialization" if into == "materializations" else into[:-1])]
+                out["unaddressed"].append({"kind": into[:-1] if into != "materializations" else "materialization", "name": n,
+                                           "message": f"{into[:-1] if into != 'materializations' else 'materialization'} {n} "
                                                       f"has no address: its name is taken by "
                                                       + ("; ".join(takers) or "?") + " (every scope that contains it); "
                                                       "rename one"})
@@ -257,7 +257,7 @@ def problems(spec) -> list:
     t = table(spec)
 
     def where_of(kind: str, name: str):
-        got = {"projection": spec.items, "dashboard": spec.dashboards, "goal": spec.goals,
+        got = {"materialization": spec.items, "dashboard": spec.dashboards, "goal": spec.goals,
                "agent": spec.agents}.get(kind, {}).get(name)
         return getattr(got, "where", None)
 
@@ -308,7 +308,7 @@ def _segs(s: str) -> str:
     return "/".join(_enc(x) for x in s.split("/"))
 
 
-@functools.lru_cache(maxsize=1024)       # (a link per inbox entry asks each projection's glob: compiled once)
+@functools.lru_cache(maxsize=1024)       # (a link per inbox entry asks each materialization's glob: compiled once)
 def _glob_re(g: str) -> re.Pattern:
     """fnmatch's glob, as lib/routes.ts reads it: ``*`` anything (a / too), ``?`` one character, ``[...]`` one of
     them."""
@@ -337,7 +337,7 @@ def _prefix(glob: str) -> str | None:
 
 
 def _prefix_of(thing: dict) -> str | None:
-    """What a projection's items' ids start with, left out of their addresses: none of an open one's (keyed by its
+    """What a materialization's items' ids start with, left out of their addresses: none of an open one's (keyed by its
     events' data, or read by a query: its items' ids are whole, /instance/ACCOUNT/REGION/ID)."""
     return "" if thing.get("open") else _prefix(thing["id"])
 
@@ -348,19 +348,19 @@ def _at(t: dict, s: str, rest: str = "") -> str:
 
 
 def _addr(t: dict, kind: str, name: str, s: str, id_: str | None = None) -> str:
-    seg = t["projections" if kind in ("projection", "item") else kind + "s"][name]["at"].get(s, name)
-    if kind == "projection":
+    seg = t["materializations" if kind in ("materialization", "item") else kind + "s"][name]["at"].get(s, name)
+    if kind == "materialization":
         return _at(t, s, _enc(seg))
     if kind == "item":
-        p = _prefix_of(t["projections"][name])
+        p = _prefix_of(t["materializations"][name])
         rest = id_[len(p):] if p is not None and id_.startswith(p) else id_
         return _at(t, s, f"{_enc(seg)}/{_segs(rest)}")
     return _at(t, s, f"{'goals' if kind == 'goal' else 'agents'}/{_enc(seg)}")
 
 
 def resolve(t: dict, path: str) -> dict | None:
-    """What an address names: ``{"scope", "kind": "dashboard" | "projection" | "item" | "goal" | "agent" | "system",
-    "name", "id"?, "projection"?, "redirect"?}``, or None (nothing there, or the server's own). ``redirect``: the
+    """What an address names: ``{"scope", "kind": "dashboard" | "materialization" | "item" | "goal" | "agent" | "system",
+    "name", "id"?, "materialization"?, "redirect"?}``, or None (nothing there, or the server's own). ``redirect``: the
     top-most address of the same thing, when this one is deeper. A scope's own address (``/``, ``/factory``) is the
     system (``name`` "" for the top level)."""
     path = path.split("?", 1)[0].split("#", 1)[0]
@@ -379,22 +379,22 @@ def resolve(t: dict, path: str) -> dict | None:
         if e["kind"] == "dashboard":
             if not rest:
                 return {"scope": s, "kind": "dashboard", "name": e["name"],
-                        **({"projection": e["projection"]} if e.get("projection") else {})}
-            if e.get("projection"):
-                return _thing(t, s, "item", e["projection"], "/".join(rest))
+                        **({"materialization": e["materialization"]} if e.get("materialization") else {})}
+            if e.get("materialization"):
+                return _thing(t, s, "item", e["materialization"], "/".join(rest))
             if segs[i] in SHOWS and len(rest) == 1 and (e.get("default") or e["name"] == segs[i]
                                                          or e["name"].endswith("." + segs[i])):
                 got = t["scopes"][s][segs[i]].get(rest[0])
                 return _thing(t, s, SHOWS[segs[i]], got) if got is not None else None
             return None
-        if e["kind"] == "projection":
-            return _thing(t, s, "item" if rest else "projection", e["name"], "/".join(rest) if rest else None)
+        if e["kind"] == "materialization":
+            return _thing(t, s, "item" if rest else "materialization", e["name"], "/".join(rest) if rest else None)
         return None
     return {"scope": s, "kind": "system", "name": s}
 
 
 def _thing(t: dict, s: str, kind: str, name: str, rest: str | None = None) -> dict | None:
-    table_ = t["projections" if kind in ("projection", "item") else kind + "s"]
+    table_ = t["materializations" if kind in ("materialization", "item") else kind + "s"]
     thing = table_.get(name)
     if thing is None or s not in thing["at"]:
         return None
@@ -408,16 +408,16 @@ def _thing(t: dict, s: str, kind: str, name: str, rest: str | None = None) -> di
     return out
 
 
-def projection_of(t: dict, id_: str) -> str | None:
-    """The first projection, in the model's order, whose id glob matches the id."""
-    return next((n for n, k in t["projections"].items() if _glob_re(k["id"]).match(id_)), None)
+def materialization_of(t: dict, id_: str) -> str | None:
+    """The first materialization, in the model's order, whose id glob matches the id."""
+    return next((n for n, k in t["materializations"].items() if _glob_re(k["id"]).match(id_)), None)
 
 
 def href(t: dict, thing: dict, scope_: str | None = None) -> str | None:
-    """A thing's address: ``{"kind": "projection" | "goal" | "agent", "name"}``, ``{"kind": "item", "id",
-    "projection"?}`` (the first projection whose glob matches, when not given), ``{"kind": "dashboard", "name"}`` (the
+    """A thing's address: ``{"kind": "materialization" | "goal" | "agent", "name"}``, ``{"kind": "item", "id",
+    "materialization"?}`` (the first materialization whose glob matches, when not given), ``{"kind": "dashboard", "name"}`` (the
     model's, by its full name, or a default's in ``scope_``) or ``{"kind": "system", "name"}`` ("" the top level).
-    Given ``scope_``, a projection, item, goal or agent is at the highest scope on its chain that contains it, else at
+    Given ``scope_``, a materialization, item, goal or agent is at the highest scope on its chain that contains it, else at
     its canonical address. None: nothing has that address."""
     kind, name = thing["kind"], thing.get("name")
     if kind == "system":
@@ -430,18 +430,18 @@ def href(t: dict, thing: dict, scope_: str | None = None) -> str | None:
         s = scope_ or TOP
         return _at(t, s, _enc(name)) if name in t["defaults"] and s in t["scopes"] else None
     if kind == "item":
-        name = thing.get("projection") or projection_of(t, thing["id"]) or \
+        name = thing.get("materialization") or materialization_of(t, thing["id"]) or \
             next((n for n in PAGED if str(thing["id"]).startswith(n + "/")), None)
         if name is None:
             return None
     paged = PAGED.get(name)                         # a goal's or agent's object: its own page, the list its Goals/Agents
-    if paged and kind == "projection":
+    if paged and kind == "materialization":
         return href(t, {"kind": "dashboard", "name": paged[0]}, scope_ or TOP)
     if paged and kind == "item" and str(thing.get("id") or "").startswith(name + "/"):
         own = href(t, {"kind": paged[1], "name": thing["id"][len(name) + 1:]}, scope_)
         if own:
             return own
-    got = t["projections" if kind in ("projection", "item") else kind + "s"].get(name)
+    got = t["materializations" if kind in ("materialization", "item") else kind + "s"].get(name)
     if got is None:
         return None
     s = _top(t, got, scope_) if scope_ is not None else None
@@ -464,22 +464,22 @@ def kept_table(spec) -> dict:
 
 
 def events_of(spec, system: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """What a system's Events shows (SPEC §4f): the item globs of the projections it contains, and its blocks' and
+    """What a system's Events shows (SPEC §4f): the item globs of the materializations it contains, and its blocks' and
     agents' names (the sources of what they record): ``(globs, sources)``, both empty for a system the model has
     not."""
     got = scope(spec).get(system) if spec is not None else None
     if got is None:
         return (), ()
     t = kept_table(spec)
-    globs = tuple(dict.fromkeys(t["projections"][r["name"]]["id"] for r in got["contains"].get("projections", [])
-                                if r["name"] in t["projections"]))
+    globs = tuple(dict.fromkeys(t["materializations"][r["name"]]["id"] for r in got["contains"].get("materializations", [])
+                                if r["name"] in t["materializations"]))
     sources = tuple(dict.fromkeys(r["name"] for k in ("blocks", "agents") for r in got["contains"].get(k, [])))
     return globs, sources
 
 
 def link(spec, path: str | None) -> str | None:
     """A link ergostat writes (an inbox entry's, a why's evidence) at its canonical address: ``/item/ID`` at its
-    projection's (``/factory/ticket/12``; one no projection, or several, see stays ``/item/ID``), ``/agent/NAME``,
+    materialization's (``/factory/ticket/12``; one no materialization, or several, see stays ``/item/ID``), ``/agent/NAME``,
     ``/agents/NAME`` and ``/goals/NAME`` at the agent's or goal's (``/factory/goals/NAME``), ``/diagram?...`` at the Diagrams of the system it names (``system=``), ``/record?...`` at the
     Query page on events (``/query?source=events&...``). Anything else is returned as it is."""
     if not path or spec is None or not path.startswith("/"):
@@ -489,11 +489,11 @@ def link(spec, path: str | None) -> str | None:
     tail = f"?{q}" if q else ""
     if base.startswith("/item/"):
         id_ = unquote(base[len("/item/"):])
-        own = next((href(t, {"kind": "item", "id": id_, "projection": n}) for n in PAGED if id_.startswith(n + "/")), None)
+        own = next((href(t, {"kind": "item", "id": id_, "materialization": n}) for n in PAGED if id_.startswith(n + "/")), None)
         if own:                                     # a goal's or agent's object: at the goal's or agent's address
             return own + tail
-        seen =[n for n, k in t["projections"].items() if _glob_re(k["id"]).match(id_)]
-        got = href(t, {"kind": "item", "id": id_, "projection": seen[0]}) if len(seen) == 1 else None
+        seen =[n for n, k in t["materializations"].items() if _glob_re(k["id"]).match(id_)]
+        got = href(t, {"kind": "item", "id": id_, "materialization": seen[0]}) if len(seen) == 1 else None
         return got + tail if got else path
     if base.startswith("/agent/"):
         got = href(t, {"kind": "agent", "name": unquote(base[len("/agent/"):])})

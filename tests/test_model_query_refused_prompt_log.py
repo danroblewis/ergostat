@@ -70,9 +70,9 @@ def test_an_item_with_nothing_refused_or_not_recorded_has_no_rows_never_an_error
 def test_refused_follows_one_items_row(chirp):
     from ergostat.modelquery.parse import QueryError
     with pytest.raises(QueryError, match="refused follows one item .its fold.: item I | items | refused; these are 2"):
-        ask(chirp, "all | projection task | items | refused | as table")
+        ask(chirp, "all | materialization task | items | refused | as table")
     with pytest.raises(QueryError, match="refused follows one item's row"):
-        ask(chirp, "all | projection task | refused | as table")
+        ask(chirp, "all | materialization task | refused | as table")
 
 
 # ---- a block's prompt and log

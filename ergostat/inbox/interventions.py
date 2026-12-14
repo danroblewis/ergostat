@@ -46,7 +46,7 @@ def read(p, spec, since: float, until: float) -> list[dict]:
                 up = None
         if up is not None:
             out.append({"class": f"alarm:{b.name}", "cause": cause, "time": up, "answered": None, "verdict": None})
-    from ..spec.projections import query
+    from ..spec.materializations import query
     for f in query(p, "ergostat.daemon.failed", n=None, since=since, until=until):   # a daemon given up (§9.7)
         back = query(p, "ergostat.daemon.started", n=None, item=f["item"], after_seq=f["seq"])
         name = str(f["item"] or "").removeprefix("ergostat.daemon/")      # (its object, SPEC §9.7; before, its name)
@@ -60,9 +60,9 @@ def request_id(cls: str) -> str:
 
 
 def requests_now(p) -> dict[str, dict]:
-    """Every modelling request, folded, by its class (the item index's table: ``projections.stored``)."""
-    from ..spec import projections
-    return projections.stored(p, "intervention-class")
+    """Every modelling request, folded, by its class (the item index's table: ``materializations.stored``)."""
+    from ..spec import materializations
+    return materializations.stored(p, "intervention-class")
 
 
 def _periods(r: dict, state: str, now: float, most: float | None = None) -> list[tuple[float, float]]:
@@ -273,7 +273,7 @@ def _ran(p, spec, cls: str, cause: str, since: float) -> bool:
     if kind == "alarm":
         return any(not v for _, v in p.measurements.range(f"block/{name}", since, time.time() + DAY))
     if kind == "change":
-        from ..spec.projections import query
+        from ..spec.materializations import query
         from .stats import by_person
         return any(not by_person(e["source"]) for e in query(p, "ergostat.model-change.accepted", n=200, since=since))
     if kind == "steptest":

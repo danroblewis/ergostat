@@ -1,5 +1,5 @@
 """The ladder's example in examples/aws-sim (README, *The ladder's example*): the ticket router, an AI role of the
-example's own started by each new helpdesk ticket, its decision an event the projection routed-ticket folds into the
+example's own started by each new helpdesk ticket, its decision an event the materialization routed-ticket folds into the
 ticket's queue. With AI off its free stand-in (route_ticket.py, run as ``ERGOSTAT_AI``) routes by the ticket's category,
 costs nothing, and gives modelling's role drafter runs it drafts a rule from with no AI. No test spends AI."""
 

@@ -18,7 +18,7 @@ agents:
     model: sonnet
     description: "Claude Code sessions, resident, one per milestone"
 
-projections:
+materializations:
   ticket:
     description: a support ticket, from a customer or opened by the lead for a milestone
     query: key.startswith('ticket/')
@@ -31,7 +31,7 @@ projections:
       result: text
       milestone: list of text         # (a relation's field folds as a set of ids: one milestone here)
     relations:
-      milestone: {projection: milestone, group: true, inverse: tickets}
+      milestone: {materialization: milestone, group: true, inverse: tickets}
     events:
       opened:   {when: type == 'ticket.opened', '...': data, state: set('open')}
       started:  {when: type == 'ticket.started', '...': data, state: set('working')}
@@ -58,37 +58,37 @@ stocks:
   tickets-open:
     unit: tickets
     description: tickets not yet resolved (blocked ones too)
-    sensor: {projection: ticket, state: [open, working, blocked, reopened], every: 30s}
+    sensor: {materialization: ticket, state: [open, working, blocked, reopened], every: 30s}
   milestones-open:
     unit: milestones
     description: milestones planned and not yet closed
-    sensor: {projection: milestone, state: [planned, working], every: 30s}
+    sensor: {materialization: milestone, state: [planned, working], every: 30s}
 
 flows:
   tickets-from-customers:
     to: tickets-open
     description: "a disturbance: customers' tickets, which no valve of ours controls (measured by its sensor)"
-    sensor: {projection: ticket, entering: open, where: {origin: customer}}
+    sensor: {materialization: ticket, entering: open, where: {origin: customer}}
   tickets-from-lead:
     to: tickets-open
     description: "the lead's open-ticket valve: another loop's valve into the desk's stock"
-    sensor: {projection: ticket, entering: open, where: {origin: lead}}
+    sensor: {materialization: ticket, entering: open, where: {origin: lead}}
   reopens:
     to: tickets-open
     description: "a disturbance: customers reopening, which no valve of ours controls (measured by its sensor)"
-    sensor: {projection: ticket, entering: reopened}
+    sensor: {materialization: ticket, entering: reopened}
   resolutions:
     from: tickets-open
     description: tickets the desk resolved
-    sensor: {projection: ticket, entering: resolved}
+    sensor: {materialization: ticket, entering: resolved}
   milestones-planned:
     to: milestones-open
     description: "a disturbance to the lead's loop: the owner's milestones arrive as work it must clear"
-    sensor: {projection: milestone, entering: planned}
+    sensor: {materialization: milestone, entering: planned}
   milestones-closed:
     from: milestones-open
     description: "the lead's valve (close-milestone): the tracker closes one only when every ticket is resolved"
-    sensor: {projection: milestone, entering: closed}
+    sensor: {materialization: milestone, entering: closed}
 
 goals:
   tickets-answered:
@@ -162,7 +162,7 @@ blocks:
     description: the desk, a resident of many sessions (one per topic)
     prompt: prompts/desk.md
     resident:
-      items: {projection: ticket, states: [open, working, blocked, reopened], with: [milestone]}
+      items: {materialization: ticket, states: [open, working, blocked, reopened], with: [milestone]}
       sessions:
         by: topic           # one session per topic
         most: 3             # sessions holding tickets at once; more tickets wait for a session
@@ -187,7 +187,7 @@ blocks:
     description: the lead, a resident of many sessions (one per milestone)
     prompt: prompts/lead.md
     resident:
-      items: {projection: milestone, states: [planned, working], with: [tickets]}
+      items: {materialization: milestone, states: [planned, working], with: [tickets]}
       sessions: {by: item, most: 2, warm: 10s, idle: 2m}
       handoff: 60000
       gap: 20s
@@ -256,7 +256,7 @@ dashboards:
         fit: true
       - name: Tickets
         note: "every ticket, the lead's with their milestone; a row opens the ticket"
-        query: {model: "all | projection ticket | items | show id, state, topic, origin, milestone, result | sort id | as table"}
+        query: {model: "all | materialization ticket | items | show id, state, topic, origin, milestone, result | sort id | as table"}
         on: {click: link}
         draw:
           columns:

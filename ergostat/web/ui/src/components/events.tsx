@@ -11,7 +11,7 @@ export interface RecordEvent {
   seq?: number;
   id: string;
   time: number;
-  /** the event's own time, by a projection's `time:` that reads it (data.time), when it differs from `time` */
+  /** the event's own time, by a materialization's `time:` that reads it (data.time), when it differs from `time` */
   own?: number;
   type: string;
   item?: string | null;
@@ -94,12 +94,12 @@ export function EventsTable({ events, compact, fold, caption = "Events, the late
         <EventsTable events={run} compact={compact} />
       </>
     ));
-  const own = events.some((e) => e.own != null);   // a projection reads some by their own time: that time too
+  const own = events.some((e) => e.own != null);   // a materialization reads some by their own time: that time too
   return (
     <Table caption={caption}>
       <Table.Head>
         <Table.Th title="The time on the record: when the event was recorded (or the time its writer gave it)">recorded</Table.Th>
-        {own && <Table.Th title="The event's own time, by the time: of the projection that reads it (blank: none declares one)">its own time</Table.Th>}
+        {own && <Table.Th title="The event's own time, by the time: of the materialization that reads it (blank: none declares one)">its own time</Table.Th>}
         <Table.Th>type</Table.Th>
         {!compact && <Table.Th>item</Table.Th>}
         <Table.Th>source</Table.Th>

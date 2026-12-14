@@ -15,7 +15,7 @@ from ergostat.spec import watch
 from ergostat.store import Project
 
 MODEL = """
-projections:
+materializations:
   flower:
     query: key.startswith('flower/')
     show: [species]
@@ -46,7 +46,7 @@ blocks:
     description: judges a flower; what it prints folds into the flower, which the SQL sensor reads
     run: "true"
     in: goal.model-good.error
-    takes: {projection: flower, at: new, to: judged}
+    takes: {materialization: flower, at: new, to: judged}
 """
 
 
@@ -127,7 +127,7 @@ def test_an_expr_combining_the_gates_it_reads_is_not_competing(tmp_path):
 
 
 def test_a_switched_block_is_not_saturating(tmp_path):
-    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(ONOFF.replace("    takes: {projection: flower, at: new, "
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(ONOFF.replace("    takes: {materialization: flower, at: new, "
                                                                            "to: judged}\n", "    out: flow.judging\n")
                                                             + "stocks:\n  waiting: {unit: flowers}\nflows:\n  judging: {from: waiting, unit: flowers}\n"))
     p = Project(mdl.load(tmp_path))
@@ -138,7 +138,7 @@ def test_a_switched_block_is_not_saturating(tmp_path):
     assert not [x for x in watch.find(p, spec, now=now) if x.code == "saturating"]
 
 
-def test_the_projection_view_has_every_named_field_and_a_missing_one_is_said(tmp_path):
+def test_the_materialization_view_has_every_named_field_and_a_missing_one_is_said(tmp_path):
     spec, problems = write(tmp_path, MODEL)
     assert not [p for p in problems if p.level == "error"]
     _, cols = _itemviews.kind_views(spec)["flower"]

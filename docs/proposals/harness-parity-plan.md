@@ -20,7 +20,7 @@ Rules for the work (the owner's, from this project):
   blocks), like the `modelling` system: it is visible in both diagrams and charted, and the improvement
   loop can work on it.
 - **Two kinds of outcome**, marked per item: **resource** (a reusable part of ergostat, for any future
-  model: an item kind, a block type, a projection recipe, an output line, a built-in measure) and
+  model: an item kind, a block type, a materialization recipe, an output line, a built-in measure) and
   **wiring** (configuration in a project's YAML that uses resources; can be slapped in).
 - **Ground truth is this session.** Its transcript (local only, never committed: it is the owner's
   conversation) gives the questions, tasks, decisions and corrections that the parity benchmark scores
@@ -35,7 +35,7 @@ Rules for the work (the owner's, from this project):
 ### F1. The changeset log (in progress: branch `changesets`)
 
 Events are changesets folded in sequence: JSON Patch (`patch`), whole-document `set`, plain `data` folded
-by per-kind fold rules; every field's history; items projected as of any time. Claude Code transcript lines
+by per-kind fold rules; every field's history; items materialized as of any time. Claude Code transcript lines
 as `claude.*` events folding into their session items, `causedby` following `parentUuid`. *Resource.*
 
 ### F2. Storage that holds a real load (new; the owner's report, 2026-11-17)
@@ -80,7 +80,7 @@ From this session's transcript (ingested into a private scratch project, never c
 - **Questions only the long session could answer** (what was decided, why, what the owner means by a
   phrase, what was rejected), with answers taken from the owner's own words.
 - **Tasks it actually did**, with the owner's corrections as the judge of a result.
-- Fresh sessions given different starting contexts (projection recipes, section 2.10) answer and redo
+- Fresh sessions given different starting contexts (materialization recipes, section 2.10) answer and redo
   them; scored against the ground truth. The score is the measure of parity for every item below.
 
 *Resource* (the harness and scorecard), plus a private dataset.
@@ -107,7 +107,7 @@ resource or wiring; how it is measured; dependencies.
 
 - **Session did:** decided "good enough" or another round.
 - **Build:** every work item carries `done-when`, verbatim from the message that started it. A built-in
-  judge mode, `judge: intent`, runs a reviewer session from the item's projection (2.10) and the
+  judge mode, `judge: intent`, runs a reviewer session from the item's materialization (2.10) and the
   done-when, asked "is this done as meant?", with evidence lines; its verdict sits beside the tests'. A
   reopened item records `reopened` with the reason.
 - **Modelled:** stock *done, not reopened*; flow *reopened* (the false-done rate); goal on it.
@@ -119,7 +119,7 @@ resource or wiring; how it is measured; dependencies.
 
 - **Session did:** chose between a question and a guess.
 - **Build:** a `question` output line: becomes an `ergostat.question` item. Policy decides who answers:
-  the owner, or first an inference session started from the projection of the owner's words on the
+  the owner, or first an inference session started from the materialization of the owner's words on the
   question's topic (2.13), its answer marked *inferred* until confirmed. The worker continues on an
   inferred answer or waits, by the question's stakes.
 - **Modelled:** stocks *questions open*, *inferred answers unconfirmed*; flows *asked*, *answered*,
@@ -155,7 +155,7 @@ resource or wiring; how it is measured; dependencies.
 
 - **Session did:** diagnosed and varied, not repeated.
 - **Build:** a failed step becomes an `ergostat.failure` item folding its output and diff. A retry is a
-  session from that item's projection, prompted to state a diagnosis (a `diagnosis` line with evidence)
+  session from that item's materialization, prompted to state a diagnosis (a `diagnosis` line with evidence)
   before acting. Diagnoses are checked against what fixed it.
 - **Modelled:** stocks *failures open*; flows *diagnosed*, *fixed first time*, *retried blind*.
 - **Kind:** resource.
@@ -176,11 +176,11 @@ resource or wiring; how it is measured; dependencies.
 ### 2.8 Checking state before acting and effects after
 
 - **Session did:** `git status` before merging, read before trusting.
-- **Build:** a *current state* projection (what moved on main, what is running, open findings on the
+- **Build:** a *current state* materialization (what moved on main, what is running, open findings on the
   item's parts) included in every session's start; an *effects check* run by ergostat after the session:
   tests, audits, the claims (2.16), not left to the worker's choice.
 - **Modelled:** flows *started on stale state*, *effects claimed and missing*.
-- **Kind:** resource (the projection recipe; the post-session check as a built-in judge mode).
+- **Kind:** resource (the materialization recipe; the post-session check as a built-in judge mode).
 - **Measure:** conflicts, duplicates, missing effects.
 - **Depends on:** F1, 2.10, 2.16.
 
@@ -199,13 +199,13 @@ resource or wiring; how it is measured; dependencies.
 
 - **Session did:** wrote briefs that carried the owner's words verbatim, and reviewed results according
   to track record.
-- **Build:** **projection recipes** as named, versioned objects in the YAML (`contexts:`), each a recipe
+- **Build:** **materialization recipes** as named, versioned objects in the YAML (`contexts:`), each a recipe
   for a starting context from the log: an item's history; the owner's words on topics; confirmed
   decisions (2.12); corrections for this kind of work (2.13); current state (2.8); a fork of a session
   (all or some of it). `ergostat context <recipe> [--item X]` renders one; any `ai` block can start from
   one; the recipe used is recorded on the session. Outcomes link back to the recipe. A **trust** stock
   per worker type and model (rework, findings, contradicted claims) sets review depth.
-- **Modelled:** stocks *trust* per worker; flows *briefs*, *reworked*; projection recipes compared in F3.
+- **Modelled:** stocks *trust* per worker; flows *briefs*, *reworked*; materialization recipes compared in F3.
 - **Kind:** resource (the core of parity).
 - **Measure:** outcome quality by recipe (F3); review effort against defects found later.
 - **Depends on:** F1.
@@ -239,7 +239,7 @@ resource or wiring; how it is measured; dependencies.
 
 - **Session did:** turned one sentence of correction into changed behaviour.
 - **Build:** corrections are events: dismissals with reasons, reopened items, messages classified as
-  corrections. A corrections projection, per kind of work, is included in later sessions of that kind
+  corrections. A corrections materialization, per kind of work, is included in later sessions of that kind
   (2.10). Repeated corrections are found and raised.
 - **Modelled:** stock *corrections active*; flow *repeated corrections* (should be ~0).
 - **Kind:** resource.
@@ -285,8 +285,8 @@ resource or wiring; how it is measured; dependencies.
 1. **F1** changesets and transcript events (in progress), **F2** storage (load test, rollup, retention,
    bounded API, then backends), in parallel.
 2. **2.12 decisions and 2.13 corrections**: extracted from this session's transcript (private), proposed
-   for the owner to confirm in the morning; the decision item kind and the corrections projection.
-3. **2.10 projection recipes**: the `contexts:` section, `ergostat context`, sessions started from a
+   for the owner to confirm in the morning; the decision item kind and the corrections materialization.
+3. **2.10 materialization recipes**: the `contexts:` section, `ergostat context`, sessions started from a
    recipe, recorded on the session.
 4. **F3 parity benchmark**, first run: questions from this session, answered by fresh sessions given
    different recipes (none, owner's words, decisions, decisions + corrections, a fork), scored. This says
@@ -315,7 +315,7 @@ resource or wiring; how it is measured; dependencies.
   fresh `claude -p` sessions per case and variant, the context as their system prompt, judged by a separate
   session (correct / partly / wrong / contradicts) plus exact checks; scorecards in Markdown and JSON with cost
   and tokens; resumable, with a cost cap. Built-in variants: none, docs, the owner's words, a fork, memory files;
-  any projection (`ergostat context ...`, when it lands) is a file. The first run's dataset, answers and scores
+  any materialization (`ergostat context ...`, when it lands) is a file. The first run's dataset, answers and scores
   are private (outside the repository). Tests on made-up data (`tests/test_parity.py`).
 - **F3 first run** (48 cases from the session: 40 questions, 8 tasks; sonnet answering and judging; ~$5.6).
   Score by starting context: none 0.03 · docs 0.33 · fork of the last 20 turns 0.28 (0.95 inside its window,

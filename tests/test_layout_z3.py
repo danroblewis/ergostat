@@ -18,7 +18,7 @@ def _load(name):
 
 
 def test_a_small_page_is_solved_and_proved_optimal():
-    s = _load("layout_z3_q-projection.smt.json")
+    s = _load("layout_z3_q-materialization.smt.json")
     r = z3solve.solve(s["hard"], s["objectives"], s["start"], len(s["panels"]), len(s["links"]), 3000)
     assert r["result"] == "sat" and r["optimal"] and r["proved"] == len(s["objectives"])
     # (the same costs, level by level, as clingo's proved optimum on the same page: solver-backends.md)

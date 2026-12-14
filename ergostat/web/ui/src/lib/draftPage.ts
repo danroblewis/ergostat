@@ -78,7 +78,7 @@ export interface PageDrafter {
 }
 
 /** The drafter of one page: `where` its address (the answers kept per address), `place` its words for the ladder
- *  (`item:PROJECTION`, `dashboard:NAME`, `new`), `system` and `bind` the page's words. */
+ *  (`item:MATERIALIZATION`, `dashboard:NAME`, `new`), `system` and `bind` the page's words. */
 export function usePageDraft(where: string, place: string, system: string, bind: Record<string, string>): PageDrafter {
   const { since } = useTime();
   const [busy, setBusy] = useState(false);

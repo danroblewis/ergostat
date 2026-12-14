@@ -60,10 +60,10 @@ def test_its_path_on_its_process_map(site):
     """G1: ``item I | as process`` carries the item's own states, moves and where it is now."""
     got = ask(site, "all | item $item | as process", {"item": site[2]})
     path = got["path"]
-    assert path["projection"] == "task" and path["item"] == site[2] and path["now"] == "running"
+    assert path["materialization"] == "task" and path["item"] == site[2] and path["now"] == "running"
     assert path["moves"][0] == ["^", "provisioning"] and ["activating", "running"] in path["moves"]
     assert not path["finished"]
-    assert "path" not in ask(site, "all | projection task | as process")      # (a projection's map alone: none)
+    assert "path" not in ask(site, "all | materialization task | as process")      # (a materialization's map alone: none)
 
 
 def test_its_and_its_related_items_spans_a_lane_each(site):
@@ -80,13 +80,13 @@ def test_its_and_its_related_items_spans_a_lane_each(site):
 
 
 def test_a_lost_state_is_bad(tmp_path):
-    """G3: a span in one of its projection's ``lost:`` states is bad (a failed session: the built-in session's lost)."""
+    """G3: a span in one of its materialization's ``lost:`` states is bad (a failed session: the built-in session's lost)."""
     from ergostat import model as mdl
     from ergostat.modelquery.answer import answer
     from ergostat.store import Project
     from ergostat.web.server import Live
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
-        projections:
+        materializations:
           job:
             query: key.startswith('job/')
             fields: {state: {values: [queued, running, done, failed]}}

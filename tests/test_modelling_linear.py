@@ -2,7 +2,7 @@
 classifier learned from the validator's own verdicts (numbers/linear.py). They load, bring modelling2's parts and the
 classifier's (its stocks, goal and trainer) with no AI, never sit beside another modelling; the classifier's rules are
 the perceptron's and PA-I's, deterministic given a seed; it orders the checks (the most doubtful first), spares the
-check of what it is sure of once trusted, and a stream becomes a written projection as under modelling2."""
+check of what it is sure of once trusted, and a stream becomes a written materialization as under modelling2."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ def orders(p: Project, n: int = 40) -> None:
 
 
 @pytest.mark.parametrize("kind", ["perceptron", "pa"])
-def test_a_stream_becomes_a_written_projection(tmp_path, monkeypatch, capsys, kind):
+def test_a_stream_becomes_a_written_materialization(tmp_path, monkeypatch, capsys, kind):
     from ergostat.library.run import __main__ as run
     p = project(tmp_path, NAMES[kind])
     orders(p, 40)

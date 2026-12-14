@@ -159,8 +159,8 @@ data through the cover rule, and into a shape through `as`.
 | `as` (the operator) | binds a name to a table in mid-pipe; the name appears in `union withsource=` and in `fork`'s result tabs ([as][as]) | a label for a leg | nothing more |
 | `union withsource=Col` | adds a column "whose value indicates which source table has contributed each row" ([union][union]) | the one place Kusto keeps **provenance on a row**: which input it came from | provenance of one hop, by table, by request. Ergostat's cover gives it for every datum, by part |
 | `render` | "instructs the user agent to visualize query results. It must be the last operator ... The operator doesn't modify data"; it adds a "Visualization" annotation that clients interpret, and "User agents are free to 'guess' the value of properties that are not specified" ([render][render]) | **`as KIND`** (`as bars`, `as stat`): a final word that picks the chart | it never changes the type; it is a hint, and clients may differ. Ergostat's `as SHAPE` changes the type and the server computes the shape |
-| materialized views | an aggregation over a table kept up to date in the background; reading it "combines the materialized part ... with the delta" ([materialized views][mv]) | an `arg_max` view per key is **a projection's current state** (items as folds of events), and the always-fresh read is section 14.4's incremental reader | an aggregation only; no states, no transitions, no link to stocks or goals |
-| update policies | a query run at ingestion that writes a typed target table ([update policy][up]) | **a projection folding events as they arrive** | the target is just another table: nothing knows it explains the source |
+| materialized views | an aggregation over a table kept up to date in the background; reading it "combines the materialized part ... with the delta" ([materialized views][mv]) | an `arg_max` view per key is **a materialization's current state** (items as folds of events), and the always-fresh read is section 14.4's incremental reader | an aggregation only; no states, no transitions, no link to stocks or goals |
+| update policies | a query run at ingestion that writes a typed target table ([update policy][up]) | **a materialization folding events as they arrive** | the target is just another table: nothing knows it explains the source |
 | `make-graph`, `graph-match` | build a graph from tables in the query, then match ASCII-art patterns over it: `(a)-[e*1..5]->(b)` with `where` and `project` ([graph-match][gmatch]) | the nearest thing to **walking the model**: `path`, `connecting`, `around`, `loops through` | the output is a table of matches; the graph does not flow on down the pipe |
 | graph models and snapshots | a persistent labelled property graph defined by queries, with snapshots at points in time, queried with `graph("Name") \| graph-match ...` ([graph models][gm]) | **the model as a database object, with history**: what `as of` needs and does not have (proposal 11) | the graph is built from data; it carries no coverage back to the rows it was built from |
 
@@ -192,7 +192,7 @@ note ([graph models][gm]). Kusto now also accepts ISO GQL over a graph, with a l
    union of the members' covers. Kusto has no way to say "these two systems, as one system".
 
 4. **The complement is defined by the model.** `all | unexplained` is "the data no part explains" (proposal 10.2):
-   events no projection takes, series no part reads. In Kusto the residual is whatever the user remembered to
+   events no materialization takes, series no part reads. In Kusto the residual is whatever the user remembered to
    subtract, written as a `!in` list or an anti-join. Invariant 7 (a residual is evidence, never silently ignored)
    needs the residual to be a word of the language; in Kusto it is a query someone has to keep up to date.
 
@@ -216,11 +216,11 @@ note ([graph models][gm]). Kusto now also accepts ISO GQL over a graph, with a l
 | a time window narrows before anything is read | "Apply predicates that act upon `datetime` table columns first. Kusto includes an efficient index on such columns, often completely eliminating whole data shards" ([best practices][bp]) | the same idea; ergostat's cover reads are keyed by time for the same reason (proposal 14.3) |
 | the query's own time replaces the page's | Log Analytics: a query that filters on the time column switches the picker to "Set in query" and disables it ([Log Analytics scope][lascope]) | the same rule as proposal section 11 ("the first time step a query writes replaces the page's window"): a useful confirmation |
 | `with` adds related items with `via` on each row | `union withsource=` | the same idea, one hop |
-| a projection: items as folds of events | an update policy into a typed table, plus a materialized view with `arg_max(Time, *) by Key` | close enough to borrow the read path (always-fresh = stored part + delta) |
+| a materialization: items as folds of events | an update policy into a typed table, plus a materialized view with `arg_max(Time, *) by Key` | close enough to borrow the read path (always-fresh = stored part + delta) |
 | incremental readers for the YAML (14.4) | materialized views, and `materialized_view('V')` to read only the stored part at a stated staleness ([materialized views][mv]) | the same design, already proven at scale |
 | `as of` for structure | graph snapshots: "Snapshots enable querying the graph as it existed at a specific point in time" ([graph models][gm]) | the shape of what ergostat lacks today: the model's structure kept per moment |
 | `path`, `around`, `connecting`, `loops through` | `graph-match` with variable-length edges, `graph-shortest-paths` | Kusto's is general; ergostat's are fixed walks with laws |
-| funnels, a projection's state machine | `scan` (a state machine over ordered rows) and the funnel plugins ([scan][scan]) | the same need; ergostat declares it in the projection, Kusto writes it in the query |
+| funnels, a materialization's state machine | `scan` (a state machine over ordered rows) and the funnel plugins ([scan][scan]) | the same need; ergostat declares it in the materialization, Kusto writes it in the query |
 | `as bars`, `as stat` | `render columnchart`, `render card` | the same idea |
 
 ## 3. Side by side
@@ -284,10 +284,10 @@ loop: it brings in other loops through a shared stock or block, exactly the impl
 round, the blocks filling the roles) is ergostat's own rule, `goal_loop`, and only a model knows it. Kusto also has
 nothing to draw it with: the answer is a table of parts.
 
-**3. The items of a projection still open.**
+**3. The items of a materialization still open.**
 
 ```query
-all | projection task | items | where state != stopped | show cluster, state, entered | as table    # runs today
+all | materialization task | items | where state != stopped | show cluster, state, entered | as table    # runs today
 ```
 
 ```kusto
@@ -301,7 +301,7 @@ Events
 
 Kusto can do this well, and a materialized view (`summarize arg_max(Time, *) by Key`) would keep it cheap. But the
 fold, the field paths and the casts are written in every query (or in a stored function), and nothing connects the
-result to the stocks that count it. In ergostat, `projection task` already knows its key, its states and its
+result to the stocks that count it. In ergostat, `materialization task` already knows its key, its states and its
 fields; `items` is a fold the model declared once.
 
 **4. The union of two systems.**
@@ -322,7 +322,7 @@ union withsource=Member
 ```
 
 Kusto unions the *events* and labels each row with its member. It cannot union the *systems*: there is no one
-diagram of the two, no cover beyond block sources (a projection's events, a stock's items), and the `in (…)` lists
+diagram of the two, no cover beyond block sources (a materialization's events, a stock's items), and the `in (…)` lists
 are the user's own idea of what each system covers. The `withsource=` label is worth having (section 4.1).
 
 **5. OR filters.** Goals that are stuck or correcting; and, across kinds, stuck goals or failing blocks.
@@ -403,7 +403,7 @@ Events
 ```
 
 The KQL version is only as right as its list. It also gets the meaning wrong: "explained" in ergostat is "a
-projection takes it", not "its source is known" (proposal 10.1), and that needs each projection's `query:` evaluated
+materialization takes it", not "its source is known" (proposal 10.1), and that needs each materialization's `query:` evaluated
 against each event. Ergostat answers it from the record's `unexplained()` index, kept as events fold. Kusto does have
 something ergostat lacks here: `evaluate diffpatterns(...)` "finds patterns of discrete attributes (dimensions) that
 characterize differences between the two datasets" ([diffpatterns][diffpatterns]), which would say *what* the
@@ -483,7 +483,7 @@ The fixed walks (`path`, `connecting`, `around`, `loops through`) cover most nee
 borrow Kusto's ASCII-art patterns, which read well and are now also ISO GQL's:
 
 ```query
-all | match (g:goal)-->(s:stock)<-[:counts]-(p:projection)                            # a suggestion, not proposed
+all | match (g:goal)-->(s:stock)<-[:counts]-(p:materialization)                            # a suggestion, not proposed
 ```
 
 It must be a **narrowing**: it keeps the parts of the slice that some match uses, and walks only the parts left, as
@@ -503,10 +503,10 @@ Ergostat's `complete.py` and `parse.py` should end up the same way, as the propo
 inferred "from the text alone ... never from a store"):
 
 - **One analyser for `check`, the editor and the server.** The model is the symbol table: parts, their kinds, the
-  property words per kind (7.3), the projections' fields and states.
-- **Completion follows the type.** After `goals`, offer goal words; after `items`, the projection's fields. The proposal
+  property words per kind (7.3), the materializations' fields and states.
+- **Completion follows the type.** After `goals`, offer goal words; after `items`, the materialization's fields. The proposal
   already plans this for nouns.
-- **Hover says what a name is**: a part's kind, system, and what it covers ("covers 3 sources, 1 projection").
+- **Hover says what a name is**: a part's kind, system, and what it covers ("covers 3 sources, 1 materialization").
   That makes coverage visible before a query is run.
 
 ### 4.8 Error messages
@@ -539,7 +539,7 @@ should be marked as such, beside the answer.
   and say which an answer used.
 - **Discover structure from the residual.** `evaluate diffpatterns` and `autocluster` find the attribute patterns
   that separate two sets. Run on `all | unexplained | events` against the explained ones, that is a cheap first
-  draft of a missing projection, which is what modelling drafts (not a step of the language: a tool modelling can
+  draft of a missing materialization, which is what modelling drafts (not a step of the language: a tool modelling can
   use).
 
 ## 5. What not to borrow

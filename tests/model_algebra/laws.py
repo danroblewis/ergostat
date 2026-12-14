@@ -146,7 +146,7 @@ def check_world(w: World, seed: int, laws: set[str], bases: int = 3) -> list[Fin
     for _ in range(bases):
         cands = Q.steps(d, r)
         plain = [s for s in cands if s.fixed and not s.legacy and s.family in
-                 ("noun", "quality", "drop-quality", "drop-noun", "keep", "where", "goal", "projection")]
+                 ("noun", "quality", "drop-quality", "drop-noun", "keep", "where", "goal", "materialization")]
         start = r.choice(Q.starts(d))
         chain = r.sample(plain, r.randint(0, 2))
         probe = r.choice(Q.PROBES)

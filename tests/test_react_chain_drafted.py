@@ -1,5 +1,5 @@
-"""The diagrams after modelling drafted a projection's chain and the owner accepted it (SPEC §12e, *The chain from a
-projection*): the Dynamics view draws its stocks measured, with their readings, and its flows; the Blocks view the
+"""The diagrams after modelling drafted a materialization's chain and the owner accepted it (SPEC §12e, *The chain from a
+materialization*): the Dynamics view draws its stocks measured, with their readings, and its flows; the Blocks view the
 goals' loops, nothing acting on them; the Process view the states. CHAIN_SHOTS=DIR keeps a screenshot of each."""
 
 from __future__ import annotations

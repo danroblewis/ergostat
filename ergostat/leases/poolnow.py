@@ -40,7 +40,7 @@ def read_at(p, spec, b, at: float) -> float | None:
 
 def counter(spec, b):
     """The sensor an exact pool (``exact: true``) counts again: its stock's first sensor that counts items in a state
-    (``projection:``, no ``entering:``/``leaving:``, a count); None when it has none."""
+    (``materialization:``, no ``entering:``/``leaving:``, a count); None when it has none."""
     st = spec.stocks.get(b.pool_now.name) if b.pool_now and b.pool_now.kind == "stock" else None
     for s in (st.sensors.values() if st else ()):
         q = s.items

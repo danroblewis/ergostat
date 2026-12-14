@@ -7,8 +7,8 @@ intended outcomes").
 Each preview says how it was got, in words, since two kinds are not alike:
 
 - **exact** (the record, worked out again): a goal's setpoint tried on its own readings over the window (``goal_past``:
-  how often and how long it would have been off, beside how often it was); a projection's field given a type, its
-  objects folded again from their events into a scratch copy of the projection (``refold``: the events the new type
+  how often and how long it would have been off, beside how often it was); a materialization's field given a type, its
+  objects folded again from their events into a scratch copy of the materialization (``refold``: the events the new type
   would refuse, the objects that would come out different, the values that do not fit). Nothing is estimated: the
   record is the record.
 - **simulated** (the model, run ahead): a goal's setpoint, a parameter, a declared law's parameter, the loops running
@@ -95,10 +95,10 @@ def goal_past(p, spec, name: str, setpoint, window: float = WINDOW, now: float |
             "would": {"setpoint": str(setpoint), "off": b_off, "seconds": b_s}, "said": said}
 
 
-# ---- exact: a projection's field typed, its objects folded again
+# ---- exact: a materialization's field typed, its objects folded again
 
 def _typed_kind(kind, field_name: str, type_text: str):
-    """A scratch copy of projection ``kind`` with ``field_name`` declared of ``type_text`` (its fold and the rest kept)."""
+    """A scratch copy of materialization ``kind`` with ``field_name`` declared of ``type_text`` (its fold and the rest kept)."""
     from ..spec import fields as fl
     k = copy.copy(kind)
     declared = dict(getattr(kind, "declared", None) or {})
@@ -110,21 +110,21 @@ def _typed_kind(kind, field_name: str, type_text: str):
     return k
 
 
-def refold(p, spec, projection: str, field_name: str, type_text: str, window: float = WINDOW,
+def refold(p, spec, materialization: str, field_name: str, type_text: str, window: float = WINDOW,
            now: float | None = None, most: int = REFOLD_MOST) -> dict:
-    """Projection ``projection``'s objects changed in the last ``window`` (the newest ``most``), each folded again from
+    """Materialization ``materialization``'s objects changed in the last ``window`` (the newest ``most``), each folded again from
     its events as written and with ``field_name`` of ``type_text``, both into scratch copies (the record and the item
     index are not touched): the events the type would refuse (a value not of it refuses its whole event), the objects
     that would come out different, and the values of the field that do not fit, a few of them shown."""
     from ..spec import fields as fl
     from ..spec import items as its
-    kind = spec.items.get(projection)
+    kind = spec.items.get(materialization)
     if kind is None:
-        raise ValueError(f"no projection {projection}")
+        raise ValueError(f"no materialization {materialization}")
     t = fl.parse_type(type_text)
     new = _typed_kind(kind, field_name, type_text)
     until = now or time.time()
-    _, latest = its.in_states_page(p.events, spec, projection, n=most)       # the newest first
+    _, latest = its.in_states_page(p.events, spec, materialization, n=most)       # the newest first
     ids = [i.id for i in latest if i.last >= until - window]
     folded = refused = differ = misfit = 0
     shown: list[str] = []
@@ -150,12 +150,12 @@ def refold(p, spec, projection: str, field_name: str, type_text: str, window: fl
         if a.fields != b.fields or a.state != b.state:
             differ += 1
     kept = folded - differ
-    said = (f"{projection}.{field_name} as {t}: of its {folded} object{'s' * (folded != 1)} changed in the last "
+    said = (f"{materialization}.{field_name} as {t}: of its {folded} object{'s' * (folded != 1)} changed in the last "
             f"{dur(window)}, folded again from their events, {kept} come out the same and {differ} differ; "
             f"{refused} event{'s' * (refused != 1)} would be refused (a value not of the type refuses its event)"
             + (f"; {misfit} hold a value that is not {t} today ({', '.join(shown)})" if misfit else
                f"; every value it holds today is {t}" if folded else ""))
-    return {"how": EXACT, "projection": projection, "field": field_name, "type": str(t), "objects": folded,
+    return {"how": EXACT, "materialization": materialization, "field": field_name, "type": str(t), "objects": folded,
             "same": kept, "differ": differ, "refused": refused, "misfit": misfit, "examples": shown,
             "why_refused": reasons, "said": said}
 

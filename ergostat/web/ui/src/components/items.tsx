@@ -1,30 +1,30 @@
 import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ago, clock, dur, fmt, nowS, stamp, timeField } from "../lib/format";
-import { itemHref, projectionHref } from "../lib/hrefs";
+import { itemHref, materializationHref } from "../lib/hrefs";
 import { StateGraph } from "./StateGraph";
 import { Markdown } from "./Markdown";
 import { Table } from "./Table";
 
-/* Items, the same on every page (kinds.js, pages.js pageItems): a projection's graph of states, a field's value, and a table of
-   items (a projection's bar is a document of its readings: the projection-summary kind, deleted).
-   A projection's flow chart is charts/FlowChart; an item's events, events.tsx. */
+/* Items, the same on every page (kinds.js, pages.js pageItems): a materialization's graph of states, a field's value, and a table of
+   items (a materialization's bar is a document of its readings: the materialization-summary kind, deleted).
+   A materialization's flow chart is charts/FlowChart; an item's events, events.tsx. */
 
-/** The states a list leaves out unless shown: a projection's finished and dead, none for one that lives on. */
+/** The states a list leaves out unless shown: a materialization's finished and dead, none for one that lives on. */
 export const hiddenStates = (k: any): string[] => (!k || k.lives_on ? [] : [...(k.finished || []), ...(k.dead ? ["dead"] : [])]);
 
-/** A projection's graph of states, the projection-states panel's body (StateGraph: each state's count now, the moves
+/** A materialization's graph of states, the materialization-states panel's body (StateGraph: each state's count now, the moves
     made between them, its ends boxed double); one without states, its total alone. */
-export function ProjectionGraph({ k, state, onState, counts = true, reached = false }: {
+export function MaterializationGraph({ k, state, onState, counts = true, reached = false }: {
   k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean;
 }) {
   const total = Object.values<number>(k.counts || {}).reduce((a, b) => a + b, 0);
   return (
-    <div className="projection-states" data-projection={k.name}
+    <div className="materialization-states" data-materialization={k.name}
       title={k.lives_on ? "it lives on: no state finishes it" : k.finished?.length ? `finishes: ${k.finished.join(", ")}` : undefined}>
       {k.states?.length ? <StateGraph k={k} state={state} onState={onState} counts={counts} reached={reached} /> : (
         <div className="states">
-          <Link to={projectionHref(k.name)} className={`stbox${total ? " some" : ""}`}
+          <Link to={materializationHref(k.name)} className={`stbox${total ? " some" : ""}`}
             onClick={(ev) => { if (onState) { ev.preventDefault(); onState(null); } }}>
             {counts && <span className="n">{String(total)}</span>}items
           </Link>
@@ -69,7 +69,7 @@ const isNum = (its: any[], f: string) =>
   its.some((i) => typeof i.fields?.[f] === "number") && its.every((i) => i.fields?.[f] == null || typeof i.fields[f] === "number");
 
 /** Whether a field only says again what the item column says: its key, the item's id (or its name, or the id's last
- *  part after its projection's prefix) in every item that has it. */
+ *  part after its materialization's prefix) in every item that has it. */
 export const repeatsId = (items: any[], f: string): boolean => {
   const has = items.filter((i) => i.fields?.[f] != null && i.fields[f] !== "");
   return has.length > 0 && has.every((i) => {

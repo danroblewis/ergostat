@@ -55,9 +55,9 @@ def test_every_family_maps_to_a_component(form):
      "{panel: bars, title: T, query: [{id: a, sql: \"select state, count(*) as n from item_list group by 1\"}], draw: {sort: value-desc}}"),
     ("stat", {}, None, "{panel: stat, title: T, query: [{id: a, promql: \"sum(up)\"}]}"),
     ("table", {}, None, "{panel: table, title: T, query: [{id: a, promql: \"sum(up)\"}]}"),
-    ("scatter", {"trend": "linear"}, [{"id": "a", "source": "items", "projection": "ticket", "field": "cost",
+    ("scatter", {"trend": "linear"}, [{"id": "a", "source": "items", "materialization": "ticket", "field": "cost",
                                        "x": {"type": "field", "field": "age"}}],
-     "{panel: xy, title: T, query: [{id: a, source: items, projection: ticket, field: cost, x: {type: field, field: age}}], "
+     "{panel: xy, title: T, query: [{id: a, source: items, materialization: ticket, field: cost, x: {type: field, field: age}}], "
      "draw: {form: scatter, trend: linear}}"),
     ("phase", {}, None, "draw: {form: phase}"),
     ("histogram", {"normalize": "percent"}, None, "{panel: distribution, title: T, query: [{id: a, promql: \"sum(up)\"}], draw: {form: histogram, normalize: percent}}"),
@@ -82,7 +82,7 @@ def test_a_query_panel_is_a_model_error_that_writes_its_component(tmp_path, form
 
 
 def test_a_line_over_a_number_is_an_xy_line_and_its_unit_and_label_are_kept():
-    x = old("line", {"style": "smooth", "width": 2}, [{"id": "a", "source": "items", "projection": "t", "field": "cost",
+    x = old("line", {"style": "smooth", "width": 2}, [{"id": "a", "source": "items", "materialization": "t", "field": "cost",
                                                         "x": {"type": "field", "field": "age"}, "label": "cost"}])
     got = as_component(x)
     assert got["panel"] == "xy" and got["draw"]["form"] == "line" and got["query"][0]["name"] == "cost"
@@ -93,22 +93,22 @@ def test_a_line_over_a_number_is_an_xy_line_and_its_unit_and_label_are_kept():
 
 
 def test_a_sql_querys_page_words_are_its_own_and_flow_quotes_what_it_must():
-    x = old("table", {}, [{"id": "a", "source": "sql", "text": "select :projection", "params": {"projection": "$projection"}}])
-    assert as_component(x)["query"] == [{"id": "a", "sql": "select :projection"}]
+    x = old("table", {}, [{"id": "a", "source": "sql", "text": "select :materialization", "params": {"materialization": "$materialization"}}])
+    assert as_component(x)["query"] == [{"id": "a", "sql": "select :materialization"}]
     assert flow({"a": "x y", "b": "true", "c": 1.5, "d": [True]}) == '{a: "x y", b: "true", c: 1.5, d: [true]}'
 
 
 # ---- a component's query: a generator's, as written
 
 def test_a_component_takes_a_generator_query_and_its_x_by_id(tmp_path):
-    assert generator({"source": "items", "projection": "ticket"}) and not generator({"sql": "select 1"})
-    assert not generator({"source": "events", "text": "type == 'x'"}) and not generator({"preset": "projection-events"})
-    flat = expand([{"id": "a", "source": "items", "projection": "ticket", "field": "cost", "name": "cost", "hidden": True}])
-    assert flat == [{"source": "items", "projection": "ticket", "field": "cost", "id": "a"}]
-    assert board(tmp_path, "    panels:\n      - {panel: xy, query: [{id: a, source: moves, projection: ticket, measure: "
-                           "entries}, {id: b, source: moves, projection: ticket, measure: exits, x: {type: query, query: a}}], "
+    assert generator({"source": "items", "materialization": "ticket"}) and not generator({"sql": "select 1"})
+    assert not generator({"source": "events", "text": "type == 'x'"}) and not generator({"preset": "materialization-events"})
+    flat = expand([{"id": "a", "source": "items", "materialization": "ticket", "field": "cost", "name": "cost", "hidden": True}])
+    assert flat == [{"source": "items", "materialization": "ticket", "field": "cost", "id": "a"}]
+    assert board(tmp_path, "    panels:\n      - {panel: xy, query: [{id: a, source: moves, materialization: ticket, measure: "
+                           "entries}, {id: b, source: moves, materialization: ticket, measure: exits, x: {type: query, query: a}}], "
                            "draw: {form: scatter}}\n") == []
-    got = board(tmp_path, "    panels:\n      - {panel: xy, query: [{id: a, source: moves, projection: nowhere, measure: entries}]}\n")
+    got = board(tmp_path, "    panels:\n      - {panel: xy, query: [{id: a, source: moves, materialization: nowhere, measure: entries}]}\n")
     assert got and "nowhere" in got[0], got
 
 
@@ -128,8 +128,8 @@ def test_a_components_options_are_checked(tmp_path):
 # ---- what was a query panel elsewhere
 
 def test_the_two_presets_that_were_charts_are_time_charts():
-    for name, draw in (("projection-events", {"style": "bars", "stack": "stacked", "legend": "below"}),
-                       ("projection-arrivals", {"style": "bars", "legend": "below"})):
+    for name, draw in (("materialization-events", {"style": "bars", "stack": "stacked", "legend": "below"}),
+                       ("materialization-arrivals", {"style": "bars", "legend": "below"})):
         assert presets()[name]["panel"] == "time-chart" and presets()[name]["draw"] == draw
         assert "form" not in presets()[name]
 

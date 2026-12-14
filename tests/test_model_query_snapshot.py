@@ -92,7 +92,7 @@ def test_a_goal_met_or_unmeasured_has_no_steps_so_a_quiet_panel_is_not_drawn(chi
     for step in ("steps", "funnel"):
         got = ask(chirp, f"all | goal pending-short | {step} | as table")
         assert got["rows"] == [] and got["columns"]
-    got = ask(chirp, "all | projection task | steps | as table")      # (no goal among them: none, said, 5.4 item 3)
+    got = ask(chirp, "all | materialization task | steps | as table")      # (no goal among them: none, said, 5.4 item 3)
     assert got["rows"] == [] and any("no goal" in n for n in got.get("notes") or [])
 
 
@@ -213,6 +213,6 @@ def test_an_items_why_and_its_estimate(chirp):
     assert [x["text"] for x in row["evidence"]] == [x["says"] for x in w.get("evidence") or []][:6]   # (link pairs)
     assert classes(got)["waiting"] == classes(got)["expected done"] == "computed"
     quiet = ask(chirp, "all | item $item | items | show waiting | where waiting | as table", {"item": "ergostat.goal/x"})
-    assert quiet["rows"] == []                       # (ergostat's own bookkeeping, or no projection: no row)
-    gone = ask(chirp, "all | projection task | items | where id = 'task/9' | show waiting | as table")
+    assert quiet["rows"] == []                       # (ergostat's own bookkeeping, or no materialization: no row)
+    gone = ask(chirp, "all | materialization task | items | where id = 'task/9' | show waiting | as table")
     assert gone["rows"] == []

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 import { useWidth } from "../hooks/useWidth";
 import { apiPost } from "../lib/api";
 import { ago, clock, clockSec, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
-import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
+import { agentHref, goalHref, itemHref, materializationHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { scaleCount, sparkScaleOf, sharedScales, type SparkScale } from "../lib/sparkScale";
 import { fill, sayFirst, sayFirstParts } from "../lib/says";
@@ -42,12 +42,12 @@ const parsed = (v: unknown): any => {
 // ---- C1's cell formats
 
 /** An address a link pair names (lib/format linkPair): an item's (/item/ID, as ergostat's own answers write it) at its
- *  projection's address; another of the page's as written; a web address as it is. */
+ *  materialization's address; another of the page's as written; a web address as it is. */
 export const pairHref = (to: string): string => {
   const [path, q = ""] = to.split("?");
   const rest = (head: string) => { const t = path.slice(head.length); try { return decodeURIComponent(t); } catch { return t; } };
-  if (path.startsWith("/item/")) return itemHref(rest("/item/"), undefined, new URLSearchParams(q).get("projection"));
-  if (path.startsWith("/projections/")) return projectionHref(rest("/projections/"));
+  if (path.startsWith("/item/")) return itemHref(rest("/item/"), undefined, new URLSearchParams(q).get("materialization"));
+  if (path.startsWith("/materializations/")) return materializationHref(rest("/materializations/"));
   if (path.startsWith("/goals/")) return goalHref(rest("/goals/"));
   if (path.startsWith("/agents/")) return agentHref(rest("/agents/"));
   if (path === "/query" || path === "/diagrams" || path === "/inbox") return scopeHref("", path.slice(1), q);
@@ -378,7 +378,7 @@ function CellBar({ v, most, unit }: { v: number | null; most: number; unit?: str
 function linkTo(to: string | undefined, v: string): string | null {
   if (!v) return null;
   if (to === "item") return itemHref(v);
-  if (to === "projection") return projectionHref(v);
+  if (to === "materialization") return materializationHref(v);
   if (to === "agent") return agentHref(v);
   if (to === "goal") return goalHref(v);
   if (to === "path") return v.startsWith("/") ? v : null;          // (an address ergostat wrote: a step's, a finding's)
@@ -386,12 +386,12 @@ function linkTo(to: string | undefined, v: string): string | null {
   return null;
 }
 
-/** The page a row is of (B1): its `kind` (item, projection, agent, goal; none: item) and its `id`. */
+/** The page a row is of (B1): its `kind` (item, materialization, agent, goal; none: item) and its `id`. */
 export function rowHref(r: Row): string | null {
   const id = r.id ?? Object.values(r)[0];
   if (id == null || id === "") return null;
   const k = String(r.kind || "item");
-  return k === "projection" ? projectionHref(String(id)) : k === "agent" ? agentHref(String(id))
+  return k === "materialization" ? materializationHref(String(id)) : k === "agent" ? agentHref(String(id))
     : k === "goal" ? goalHref(String(id)) : itemHref(String(id));
 }
 
@@ -1733,7 +1733,7 @@ export function TimeChartView(given: ChartProps) {
 // ---- C6 Graph (S5)
 
 /** A graph as C6 reads it, whatever answered it: S5's columnar nodes and edges (a model query's `as graph`: a
- *  projection's states and moves, or the model's parts), or two SQL tables, `nodes` (id, label, its measures) and
+ *  materialization's states and moves, or the model's parts), or two SQL tables, `nodes` (id, label, its measures) and
  *  `edges` (source and target, or from and to; n or count). */
 export interface GraphData {
   ids: string[]; labels: string[]; kinds: (string | null)[];
@@ -1744,7 +1744,7 @@ export interface GraphData {
   /** the nodes' groups (S5 `group`: a model graph's systems) */
   groups?: (string | null)[];
   edges: { from: string; to: string; n: number; fields: Record<string, number | string | null> }[];
-  units: Record<string, string>; projection?: string; graphKind?: string;
+  units: Record<string, string>; materialization?: string; graphKind?: string;
   /** what the answer says under the drawing (S5 `said`) */
   said?: string[];
 }
@@ -1758,7 +1758,7 @@ export function graphOf(results: Result[]): GraphData | null {
     for (const f of [...(n.fields || []), ...(e.fields || [])]) if (f.unit) units[f.name] = f.unit;
     return {
       ids: n.id.map(String), labels: (n.label || n.id).map(String), kinds: n.type || n.id.map(() => null),
-      field: (name) => fields.get(name) ?? null, units, projection: s5.projection, graphKind: s5.kind,
+      field: (name) => fields.get(name) ?? null, units, materialization: s5.materialization, graphKind: s5.kind,
       fieldNames: [...fields.keys()], groups: n.group, said: Array.isArray(s5.said) ? s5.said.map(String) : undefined,
       edges: (e.id || []).map((_: string, i: number) => ({
         from: String(e.source[i]), to: String(e.target[i]), n: Number(e.n?.[i] ?? 1),
@@ -1784,7 +1784,7 @@ export function graphOf(results: Result[]): GraphData | null {
 const partHref = (id: string): string | null => {
   const [kind, ...rest] = id.split(".");
   const name = rest.join(".");
-  return !name ? null : kind === "block" ? agentHref(name) : kind === "goal" ? goalHref(name) : kind === "projection" ? projectionHref(name) : null;
+  return !name ? null : kind === "block" ? agentHref(name) : kind === "goal" ? goalHref(name) : kind === "materialization" ? materializationHref(name) : null;
 };
 
 /** A line of words over a node's or an edge's fields: a template, or a list of them (the first that can be said). */
@@ -1805,10 +1805,10 @@ const linesOf = (lines: Words[] | undefined, row: Record<string, unknown>): stri
 /** A field's value read as "drawn dashed": true, 1, or the word inferred (invariant 11: inferred, not declared). */
 const dashedOf = (v: unknown) => v === true || v === 1 || v === "true" || v === "inferred";
 
-/** An address ergostat wrote for a projection's list (/items/NAME?...): the list's own, in its scope. */
+/** An address ergostat wrote for a materialization's list (/items/NAME?...): the list's own, in its scope. */
 const listHref = (to: string): string => {
   const m = /^\/items\/([^/?]+)(?:\?(.*))?$/.exec(to);
-  return m ? projectionHref(decodeURIComponent(m[1]), m[2] || "") : to;
+  return m ? materializationHref(decodeURIComponent(m[1]), m[2] || "") : to;
 };
 
 /** C6: a graph laid out in layers (StateGraph's drawing: left to right in the order things pass, a move back under
@@ -1831,7 +1831,7 @@ export function GraphView({ g, o, picked, pick, says }: {
     ...g.ids.flatMap((id, i) => (arrivals && Number(arrivals[i]) > 0 ? [{ from: null, to: id, n: Number(arrivals[i]) }] : [])),
     ...g.edges.map((e, i) => ({ from: e.from, to: e.to, n: e.n, i })),
   ];
-  const k = { name: g.projection, states: g.ids, counts, moves, finished: g.ids.filter((_, i) => finished && Number(finished[i]) > 0) };
+  const k = { name: g.materialization, states: g.ids, counts, moves, finished: g.ids.filter((_, i) => finished && Number(finished[i]) > 0) };
   const edgeField = o.edge?.label && o.edge.label !== "n" ? o.edge.label : null;
   const unit = edgeField ? g.units[edgeField] : "";
   const edgeLabel = edgeField ? (from: string, to: string) => {
@@ -1845,7 +1845,7 @@ export function GraphView({ g, o, picked, pick, says }: {
     const v = g.field("link")?.[at.get(id) ?? -1];
     return typeof v === "string" && v.startsWith("/") ? listHref(v) : null;
   };
-  const href = (id: string) => (g.projection ? projectionHref(g.projection, `state=${encodeURIComponent(id)}`) : partHref(id) ?? linkOf(id));
+  const href = (id: string) => (g.materialization ? materializationHref(g.materialization, `state=${encodeURIComponent(id)}`) : partHref(id) ?? linkOf(id));
   const groupOf = o.group ? (id: string) => {
     const i = at.get(id) ?? -1;
     const v = o.group === "group" ? g.groups?.[i] : g.field(o.group!)?.[i];

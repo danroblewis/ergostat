@@ -371,7 +371,7 @@ counted`, the two flows, and its level. On items moving a → h → b with h cou
 it finds h, its movement exact (within 0.5 item of the truth's) and its start within 3; b's leavers against a's
 arrivals make none. On the synthetic a → H → b with its four flows counted, the running difference correlates with H
 at r = 1.000 (its start offset by H's first level). Inside the item world itself, a state no stock counts is already
-`check`'s (`projection-not-chained`), so this is for what the record counts on both sides and holds nowhere.
+`check`'s (`materialization-not-chained`), so this is for what the record counts on both sides and holds nowhere.
 
 **Not given to the search.** kalman_lna's declared `input` side takes whichever input prices best, and cannot be
 told which series is its own: given a stock's counted inflow and outflow (equal on average), it fixed the inflow at

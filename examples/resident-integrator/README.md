@@ -8,7 +8,7 @@ owner can talk to it.
 
 ## The model
 
-- **Changes** (projection `change`): requested, building, ready (suite passed), failed (suite failed), then merged,
+- **Changes** (materialization `change`): requested, building, ready (suite passed), failed (suite failed), then merged,
   sent back or rejected. A synthetic stream (`feed`, a program every 3 s, from `sim/scenario.json`) says what
   requesters ask for, what builders push and what suites find.
 - **Stocks and flows**: requested → building → ready → merged (and rejected), building → failed → sent back.

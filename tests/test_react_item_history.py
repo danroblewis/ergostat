@@ -20,7 +20,7 @@ pytest.importorskip("playwright.sync_api")
 def request_page(tmp_path):
     from ergostat.numbers import requests as rq
     from ergostat.numbers import unexplained as ux
-    p = project_with_items(tmp_path / EXAMPLE)                 # (under use: modelling: the built-in projections)
+    p = project_with_items(tmp_path / EXAMPLE)                 # (under use: modelling: the built-in materializations)
     p.events.add("deploy.finished", source="deployer", data={"service": "s1"})
     ux.sync(p)
     (g,) = [g for g in ux.groups(p) if g["type"] == "deploy.finished"]
@@ -47,7 +47,7 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
     hist = pg.locator(".panel-kind-log .history-entry")
     hist.first.wait_for(timeout=WAIT)
     assert pg.locator(".panel-kind-log .history-move[data-to=open]").count() >= 1
-    assert pg.locator(".panel-kind-log .history-kind").first.inner_text() == "raised"   # (less its projection's name)
+    assert pg.locator(".panel-kind-log .history-kind").first.inner_text() == "raised"   # (less its materialization's name)
 
     # its bookkeeping folded apart; a nested map as rows, never JSON (its fields: under "More about it", Story 4)
     pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()

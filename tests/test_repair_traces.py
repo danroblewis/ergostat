@@ -16,7 +16,7 @@ from ergostat.store import Project
 
 MODEL = """\
 name: traces-demo
-projections:
+materializations:
   issue:
     query: key.startswith('issue/')
     fields:
@@ -31,9 +31,9 @@ projections:
         when: true
         '...': data
 stocks:
-  open-issues: {unit: issues, cumulative: true, sensor: {projection: issue, state: open, every: 1h}}
+  open-issues: {unit: issues, cumulative: true, sensor: {materialization: issue, state: open, every: 1h}}
 flows:
-  issues-found: {to: open-issues, sensor: {projection: issue, entering: open, over: 10m}}
+  issues-found: {to: open-issues, sensor: {materialization: issue, entering: open, over: 10m}}
 blocks:
   collector:
     type: program

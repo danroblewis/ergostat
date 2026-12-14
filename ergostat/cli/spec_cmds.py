@@ -59,7 +59,7 @@ def per_object(path: Path, spec, problems: list) -> list:
 
 def metric_clashes(path: Path, spec) -> list:
     """``metric-clash``: a free series a sensor wrote (its metric samples, SPEC §6) under a name the model's own metrics
-    take now (a part, a projection's), when there is a record and its metrics store answers."""
+    take now (a part, a materialization's), when there is a record and its metrics store answers."""
     from .. import model as mdl
     from ..store import Project, state_dir
     try:
@@ -116,7 +116,7 @@ IDS_READ = 5000      # the newest events ``ids_not_ids`` reads (its cost bounded
 
 
 def ids_not_ids(path: Path, spec, n: int = IDS_READ) -> list:
-    """A finding for each projection's key field and relation field that the newest ``n`` events give a value no id
+    """A finding for each materialization's key field and relation field that the newest ``n`` events give a value no id
     is (a float, a boolean: a whole number is taken as its decimal text), which the fold refuses, with what to write
     (``str(...)``). Loose: a record not read says nothing."""
     from ..spec.changes import id_text
@@ -165,17 +165,17 @@ def ids_not_ids(path: Path, spec, n: int = IDS_READ) -> list:
                 continue
         for f, (c, x, text) in seen.items():
             what = "a key field" if f in (k.key or []) else "a relation's field"
-            out.append(Problem("finding", f"projection {k.name}: {f} ({what}): {c} of the newest {len(evs)} events give "
+            out.append(Problem("finding", f"materialization {k.name}: {f} ({what}): {c} of the newest {len(evs)} events give "
                                f"it {json.dumps(x, default=str)[:40]}, which no id is (an id is text, or a whole number "
                                f"taken as its text), so the fold refuses them: write {f}: "
                                f"{text if str(text).startswith('str(') else f'str({text})'}",
-                               getattr(k, "where", None), "ids-not-text", f"projection.{k.name}"))
+                               getattr(k, "where", None), "ids-not-text", f"materialization.{k.name}"))
     return out
 
 
 def item_pages_gone(path: Path, spec) -> list:
-    """A warning for each item's own page (a declared projection's ``dashboards: items:``) whose item the record does
-    not hold (items come and go: never an error). Loose: a record not read, or a projection the item index does not
+    """A warning for each item's own page (a declared materialization's ``dashboards: items:``) whose item the record does
+    not hold (items come and go: never an error). Loose: a record not read, or a materialization the item index does not
     keep, says nothing. (An agent's or a goal's is said as the model compiles: spec/dashboards.py ``_items``.)"""
     from ..spec import items as its
     from ..spec.load import Problem
@@ -200,7 +200,7 @@ def item_pages_gone(path: Path, spec) -> list:
                     continue
                 pre = "" if getattr(k, "open", False) else (_prefix(k.id) or "")
                 have = {i.id for i in ix.items(name, ids=[pre + key for key in ds], moves=False)}
-                out += [Problem("finding", f"projection {name}.dashboards.items.{key}: the record holds no {name} "
+                out += [Problem("finding", f"materialization {name}.dashboards.items.{key}: the record holds no {name} "
                                 f"{key} now: this page is drawn for nobody (take it out, or keep it for when it is back)",
                                 d.where, "item-page-gone", f"dashboard.{name}.items.{key}")
                         for key, d in ds.items() if pre + key not in have]
@@ -216,7 +216,7 @@ PAGES_LEFT = ("pages: ask drafts a page only when you ask; pages: auto (or all) 
 
 
 def modelling2(spec) -> bool:
-    """Whether the model uses modelling2 (SPEC §12e2), whose judge writes inferred projections and nothing else."""
+    """Whether the model uses modelling2 (SPEC §12e2), whose judge writes inferred materializations and nothing else."""
     return any(isinstance(u, dict) and u.get("template") in __import__("ergostat.library.uses", fromlist=["x"]).MODELLINGS[1:] for u in (getattr(spec, "uses", None) or {}).values())
 
 
@@ -233,7 +233,7 @@ def accept_line(spec) -> str | None:
               "owner" if set(vals.values()) <= {"owner"} else
               "auto" if all(v == ("owner" if k in NAMED_ONLY else "auto") for k, v in vals.items()) else "by kind")
     if modelling2(spec):
-        return (f"yours is accept: {theirs} (modelling2: the projections it infers, each written when the judge passes "
+        return (f"yours is accept: {theirs} (modelling2: the materializations it infers, each written when the judge passes "
                 f"it{'' if theirs in ('all', 'auto') else ', once you accept it in the Inbox'}; accept: all writes them "
                 f"at once).")
     pages = "auto" if "page-designer" in spec.blocks else "ask" if "page-rule" in spec.blocks else "off"
@@ -277,7 +277,7 @@ def discovery_line(spec) -> str | None:
     return (f"structure discovery: on: the structure finder searches {each}at most {words.get('most', '?')} of the "
             f"model's stocks and {words.get('free', '?')} free series a search over the last {words.get('points', '?')} "
             f"steps, after "
-            f"{after} new readings a stock and at most every {every}; what it finds is inferred (the projection "
+            f"{after} new readings a stock and at most every {every}; what it finds is inferred (the materialization "
             f"ergostat.discovery), a hint for the improver, never written but through a judged change.")
 
 
@@ -443,7 +443,7 @@ def check_yaml(args, path: Path) -> int:
                                                                                      if len(ps) > 8 else "")
             print(f"{c(code, 'dim')}  {len(ps)}: {names}" if len(ps) > 1 else f"{c(code, 'dim')}  {said(ps[0])}")
     coh = coherence_of(args, spec, [p for p in findings if p.level != "note"])
-    if coh is not None and coh["projections"]:
+    if coh is not None and coh["materializations"]:
         from ..coherence import lines
         print(c("\nCoherence: the Process, Dynamics and Blocks views held against each other, over the record", "dim"))
         for style, line in lines(coh):

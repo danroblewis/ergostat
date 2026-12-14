@@ -1,17 +1,17 @@
-"""Which of a projection's states are finished (SPEC §5a, *Items*): one rule for the Items listing, the relations
+"""Which of a materialization's states are finished (SPEC §5a, *Items*): one rule for the Items listing, the relations
 (``precedence.py``), the estimates (``numbers/etamodel.py``), the state counts over time (``series.py``) and, with
 ``dead`` (``ends_of``), the process map's end (``process.py``). Message routing keeps its own on purpose
 (``messages/route.py`` ``route_done_states``).
 
-- **Declared**: the states ``messages: {done:}`` names for the projection, else those its own ``finished:`` names.
+- **Declared**: the states ``messages: {done:}`` names for the materialization, else those its own ``finished:`` names.
 - **Inferred** (nothing declared): the states after the first that no item has left yet (``left``), except one the
   model itself says items move out of (``moved_on``): a ``moves-from:`` naming it, a flow's sensor counting moves
   ``from:`` it, or a stock whose sensor counts it and that a flow drains. A sendback state no item has left yet (a
   claim rejected, back to be done again) is waiting, not done.
 - Either way never a state an item waits in to be taken (the first, or one a block takes from), ``leased``, ``dead``
   or a state declared paused (``messages: {paused:}``): paused is its own list.
-- **Lives on**: a projection with one state, or with nothing declared and nothing inferable, has no finished state (a pool
-  is held, never done). ``dead`` says whether a dead letter ends its items (the projection is taken, so it has ``dead``).
+- **Lives on**: a materialization with one state, or with nothing declared and nothing inferable, has no finished state (a pool
+  is held, never done). ``dead`` says whether a dead letter ends its items (the materialization is taken, so it has ``dead``).
 
 The older rule (``itemindex.done_states``, the last state when every one has been left) stays for ``spec/about.py``
 and the index's own unfinished count."""
@@ -66,7 +66,7 @@ def declared_next(spec, kind: str | None, state: str) -> list[str]:
 
 
 def moved_on(spec, kind: str | None) -> set[str]:
-    """The states of projection ``kind`` the model says its items move out of, whatever the record has seen yet: those a
+    """The states of materialization ``kind`` the model says its items move out of, whatever the record has seen yet: those a
     ``moves-from:`` names, a flow's sensor's ``from:`` (entering S from it), and those a stock's sensor counts when a
     flow drains that stock."""
     k = (getattr(spec, "items", None) or {}).get(kind or "")
@@ -90,7 +90,7 @@ def moved_on(spec, kind: str | None) -> set[str]:
 
 
 def finish_of(spec, kind: str | None, left: set[str]) -> dict:
-    """``{finished, paused, dead, from: declared|inferred|none, lives_on, queue}`` for the projection named ``kind``."""
+    """``{finished, paused, dead, from: declared|inferred|none, lives_on, queue}`` for the materialization named ``kind``."""
     k = (getattr(spec, "items", None) or {}).get(kind or "")
     states = list(k.states) if k is not None else []
     msgs = getattr(spec, "messages", None)
@@ -112,7 +112,7 @@ def finish_of(spec, kind: str | None, left: set[str]) -> dict:
 
 
 def ends_of(spec, kind: str | None, left: set[str]) -> list[str]:
-    """Where an item's life ends: the projection's finished states and, a taken projection, ``dead``; none when it lives on. The
+    """Where an item's life ends: the materialization's finished states and, a taken materialization, ``dead``; none when it lives on. The
     states the Items list hides, and the process map's end."""
     f = finish_of(spec, kind, left)
     return [] if f["lives_on"] else [*f["finished"], *([DEAD] if f["dead"] else [])]

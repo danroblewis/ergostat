@@ -24,7 +24,7 @@ acting on that chain. If your drawing has many separate stocks each draining to 
 loops that share nothing, the model is the wrong shape (section 4).
 
 Items are how individual pieces of work are tracked: each ticket, request or pull request is an
-**item**, a fold of the events about one id. A projection's `state` field (`values: [...]`) lists its **states**
+**item**, a fold of the events about one id. A materialization's `state` field (`values: [...]`) lists its **states**
 in order. The stocks
 count items in each state; the flows count items moving between states. That is the bridge between
 "a ticket moves through my process" and the diagrams.
@@ -37,7 +37,7 @@ Work through these steps in order. Ask the person only what you cannot infer.
    *researching*, then *awaiting-approval*, then *rolling-out*, then *done*." Add the side exits
    (*rejected*, *abandoned*). This list is the backbone of everything else.
 2. **One stock per state where work waits or is worked on** (not the final states). Each is measured
-   by counting items in that state: `sensor: {projection: PROJECTION, state: STATE}`.
+   by counting items in that state: `sensor: {materialization: MATERIALIZATION, state: STATE}`.
 3. **One flow per move between states, chained from stock to stock.** A move from *researching* to
    *awaiting-approval* is a flow `from: researching-stock`, `to: awaiting-stock`, measured as items
    entering the later state. Arrivals come **in** from outside to the first stock; completions and
@@ -46,14 +46,14 @@ Work through these steps in order. Ask the person only what you cannot infer.
 4. **A collector that finds the work**: a program block (or sensor) that polls the outside system
    (Jira, GitHub, a queue) and prints one event per new or changed item, e.g.
    `{"event": "request.new", "item": "request/123", "data": {"title": "...", "url": "..."}}`. The
-   projection's kinds of event set its state (`events: {started: {when: "type == 'request.started'", state:
-   "'researching'"}}`). This is the **sensor** of the whole workflow: without it nothing arrives. The projection's
+   materialization's kinds of event set its state (`events: {started: {when: "type == 'request.started'", state:
+   "'researching'"}}`). This is the **sensor** of the whole workflow: without it nothing arrives. The materialization's
    `query:` may be left out: `request` in no system reads `request/*`, and in system `intake`, within `factory`,
    `factory/intake/request/*` (SPEC §5a, *The implied id*); the collector's ids must then start that way. Write
    `query: key.startswith('...')` when the outside system's ids are already fixed.
 
-   **The projection recipe** (SPEC §5a; the workbench answers each step, `POST /api/events/query`, `/api/events/kinds`,
-   `/api/projections/review`):
+   **The materialization recipe** (SPEC §5a; the workbench answers each step, `POST /api/events/query`, `/api/events/kinds`,
+   `/api/materializations/review`):
    1. *Query*: the events it reads, an expression (`data.source == 'aws.ec2'`); refine it until it holds what you
       want and nothing else (each change says what it adds and drops: `compare`).
    2. *Kinds of event*: ask `/api/events/kinds` for the result's shapes; name each kind you keep under `events:`
@@ -67,21 +67,21 @@ Work through these steps in order. Ask the person only what you cannot infer.
       field has no key, a `check` finding). A value reads the object it folds into as `id` and `item` (`item.FIELD`,
       `item.state`): `w: data.grad[id]` gives each object `each(...)` names its own value.
       With no `key:`, an object is the events' own item. Name `time:` when the events carry their own time.
-   4. *Review*: `/api/projections/review` until nothing is unexplained: no remainder (or only what you mean to leave
+   4. *Review*: `/api/materializations/review` until nothing is unexplained: no remainder (or only what you mean to leave
       out), nothing refused, no rare transitions, no splits or merges, every field's distribution plausible; read one
-      object's timeline. Then Save (`/api/projections/save`), which dates what changed.
+      object's timeline. Then Save (`/api/materializations/save`), which dates what changed.
 
    **When the work is related** (a ticket blocked by another, tickets under an epic, a duplicate), declare the
-   relations on the projection and have the collector record them as fields (SPEC §5a, *Relations*; which things get a
-   projection of their own, the other kinds of association and how to check them: section 3p):
+   relations on the materialization and have the collector record them as fields (SPEC §5a, *Relations*; which things get a
+   materialization of their own, the other kinds of association and how to check them: section 3p):
 
    ```yaml
-   projections:
+   materializations:
      ticket:
        query: key.startswith('ticket/')
        relations:
          blocked_by: ticket          # precedence: ready once each one it names is done
-         parent: epic                # cross-projection: the epic it is part of
+         parent: epic                # cross-materialization: the epic it is part of
      epic:
        query: key.startswith('epic/')
 ```
@@ -94,12 +94,12 @@ Work through these steps in order. Ask the person only what you cannot infer.
    {"set": ["epic/PROJ-1"]}}}`. One that sees changes says them: `{"blocked_by": {"add": "ticket/PROJ-9"}}`,
    `{"remove": ...}`. Use the same ids the items have (`ticket/PROJ-9`, not `PROJ-9`), and record the related item
    too, or it shows as "not recorded" and counts as unfinished. Then the step that starts the work can take only
-   what is unblocked, the critical first: `takes: {projection: ticket, at: todo, unblocked: true}`. When a ticket may
-   start once the one it waits on is in review, not done, say so on the relation: `blocked_by: {projection: ticket,
+   what is unblocked, the critical first: `takes: {materialization: ticket, at: todo, unblocked: true}`. When a ticket may
+   start once the one it waits on is in review, not done, say so on the relation: `blocked_by: {materialization: ticket,
    starts_at: [review]}` (name every state from which on; a ticket held under a lease counts by the state it was
    taken from, so never name `leased`; the projected schedule still waits for it to finish). Items grouped in one
-   group each (a ticket's `epic: {projection: epic, group: true}`, folded by `replace`) show each group's progress on the
-   projection's card (`ergostat item --projection ticket --groups epic`); when a finished state is not always done work (closed
+   group each (a ticket's `epic: {materialization: epic, group: true}`, folded by `replace`) show each group's progress on the
+   materialization's card (`ergostat item --materialization ticket --groups epic`); when a finished state is not always done work (closed
    as a duplicate), say which fields make it so: `done_when: {closed: {end: done}}`. Look at the Items
    page's **Graph** (what waits on what, the critical path) and **Timeline** (what happened, and what is projected)
    to check the links came through, or ask from the command line: `ergostat item ID --near [N]` (the items within N
@@ -108,10 +108,10 @@ Work through these steps in order. Ask the person only what you cannot infer.
    with `--json`, the same as `/api/items-query`, visiting at most 2,000 items and saying `capped` past that
    (the Timeline's bars and the list's **done by** are the completion
    estimates: see "When will it be done", below); `examples/roadmap/` is a small model built this way. A parent that moves on
-   when its children do (an epic shipped once every ticket is done) is a rule on its projection, never a block:
+   when its children do (an epic shipped once every ticket is done) is a rule on its materialization, never a block:
    `join: {children: parent, all: done, to: shipped}` (`any:` for the first child to start).
    **To prioritise any queue**, give the items a field that says their order (a `rank`, a `priority`), set by the
-   events that groom them (`{"data": {"priority": 2}}`), and order the block that takes them by it: `takes: {projection:
+   events that groom them (`{"data": {"priority": 2}}`), and order the block that takes them by it: `takes: {materialization:
    ticket, at: todo, unblocked: true, order: [-priority, rank]}` (lowest first; `-FIELD` highest first; the items
    without it after those with it, or first with `missing: first`; the critical first among equals). The completion estimates and the Timeline
    run forward in the same order the block takes them in, so the Timeline is the queue's expected order. `ergostat check`
@@ -127,14 +127,14 @@ Work through these steps in order. Ask the person only what you cannot infer.
    restart takes its kept run up. Off by default too.
    **Counting work a block holds.** A taken item reads `leased` while its run holds it, but its moves keep where it
    was taken: count a step as `entering: scored, from: queued` (never `from: leased`), and a stock of the work not
-   done yet as `{projection: task, state: [queued], leased: true}` (never `state: [queued, leased]`, which counts
+   done yet as `{materialization: task, state: [queued], leased: true}` (never `state: [queued, leased]`, which counts
    items taken from any state). A pool or gate read from a stock acts on its last reading; when a block must take an
    exact number, say `pool: {now: stock.S, most: N, exact: true}` (SPEC §9.5).
    **When an item carries a finding the owner must see** (a diagnosis, a review's conclusion), declare
-   `attention: FIELD` on its projection: the words of that field on the projection's latest item that has them are a warning on
+   `attention: FIELD` on its materialization: the words of that field on the materialization's latest item that has them are a warning on
    the page's attention list (SPEC §5a), so the finding is said where it is seen, not only stored.
    **When a queue's items share something that can be down** (a tracker, a build service), give the stock that
-   checks it a sensor reading 1 while up and 0 while down, and say so on the block: `takes: {projection: ticket, at: todo,
+   checks it a sensor reading 1 while up and 0 while down, and say so on the block: `takes: {materialization: ticket, at: todo,
    faults: {healthy: sensor.tracker-up}}` (or a `goal.` that holds, or a `block.` command). While it is down or
    unread, nothing new is taken and a run that fails spends no attempt, so the outage parks no ticket as a dead
    letter; the hold is the event `ergostat.queue.held`, ended by `ergostat.queue.resumed` (SPEC §9.5, *Faults*).
@@ -149,7 +149,7 @@ Work through these steps in order. Ask the person only what you cannot infer.
    takeable (`files: []` for one touching nothing): an item with no field touches every area. Each area held one at a
    time is work done in series: map only where collisions cost more than the wait. Leave it out unless the person asks for it.
    **When items are knowledge about the system** (a lesson, a runbook entry, a known cause), let them say which parts
-   of the model they bear on: declare `about: FIELD` on the projection and record the names in that field (`{"data":
+   of the model they bear on: declare `about: FIELD` on the materialization and record the names in that field (`{"data":
    {"about": ["goal.inbox-short", "stock.inbox"]}}`; SPEC §5a, *About*). An event that sets the field replaces the
    list, so the collector says the whole list each time (an empty list when the item names none any more). Then
    `ergostat explain goal.x` ends with the open items about it (at most 5, then "and N more"; finished ones are not
@@ -157,7 +157,7 @@ Work through these steps in order. Ask the person only what you cannot infer.
    most 3, then "+N"; none under `--at`). A name that is not a part of the model is the finding `about-missing-part`: fix the name.
    "unknown" in any of these means the item index could not be read, not that there is no knowledge.
 5. **One block per step that does the work**, taking items in its state:
-   `takes: {projection: PROJECTION, at: STATE, to: [NEXT]}`, with `pool:` (how many at once: a number, or
+   `takes: {materialization: MATERIALIZATION, at: STATE, to: [NEXT]}`, with `pool:` (how many at once: a number, or
    `{now: stock.NAME, most: N}` when a controller steps a measured stock to set it) and, for AI work, a
    prompt. A run leases its item, does the step, and prints the event that moves the item on. A step that visits
    every item again and again (an epoch, a pass over a data set) adds `cycle: true` to `takes:`: a run that leaves
@@ -226,7 +226,7 @@ Work through these steps in order. Ask the person only what you cannot infer.
    engine's own, and the engine's watchdog and the outer watcher drawn as external blocks under `no-stalls` and
    `heartbeat-fresh` (`stale`, 180 s), with the owner (a person) under `few-restarts` (`restarts-most`, 3 a day;
    `leases: true` and `pool: NAME` add those loops) (SPEC §2a, *Upkeep*). Add it
-   when the files a model's changing projections leave behind, the record's growth, or the engine's own health, should show
+   when the files a model's changing materializations leave behind, the record's growth, or the engine's own health, should show
    on the diagram; with it, leave `storage: rollup: every` out (`check` says it is unused).
 
    **Regression guarantees: offer them, never add them unasked.** When a model declares `claims: tests` or uses
@@ -240,13 +240,13 @@ Work through these steps in order. Ask the person only what you cannot infer.
    tests that ran passed, not that nothing regressed. `examples/image-squeeze/lab.yaml` uses it.
 10. **Last, reconcile the three views.** Run it (stand-ins are enough), then `ergostat check` again: its
    **Coherence** section (or the MCP `coherence` tool) holds what really happened against the model, and the model
-   against its blocks. Fix the model, or the blocks, until every projection agrees (section 3, *Reconcile the three
+   against its blocks. Fix the model, or the blocks, until every materialization agrees (section 3, *Reconcile the three
    views*).
 
 ### A small example, connected
 
 ```yaml
-projections:
+materializations:
   request:
     query: key.startswith('request/')
     fields:
@@ -284,24 +284,24 @@ projections:
     show: [title, url]
 
 stocks:
-  requests-new: {unit: requests, sensor: {projection: request, state: new, every: 1m}}
-  requests-researching: {unit: requests, sensor: {projection: request, state: researching, every: 1m}}
-  requests-awaiting: {unit: requests, sensor: {projection: request, state: awaiting-approval, every: 1m}}
-  requests-rolling-out: {unit: requests, sensor: {projection: request, state: rolling-out, every: 1m}}
+  requests-new: {unit: requests, sensor: {materialization: request, state: new, every: 1m}}
+  requests-researching: {unit: requests, sensor: {materialization: request, state: researching, every: 1m}}
+  requests-awaiting: {unit: requests, sensor: {materialization: request, state: awaiting-approval, every: 1m}}
+  requests-rolling-out: {unit: requests, sensor: {materialization: request, state: rolling-out, every: 1m}}
 
 auxiliaries:                     # no memory of its own: an age, a ratio, a score
   oldest-awaiting:
     unit: hours
     driven-by: [+stock.requests-awaiting]
-    sensor: {projection: request, state: awaiting-approval, measure: oldest, every: 1m}
+    sensor: {materialization: request, state: awaiting-approval, measure: oldest, every: 1m}
 
 flows:
-  arriving: {to: requests-new, sensor: {projection: request, entering: new}}
-  started: {from: requests-new, to: requests-researching, sensor: {projection: request, entering: researching}}
-  researched: {from: requests-researching, to: requests-awaiting, sensor: {projection: request, entering: awaiting-approval}}
-  approved: {from: requests-awaiting, to: requests-rolling-out, sensor: {projection: request, entering: rolling-out}}
-  rejected: {from: requests-awaiting, sensor: {projection: request, entering: rejected}}
-  completed: {from: requests-rolling-out, sensor: {projection: request, entering: done}}
+  arriving: {to: requests-new, sensor: {materialization: request, entering: new}}
+  started: {from: requests-new, to: requests-researching, sensor: {materialization: request, entering: researching}}
+  researched: {from: requests-researching, to: requests-awaiting, sensor: {materialization: request, entering: awaiting-approval}}
+  approved: {from: requests-awaiting, to: requests-rolling-out, sensor: {materialization: request, entering: rolling-out}}
+  rejected: {from: requests-awaiting, sensor: {materialization: request, entering: rejected}}
+  completed: {from: requests-rolling-out, sensor: {materialization: request, entering: done}}
 
 goals:
   approvals-prompt: {auxiliary: oldest-awaiting, hold: "<= 4"}
@@ -315,7 +315,7 @@ blocks:
     out: flow.arriving           # what its work moves: this is what draws it into the loop
   researcher:
     type: ai
-    takes: {projection: request, at: new, to: [awaiting-approval]}
+    takes: {materialization: request, at: new, to: [awaiting-approval]}
     pool: 2
     goal: research-kept-up
     prompt: prompts/research.md
@@ -327,7 +327,7 @@ blocks:
     out: flow.approved
   roll-out:
     type: program
-    takes: {projection: request, at: rolling-out, to: [done]}
+    takes: {materialization: request, at: rolling-out, to: [done]}
     run: scripts/roll-out
     out: flow.completed
 ```
@@ -368,15 +368,15 @@ engine took, with one line on stderr naming the first error; anything that acts 
    checklist below. An agent that looked at its diagrams fixed a disconnected model on its own; one
    that did not, did not notice.
 4. **Run it briefly with stand-ins** (scripts that print plausible events) before connecting real
-   systems, and watch items move through the chain on each projection's own page: the header's Projections menu lists them, and
-   `/PROJECTION` shows one, with its unfinished count, its states over the window (grouped as waiting, working,
+   systems, and watch items move through the chain on each materialization's own page: the header's Materializations menu lists them, and
+   `/MATERIALIZATION` shows one, with its unfinished count, its states over the window (grouped as waiting, working,
    stopped and done, or every state), its rate in and out, and its list, graph and timeline.
 5. **Check that the work moves as modelled, in the Process view.** The Diagram page's Process view
-   (SPEC §5b) is the process map the record draws: for each projection, the states its items really
+   (SPEC §5b) is the process map the record draws: for each materialization, the states its items really
    entered and the moves between them, how often, and the median time each took. Hold it against
    the chain you modelled (below).
 6. **Reconcile the three views** (the last step): `ergostat check` once the model has run, or the MCP
-   `coherence` tool, and fix until every projection agrees (below).
+   `coherence` tool, and fix until every materialization agrees (below).
 
 ### The Process view: does the workflow behave as modelled?
 
@@ -394,8 +394,8 @@ The Dynamics view is the workflow you declared; the Process view is the one that
       been in (a repeated step; how many returns, in the line's panel), never other items' order: a review
       sending work back is real; a lease handing items back over and over is a failing step (its median
       time says how long each try took).
-- [ ] **Fan-out and join** (dashed lines between projections): work that starts other work (a ticket
-      spawning research items) shows a line from the first projection into the second, and back where the
+- [ ] **Fan-out and join** (dashed lines between materializations): work that starts other work (a ticket
+      spawning research items) shows a line from the first materialization into the second, and back where the
       second's results finish the first. None means the runs do not record `causedby`. A sweep on
       `every:` or `cron:` that opens items draws its fan-out from its block's node in the **schedules** frame.
 - [ ] Switch **Events** on to see what happens between the moves (comments, retries, a session's
@@ -408,10 +408,10 @@ The first four are what `ergostat check`'s Coherence section checks for you, wit
 
 The Process view (what the items did), the Dynamics view (the chain you modelled) and the Blocks view
 (what moves the work) are one system drawn three ways, and they must agree. `ergostat check` holds
-them against each other over the record (SPEC §12l; the MCP tool `coherence`): per projection a score, `ticket: 41 of 44 agree (93%)`, or how much more record it
+them against each other over the record (SPEC §12l; the MCP tool `coherence`): per materialization a score, `ticket: 41 of 44 agree (93%)`, or how much more record it
 needs; and each mismatch with its file and line, its fix, the pair of views that disagrees, and the
 `check` finding it is linked to. This is your feedback loop: run, check, change the model (or the
-blocks), run again, until every projection reads `N of N agree`. How to read each:
+blocks), run again, until every materialization reads `N of N agree`. How to read each:
 
 | Mismatch | Pair | What it means | What to change |
 |---|---|---|---|
@@ -428,7 +428,7 @@ blocks), run again, until every projection reads `N of N agree`. How to read eac
 | `declared-not-seen-acting` | Blocks ↔ Process | a block had work and something else moved it on | as above: its events are not its own, or the model names the wrong mover |
 
 Notes are not mismatches: `flow-not-seen` (a path the record has not taken yet: a retry, a dead letter), a block with
-no work in the window, a projection whose states no chain models. Too little record says how much more it needs: run
+no work in the window, a materialization whose states no chain models. Too little record says how much more it needs: run
 longer, then check again.
 
 ### What "looks right" means
@@ -442,10 +442,10 @@ longer, then check again.
 - [ ] A **collector** (the sensor) feeds the first state.
 - [ ] Where the work is related, the **relations** are declared and recorded by the collector, and the Items
       page's Graph shows them (no item "not recorded", no cycle needing attention).
-- [ ] **One projection per thing with its own identity and lifecycle**, none holding a copy of another's data: a
+- [ ] **One materialization per thing with its own identity and lifecycle**, none holding a copy of another's data: a
       reference is a key in a field, declared a relation (or `from:` an event naming both); the Diagrams page's
       **How they relate** links every pair you expect, the `associations` query shows no declared relation with 0
-      links, `check` says no `ids-not-text`, and no projection is chained that no goal reads (section 3p).
+      links, `check` says no `ids-not-text`, and no materialization is chained that no goal reads (section 3p).
 - [ ] Every block says what its work moves (`out: flow.NAME`). Without it the block has "no visible
       effect", is not drawn into any loop, and the Blocks view looks empty.
 - [ ] Every goal has a block whose `out:` moves a flow of what the goal holds (`ergostat check` says
@@ -477,9 +477,9 @@ The essentials:
   a step that takes items works only while its goal is off); a described sensor and collector; one block per step
   with `out:`; person and AI steps typed as such, on declared agents; cascades set setpoints; no `process:` that was
   not identified.
-- **Process**: states declared; events `projection.verb-past`; fan-out and join done inside a run that holds the causing
+- **Process**: states declared; events `materialization.verb-past`; fan-out and join done inside a run that holds the causing
   item's lease (the run's printed events, and `$ERGOSTAT_CMD event --add` from it, are recorded as caused by it),
-  so the dashed lines between projections appear; rework as a declared move back.
+  so the dashed lines between materializations appear; rework as a declared move back.
 - **Everywhere**: the same names in every view, a description on every part.
 
 ### A template's exports
@@ -589,7 +589,7 @@ old: `read` says how many seconds ago it was read. It still answers on the last 
    and its events on the Events page (`/events?remote=incidents`), but they are still never folded or counted
    locally: count them through the remote stock that counts them (its sensor is mirrored), or a sensor of your
    own, `query: {source: incidents, ref: stock.open}`. To link one of your items to one of its items, name its
-   projection by its local name in `relations:` (`blocked_by: incidents-incident`): the process map draws the line,
+   materialization by its local name in `relations:` (`blocked_by: incidents-incident`): the process map draws the line,
    and it never gates.
 6. **What the record says about its parts** is in `ergostat remote proposals [NAME] [--json]`: estimates and
    equations for the remote's parts, written as text in its names for its owner, each marked current or not.
@@ -641,7 +641,7 @@ goals:
     hold: "<= 50"
     unit: requests
   few-open:                        # SQL answering one number, over the item views, every minute
-    query: "SELECT count(*) FROM item_list WHERE projection = 'request' AND state = 'awaiting-approval'"
+    query: "SELECT count(*) FROM item_list WHERE materialization = 'request' AND state = 'awaiting-approval'"
     source: sql
     hold: "<= 20"
     unit: requests
@@ -649,7 +649,7 @@ goals:
 
 A query that answers several series is not a goal's yet: choose one, or reduce them (`sum`, `count`, `max`). An
 events-language query is counted in SQL over the `events` view (`SELECT sum(n) FROM events WHERE type = '...' AND
-at > :since`). A sensor has no page, so a query reading the page's words (`:projection`, `$system`) says them itself.
+at > :since`). A sensor has no page, so a query reading the page's words (`:materialization`, `$system`) says them itself.
 
 When the person wants a limit ("no more than $5 a day on AI"), make it a goal, read from a built-in measure, and gate
 the AI blocks on it, so the loop that does the work also stops when the money is spent:
@@ -845,7 +845,7 @@ one, `person-gate`) (SPEC §9.5, *Dispatch*):
   webhook's URL in an environment variable (`url-env:`) or a file (`url-file:`), never in the YAML. Each channel is a
   gated action: at work, ask which channels may carry what, and write `gate: deny` (or `approve`) for the rest. Keep
   `group:` (2m) and `per-hour:` so they are not flooded; add `quiet:` hours, and `wait-at-most:` with `escalate-to:`
-  when something must not wait. Messages carry only ids, projections, classes and links unless a channel says `detail: full`
+  when something must not wait. Messages carry only ids, materializations, classes and links unless a channel says `detail: full`
   (then scrubbed). Try it with a `command` channel (`run: "cat >> notified.txt"`) before any real one; never send a real
   message from a test.
 - **Model them away.** Add `uses: {interventions: {use: interventions}}`: the interventions waiting become a stock, a
@@ -1028,7 +1028,7 @@ together, run 200 times from the record of the last two weeks:
 
 The item page says why ("6 of 6 busy in dev; 34 ahead of it; a run takes 18m (median)"); the what-if beside a
 block's identified model (its pool, its share of failed runs) moves the estimates. **What makes them wrong**, and
-so what to model: a capacity no block declares (one reviewer for two projections, an API's rate limit: give the step a
+so what to model: a capacity no block declares (one reviewer for two materializations, an API's rate limit: give the step a
 `pool` or the agent an `at-once` that says it), a block switched on and off often (the estimate takes the gate as it
 is now, for the whole horizon), a process that changed in the last two weeks (the old runs
 still count), a step whose runs give the item back while they wait for something undeclared (the simulation
@@ -1037,29 +1037,29 @@ left yet (its items are assumed to go to the next state in order). Under twenty 
 fewer than five runs on record is said as assumed on the item's page.
 
 The same answer, the **forecast** (`forecast/v1`, SPEC §5a *The forecast*), can be read outside the Timeline: per
-item, per projection, per group (a `group: true` relation's parent) and per stage (a projection's state), each with its basis,
+item, per materialization, per group (a `group: true` relation's parent) and per stage (a materialization's state), each with its basis,
 its runs, when it was computed, and `none` when it has no estimate. A dashboard panel reads it through the `sql`
-source's `forecast_items`, `forecast_projections`, `forecast_stages` and `forecast_groups` views (`select state,
+source's `forecast_items`, `forecast_materializations`, `forecast_stages` and `forecast_groups` views (`select state,
 max(p90) from forecast_items group by state`); `GET /api/forecast` gives it as JSON; and a model reading this one as a
 remote gets it from `/api/remote/v1/forecast` (`/api/forecast?remote=NAME` there). Nothing has to be declared for it.
 
 A group's **counts** (SPEC §5a *Group counts*) come from the same runs: how many of its open members come out by a
 date, the chance at least N do, the expected loss, and how many to start for N out at a confidence. When the person's
-work loses items (scrap, rejects, cancelled orders), declare those finished states on the projection, `lost: [scrapped]`;
+work loses items (scrap, rejects, cancelled orders), declare those finished states on the materialization, `lost: [scrapped]`;
 without it only dead letters count as lost. A panel asks `select forecast_chance('lot/A', 40, :until)` or
 `forecast_start('lot/A', 40, 0.9, null)` (`forecast_out`, `forecast_lost` too), or reads `forecast_group_by`;
 `/api/forecast?group=lot/A&by=…&at_least=40&confidence=0.9` answers in `asked`.
 
 A **risk score** (SPEC §5a *Risk score*) is each item's chance of failing, learned from what failed before, for a
-person who wants to route checks by it (more checks on a risky change, fewer on a safe one). It is off unless the projection
+person who wants to route checks by it (more checks on a risky change, fewer on a safe one). It is off unless the materialization
 declares `risk-score:`: `at` (the state an attempt is scored on entering), `failed` (the event types that fail it,
 a revert too), `passed` (the states that pass it), `undone` (optional: the event types that say a failure was not the
 item's, such as a flake retried after a failure event was already said; declare it whenever such a retry exists, or
 every flake is learned as the item's failure; a lease taking or giving back the item is never a change of state
 here, and an event the fold refused, such as a fenced retry, neither fails nor undoes anything) and `from` (the fields it learns from: `value`, `each` for a list
-such as the paths a change touched, `size` for a number). Before routing anything by it, run `ergostat item --projection K
+such as the paths a change touched, `size` for a number). Before routing anything by it, run `ergostat item --materialization K
 --risk-score --backtest` and read its calibration: each score band's failure rate beside its mean score, and the AUC.
-`ergostat item --projection K --risk-score` lists every item's score; an item's detail carries `risk_score`.
+`ergostat item --materialization K --risk-score` lists every item's score; an item's detail carries `risk_score`.
 
 ## 3i. Programs fail hard, and are repaired
 
@@ -1142,11 +1142,11 @@ Cloudflare tunnel and an Access login, and declare both (SPEC §4d).
 ## 3k. Asking for numbers over time
 
 To read a rate, a level or a duration without scanning the record, use `GET /api/query?q=<base64url of JSON>` and see what
-exists with `GET /api/query/fields` (SPEC §4e). For example, a projection's cost per hour by state is
-`{"since": 86400, "queries": [{"id": "a", "source": "items", "projection": "PROJECTION", "field": "ai_cost_usd", "agg": "sum",
+exists with `GET /api/query/fields` (SPEC §4e). For example, a materialization's cost per hour by state is
+`{"since": 86400, "queries": [{"id": "a", "source": "items", "materialization": "MATERIALIZATION", "field": "ai_cost_usd", "agg": "sum",
 "transform": "rate", "rate_per": "hour", "group_by": "state"}]}`.
 
-ergostat has exactly two data sources, `promql` (every metric, in VictoriaMetrics) and `sql` (all item data, projected
+ergostat has exactly two data sources, `promql` (every metric, in VictoriaMetrics) and `sql` (all item data, materialized
 into SQLite); `datasources` in `/api/query/fields` lists both, each saying whether it can be asked now and, when not,
 why. `items`, `moves`, `counts`, `events`, `series` and `frequency` are shortcuts, not sources: each writes one SQL or
 PromQL query, and the answer's `compiled` is that text. When a shortcut does not say what you want, ask the source
@@ -1164,7 +1164,7 @@ or when the same question is asked of the page again and again (SPEC §4f):
 2. Put it in the file of the system it is about (one whose `defaults:` sets the system), so it is named
    `SYSTEM.NAME` and moves with that system; a dashboard across systems goes in the main file.
 3. Write each panel with the parameters its endpoint already takes (the table in SPEC §4f): `chart` with `refs`,
-   `items` with `projection` and `state`, `states` or `cycle-time` with `projection`, `scope` with `goal`, `goals` with the
+   `items` with `materialization` and `state`, `states` or `cycle-time` with `materialization`, `scope` with `goal`, `goals` with the
    goals it shows. At most 24 panels; every panel that shows a measure shows the model's reading beside it (`replay:
    true` on a chart of stocks with equations).
 4. `ergostat check`: a name that is not the model's is **unknown-ref** at its line. When you rename or remove a part,
@@ -1176,7 +1176,7 @@ A dashboards-only change alters no version and no replay: propose it with `kind:
 judge passes it on `check` alone, without a replay; the owner accepts it like any change. A display proposal that
 touches anything but dashboards is refused, so put any other edit in a change of its own. The owner edits any
 dashboard where it is drawn and presses **Save** themselves (SPEC §4f, *Editing in place*): the server makes the same
-display change and writes it at once, a projection's list and show under the projection in its own file. Do not
+display change and writes it at once, a materialization's list and show under the materialization in its own file. Do not
 copy what a page draws into YAML by hand; point the owner at Edit and Save.
 
 ## 3m. Why isn't this done: a model that can say what holds the work up
@@ -1184,27 +1184,27 @@ copy what a page draws into YAML by hand; point the owner at Edit and Save.
 Sooner or later the person asks "why isn't this done?" or "what is holding everything up?". ergostat answers with
 `ergostat why ITEM` (one item, followed to its root) and `ergostat held-up` (every unfinished item, grouped by root
 and ranked; SPEC §5a). Both read **only what the model declares and the record holds**: nothing in ergostat knows
-your projections, states or blocks. A model that runs can still leave them saying "nothing takes it" or `unknown` for
+your materializations, states or blocks. A model that runs can still leave them saying "nothing takes it" or `unknown` for
 work that is plainly waiting on someone. Build the model so that every wait has a cause the record can show.
 
 ### What the question needs from a model
 
-- **Projections with honest states.** One state per real wait or piece of work (`proposed`, `in-review`), not one
-  `open` for all of them; the side exits (`dropped`); the finished states declared in `messages: {done: {PROJECTION:
+- **Materializations with honest states.** One state per real wait or piece of work (`proposed`, `in-review`), not one
+  `open` for all of them; the side exits (`dropped`); the finished states declared in `messages: {done: {MATERIALIZATION:
   [...]}}`, so finished is never guessed from the record; and a state work is parked in by hand (`on-hold`) declared
-  in `messages: {paused: {PROJECTION: [...]}}`, so what waits on it is said to wait on a parked item.
+  in `messages: {paused: {MATERIALIZATION: [...]}}`, so what waits on it is said to wait on a parked item.
 - **Relations.** What an item waits on is a precedence relation (`depends_on`, `blocked_by`, `after`, or any other name
   with `precedence: true`), recorded on the item as a field (`{"depends_on": "change/c2"}`). `why` follows them down,
   item to item, to the root. A relation that only says something (an update that covers some changes) is not
   precedence: give it another name. `starts_at: [STATE]` on a relation lets an item start once its target is there.
 - **Who or what takes each state.** For every state an item rests in unfinished, one of: a block's `takes:` (a
   program or AI step), or, for work done outside ergostat (a person's review, a reviewer at a code host), a
-  **working state**: not the projection's first state, left by an event that records the work (`change.reviewed`). `why`
+  **working state**: not the materialization's first state, left by an event that records the work (`change.reviewed`). `why`
   then names "whoever records change.reviewed" (the first event of its `events:` that moves it out, in the order
-  written, so write the way on before side exits) and lists the others. The projection's first state is where items wait to
-  be taken: when nothing in ergostat takes them, give the projection a first state no event moves an item into (`new`) and
+  written, so write the way on before side exits) and lists the others. The materialization's first state is where items wait to
+  be taken: when nothing in ergostat takes them, give the materialization a first state no event moves an item into (`new`) and
   let the arriving event put it straight into its working state (`todo.added: {state: set('todo')}`). **Write the arriving events
-  last in `events:`.** Only a move back to the projection's first state is left out of the ways on, and with `new` first the
+  last in `events:`.** Only a move back to the materialization's first state is left out of the ways on, and with `new` first the
   arriving event is no longer one, so written first it is named as the owner of every later working state: a batch
   in `isolating` would name "whoever records batch.started", a move backwards. Written last, it is named only for a
   state with no other way on.
@@ -1227,10 +1227,10 @@ work that is plainly waiting on someone. Build the model so that every wait has 
 
 ### Outside work: tickets, pull requests, alerts
 
-Bring outside work in so that its waiting is visible: a projection of its own (`pr`, `ticket`, `alert`) whose
-states are the outside system's (`open`, `merged`), fed by a collector (`use: collect` with `declare-projection: false`
-and your projection, a program block printing event lines, or a webhook, SPEC §5c), and linked from your own items by a
-precedence relation (`pull_request: {projection: pr, precedence: true}`). Then `why` follows a change to its pull request
+Bring outside work in so that its waiting is visible: a materialization of its own (`pr`, `ticket`, `alert`) whose
+states are the outside system's (`open`, `merged`), fed by a collector (`use: collect` with `declare-materialization: false`
+and your materialization, a program block printing event lines, or a webhook, SPEC §5c), and linked from your own items by a
+precedence relation (`pull_request: {materialization: pr, precedence: true}`). Then `why` follows a change to its pull request
 and names whoever records `pr.merged`, the reviewer at the code host. **Read-only by default**: a collector only
 reads and records (`read-only: true` on a program block that only reads). Anything written back (a comment, a
 label, closing an alert) is a gated action with `gate: approve` (section 2, step 7), asked for only when the owner
@@ -1241,13 +1241,13 @@ not finished, so what waits on it says so.
 
 The person's own to-dos are items too. For their hand work as a whole, use the `todo` template (*Work the person does
 by hand, on purpose*, above), which batches ready to-dos by place itself. When the to-dos must wait on items of this
-model (a sitting it plans, a change), declare the projection yourself, as the worked example below does:
+model (a sitting it plans, a change), declare the materialization yourself, as the worked example below does:
 
 - **To-dos.** States `[new, todo, done, dropped]`, with `todo.added: todo`: a to-do arrives straight in `todo`, a
   working state the person moves on, so `why` names whoever records `todo.done`.
 - **Access-context batches.** To-dos that need an access context the person opens now and then (a lab network, an
-  admin console, a machine in another room) wait on a **batch**, one sitting in that context: a `batch` projection with
-  states `[new, planned, open, closed]`, and on the to-do a relation `needs: {projection: batch, precedence: true,
+  admin console, a machine in another room) wait on a **batch**, one sitting in that context: a `batch` materialization with
+  states `[new, planned, open, closed]`, and on the to-do a relation `needs: {materialization: batch, precedence: true,
   starts_at: [open]}`. A to-do needing the lab names the next lab sitting (`{"needs": "batch/lab-1124"}`); until the
   person records `batch.opened`, `why` says the to-do waits on the batch and names whoever records `batch.opened`.
   Once it is open the to-dos are theirs to do, all at once. A to-do left over when the sitting closes is moved to
@@ -1269,7 +1269,7 @@ The model, item by item from what was said (scripts are the person's; `scaffold`
 
 <!-- why: the worked example's model -->
 ```yaml
-projections:
+materializations:
   change:
     query: key.startswith('change/')
     description: one change to the product, from proposal to release
@@ -1307,7 +1307,7 @@ projections:
         '...': data
     relations:
       depends_on: change                                # precedence: it waits for these to be released
-      pull_request: {projection: pr, precedence: true}        # and for its pull request to be merged
+      pull_request: {materialization: pr, precedence: true}        # and for its pull request to be merged
   pr:
     query: key.startswith('pr/')
     description: a pull request on the code host, as the collector saw it
@@ -1353,7 +1353,7 @@ projections:
         when: true
         '...': data
     relations:
-      needs: {projection: batch, precedence: true, starts_at: [open]}   # a sitting in an access context
+      needs: {materialization: batch, precedence: true, starts_at: [open]}   # a sitting in an access context
       covers: change                                              # an update's subject: says, never waits
   batch:
     query: key.startswith('batch/')
@@ -1393,7 +1393,7 @@ auxiliaries:
 uses:
   pull-requests:                     # read-only: records what the code host says, never writes to it
     use: collect
-    with: {projection: pr, declare-projection: false, command: scripts/pull-requests, event-field: event, poll: 5m}
+    with: {materialization: pr, declare-materialization: false, command: scripts/pull-requests, event-field: event, poll: 5m}
 
 blocks:
   build-open:
@@ -1405,19 +1405,19 @@ blocks:
     type: program
     description: builds one change at a time and opens its pull request
     run: scripts/build
-    takes: {projection: change, at: proposed, to: [in-review], unblocked: true}
+    takes: {materialization: change, at: proposed, to: [in-review], unblocked: true}
     in: block.build-open
     pool: 1
   releaser:
     type: program
     description: releases one reviewed change at a time
     run: scripts/release
-    takes: {projection: change, at: releasing, to: [released], unblocked: true}
+    takes: {materialization: change, at: releasing, to: [released], unblocked: true}
     pool: 1
 ```
 
 A precedence relation says what an item waits on; it is never enforced (SPEC §5a). Every block that takes items of a
-projection with one takes `unblocked: true`, or it takes them anyway and `why` names a root the work went past: without it
+materialization with one takes `unblocked: true`, or it takes them anyway and `why` names a root the work went past: without it
 here, the releaser would release a reviewed change whose pull request is still open, while `why` on it names
 whoever records `pr.merged`. The review is nobody's block: `in-review` is a working state the reviewer moves on by recording `change.reviewed`.
 Three things then go wrong at once, as they do: change `c1` is put on hold, and `c3` depends on `c2`, which depends
@@ -1457,16 +1457,16 @@ stand-ins' run, or a few events you record by hand):
 ```sh
 ergostat check
 ergostat held-up --json
-ergostat item --projection change --state proposed -n 1
+ergostat item --materialization change --state proposed -n 1
 ergostat why change/c5 --json
 ```
 
-1. `ergostat check` has no `wait-unexplained` finding: a projection whose finished states `messages: done:` declares,
-   with a state an event moves its items into, unfinished, where no block takes them, the projection has no precedence
-   relation, and no one is named to move them on (the state is the projection's first, or no event moves an item out of
-   it). Fix each as it says. (A projection whose finished states are left to the record is not judged: declare them.)
+1. `ergostat check` has no `wait-unexplained` finding: a materialization whose finished states `messages: done:` declares,
+   with a state an event moves its items into, unfinished, where no block takes them, the materialization has no precedence
+   relation, and no one is named to move them on (the state is the materialization's first, or no event moves an item out of
+   it). Fix each as it says. (A materialization whose finished states are left to the record is not judged: declare them.)
 2. `ergostat held-up --json`: every root has a kind other than `unknown`, and its `unknown` count is 0.
-3. For each unfinished projection, and each state its items wait in, take one item (`ergostat item --projection K --state S
+3. For each unfinished materialization, and each state its items wait in, take one item (`ergostat item --materialization K --state S
    -n 1`) and ask `ergostat why ID --json`. Its `root` must be the true one, the one the person would name.
 4. **Treat "cannot tell" as a modelling gap to fix**, never as an answer: a root of kind `unknown`, anything under
    `missing`, or `nothing` for a state someone does take. Each says what the record lacks: a sensor with no reading
@@ -1481,9 +1481,9 @@ Model it so ergostat can answer (SPEC §5a, *Stages*):
 
 1. **One item a run of the pipeline**, not a stage: `deploy/<id>`, `batch/<run tag>`. Its states are the coarse
    ones a person names (`testing`, `isolating`, `pushing`, `landed`); the stages live inside the item.
-2. **Declare `pipeline:` on its projection**: `title` (its Dashboard row), `stages` (every stage name it may record: these
+2. **Declare `pipeline:` on its materialization**: `title` (its Dashboard row), `stages` (every stage name it may record: these
    label its histograms, so they must be a fixed, short list; a name not listed is counted as `other`) and, when it
-   takes from a line of other items, `waiting: {projection, state, order}`, with a relation on the projection naming that projection
+   takes from a line of other items, `waiting: {materialization, state, order}`, with a relation on the materialization naming that materialization
    (the batch's `gaps`), so its row shows what the running item holds and what waits, in the order it is taken.
 3. **Have whatever runs a stage say it**, as two ordinary events about the item, each with a span id it makes, unique
    to that stage run: `{"stages": {SPAN: {"stage", "run", "run_kind", "started", "until"}}}` when it begins and
@@ -1500,11 +1500,11 @@ Model it so ergostat can answer (SPEC §5a, *Stages*):
    way on a clock you set, then ask `item_progress` for the time left you worked by hand. The merge queue's own
    (`dev/bin/batches.py` `stage()`, `dev/model/landing.yaml`) is a worked example.
 
-## 3o. Writing a projection over a stream: shape, query, kinds, try, review, then write
+## 3o. Writing a materialization over a stream: shape, query, kinds, try, review, then write
 
 A raw stream (EventBridge, audit logs, webhooks, a collector's lines) is many events, and reading them costs tokens you
-need for the model. Never read the events themselves to write a projection; ask for their shape, their counts and the
-kinds they hold, and try and review the draft on them, in memory (SPEC §5a, *Trying a projection* and *The
+need for the model. Never read the events themselves to write a materialization; ask for their shape, their counts and the
+kinds they hold, and try and review the draft on them, in memory (SPEC §5a, *Trying a materialization* and *The
 workbench*). Every step is a command (and an MCP tool), the same answers the owner's workbench page is built on; each
 says a few lines, and `--json` gives the answer whole. Each reads **the whole record** unless you give `--since`
 (MCP `since`); when a window leaves events out, the answer says so in a `window` line (`read 0 of 2,501 events:
@@ -1524,7 +1524,7 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
    `detail-type`), not by a caller's IP or a result. Ten a page: `--offset 10` for the next, `--all` for every one
    (MCP `offset`, `limit`, `all`). They are a start, not an answer: merge or rename them as the source means them, and
    pass the `when:`s you have accepted, in order, as `--taken` to see only what none of them takes yet.
-4. **Try it**: write the body in a file and `ergostat projection try draft.yaml --name ec2` (MCP `projection_try` with
+4. **Try it**: write the body in a file and `ergostat materialization try draft.yaml --name ec2` (MCP `materialization_try` with
    `yaml`). Read the few lines it says: *matched* by kind of event; *no key* (read, but its key found nothing);
    *unchanged* (folded and changed nothing); *refused* by reason; each field's coverage and values; the states;
    *duplicates* (delivered twice: a counting or appending field counts them twice). Choose `key:` so it is unique to
@@ -1535,7 +1535,7 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
    (`values:` takes any case, compared exactly), and `int(x)`, `float(x)`, `str(x)`, `json(x)` (JSON text parsed:
    `json(data.properties.responseBody).sku`), `lower(x)`, `upper(x)` convert, each null when it cannot. An id (a key, a
    relation's field) that is a whole number is taken as its text; one that may be a float or a boolean, write `str(...)`.
-   A projection's name may hold `_`. For numbers (SPEC §5a, *Expressions*): `ln`, `log`, `exp`, `sqrt`, `abs`,
+   A materialization's name may hold `_`. For numbers (SPEC §5a, *Expressions*): `ln`, `log`, `exp`, `sqrt`, `abs`,
    `round`, `min(a, b)`, `max(a, b)`; `random()`, `gauss(mu, sigma)`, `uniform(a, b)` (seeded by the event: the same on
    replay); `item.FIELD` reads the item's other fields in an event's value; folds `ewma(x, alpha)`, `mean(x, N)` (the last
    N), `argmax(score, of)`/`argmin` (keep the best and what gave it), `top(score, of, N)`/`bottom` (a group's ranking),
@@ -1543,7 +1543,7 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
 
    **Compute a state rather than map one** (`from:` on the field, SPEC §5a, *Computed fields*) when no event carries
    it (a service's events say how many instances are wanted, how many run and that a stop was asked; none says
-   `degraded`), or when several projections need different state sequences over the same events (one service's
+   `degraded`), or when several materializations need different state sequences over the same events (one service's
    health, another's capacity). Map the facts the events tell into plain fields, declare the states under `values:`
    (never left for the expression to imply), and write the state as an expression of those fields; its changes are
    moves as a mapped state's are, and no kind may also give it a value. Map a state when an event says it outright
@@ -1554,14 +1554,14 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
    out when the item is read, so `takes: {where: {better: true}}` on such a field makes the item ready when the item it
    reads changes, with no program copying that item's fields into an event about this one.
 
-   **Start an agent on an object's transition or condition** (SPEC §5a, *Emitted events*): give the projection
+   **Start an agent on an object's transition or condition** (SPEC §5a, *Emitted events*): give the materialization
    `emit:`, and start the block on the type it publishes, as on any event (§9.3). `state: transitions` publishes
    `instance.state-changed` (`data.from`, `data.to`) on each change of `state`; `slow: latency_ms > 500` publishes
    `instance.slow` when it becomes true for an object and `instance.slow-cleared` when it stops (once each, not on
    every event). Narrow a transition with the trigger's `where:` (`{to: stopped}`):
 
    ```yaml
-   projections:
+   materializations:
      instance:
        # ... query, key, fields (state with values:, latency_ms), events
        emit:
@@ -1571,14 +1571,14 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
      on-call:
        type: ai
        on: {event: instance.slow, emits: [incident.noted]}
-       prompt: prompts/slow.md          # its input's event.data: projection, id, key, name, fields, cause
+       prompt: prompts/slow.md          # its input's event.data: materialization, id, key, name, fields, cause
    ```
 
    Review the draft first: its *emit* lines say how many of each it would have published over the history read (none
    is published), so a threshold that fires on every object shows before it is saved. They are published live only,
    from events recorded after the definition was saved; a changed definition refolds the past silently. One object's
    edge per entry: a threshold over many objects (more than 10 slow) is a goal and a controller, not an `emit:`.
-5. **Review it**: `ergostat projection review draft.yaml [--item KEY] [--json]` (MCP `projection_review`) holds the
+5. **Review it**: `ergostat materialization review draft.yaml [--item KEY] [--json]` (MCP `materialization_review`) holds the
    draft against its events as the workbench does: per kind of event what it took and in how many objects; the
    objects; the residual (the *remainder* no kind takes, by shape; *no key*, with the key fields each kind does not
    tell; *refused* by reason; *contradictions*, rare transitions; possible *splits*, one thing named two ways, and
@@ -1592,39 +1592,39 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
 6. **Fix one group at a time**, largest first, and try or review again. When the source can say what each item should
    be (a fixture, a list from the source's own API), give it as `--expected FILE.json` (`{KEY: {field: value}}`):
    each field right or wrong, the wrong grouped by likely cause (`missing`, `number vs text`, `case`, `fewer`). A
-   state wrong on late events says the stream is out of order: give the projection `time:` (the event's own time).
-7. **Write it** when the review reads right: into the model's `projections:` (the owner's page writes it from the
-   projection's own page: Edit, its Definition, Save), then `ergostat check`.
+   state wrong on late events says the stream is out of order: give the materialization `time:` (the event's own time).
+7. **Write it** when the review reads right: into the model's `materializations:` (the owner's page writes it from the
+   materialization's own page: Edit, its Definition, Save), then `ergostat check`.
 
-### Let the modelling subsystem draft the projections
+### Let the modelling subsystem draft the materializations
 
 The same recipe runs inside the model (SPEC §12e, *Unexplained events*), so at the start of a project you need not
-write the projections yourself:
+write the materializations yourself:
 
 1. **Write the blocks** (programs and agents) so they emit good events: a type that says what happened
    (`deploy.finished`, not `log`), a stable source, and data that names the thing it is about (its id, and what makes
    the id unique: an account, a region) and its state.
 2. **Use modelling with `ai: true`**: `uses: {modelling: {use: modelling, with: {ai: true}}}`. The stock
-   `unexplained-events` counts the events no projection takes (ergostat's own never count), grouped by source and
+   `unexplained-events` counts the events no materialization takes (ergostat's own never count), grouped by source and
    type, each group a request; the goal `events-explained` holds it at 0; and the drafter, an AI agent following this
-   section's recipe with ergostat's own commands, drafts a projection for each group (or adds the kinds an existing
+   section's recipe with ergostat's own commands, drafts a materialization for each group (or adds the kinds an existing
    one lacks), tries and reviews it, and proposes it. Its sessions count in `ai-daily`.
 3. **Accept them**: the judge passes a draft only when the events it targets become explained and it adds no event
    with no key, no refusal, contradiction, split or finding; it then waits for the owner in the inbox (`ergostat
    inbox`), with a link to open it in the workbench and edit it before saving, or to accept it as it is. Events you do
    not mean to model are ignored in the template's `with: ignore-events: ['debug.*']`. With the reviewer on, it reads
-   a draft first, with the projection checklist (a projection is an observation: never asked for a mechanism, a
+   a draft first, with the materialization checklist (a materialization is an observation: never asked for a mechanism, a
    prediction or a stock): every non-final state has a way out, failed calls (an `errorCode`) do not move state, states
    are mapped to `values:`, every field fills on some object, two writers of one field are ordered by `time:`, the key
    is the thing's identity. The judge checks the mechanical ones itself on its review (a field no event fills fails the
    draft). A draft sent back returns to the drafter with the findings, and its next one is the second round; a group
    tried twice is held for you. `ergostat inbox --requests` lists the modelling requests waiting, held ones first, each
    with why.
-4. **Then the stocks and flows, drafted for you, once a goal asks**: once a goal reads a projection (a goal on a stock,
+4. **Then the stocks and flows, drafted for you, once a goal asks**: once a goal reads a materialization (a goal on a stock,
    flow or auxiliary that counts or measures its items, or a goal's query naming it) and its items move (10 moves of 3
-   items in a day), coherence notes it is not chained (`projection-not-chained`); a projection no goal reads stays an
+   items in a day), coherence notes it is not chained (`materialization-not-chained`); a materialization no goal reads stays an
    entity, never chained (docs/proposals/associations.md section 5) and the rule tier, a program, drafts its chain from
-   the record (SPEC §12e, *The chain from a projection*): a stock per state where items wait (`instances-running`,
+   the record (SPEC §12e, *The chain from a materialization*): a stock per state where items wait (`instances-running`,
    unit `instances`), a flow per move they made (`instances-running-to-stopping`; the arrivals `instances-arrived`,
    from outside; the moves into a final or finished state outflows), each measured by its own move (`entering:`,
    `leaving:`, or `entering: S, from: P`), and a first-order equation on each flow out of a stock whose time is the
@@ -1641,18 +1641,18 @@ write the projections yourself:
    (section 2), and the next round of the refactor path.
 
 So a project starts from its blocks: write the agents and programs, have them emit good events (section 3o's shape);
-modelling drafts the projections that take them, then the stocks and flows of those projections; you set the goals.
+modelling drafts the materializations that take them, then the stocks and flows of those materializations; you set the goals.
 
-## 3p. Kinds of things and how they relate: one projection each, joined by associations
+## 3p. Kinds of things and how they relate: one materialization each, joined by associations
 
-The record is the facts; each projection is one **entity**, a kind of thing; an **association** is a kind of link
+The record is the facts; each materialization is one **entity**, a kind of thing; an **association** is a kind of link
 between two of them (docs/proposals/associations.md, story 9). Get these right before any chain: they are what an item
 page, the Diagrams page and every "what is this about?" read.
 
-**The test for a separate projection: its own identity and its own lifecycle.** Identity: a key that names it and
+**The test for a separate materialization: its own identity and its own lifecycle.** Identity: a key that names it and
 nothing else (an incident's `INC-42`). Lifecycle: states it moves through by events about it (opened, mitigated,
-resolved). A team and an incident pass both, so they are two projections, even when every incident event names a team.
-Identity without a lifecycle (a chat message, a flower measured once) is an event, or a projection that is never
+resolved). A team and an incident pass both, so they are two materializations, even when every incident event names a team.
+Identity without a lifecycle (a chat message, a flower measured once) is an event, or a materialization that is never
 chained. A lifecycle without its own identity is a state of something else: a field of that thing (a team's `busy`).
 
 **Never copy one entity's data into another's fold.** A team in an incident holds `incident: INC-42`, never the
@@ -1664,16 +1664,16 @@ when it is drawn. A fact with many values (the flowers a run evaluated) is a set
 `inferred:`):
 
 ```yaml
-projections:
+materializations:
   thread:
     relations:
-      incident: {projection: incident, inverse: threads, role: about}   # a field holding the other's key (N:1)
+      incident: {materialization: incident, inverse: threads, role: about}   # a field holding the other's key (N:1)
   run:
     relations:
-      experiment: {projection: experiment, inverse: runs, role: part of}
+      experiment: {materialization: experiment, inverse: runs, role: part of}
       # an event naming two objects: each run.predicted folded into a run and a flower links them;
       # no field holds the flowers, and each link keeps the event's `predicted` as its own fact
-      flowers: {projection: flower, inverse: runs, role: evaluates, cardinality: N:M, from: run.predicted,
+      flowers: {materialization: flower, inverse: runs, role: evaluates, cardinality: N:M, from: run.predicted,
                 facts: [predicted]}
   flower:
     query: type == 'flower.measured' or type == 'run.predicted'   # the event folds into both ends
@@ -1681,10 +1681,10 @@ projections:
 
 - *A field holding a key*: the handler maps the field (`incident: data.incident`), and the relation names it. Use the
   same id the other's items have.
-- *An event naming two objects* (`from:`): both projections take that event and each finds its own key in it; the link
+- *An event naming two objects* (`from:`): both materializations take that event and each finds its own key in it; the link
   is written as the fold takes it. `from:` names the event's type or the kind of event (`predicted`, `run.predicted`).
 - *Facts on a link* (`facts:`, with `from:` only): the event's fields the link keeps (the latest event's). A link with
-  a lifecycle of its own (a prediction reviewed, disputed) is a projection keyed by both ends instead.
+  a lifecycle of its own (a prediction reviewed, disputed) is a materialization keyed by both ends instead.
 - `role:` is what the link means from this end (drawn on its line); `cardinality:` (`1:1`, `1:N`, `N:1`, `N:M`) only
   when you mean to state it: left out, it is counted from the links. `inferred:` is modelling's stamp on a relation it
   drafted (dashed until you write it without the key); never write it yourself.
@@ -1696,20 +1696,20 @@ relation's field such a value.
 
 **Check them:**
 
-- The Diagrams page's **How they relate**: a box a projection, a line an association, its ends marked by how many of
+- The Diagrams page's **How they relate**: a box a materialization, a line an association, its ends marked by how many of
   each one of the other has, dashed where inferred. Two boxes you expected linked and not: the field or the `from:`
   event is not taking.
 - The model query (the Query page, or `GET /api/query?q=` with the base64url of
   `{"queries": [{"id": "a", "source": "model", "text": "..."}]}`; there is no `ergostat query` command):
-  `all | where kind = projection | drop where internal | associations | as table` (`$system` in place of `all` on a
+  `all | where kind = materialization | drop where internal | associations | as table` (`$system` in place of `all` on a
   system's page) gives a row an association: `from`, `role`, `to`, `cardinality`, each end's multiplicity
   (`0..*`, `1`), `source` (`field run.experiment`, `event run.predicted`), `declared` or `inferred`, and `links`. A
   relation with `links` 0 is declared but not recorded.
 - One item: its page's **Related** section (a group an association, each related item with its state and the link's
   facts), `all | item ID | items | associations | as table`, or `ergostat item ID --about`.
 
-**No chain without a goal.** A projection is an entity; a stock and its flows are drawn only where a goal reads that
-projection (section 3o, *Let the modelling subsystem draft*, step 4). Never add stocks for a projection just because it
+**No chain without a goal.** A materialization is an entity; a stock and its flows are drawn only where a goal reads that
+materialization (section 3o, *Let the modelling subsystem draft*, step 4). Never add stocks for a materialization just because it
 has states: most entities (a team, a flower, an experiment) stay boxes on **How they relate** and nothing is missing.
 With modelling on, it drafts associations too (references, parents, events naming two kinds), each stamped `inferred:`
 and waiting in the Inbox like its other drafts.
@@ -1725,7 +1725,7 @@ parameters:
   lr: 0.1
 goals:
   accurate: {auxiliary: error-rate, hold: "<= 0.05", tolerance: 0.01}
-projections:
+materializations:
   epoch:
     fields:
       good: {type: boolean, from: "error <= goal.accurate.setpoint"}   # declared numbers in a fold
@@ -1733,13 +1733,13 @@ blocks:
   trainer:
     type: program
     run: "python3 train.py --lr ${aux.lr-now} --target ${goal.accurate.setpoint}"   # live, as the run starts
-    takes: {projection: epoch, at: ready, where: {round: "${aux.round}"}}           # live, at each look
+    takes: {materialization: epoch, at: ready, where: {round: "${aux.round}"}}           # live, at each look
 stocks:
   good-share:
     sensor: {query: {source: sql, sql: "select avg(value <= :goal_accurate_setpoint) from item_numbers where field = 'error'"}}
 ```
 
-A projection reads only declared numbers (`param.*`, `goal.*.setpoint/.band`): a fold must give the same object on
+A materialization reads only declared numbers (`param.*`, `goal.*.setpoint/.band`): a fold must give the same object on
 every rebuild, so `stock.x` there is refused. A gain an outer loop moves is an auxiliary a block sets, read by `${aux.x}`
 in a `run:`, a `where:` or SQL.
 
@@ -1748,7 +1748,7 @@ in a `run:`, a `where:` or SQL.
 A step size, a mutation size, a temperature, a batch size or a poll interval tuned to hold some measure is integral
 action on a setting. Never write a program and a `tuning` state for it: give the goal on that measure an `adapt:`
 section (SPEC §8, *Goal types*; [CONTROL-PATTERNS.md](CONTROL-PATTERNS.md), *Adapt*). The goal can measure items
-itself, `share:`, `mean:` or `variance:` of a projection's field `over: {last: N, within: T}`, in place of a windowed
+itself, `share:`, `mean:` or `variance:` of a materialization's field `over: {last: N, within: T}`, in place of a windowed
 SQL auxiliary:
 
 ```yaml
@@ -1777,7 +1777,7 @@ Three more built-in goal types, each one section on the goal (CONTROL-PATTERNS.m
   limits: [0.01, 2]}`: a temperature cooled per step and reheated on new data, read as `${temperature}`. Never a
   program for a cooling schedule.
 - `champion: {scored: model.scored, of: data.model, data: data.version, score: data.error, better: lower}`: the best
-  candidate kept in the projection `GOAL-champion`, replaced only by a better score on the same data; a goal with no
+  candidate kept in the materialization `GOAL-champion`, replaced only by a better score on the same data; a goal with no
   measure of its own holds the winner's score. Never compare scores from different data in a fold of your own.
 - `drift: {threshold: 2, least: 3}`: a met goal (one that rests until new data) is reopened only when a CUSUM of its
   measure past the setpoint passes the threshold over several readings (`goal.drifted`), never on one noisy reading.
@@ -1838,29 +1838,29 @@ its blocks needs, and it becomes the bottleneck.
 | An empty Blocks view; blocks drawn with nothing attached | Blocks without `out: flow.NAME` | Give each block the flow its work moves |
 | A goal nobody acts on | A goal whose blocks move no flow of what it holds | Point the step's `out:` at the flow that drains the goal's stock |
 | A step that does everything | One big block hides the process | Split it into states and steps; the diagrams can then show it |
-| `missing-feedback` on a goal whose loop is real | The block's work reaches the goal through events a projection folds, or data an SQL sensor reads: nothing ergostat draws | Declare the path on the block: `affects: goal.model-good` (or the stock or auxiliary). `check`, `ergostat loop` and `explain` then see the loop and say where it stops |
+| `missing-feedback` on a goal whose loop is real | The block's work reaches the goal through events a materialization folds, or data an SQL sensor reads: nothing ergostat draws | Declare the path on the block: `affects: goal.model-good` (or the stock or auxiliary). `check`, `ergostat loop` and `explain` then see the loop and say where it stops |
 | A stock of one object's 0 or 1 and a goal on it, one pair per object (`one-object-stock`, `one-object-loop`) | Modelled per object, as a discrete-event simulation would | Count across the objects (Deployments short of their desired replicas), one goal `"<= 0"`, one valve that takes each short one (MODELLING-WELL.md, *Aggregate, not per object*) |
 | A goal-gated step that starts again as soon as it stops (`onoff-no-hysteresis`) | Its onoff releases exactly at the goal's threshold, so one new item turns it on again | Give the block with `goal:` (or the onoff) a release point past the threshold: `until: "<= 4"` for a goal `<= 5` |
-| An SQL sensor that reads nothing, or is refused with `sql-column` | It names a field the projection view lacks: a view has the fields the model names (`fields:`, `show:`, `from:`, the key, what kinds of event set by name) | Declare the field, or read it through `item_fields` |
+| An SQL sensor that reads nothing, or is refused with `sql-column` | It names a field the materialization view lacks: a view has the fields the model names (`fields:`, `show:`, `from:`, the key, what kinds of event set by name) | Declare the field, or read it through `item_fields` |
 | A step that never runs though items wait | Its goal has a tolerance (or a setpoint above 0), so it is never off | An item step's goal is `hold: "<= 0"`, `tolerance: 0` |
 | An incident's title or severity in the team's fields, stale or disagreeing | One entity's data copied into another's fold | Keep `incident: INC-42` in the team, declare it a relation, read the title through the link (section 3p) |
-| A projection whose every item is refused, or a relation with no links, where the events' ids are numbers | A float or a boolean id (a whole number is taken as text) | Write the key or the relation's field as `str(data.id)`: the refusal and `check`'s `ids-not-text` say which |
+| A materialization whose every item is refused, or a relation with no links, where the events' ids are numbers | A float or a boolean id (a whole number is taken as text) | Write the key or the relation's field as `str(data.id)`: the refusal and `check`'s `ids-not-text` say which |
 | Two kinds of work and no dashed line between them in the Process view | The children were opened by a scheduled block, which nothing caused | Open them from the run that holds the parent's lease (MODELLING-WELL.md section 3) |
 | One AI agent filling every AI block, or blocks waiting though the agent is idle elsewhere (`agent-unrelated-blocks`, `agent-over-capacity`) | Agents placed by convenience, not by the context each needs; its `at-once` below what its blocks ask | Group blocks that share items or a loop; give the rest agents of their own; raise `at-once` or split (section 3q) |
 
 ## 5. Tools
 
 - **CLI**: `ergostat check`, `explain`, `run`, `status`, `item`, `lease`, `actions`, `remote`, `help TOPIC`.
-- **Items**: `ergostat item [--projection K] [--state S] [-n N]` lists them (newest first; `-n` at most 500),
-  `ergostat item ID [--history [FIELD]]` shows one, and `ergostat item --search "WORDS" [--projection K] [--state S]` lists
+- **Items**: `ergostat item [--materialization K] [--state S] [-n N]` lists them (newest first; `-n` at most 500),
+  `ergostat item ID [--history [FIELD]]` shows one, and `ergostat item --search "WORDS" [--materialization K] [--state S]` lists
   those whose fields' string values contain every word (1 to 8 words; a plain substring, case ignored, no ranking and
   no fuzzy match; only the first 65,536 characters of an item's text are read; as of now, never with `--at`).
   `--json` on each; `/api/items?search=WORDS` is the same list.
 - **Reading items from a program** (a block's `run:`, a daemon, a sensor's command): use `$ERGOSTAT_READ`, never
   `$ERGOSTAT_CMD item` in a loop (that starts a whole ergostat each time). `$ERGOSTAT_READ item ID` and
-  `$ERGOSTAT_READ items --projection K [--state S] [--all]` print JSON from the running engine in milliseconds; in
+  `$ERGOSTAT_READ items --materialization K [--state S] [--all]` print JSON from the running engine in milliseconds; in
   Python run by `$ERGOSTAT_PYTHON`, `from ergostat.calls import client` then `client.item(ID)`,
-  `client.items(projection=K, state=S)` or `client.every(projection=K)`. A run's reads include every event recorded
+  `client.items(materialization=K, state=S)` or `client.every(materialization=K)`. A run's reads include every event recorded
   before it started; to read an event you just recorded, pass its id: `--after EVENT_ID` (or `after=` in Python,
   `?after=` on `/api/items`), which waits until the record holds it (10 s at most, `--wait S`; exit 3 past it).
   SPEC §5c, *Reading items*.
@@ -1877,9 +1877,9 @@ its blocks needs, and it becomes the bottleneck.
   reviewer, failed by the judge, waiting for the owner; it acted and the stock did not move); `ergostat loop GOAL`
   lists each step with its counts, and `--json` carries them as `stuck` (SPEC §8, *Where a goal off is stuck*). Read
   it before changing the goal or the block: it names what to fix.
-- **A projection before you write it**: `ergostat events shape`, `events query QUERY`, `events kinds QUERY`,
-  `projection try FILE.yaml` and `projection review FILE.yaml` (MCP `events_shape`, `events_query`, `events_kinds`,
-  `projection_try`, `projection_review`): the stream's paths, a query's counts and samples, the kinds of event it
+- **A materialization before you write it**: `ergostat events shape`, `events query QUERY`, `events kinds QUERY`,
+  `materialization try FILE.yaml` and `materialization review FILE.yaml` (MCP `events_shape`, `events_query`, `events_kinds`,
+  `materialization_try`, `materialization_review`): the stream's paths, a query's counts and samples, the kinds of event it
   holds, and what the draft folds and leaves over (section 3o).
 - **MCP**: `claude mcp add ergostat -- ergostat -C PROJECT_DIR mcp` gives you `spec`, `check`,
   `coherence` (the three views against each other), `explain`, `status`, `items`, `try_change` (test a

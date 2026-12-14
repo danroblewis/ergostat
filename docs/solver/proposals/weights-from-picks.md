@@ -19,7 +19,7 @@ missing fact) is a proposal of its own.
 ## The loop
 
 1. **Variants.** For a set of real pages (the Overview, the Query page on a few base queries such as `$system`, a goal,
-   a projection, and a design's other pages, on a copy of `examples/aws-sim` and of another example with live data),
+   a materialization, and a design's other pages, on a copy of `examples/aws-sim` and of another example with live data),
    the page is loaded once and what the solver is given is captured: each panel's facts, the width, the fold, the
    YAML's links. That page is solved again in node under many weight vectors: the current weights; each term's weight
    times 4 and divided by 4, one term at a time; and random mixes (each weight times a log-normal factor). Only the

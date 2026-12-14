@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 UI = ROOT.parent / "ergostat" / "web" / "ui" / "src" / "lib" / "designs"
 FIXTURE = ROOT / "fixtures" / "model-query"
 # a page of one thing: the dashboard drawn in its place (spec/dashboards.py PAGES)
-IN_PLACE = {"goal": "goal", "projection": "projection", "agent": "agent", "item": "item", "session": "item"}
+IN_PLACE = {"goal": "goal", "materialization": "materialization", "agent": "agent", "item": "item", "session": "item"}
 
 
 def model(tmp_path: Path, extra: str = "") -> Path:
@@ -81,20 +81,20 @@ def _as_dashboards(pages: dict, items: dict, lists: dict | None = None) -> dict:
     out = {}
     for name, page in pages.items():
         out[f"design-{name}" if name in IN_PLACE else name] = plain(page, **({"page": IN_PLACE[name]} if name in IN_PLACE else {}))
-    for projection, page in items.items():
-        out[f"design-item-{projection.replace('.', '-')}"] = plain(page, page="item")
-    for projection, page in (lists or {}).items():      # (a projection's own list: drawn in its list's place)
-        out[f"design-list-{projection.replace('.', '-')}"] = plain(page, page="projection")
+    for materialization, page in items.items():
+        out[f"design-item-{materialization.replace('.', '-')}"] = plain(page, page="item")
+    for materialization, page in (lists or {}).items():      # (a materialization's own list: drawn in its list's place)
+        out[f"design-list-{materialization.replace('.', '-')}"] = plain(page, page="materialization")
     return out
 
 
 TRACE_PAGES = ("ergostat.run", "ergostat.episode")     # item pages binding more words than an item's (ITEM_BINDS)
 
-# each design's own pages (every other page is today's: current's, which has every page), and the projections it gives
+# each design's own pages (every other page is today's: current's, which has every page), and the materializations it gives
 # an item page of their own
 DESIGN_PAGES = {
     "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
-                 "projection",
+                 "materialization",
                  *(f"part-{k}" for k in ("gap", "stock", "flow", "process", "sum", "valve", "controller", "sensor", "sampler"))},
                 {"ergostat.inbox", "ergostat.run", "ergostat.episode"}),
 }
@@ -114,13 +114,13 @@ def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
         f = model(tmp_path / str(i), yaml.safe_dump({"dashboards": one}, sort_keys=False, allow_unicode=True))
         assert [str(e) for e in errors(f)] == []
     # a run's and an episode's page (their trace, story 14) bind their block and its goal too (ITEM_BINDS): checked as one
-    # item's own page of that built-in projection is, with the words it binds
-    for i, (projection, page) in enumerate((k, v) for k, v in s.get("items", {}).items() if k in TRACE_PAGES):
-        own = {k: v for k, v in _as_dashboards({}, {projection: page})[f"design-item-{projection.replace('.', '-')}"].items()
+    # item's own page of that built-in materialization is, with the words it binds
+    for i, (materialization, page) in enumerate((k, v) for k, v in s.get("items", {}).items() if k in TRACE_PAGES):
+        own = {k: v for k, v in _as_dashboards({}, {materialization: page})[f"design-item-{materialization.replace('.', '-')}"].items()
                if k != "page"}
-        f = model(tmp_path / f"trace{i}", yaml.safe_dump({"pages": {projection: {"items": {"some-block/x1": own}}}},
+        f = model(tmp_path / f"trace{i}", yaml.safe_dump({"pages": {materialization: {"items": {"some-block/x1": own}}}},
                                                        sort_keys=False, allow_unicode=True))
-        assert [str(e) for e in errors(f)] == [], projection
+        assert [str(e) for e in errors(f)] == [], materialization
 
 
 # ---- what v2's pages read, said as it is (the live check of 2026-11-29)

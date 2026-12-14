@@ -164,7 +164,7 @@ def plan(doc, chain: Chain, inst: str, entry, w: Where | None, defaults: dict, d
         other = next((n for n, u in uses.items() if u["template"] in MODELLINGS and u["template"] != t.name), None)
         if other is not None:
             return err(f"use one of modelling and modelling2, not both: {other} uses {uses[other]['template']} "
-                       f"(at {uses[other]['where']}); modelling2 infers projections with programs, modelling improves "
+                       f"(at {uses[other]['where']}); modelling2 infers materializations with programs, modelling improves "
                        f"the model with its judge, tiers and AI (docs/MODELLING2.md)", at, "two-modellings")
     offered = getattr(doc, "_offers", {}).get(name, [])
     if "/" not in name and (rec is None or rec["owners"] and not rec["library"]) and len(offered) > 1 and \

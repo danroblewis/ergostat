@@ -115,7 +115,7 @@ def test_sessions_mistakes_are_said(tmp_path, sessions, says):
     from ergostat.spec import read
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(f"""
         name: t
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -127,7 +127,7 @@ def test_sessions_mistakes_are_said(tmp_path, sessions, says):
           desk:
             type: ai
             prompt: p
-            resident: {{items: {{projection: ticket, states: [open]}}, sessions: {sessions}}}
+            resident: {{items: {{materialization: ticket, states: [open]}}, sessions: {sessions}}}
             on: {{event: [ticket.opened], emits: []}}
             tools: []
     """))
@@ -140,7 +140,7 @@ def test_sessions_and_with_compile_and_the_session_kind_gains_holds(tmp_path):
     from ergostat import model as mdl
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
         name: t
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -148,7 +148,7 @@ def test_sessions_and_with_compile_and_the_session_kind_gains_holds(tmp_path):
               topic: {values: [login, billing]}
               milestone: {fold: replace}
             relations:
-              milestone: {projection: milestone, group: true, inverse: tickets}
+              milestone: {materialization: milestone, group: true, inverse: tickets}
             events:
               opened: {when: type == 'ticket.opened', '...': data, state: set('open')}
           milestone:
@@ -161,14 +161,14 @@ def test_sessions_and_with_compile_and_the_session_kind_gains_holds(tmp_path):
           desk:
             type: ai
             prompt: p
-            resident: {items: {projection: ticket, states: [open], with: [milestone]},
+            resident: {items: {materialization: ticket, states: [open], with: [milestone]},
                        sessions: {by: topic, most: 3, items-each: 2, warm: 20s, idle: 90s, keep: 1d}}
             on: {event: [ticket.opened], emits: []}
             tools: []
           lead:
             type: ai
             prompt: p
-            resident: {items: {projection: milestone, states: [planned], with: [tickets]}, sessions: {by: item}}
+            resident: {items: {materialization: milestone, states: [planned], with: [tickets]}, sessions: {by: item}}
             on: {event: [milestone.planned], emits: []}
             tools: []
     """))

@@ -1,4 +1,4 @@
-"""Projections inferred from the raw event record by the cross-entropy method: the modelling_crossentropy template's
+"""Materializations inferred from the raw event record by the cross-entropy method: the modelling_crossentropy template's
 search (docs/MODELLING_CROSSENTROPY.md).
 
 Everything but the search is modelling2's (``numbers/projinfer``: the store, the profiles, the domains, the key tests,

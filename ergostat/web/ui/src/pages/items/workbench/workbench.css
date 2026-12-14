@@ -1,4 +1,4 @@
-/* The projection workbench (Workbench.tsx): its steps in the main column, its panel on the right (sticky, scrolling on
+/* The materialization workbench (Workbench.tsx): its steps in the main column, its panel on the right (sticky, scrolling on
    its own; below the steps when narrow), the YAML at the very bottom of the page; tokens only. */
 .wb { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-4); margin: 0 0 var(--sp-4); align-items: start; }
 @media (max-width: 1000px) { .wb { grid-template-columns: minmax(0, 1fr); } .wb .wb-side { position: static; max-height: none; } }

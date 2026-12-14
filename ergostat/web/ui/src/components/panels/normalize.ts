@@ -50,7 +50,7 @@ export function normalizePanel(x: any, i = 0): PanelDef {
     if (p.form === "diagram") {
       const d = p.diagram || {};
       p.panel = "diagram";
-      const q = new URLSearchParams(Object.entries({ item: d.item, projection: d.projection }).filter(([, v]) => v) as [string, string][]);
+      const q = new URLSearchParams(Object.entries({ item: d.item, materialization: d.materialization }).filter(([, v]) => v) as [string, string][]);
       const view = d.view === "blocks" || d.view === "process" ? d.view : "dynamics";
       p.query = { model: modelFromAddress(view, q).text.replace(/\$item\b/, JSON.stringify(d.item || "")) };
       if (d.system) p.system = d.system;
@@ -113,7 +113,7 @@ export function fromQueryPanel(x: any): PanelDef {
 
 /** The page's own words (query/parse.py ADDRESS): a query's `:WORD` (SQL) or `$WORD` (a model or an event query)
  *  reads the page's word of that name itself, nothing written beside it. */
-export const ADDRESS = ["system", "projection", "item", "agent", "goal", "session"];
+export const ADDRESS = ["system", "materialization", "item", "agent", "goal", "session"];
 
 /** A SQL text's code: its strings, quoted names and comments blanked (as datasources/_interpolate.py sql_code). */
 export function sqlCode(text: string): string {
@@ -150,7 +150,7 @@ export function modelWords(e: Record<string, unknown>, bind: Record<string, stri
  *  query's text keep their own: the server binds each from the page's words it names, sent with it: `modelWords`). A repeat's query (`repeat: {by: QUERY}`) has its words filled as the panel's own query has. */
 export function filled(d: PanelDef, bind: Record<string, string> = {}): PanelDef {
   const fill = (v: unknown) => (typeof v === "string" && v.startsWith("$") && bind[v.slice(1)] != null ? bind[v.slice(1)] : v);
-  const words = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v)   // a query's params: {projection: $projection}
+  const words = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v)   // a query's params: {materialization: $materialization}
     ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])   // (a word the page has not: none, null)
       .filter(([, x]) => !(typeof x === "string" && x.startsWith("$")))) : v);
   const entry = (e: unknown) => (e && typeof e === "object" && !Array.isArray(e)   // (a query's words: in each entry)

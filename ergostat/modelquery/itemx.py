@@ -5,7 +5,7 @@ the sensors that read it; the goals it counted toward), both narrowed by a time 
 touched in a window, which ``item X`` with a time step draws alone.
 
 Read from the item's own fold with its history (its events by its key, as its work log and ``lineage`` read it), the
-model and its footprint of the item's projection (spec/footprint.py); never the record whole. Presence is a span,
+model and its footprint of the item's materialization (spec/footprint.py); never the record whole. Presence is a span,
 never a negative: leaving a stock ends a span and is not a row of its own."""
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _sensor(g, part: str, name: str | None) -> str | None:
 
 
 def _model(a: Asker, g, kk) -> tuple[dict, list[dict], dict]:
-    """The item's projection's footprint: per state, the stocks counting it there ([(part, sensor, where)]); the flows
+    """The item's materialization's footprint: per state, the stocks counting it there ([(part, sensor, where)]); the flows
     counting a move ([{part, entering|leaving, where}]); the goals on each part (part → [goal])."""
     from ..spec.footprint import kind_footprint
     fp = kind_footprint(a.spec, kk.name) if kk is not None and a.spec is not None else None
@@ -117,7 +117,7 @@ def changes(a: Asker, g, item: str | None, windowed: bool) -> Rows:
     evs, it, kk = _fold(a, item)
     k = kk.name if kk is not None else None
     if it is None:
-        return Rows("changes", cols, [], projection=k, of=[item])
+        return Rows("changes", cols, [], materialization=k, of=[item])
     by_id = {e.get("id"): e for e in evs}
     stocks, flows, _goals = _model(a, g, kk)
     moved = {m.get("event") for m in it.moves}
@@ -155,7 +155,7 @@ def changes(a: Asker, g, item: str | None, windowed: bool) -> Rows:
     if len(rows) > MOST_ROWS:
         a.note(f"changes: its latest {MOST_ROWS} of {len(rows)}")
         rows = rows[-MOST_ROWS:]
-    return Rows("changes", cols, rows, projection=k, of=[item])
+    return Rows("changes", cols, rows, materialization=k, of=[item])
 
 
 THROUGH = ("id", "kind", "name", "way", "start", "end", "state", "times", "now", "goal", "by", "lane", "link")
@@ -163,7 +163,7 @@ THROUGH = ("id", "kind", "name", "way", "start", "end", "state", "times", "now",
 
 def contacts(a: Asker, g, item: str) -> tuple[list[dict], str | None]:
     """Every contact one item had with a part of the model, oldest first (``through``'s rows before a window), and its
-    projection: each stay in a stock that counted it, each move a flow counted, each run of a block that took it and
+    materialization: each stay in a stock that counted it, each move a flow counted, each run of a block that took it and
     each run (or event) of a block that wrote it, with the roles that block fills; the sensors that counted it in each
     stock and the goals on those stocks, over the same span."""
     from .node import _fold, _run_of
@@ -288,7 +288,7 @@ def through(a: Asker, g, item: str | None, windowed: bool) -> Rows:
     if len(rows) > MOST_ROWS:
         a.note(f"through: its latest {MOST_ROWS} of {len(rows)}")
         rows = rows[-MOST_ROWS:]
-    return Rows("through", cols, rows, projection=k, of=[item])
+    return Rows("through", cols, rows, materialization=k, of=[item])
 
 
 def parts_in(a: Asker, g, item: str, windowed: bool) -> set[str]:

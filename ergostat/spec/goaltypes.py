@@ -33,7 +33,7 @@ BUILTIN_DIR = Path(__file__).resolve().parent.parent / "library" / "goal-types"
 TYPE_KEYS = {"goal-type", "description", "params", "one-of", "needs", "let", "adds", "reading"}
 PARAM_KEYS = {"type", "values", "default", "required", "description", "kinds"}
 PARAM_TYPES = ("number", "name", "ref", "list", "event-kind", "text", "duration", "bool", "map")
-ADDS = ("settings", "stocks", "flows", "auxiliaries", "parameters", "blocks", "projections", "goals", "goal")
+ADDS = ("settings", "stocks", "flows", "auxiliaries", "parameters", "blocks", "materializations", "goals", "goal")
 MEASURES = ("stock", "flow", "auxiliary", "variable", "query", "share", "mean", "variance")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 VAR = re.compile(r"\$\{([a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)?)\}")
@@ -315,7 +315,7 @@ def expand(doc, put) -> None:
                     f"{name}, and the model declares one (at {doc.defined[(section, name)]}): rename one", at,
                     "goal-type-clash", f"goal.{goal}"))
                 continue
-            if defaults.get("system") and "system" not in entry and section != "projections":
+            if defaults.get("system") and "system" not in entry and section != "materializations":
                 entry = {**entry, "system": defaults["system"]}
             put(section, name, _as_map(entry, w), w, defaults)
             made.append(f"{section}.{name}")

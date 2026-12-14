@@ -1,10 +1,10 @@
 """docs/QUERYING.md is true: every model query in it runs on Story 1's record (tests/fixtures/story1, the AWS
-simulators' example with its drafted ``task`` projection, held=True for a stuck goal), each ``query-fails`` block fails
+simulators' example with its drafted ``task`` materialization, held=True for a stuck goal), each ``query-fails`` block fails
 as section 5 says, its SQL and events blocks answer, and every step and data shape the language has is named in it.
 
 The page's words are bound as a page would bind them: ``$system`` chirp, ``$item`` the task the owner's session worked
 on (an Inbox entry for ``about $item``), ``$session`` that session, ``$agent`` the drafter, ``$goal`` and
-``$projection`` the guide's own."""
+``$materialization`` the guide's own."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def seeded(tmp_path_factory):
 
 def values(p, text: str) -> dict:
     return {"system": "chirp", "item": ENTRY if "about $item" in text else story1.worked_task(p),
-            "session": story1.WORKED, "agent": "drafter", "goal": "tasks-running-held", "projection": "task"}
+            "session": story1.WORKED, "agent": "drafter", "goal": "tasks-running-held", "materialization": "task"}
 
 
 def ask(s, text: str) -> dict:

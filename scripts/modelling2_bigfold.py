@@ -1,5 +1,5 @@
 """Measures modelling2's fold on a big record: a project whose record holds about a million events (a recorded
-stream, research/projection-inference/make_aws_data.py's, repeated with fresh ids and times until it is that long),
+stream, research/materialization-inference/make_aws_data.py's, repeated with fresh ids and times until it is that long),
 then the first folds (the bounded backfill, from the record's end), an incremental fold of a thousand new events, the
 key search over the bounded sample, the unexplained tally's first read, and the state's size. Run it in the container:
 

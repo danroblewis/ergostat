@@ -1,4 +1,4 @@
-"""The modelling2 template's programs (SPEC §12e2): projections inferred from the raw event record with programs only,
+"""The modelling2 template's programs (SPEC §12e2): materializations inferred from the raw event record with programs only,
 no AI, in many small, frequent steps, each a loop with a goal. Every step reads the incremental state kept by
 ``numbers/projinfer/store.py`` (a cursor, counters, a bounded sample), never the whole record.
 
@@ -12,25 +12,25 @@ no AI, in many small, frequent steps, each a loop with a goal. Every step reads 
         the sensor of keys-due: the families (source and type) new or grown by a quarter since their key was searched
     modelling2 keys
         the key finder: the inference over the sample (classes, subjects, joins, folds), each class's key written as an
-        item of ergostat.key, each inferred projection drafted and kept for the candidate finder
+        item of ergostat.key, each inferred materialization drafted and kept for the candidate finder
     modelling2 candidates
         the candidate finder: each draft an item of ergostat.candidate (suspected, keyed, folded), or rejected (metric
-        readings, one-event records, a duplicate of a projection the model has)
+        readings, one-event records, a duplicate of a materialization the model has)
     modelling2 validate --fitness F
         the validator: each folded (or drifting) candidate held against the sample: validated at fitness >= F with no
         violation, else tried again without its state, then its main class alone, else rejected
     modelling2 write
-        the writer: each validated candidate proposed as a change to the projections citing the unexplained events it
+        the writer: each validated candidate proposed as a change to the materializations citing the unexplained events it
         takes (the judge judges it and writes it as accept: allows); written when its change is accepted
     modelling2 drift --fitness F [--by-goal]
         the drift checker: each written candidate held again against the newest sample: drifting when it falls short
-        (its own CUSUM); with --by-goal (the modelling2 template's), drifting once goal projections-hold drifted (its
+        (its own CUSUM); with --by-goal (the modelling2 template's), drifting once goal materializations-hold drifted (its
         drift: section's CUSUM), repaired through the judge
     modelling2 health
-        the sensor of projection-shortfall: each written candidate scored on its new window of the sample (no
+        the sensor of materialization-shortfall: each written candidate scored on its new window of the sample (no
         detection: the goal decides), its violations counted; ergostat.heal.scored once a pass that scored one
     modelling2 unexplained [--backfill N]
-        the sensor of unexplained-events: the events no projection takes (numbers/unexplained.py, the same tally as
+        the sensor of unexplained-events: the events no materialization takes (numbers/unexplained.py, the same tally as
         modelling's), its first read --backfill events from the record's end
     modelling2 coverage
         the sensor of unexplained-share: the unexplained events' share of the events read
@@ -38,7 +38,7 @@ no AI, in many small, frequent steps, each a loop with a goal. Every step reads 
         the sensor of violations: the violations the written candidates have on the newest sample
     modelling2 changes
         the change pipeline (numbers/changepipe.py, SPEC §12e3): each change the judge passed moved through shadow
-        (live events folded beside the projections as they are, window by window) and the dry run to ready; each
+        (live events folded beside the materializations as they are, window by window) and the dry run to ready; each
         written one verified once its record is long enough, a regressed one reverted (or held for the owner);
         prints the changes in shadow
     modelling2 churn
@@ -319,7 +319,7 @@ def search(p, path=None, infer_=None, front: str | None = None, only: set | None
     drafts = {}
     pres = dr.presence(rows, inf.cls_of_row)
     allc = list(res["classes"])
-    parts = [{**x, "_group": g} for g, pj in enumerate(res["projections"]) for x in split(pj, rows)]
+    parts = [{**x, "_group": g} for g, pj in enumerate(res["materializations"]) for x in split(pj, rows)]
     for n, pj in enumerate(parts):
         ident, entry = draft_of(pj, n, evs, rows, pres, allc, vc)
         if ident in drafts:                                # two of one family keyed alike: the larger keeps the name
@@ -363,7 +363,7 @@ def search(p, path=None, infer_=None, front: str | None = None, only: set | None
 
 def search_objects(p, path=None) -> dict:
     """The object-centric front end over the sample (``projinfer/objects.py``): the kinds of object its identifier
-    values show, each drafted as a projection with its key, states, end states, typed fields and relations, and the
+    values show, each drafted as a materialization with its key, states, end states, typed fields and relations, and the
     families no kind owns said as records or readings; each kind's key per family written as an item of
     ergostat.key; the drafts kept for the candidate finder (the same form as ``search``'s)."""
     from ...numbers.projinfer import objects as ob
@@ -437,7 +437,7 @@ def search_objects(p, path=None) -> dict:
 
 
 def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, allc: list, vc) -> tuple[str, dict]:
-    """One inferred projection (a part of one, ``split``) drafted: its id and its draft (its variants, key, families,
+    """One inferred materialization (a part of one, ``split``) drafted: its id and its draft (its variants, key, families,
     the events it targets, ...; or why it is no candidate)."""
     from ...numbers.projinfer import draft as dr
     from ...numbers.projinfer import infer as inf
@@ -510,7 +510,7 @@ def overlap_links(drafts: dict) -> None:
 
 
 def measured(pj: dict, rows: list[dict]) -> bool:
-    """A projection whose events are measurements (the spike's improvement 4, as a live record shows it before any
+    """A materialization whose events are measurements (the spike's improvement 4, as a live record shows it before any
     cadence can): most of their values numbers (a count, a CPU share, a latency), no word field changing within an
     object, and several events an object."""
     from ...numbers.projinfer import infer as inf
@@ -536,7 +536,7 @@ def measured(pj: dict, rows: list[dict]) -> bool:
 
 
 def split(pj: dict, rows: list[dict]) -> list[dict]:
-    """One inferred projection, or its families of event types apart where they are other objects named by one id (the
+    """One inferred materialization, or its families of event types apart where they are other objects named by one id (the
     spike's improvement 3: a CI run and the rollout named by its run). Families are kept together as steps of one
     lifecycle (flag.created, then flag.done, whatever fields each carries): a family is put apart only when it is a
     1:N relation (its events name several objects of their own a key: an id of theirs, recurring, more than one a
@@ -632,7 +632,7 @@ def inherit(evs: list[dict]) -> list[dict]:
 
 def keys_text(keys) -> set | None:
     """A candidate's object keys (``keys``: its search's, a key of several fields its values joined by the inference's
-    separators) as a projection's ``keys_of`` says them (``a/b``); None when it has none."""
+    separators) as a materialization's ``keys_of`` says them (``a/b``); None when it has none."""
     from ...numbers.projinfer import infer as inf
     if not keys:
         return None
@@ -640,9 +640,9 @@ def keys_text(keys) -> set | None:
 
 
 def names_one(k, e: dict, keys: set | None) -> bool:
-    """Whether projection ``k`` takes event ``e`` with a key naming one of ``keys`` (any key when None): one event
-    may be about several objects, each its own projection's (an assignment's order, courier and vehicle), so a
-    projection taking it names the candidate's objects only when its keys are theirs."""
+    """Whether materialization ``k`` takes event ``e`` with a key naming one of ``keys`` (any key when None): one event
+    may be about several objects, each its own materialization's (an assignment's order, courier and vehicle), so a
+    materialization taking it names the candidate's objects only when its keys are theirs."""
     got = k.reads(e) and k.keys_of(e)
     if not got or keys is None:
         return bool(got)
@@ -650,7 +650,7 @@ def names_one(k, e: dict, keys: set | None) -> bool:
 
 
 def takers(spec, evs: list[dict], families: list, keys=None) -> dict:
-    """The model's own projections that take (read, with a key naming the candidate's objects, ``keys``) most of the
+    """The model's own materializations that take (read, with a key naming the candidate's objects, ``keys``) most of the
     candidate's sampled events of one of its families: each with the families it takes."""
     from ...numbers.projinfer import infer as inf
     keys = keys_text(keys)
@@ -674,8 +674,8 @@ def takers(spec, evs: list[dict], families: list, keys=None) -> dict:
 
 
 def widening(spec, evs: list[dict], x: dict) -> dict | None:
-    """A candidate that takes what projections of the model take, and more of one lifecycle (their families all its
-    own, and it more than any one of them): ``{keep, remove}``, the projection it is written over (the one of its
+    """A candidate that takes what materializations of the model take, and more of one lifecycle (their families all its
+    own, and it more than any one of them): ``{keep, remove}``, the materialization it is written over (the one of its
     name, else the one taking most) and the others it supersedes. None when it widens none."""
     fams = {tuple(f) for f in x.get("families") or []}
     got = takers(spec, evs, list(fams), x.get("keys"))
@@ -686,7 +686,7 @@ def widening(spec, evs: list[dict], x: dict) -> dict | None:
 
 
 def widened(p, spec, x: dict, w: dict, ids: list[str]) -> dict:
-    """The change that writes the widened projection over the one it keeps and takes the others away: one edit,
+    """The change that writes the widened materialization over the one it keeps and takes the others away: one edit,
     stamped inferred, citing the unexplained groups it takes (``widens`` lets the judge pass it on what it keeps
     explained, when none is unexplained)."""
     from ...numbers import display
@@ -698,24 +698,24 @@ def widened(p, spec, x: dict, w: dict, ids: list[str]) -> dict:
     edit, _, _ = trying.placed(p, spec, w["keep"], said + body)
     edits = [edit]
     for n in w["remove"]:
-        f, at = display._projection_line(spec, n)
+        f, at = display._materialization_line(spec, n)
         edits.append(ye.remove_entry(f, at))
     files: dict = {}
     for e in edits:
         files.setdefault(e.file, []).append(e)
     merged = [ye.merge(es).as_dict() for es in files.values()]
-    says = (f"projection {w['keep']} widened to every kind of event of its objects' lifecycle"
+    says = (f"materialization {w['keep']} widened to every kind of event of its objects' lifecycle"
             + (f", superseding {', '.join(w['remove'])}" if w["remove"] else "")
             + f": validated on {x.get('events')} sampled events, fitness {x.get('fitness')}, no violation")
     return {"kind": "structure", "parts": [f"items.{w['keep']}", *(f"items.{n}" for n in w["remove"])],
-            "title": f"projection {w['keep']} widened" + (f" (superseding {', '.join(w['remove'])})" if w["remove"] else ""),
+            "title": f"materialization {w['keep']} widened" + (f" (superseding {', '.join(w['remove'])})" if w["remove"] else ""),
             "edit": {"files": merged}, "drafted": {w["keep"]: said + body}, "confidence": 0.7,
             "widens": {"keep": w["keep"], "remove": w["remove"]},
             "reasons": [{"says": says, "evidence": f"request:{i}"} for i in ids] or [{"says": says, "evidence": "none"}]}
 
 
 def _model_overlap(p, spec, evs: list[dict], target: set, own=None, keys=None, only: set | None = None) -> str | None:
-    """A projection of the model that already takes half the candidate's events with a key naming its objects
+    """A materialization of the model that already takes half the candidate's events with a key naming its objects
     (``keys``: the candidate's; any key when None): its name. ``own``: a name (or a set of them) never counted;
     ``only``: these alone looked at."""
     from ...numbers.projinfer import infer as inf
@@ -741,7 +741,7 @@ def _model_overlap(p, spec, evs: list[dict], target: set, own=None, keys=None, o
 
 
 def in_shadow(spec, cands: dict) -> dict:
-    """The model's projections drafted again in shadow (``reinfer``: drifting, no repair found; or keying too small a
+    """The model's materializations drafted again in shadow (``reinfer``: drifting, no repair found; or keying too small a
     share of what it reads, ``thin``): ``{name: candidate}``. A draft taking their events is no duplicate of them but
     their redraft, from the larger record they have now (a new version beside, the old retired once it is verified)."""
     return {x["name"]: x for x in cands.values() if x["state"] == "drifting" and x.get("reinfer")
@@ -754,7 +754,7 @@ def _keyed(x: dict) -> str:
 
 
 def _dup_of(why) -> str | None:
-    m = re.match(r"duplicates projection (\S+?):", str(why or ""))
+    m = re.match(r"duplicates materialization (\S+?):", str(why or ""))
     return m.group(1) if m else None
 
 
@@ -802,7 +802,7 @@ def draft_candidates(p, path=None) -> dict:
                 old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected") \
                 and not (old["state"] == "rejected" and _dup_of(old.get("why")) in shadow):
             continue                                       # nothing new since it was drafted (or a quarter more; or the
-            #                                                projection it duplicated is drafted again in shadow now)
+            #                                                materialization it duplicated is drafted again in shadow now)
         other = REDRAFT and bool(old and old["state"] not in ("written", "drifting") and not old.get("change")
                      and not old.get("was_written") and old.get("classes") is not None and not set(old["classes"]) & set(d["classes"]))
         redraft = None
@@ -824,7 +824,7 @@ def draft_candidates(p, path=None) -> dict:
             if dup and old and dup == old["name"] and old.get("change"):
                 continue                                   # its own, written: the writer marks it so
             if dup and not widening(spec, evs, {"name": name, "families": d["families"], "keys": d.get("keys")}):
-                why = f"duplicates projection {dup}: it takes {ident}'s events with a key already"
+                why = f"duplicates materialization {dup}: it takes {ident}'s events with a key already"
         if redraft and why is None:
             info_r = {"redrafts": redraft, "drift_item": shadow[redraft]["item"]}
         else:
@@ -1031,7 +1031,7 @@ def verdict(p, x: dict, state: str, got: dict, fitness: float, extra: dict | Non
 def settle(p, path, todo: list[dict], cands: dict, out: dict) -> None:
     """The cross-candidate check over the candidates just judged (``todo``), and they kept over the state as it is now."""
     st = _store()
-    # the cross-candidate check: two validated candidates taking the same events with the same keys are one projection
+    # the cross-candidate check: two validated candidates taking the same events with the same keys are one materialization
     # (``duplicate``): the one predicting its held-out events less well turned away
     for x in todo:
         if x["state"] != "validated":
@@ -1082,14 +1082,14 @@ def write_all(p, path=None) -> dict:
     for x in cands.values():
         if x["state"] != "validated":
             continue
-        if x.get("change") and x["change"] not in changes:   # batched with other small changes to its projection
+        if x.get("change") and x["change"] not in changes:   # batched with other small changes to its materialization
             folds = pr.changes(p) if folds is None else folds
             nxt = pr.batched_into(p, x["change"], folds)
             if nxt:
                 x["change"] = nxt
         ch = changes.get(x["change"]) or {} if x.get("change") else {}
         if x.get("change") and ch.get("state") in ("failed", "superseded", "inconclusive") and int(x.get("batch") or 1) > 1:
-            # a change of several that failed: when the judge named the projections that failed it, the rest are made
+            # a change of several that failed: when the judge named the materializations that failed it, the rest are made
             # one change again at once, without them, and those tried alone; else each tried alone, now
             blamed = _blamed(ch)
             if blamed and x["name"] not in blamed:
@@ -1137,13 +1137,13 @@ def write_all(p, path=None) -> dict:
             continue
         mine = x["name"] if x.get("was_written") else None    # drifting: drafted again, in place of its own
         if x.get("redrafts") and x["redrafts"] not in shadow:
-            x.update(state="rejected", why=f"the projection it drafts again, {x['redrafts']}, is not drifting now")
+            x.update(state="rejected", why=f"the materialization it drafts again, {x['redrafts']}, is not drifting now")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
         dup = _model_overlap(p, spec, evs, set(x["target"]), {mine, x.get("redrafts")} | set(shadow), x.get("keys"))
         if dup or (x["name"] in (spec.items or {}) and not mine):
-            x.update(state="rejected", why=f"duplicates projection {dup or x['name']} of the model")
+            x.update(state="rejected", why=f"duplicates materialization {dup or x['name']} of the model")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
@@ -1153,19 +1153,19 @@ def write_all(p, path=None) -> dict:
                     and r.get("state") in ("open", "held", "proposed")]
         fams = {(s, t) for s, t in x["families"]}
         mine = [r["id"] for r in reqs if ((r.get("group") or {}).get("source"), (r.get("group") or {}).get("type")) in fams]
-        if x.get("redrafts"):                              # a drifting projection drafted again from the larger record:
+        if x.get("redrafts"):                              # a drifting materialization drafted again from the larger record:
             x["breaking_of"], x["alone"] = x["redrafts"], True   # a new version beside it, cited by its drift (its
             ready.append((x, []))                              # events are explained: by the one it replaces)
             continue
         if not mine:
-            x.update(state="rejected", why="none of its events is unexplained now: another projection takes them")
+            x.update(state="rejected", why="none of its events is unexplained now: another materialization takes them")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
         same = alike(x, cands.values())
-        if same is not None:                               # one object's ids under two candidates: never two projections
+        if same is not None:                               # one object's ids under two candidates: never two materializations
             x.update(state="rejected", why=f"its objects are candidate {same['name']}'s: {same['_overlap']:.0%} of the "
-                                           f"fewer's key values are both's (one projection, not two)")
+                                           f"fewer's key values are both's (one materialization, not two)")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
             out["rejected"] += 1
             continue
@@ -1184,15 +1184,15 @@ def write_all(p, path=None) -> dict:
         if len(group) == 1:
             x, mine = group[0]
             raw = ux.proposal_of(p, spec, {"name": x["name"], "yaml": x["yaml"], "requests": mine,
-                                           "title": f"projection {x['name']} inferred from the record",
-                                           "says": f"a projection {x['name']} inferred by modelling2's programs (no "
+                                           "title": f"materialization {x['name']} inferred from the record",
+                                           "says": f"a materialization {x['name']} inferred by modelling2's programs (no "
                                                    f"AI): fitness {x.get('fitness')} on {x.get('events')} sampled "
                                                    f"events, no violation", "confidence": 0.7})
             if x.get("redrafts"):
                 was = shadow[x["redrafts"]]
                 why = (f"{x['redrafts']} drafted again from the larger record ({x.get('events')} sampled events, "
                        f"fitness {x.get('fitness')}): it keys {_keyed(was)} of the events it reads")
-                put(p, CANDIDATE, x["drift_item"], "drifting", {"why": why[:500], "projection": x["redrafts"],
+                put(p, CANDIDATE, x["drift_item"], "drifting", {"why": why[:500], "materialization": x["redrafts"],
                                                                 "version": x["name"]})
                 raw["reasons"] = [{"says": why, "evidence": f"drift:{CANDIDATE}/{x['drift_item']}"}]
                 raw["parts"] = [f"items.{x['name']}"]
@@ -1201,7 +1201,7 @@ def write_all(p, path=None) -> dict:
                 own = declared(spec, deps)
                 owner = (f"{', '.join(own[:5])} read{'s' if len(own) == 1 else ''} {x['breaking_of']}'s shape" if own else
                          None if _accept_all(spec) else "a breaking change waits for the owner")
-                raw["heals"] = {"what": "re-inferred", "kind": "breaking", "projection": x["breaking_of"],
+                raw["heals"] = {"what": "re-inferred", "kind": "breaking", "materialization": x["breaking_of"],
                                 "version": x["name"], "dependents": deps, "why": "no additive repair restored it",
                                 **({"owner": owner} if owner else {})}
         else:
@@ -1264,8 +1264,8 @@ def to_write_cmd(argv: list[str]) -> int:
 
 
 def _blamed(ch: dict) -> set | None:
-    """The projections a failed change of several was turned away for, when the judge's reasons are each one
-    projection's own (a field none of its events gives, keys it loses: unexplained.judged); None when they are not
+    """The materializations a failed change of several was turned away for, when the judge's reasons are each one
+    materialization's own (a field none of its events gives, keys it loses: unexplained.judged); None when they are not
     (it explains none of what it targets, it adds a finding of check's) or it was not judged."""
     v = ch.get("verdict") or {}
     ev = v.get("evidence") or {} if isinstance(v, dict) else {}
@@ -1298,7 +1298,7 @@ def alike(x: dict, cands) -> dict | None:
 def duplicate(x: dict, cands) -> dict | None:
     """Another candidate, validated or written, that takes most of the same events (half of the fewer's) with mostly
     the same key values (half of the fewer's), and predicts its held-out events as well or better (more bits saved an
-    event; a written one always): this one is the same projection again. Two candidates naming one id but taking
+    event; a written one always): this one is the same materialization again. Two candidates naming one id but taking
     other events (a CI run and the rollout named by it) are two kinds of object, never duplicates."""
     mine, ev = set(x.get("keys") or []), set(x.get("target") or [])
     if not mine or not ev:
@@ -1320,26 +1320,26 @@ def duplicate(x: dict, cands) -> dict | None:
 
 
 def several(p, xs: list[dict], ids: list[str]) -> dict:
-    """Several validated candidates as one change to the projections: each added at the end of ``projections:`` in
+    """Several validated candidates as one change to the materializations: each added at the end of ``materializations:`` in
     the main file, stamped inferred (invariant 11), citing every unexplained group they take; judged as one (each
-    projection reviewed as the workbench reviews it), written as one, the model reloaded once."""
+    materialization reviewed as the workbench reviews it), written as one, the model reloaded once."""
     from pathlib import Path
 
     from ...numbers import yamledit as ye
     from ...numbers.structural import PENDING
     from ...spec import trying
-    said = f"# inferred: {PENDING} (drafted by modelling2's programs for events no projection took)"
+    said = f"# inferred: {PENDING} (drafted by modelling2's programs for events no materialization took)"
     entries, drafted = [], {}
     for x in xs:
         name, body = trying.body_of(x["name"], x["yaml"])
         lines = [x_.rstrip() for x_ in body.strip("\n").splitlines()]
         entries.append([f"  {name}:", f"    {said}", *(("    " + y) if y else "" for y in lines)])
         drafted[name] = said + "\n" + body
-    edit = ye.add_entries(Path(p.model.path), "projections", entries)
+    edit = ye.add_entries(Path(p.model.path), "materializations", entries)
     names = ", ".join(x["name"] for x in xs)
-    return {"kind": "structure", "parts": [], "title": f"{len(xs)} projections inferred from the record ({names})"[:200],
+    return {"kind": "structure", "parts": [], "title": f"{len(xs)} materializations inferred from the record ({names})"[:200],
             "edit": {"files": [edit.as_dict()]}, "drafted": drafted, "confidence": 0.7,
-            "reasons": [{"says": f"projections {names} inferred by modelling2's programs (no AI), each validated on its "
+            "reasons": [{"says": f"materializations {names} inferred by modelling2's programs (no AI), each validated on its "
                                  f"sampled events with no violation", "evidence": f"request:{i}"} for i in ids]}
 
 
@@ -1347,7 +1347,7 @@ def drift(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling2 drift")
     ap.add_argument("--fitness", type=float, default=0.95)
     ap.add_argument("--by-goal", action="store_true",
-                    help="the modelling2 template's healer: its drift decided by goal projections-hold (heal_by_goal)")
+                    help="the modelling2 template's healer: its drift decided by goal materializations-hold (heal_by_goal)")
     a = ap.parse_args(argv)
     if a.by_goal:
         p = project()
@@ -1393,11 +1393,11 @@ def drift_all(p, fitness: float, path=None) -> dict:
 
 
 WINDOW_LEAST = 50            # new sampled events a healing window needs (fewer: it waits for more)
-REINFER = 2                  # windows drifting with no repair before the projection is drafted again (in shadow)
+REINFER = 2                  # windows drifting with no repair before the materialization is drafted again (in shadow)
 
 
 def dependents(spec, name: str) -> list[str]:
-    """What reads projection ``name``'s shape: the stocks, flows and auxiliaries counting its items, the goals on them,
+    """What reads materialization ``name``'s shape: the stocks, flows and auxiliaries counting its items, the goals on them,
     and the dashboards and pages naming it (and its own dashboards). A breaking change of it waits for the owner while
     any does."""
     out = []
@@ -1418,12 +1418,12 @@ def dependents(spec, name: str) -> list[str]:
                 out.append(f"{what}.{n}")
     k = (spec.items or {}).get(name)
     if k is not None and getattr(k, "dashboards", None):
-        out.append(f"projection.{name}.dashboards")
+        out.append(f"materialization.{name}.dashboards")
     return out
 
 
 def declared(spec, deps: list[str]) -> list[str]:
-    """Of a projection's dependents, those the owner declared: a stock, flow or goal modelling inferred on it (marked
+    """Of a materialization's dependents, those the owner declared: a stock, flow or goal modelling inferred on it (marked
     ``inferred:``) is modelling's own, drafted again on the new version, never a reason to wait for the owner. A
     dashboard or a page is the owner's."""
     from ...numbers import exercised as ex
@@ -1446,7 +1446,7 @@ def _version(spec, name: str) -> str:
 
 
 def _heal_change(p, spec, x: dict, r: dict, accept_all: bool) -> dict:
-    """The repair as a change to the projections, through the judge: an additive one written over the projection in
+    """The repair as a change to the materializations, through the judge: an additive one written over the materialization in
     place (``widens`` it: judged on what it keeps explained); a breaking one a new version beside it, the old kept (and
     retired later), waiting for the owner unless ``accept: all`` and nothing reads the old shape."""
     from ...numbers.structural import PENDING
@@ -1455,15 +1455,15 @@ def _heal_change(p, spec, x: dict, r: dict, accept_all: bool) -> dict:
     if r["kind"] == "additive":
         said = f"# inferred: {PENDING} (healed by modelling2's programs: {r['what']})\n"
         edit, _, _ = trying.placed(p, spec, name, said + r["text"])
-        says = (f"projection {name} does not read a kind of event of its objects, however rare: {r['why']}"
+        says = (f"materialization {name} does not read a kind of event of its objects, however rare: {r['why']}"
                 if r.get("evidence") else
-                f"projection {name} drifted on the newest events (its score {r['before']} -> {r['after']} with this "
+                f"materialization {name} drifted on the newest events (its score {r['before']} -> {r['after']} with this "
                 f"repair): {r['why']}")
         return {"kind": "structure", "parts": [f"items.{name}"],
-                "title": f"projection {name} healed ({r['what']})"[:200],
+                "title": f"materialization {name} healed ({r['what']})"[:200],
                 "edit": {"files": [edit.as_dict()]}, "drafted": {name: said + r["text"]}, "confidence": 0.7,
                 "widens": {"keep": name, "remove": []},
-                "heals": {"what": r["what"], "kind": "additive", "projection": name, "why": r["why"][:400]},
+                "heals": {"what": r["what"], "kind": "additive", "materialization": name, "why": r["why"][:400]},
                 "reasons": [{"says": says[:600], "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
     new = _version(spec, name)
     deps = dependents(spec, name)
@@ -1474,18 +1474,18 @@ def _heal_change(p, spec, x: dict, r: dict, accept_all: bool) -> dict:
     owner = (f"{', '.join(own[:5])} read{'s' if len(own) == 1 else ''} {name}'s shape" if own else
              None if accept_all else "a breaking change waits for the owner")
     return {"kind": "structure", "parts": [f"items.{new}"],
-            "title": f"projection {new}: a new version of {name} ({r['what']})"[:200],
+            "title": f"materialization {new}: a new version of {name} ({r['what']})"[:200],
             "edit": {"files": [edit.as_dict()]}, "drafted": {new: said + r["text"]}, "confidence": 0.6,
             "widens": {"keep": new, "remove": []},
-            "heals": {"what": r["what"], "kind": "breaking", "projection": name, "version": new,
+            "heals": {"what": r["what"], "kind": "breaking", "materialization": name, "version": new,
                       "why": r["why"][:400], "dependents": deps, **({"owner": owner} if owner else {})},
-            "reasons": [{"says": f"projection {name} drifted on the newest events and no additive repair restores it "
+            "reasons": [{"says": f"materialization {name} drifted on the newest events and no additive repair restores it "
                                  f"(score {r['before']} -> {r['after']} as {new}): {r['why']}"[:600],
                          "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
 
 
 def heal_all(p, path=None) -> dict:
-    """Self-healing (projinfer/heal.py): each written projection re-scored on the newest window of the sample (the
+    """Self-healing (projinfer/heal.py): each written materialization re-scored on the newest window of the sample (the
     events sampled since its last window), its score watched (a CUSUM, with hysteresis), and, drifting, the cheapest
     compatible repair proposed through the judge: additive (a new kind of event, a renamed field, a new state) in
     place; breaking (a key whose format changed) as a new version beside it. Each healing recorded on the candidate
@@ -1536,7 +1536,7 @@ def heal_all(p, path=None) -> dict:
             put(p, CANDIDATE, x["item"], "drifting", {"why": "its score fell on the newest events (a change found: "
                                                              f"CUSUM {mem['watch']['cusum']:.2f})",
                                                       "score": h.get("score"), "parts": h.get("parts"),
-                                                      "projection": name})
+                                                      "materialization": name})
         elif got["event"] == "healed" and x["state"] == "drifting":
             x["state"] = "written"
             put(p, CANDIDATE, x["item"], "written", {"why": "back at its level on the newest events"})
@@ -1613,7 +1613,7 @@ def _propose(p, spec, x: dict, r: dict, accept_all: bool, out: dict) -> None:
     try:
         raw = _heal_change(p, spec, x, r, accept_all)
         put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair found: {r['what']} ({r['kind']}): {r['why']}"[:500],
-                                                  "projection": name, "version": raw["heals"].get("version"),
+                                                  "materialization": name, "version": raw["heals"].get("version"),
                                                   "score": [r["before"], r["after"]]})
         got_ = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "drift-checker", raw,
                          run=os.environ.get("ERGOSTAT_RUN") or None)
@@ -1629,7 +1629,7 @@ def _propose(p, spec, x: dict, r: dict, accept_all: bool, out: dict) -> None:
                     "owner": raw["heals"].get("owner")}
     put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair proposed: {r['what']} ({r['kind']})",
                                               "change": pr.item_of(got_["id"]), "repair": r["why"][:400],
-                                              "projection": name, "version": raw["heals"].get("version"),
+                                              "materialization": name, "version": raw["heals"].get("version"),
                                               "for_owner": raw["heals"].get("owner")})
     out["proposed"] += 1
 
@@ -1674,11 +1674,11 @@ def kin_count(mem: dict, x: dict) -> int:
 # ---- the healing loop with its detection in the model (the modelling2 template: SPEC §12e2, *Healing*)
 
 SCORED = "ergostat.heal.scored"      # one a pass of the health sensor that scored a window: the drift: goal's step
-HOLD = "projections-hold"            # the goal whose drift: section decides when the written projections have drifted
+HOLD = "materializations-hold"            # the goal whose drift: section decides when the written materializations have drifted
 
 
 def health(argv: list[str]) -> int:
-    """The sensor of projection-shortfall: each written projection scored on its new window, its violations counted."""
+    """The sensor of materialization-shortfall: each written materialization scored on its new window, its violations counted."""
     ap = argparse.ArgumentParser(prog="modelling2 health")
     ap.parse_args(argv)
     p = project()
@@ -1690,10 +1690,10 @@ def health(argv: list[str]) -> int:
 
 
 def health_all(p, path=None) -> dict:
-    """Each written projection held against the newest sample (its violations: the stock violations), and scored on
+    """Each written materialization held against the newest sample (its violations: the stock violations), and scored on
     the sample's events since its last window when there are ``WINDOW_LEAST`` or more (``heal.scored``: no detection
     here). ``shortfall``: how far the worst of them is under its level on its newest window (0 with none written).
-    One ``ergostat.heal.scored`` event a pass that scored a window: goal projections-hold's ``drift:`` steps its CUSUM
+    One ``ergostat.heal.scored`` event a pass that scored a window: goal materializations-hold's ``drift:`` steps its CUSUM
     once on it, so the clock reading the same window again never adds to the sum."""
     from ...numbers.projinfer import draft as dr
     from ...numbers.projinfer import heal as hl
@@ -1754,9 +1754,9 @@ def health_all(p, path=None) -> dict:
 
 
 def heal_by_goal(p, path=None, goals: dict | None = None) -> dict:
-    """The drift checker of the modelling2 template, acting while its gate is open (goal projections-hold drifted, a
-    projection still drifting, or violations waiting): each written projection whose newest window fell past the slack
-    marked drifting, only while projections-hold is off (its ``drift:`` CUSUM decided: ``goals``, from the block's
+    """The drift checker of the modelling2 template, acting while its gate is open (goal materializations-hold drifted, a
+    materialization still drifting, or violations waiting): each written materialization whose newest window fell past the slack
+    marked drifting, only while materializations-hold is off (its ``drift:`` CUSUM decided: ``goals``, from the block's
     input); each drifting one back to written after ``SETTLE`` windows at its level, else its cheapest repair proposed
     through the judge once a window (``heal.repair_of``), and drafted again in shadow after ``REINFER`` windows with
     none. The repairs with the judge are followed as ``heal_all`` follows them."""
@@ -1798,7 +1798,7 @@ def heal_by_goal(p, path=None, goals: dict | None = None) -> dict:
                                                              f"against its level {last['level']} (goal {HOLD} drifted: "
                                                              f"its CUSUM passed its threshold)",
                                                       "score": last["score"], "parts": last.get("parts"),
-                                                      "projection": name})
+                                                      "materialization": name})
             out["marked"] += 1
         elif w.get("good", 0) >= hl.SETTLE:                   # back at its level for SETTLE windows: healthy again
             x["state"] = "written"
@@ -1828,28 +1828,28 @@ def heal_by_goal(p, path=None, goals: dict | None = None) -> dict:
     return out
 
 
-# ---- cleanup: the written projections held to fixed bars, retired for real, and similar pairs joined
+# ---- cleanup: the written materializations held to fixed bars, retired for real, and similar pairs joined
 # (numbers/projinfer/cleanup.py; SPEC §12e2, *Cleanup*)
 
-CLEANUP_LOOK = 50            # new sampled events before the written projections are looked at again
-CLEANUP_EVERY = 300.0        # ... and seconds at least (each look folds every written projection over the sample)
+CLEANUP_LOOK = 50            # new sampled events before the written materializations are looked at again
+CLEANUP_EVERY = 300.0        # ... and seconds at least (each look folds every written materialization over the sample)
 POOR_LOOKS = 3               # looks under a bar in a row before a cleanup is proposed
 VERIFY_LOOKS = 3             # looks after a cleanup is written before it is verified (or reverted)
-IDLE = 7 * 86400.0           # a projection none of whose kinds of event came for this long (of record) is idle
-COOL_LOOKS = 20              # looks before a projection whose cleanup was turned away is tried again
+IDLE = 7 * 86400.0           # a materialization none of whose kinds of event came for this long (of record) is idle
+COOL_LOOKS = 20              # looks before a materialization whose cleanup was turned away is tried again
 CLEANUP_STALE_AGAIN = True   # a cleanup whose edit went stale while held out is looked for again at once
-CLEANUP_NARROW = False       # a projection's kinds naming other objects than its lifecycle's narrowed (cleanup.own_narrowed):
+CLEANUP_NARROW = False       # a materialization's kinds naming other objects than its lifecycle's narrowed (cleanup.own_narrowed):
                              # off until a replay has shown it (round 13A: written and tested, not replayed)
-CLEANUP_DUPLICATES = True    # a projection holding another's objects again is removed (cleanup.duplicate)
-MERGE_NARROWS = True         # a merge takes of the dropped projection only what names the kept one's objects (cleanup.narrowed)
+CLEANUP_DUPLICATES = True    # a materialization holding another's objects again is removed (cleanup.duplicate)
+MERGE_NARROWS = True         # a merge takes of the dropped materialization only what names the kept one's objects (cleanup.narrowed)
 DAILY = 6                    # cleanup changes proposed a day, at most
 WHAT = {"poor": "it explains nothing", "idle": "it takes no events", "superseded": "its new version holds",
-        "merge": "one object in two projections", "relation": "two objects sharing an id", "revert": "undone",
+        "merge": "one object in two materializations", "relation": "two objects sharing an id", "revert": "undone",
         "duplicate": "its objects held again", "narrow": "other objects in its first state"}
 
 
-def inferred_projections(spec) -> dict[str, str]:
-    """Each projection a model change wrote (stamped ``# inferred:``): its definition as written. A declared one is
+def inferred_materializations(spec) -> dict[str, str]:
+    """Each materialization a model change wrote (stamped ``# inferred:``): its definition as written. A declared one is
     the owner's: never cleaned up."""
     from ...spec import trying
     out = {}
@@ -1866,19 +1866,19 @@ def inferred_projections(spec) -> dict[str, str]:
 
 
 def readers(spec, name: str) -> list[str]:
-    """Everything that reads projection ``name`` (``dependents`` and the simulation's: sensors, goals, blocks taking
+    """Everything that reads materialization ``name`` (``dependents`` and the simulation's: sensors, goals, blocks taking
     its items, relations naming it, dashboards and pages)."""
     from ...numbers import projsim as ps
     return sorted(set(dependents(spec, name)) | {d["ref"] for d in ps.dependents(spec, name)})
 
 
 def pending_readers(p, name: str) -> list[str]:
-    """The changes not yet written (still at the judge or the pipeline) whose edit reads projection ``name``: a loop
-    modelling3 drafted on a projection written for it (the pods' lives, for the pods per ReplicaSet), which a cleanup
-    removing the projection would leave with nothing to stand on (its change superseded, the projection drafted
+    """The changes not yet written (still at the judge or the pipeline) whose edit reads materialization ``name``: a loop
+    modelling3 drafted on a materialization written for it (the pods' lives, for the pods per ReplicaSet), which a cleanup
+    removing the materialization would leave with nothing to stand on (its change superseded, the materialization drafted
     again, removed again)."""
     from ...numbers import proposals as pr
-    pat = re.compile(rf'"projection":\s*"{re.escape(name)}"|\bitems\.{re.escape(name)}\b|'
+    pat = re.compile(rf'"materialization":\s*"{re.escape(name)}"|\bitems\.{re.escape(name)}\b|'
                      rf'\bFROM {re.escape(name.replace("-", "_"))}\b')
     out = []
     try:
@@ -1908,7 +1908,7 @@ def _finding(p, what: str, names: list[str], says: str) -> str:
     Evidence)."""
     fid = hid("cleanup", what, *names, time.time())
     p.events.add("ergostat.cleanup.found", source="ergostat",
-                 data={"id": fid, "what": what, "projections": names, "says": says[:800]})
+                 data={"id": fid, "what": what, "materializations": names, "says": says[:800]})
     return fid
 
 
@@ -1921,7 +1921,7 @@ def _files(edits: list) -> list[dict]:
 
 
 def moved_parts(spec, old: str, new: str, deps: list[str]) -> tuple[list[str], str | None]:
-    """Of what reads a superseded projection ``old``, modelling's own parts on it (stocks, flows and auxiliaries
+    """Of what reads a superseded materialization ``old``, modelling's own parts on it (stocks, flows and auxiliaries
     counting its objects and the goals on them, each marked ``inferred:``) that go with it once its stocks have moved
     to ``new``: ``new`` has stocks of its own written (modelling3 drafts them again there), and nothing else reads the
     old's (no block, relation, dashboard, page or part the owner declared). ``([], why)`` when it cannot go yet."""
@@ -1979,20 +1979,20 @@ def _part_line(spec, ref: str):
 def _removal(p, spec, name: str, what: str, says: str, releases: str | None, also: list[str] | None = None) -> dict:
     from ...numbers import display
     from ...numbers import yamledit as ye
-    f, at = display._projection_line(spec, name)
+    f, at = display._materialization_line(spec, name)
     fid = _finding(p, what, [name], says)
     edits = [ye.remove_entry(f, at)] + [ye.remove_entry(*_part_line(spec, r)) for r in also or []]
     return {"kind": "structure", "parts": [f"items.{name}", *also] if also else [f"items.{name}"], "confidence": 0.6,
-            "title": f"projection {name} removed ({WHAT[what]})"[:200],
+            "title": f"materialization {name} removed ({WHAT[what]})"[:200],
             "edit": {"files": _files(edits)},
-            "cleanup": {"what": what, "projections": [name], "removes": [name], "why": says[:600],
+            "cleanup": {"what": what, "materializations": [name], "removes": [name], "why": says[:600],
                         **({"releases": releases} if releases else {})},
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
 
 
 def _tried(p, spec, raw: dict, evs: list[dict]) -> tuple[bool, str]:
-    """The change tried before it is proposed: the model it leaves compiled with no error, and the projection
-    simulation over the sample (``projsim``: the projections as they are and as it leaves them, side by side), not
+    """The change tried before it is proposed: the model it leaves compiled with no error, and the materialization
+    simulation over the sample (``projsim``: the materializations as they are and as it leaves them, side by side), not
     failed. ``(ok, why)``."""
     from ...numbers import projsim as ps
     from ...numbers import trial as tr
@@ -2001,9 +2001,9 @@ def _tried(p, spec, raw: dict, evs: list[dict]) -> tuple[bool, str]:
         after = tr.spec_after(p, [ye.Edit.from_dict(d) for d in raw["edit"]["files"]])
     except Exception as e:                                  # noqa: BLE001 - one that cannot be made is said
         return False, f"it would not compile: {e}"
-    ch = ps.projection_change(spec, after)
+    ch = ps.materialization_change(spec, after)
     if ch is None:
-        return False, "it changes no projection"
+        return False, "it changes no materialization"
     ev = ps.simulate(p, spec, after, float("inf"), time.time(), ch, events=evs)
     rel = (raw.get("cleanup") or {}).get("releases")
     if rel:
@@ -2018,17 +2018,17 @@ def _merge_change(p, spec, keep: str, drop: str, body: dict, pair: dict, check: 
     from ...numbers.projinfer import heal as hl
     from ...numbers.structural import PENDING
     from ...spec import trying
-    says = (f"projections {keep} and {drop} hold one object: {pair['why']}; merged, it breaks no more invariants "
+    says = (f"materializations {keep} and {drop} hold one object: {pair['why']}; merged, it breaks no more invariants "
             f"({check['merged']:g} events against {check['apart']:g} apart, of {check['events']})")
     fid = _finding(p, "merge", [keep, drop], says)
     said = f"# inferred: {PENDING} (merged by modelling2's programs: {drop} is the same object)\n"
     text = hl.dump(body)
     edit, _, _ = trying.placed(p, spec, keep, said + text)
-    f, at = display._projection_line(spec, drop)
+    f, at = display._materialization_line(spec, drop)
     return {"kind": "structure", "parts": [f"items.{keep}", f"items.{drop}"], "confidence": 0.6,
-            "title": f"projections {keep} and {drop} merged into {keep}"[:200],
+            "title": f"materializations {keep} and {drop} merged into {keep}"[:200],
             "edit": {"files": _files([edit, ye.remove_entry(f, at)])},
-            "cleanup": {"what": "merge", "projections": [keep, drop], "keep": keep, "removes": [drop],
+            "cleanup": {"what": "merge", "materializations": [keep, drop], "keep": keep, "removes": [drop],
                         "why": says[:600], "text": text},
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
 
@@ -2041,9 +2041,9 @@ def _narrow_change(p, spec, name: str, body: dict, says: str) -> dict:
     text = hl.dump(body)
     edit, _, _ = trying.placed(p, spec, name, f"# inferred: {PENDING} (narrowed by modelling2's programs)\n" + text)
     return {"kind": "structure", "parts": [f"items.{name}"], "confidence": 0.6,
-            "title": f"projection {name} narrowed to its own objects"[:200],
+            "title": f"materialization {name} narrowed to its own objects"[:200],
             "edit": {"files": _files([edit])},
-            "cleanup": {"what": "narrow", "projections": [name], "keep": name, "why": says[:600], "text": text},
+            "cleanup": {"what": "narrow", "materializations": [name], "keep": name, "why": says[:600], "text": text},
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
 
 
@@ -2053,16 +2053,16 @@ def _relation_change(p, spec, on: str, other: str, body: dict, pair: dict) -> di
     from ...numbers.structural import PENDING
     from ...spec import trying
     new, rel = cl.related(body, other, cl.cardinality({}, {}), PENDING)
-    says = (f"projections {on} and {other} are two kinds of object sharing an id: {pair['why']}; {on} names "
+    says = (f"materializations {on} and {other} are two kinds of object sharing an id: {pair['why']}; {on} names "
             f"{other}'s objects as {rel} (role: shares its id with, 1:1), never merged")
     fid = _finding(p, "relation", [on, other], says)
     text = hl.dump(new)
     said = f"# inferred: {PENDING} (a relation to {other} by modelling2's programs)\n"
     edit, _, _ = trying.placed(p, spec, on, said + text)
     return {"kind": "structure", "parts": [f"items.{on}"], "confidence": 0.6,
-            "title": f"projection {on} related to {other} ({rel}: the same id)"[:200],
+            "title": f"materialization {on} related to {other} ({rel}: the same id)"[:200],
             "edit": {"files": _files([edit])},
-            "cleanup": {"what": "relation", "projections": [on, other], "keep": on, "why": says[:600], "text": text,
+            "cleanup": {"what": "relation", "materializations": [on, other], "keep": on, "why": says[:600], "text": text,
                         "relation": rel},
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
 
@@ -2077,10 +2077,10 @@ def _revert_change(p, x: dict, a: dict, why: str) -> dict | None:
         note(f"cleanup: {x.get('title')} cannot be undone ({e}): a later change rewrote its lines")
         return None
     says = f"{x.get('title')} regressed: {why}; undone (the record keeps every event)"
-    fid = _finding(p, "revert", list(a["projections"]), says)
-    return {"kind": "structure", "parts": [f"items.{n}" for n in a["projections"]], "confidence": 0.6,
+    fid = _finding(p, "revert", list(a["materializations"]), says)
+    return {"kind": "structure", "parts": [f"items.{n}" for n in a["materializations"]], "confidence": 0.6,
             "title": f"undo: {x.get('title')}"[:200], "edit": {"files": [e.as_dict() for e in edits]},
-            "cleanup": {"what": "revert", "projections": list(a["projections"]), "of": x["id"], "why": says[:600]},
+            "cleanup": {"what": "revert", "materializations": list(a["materializations"]), "of": x["id"], "why": says[:600]},
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
 
 
@@ -2092,16 +2092,16 @@ def _compiled_kind(p, name: str, body: dict):
 
 
 def cleanup_all(p, path=None) -> dict:
-    """The cleanup of the written projections (numbers/projinfer/cleanup.py), once the sample grew by
-    ``CLEANUP_LOOK`` events: a cleanup written is verified (a merge or a relation whose projection goes under a bar
+    """The cleanup of the written materializations (numbers/projinfer/cleanup.py), once the sample grew by
+    ``CLEANUP_LOOK`` events: a cleanup written is verified (a merge or a relation whose materialization goes under a bar
     for ``POOR_LOOKS`` looks, or a removal whose kinds of event come back: its revert proposed); then, one change at
-    a time and ``DAILY`` a day at most, the first of: a projection superseded by its new version, verified
+    a time and ``DAILY`` a day at most, the first of: a materialization superseded by its new version, verified
     (``VERIFY_LOOKS`` looks at the bars), and read by nothing: removed; one whose kinds of event came none for
     ``IDLE`` of record, read by nothing: removed; one under a bar for ``POOR_LOOKS`` looks: drafted again in shadow
     (its replacement), or, explaining nothing and read by nothing, removed; a similar pair: merged (one object: the
     blunt invariant check and the simulation passed) or related (two objects sharing an id). Each is tried before it
     is proposed (compiled, simulated over the sample), goes through the judge as any change (the whole-model dry
-    run, the simulation on the record after it), and a projection whose cleanup was turned away is left alone for
+    run, the simulation on the record after it), and a materialization whose cleanup was turned away is left alone for
     ``COOL_LOOKS`` looks."""
     import os
 
@@ -2140,7 +2140,7 @@ def cleanup_all(p, path=None) -> dict:
             out["turned"] += 1
             return False
         cu = raw["cleanup"]
-        mem["pending"] = {"change": got["id"], "what": cu["what"], "projections": cu["projections"],
+        mem["pending"] = {"change": got["id"], "what": cu["what"], "materializations": cu["materializations"],
                           "keep": cu.get("keep"), "removes": cu.get("removes") or [], "text": cu.get("text"),
                           "title": raw["title"], "families": cu.get("families") or [], "of": cu.get("of")}
         mem["made"].append(time.time())
@@ -2182,7 +2182,7 @@ def cleanup_all(p, path=None) -> dict:
                 mem["after"].append({**pend, "looks": 0, "bad": 0,
                                      "n": sum(fams.get(f, 0) for f in pend.get("families") or [])})
             if pend["what"] == "superseded":
-                mem["done"][pend["projections"][0]] = pend["change"]
+                mem["done"][pend["materializations"][0]] = pend["change"]
             out["written"] += 1
             mem["pending"] = None
         elif ch is None or s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected",
@@ -2190,7 +2190,7 @@ def cleanup_all(p, path=None) -> dict:
             why = ((ch or {}).get("verdict") or {}).get("why") or (ch or {}).get("why") or s or "gone"
             note(f"cleanup: {pend['title']} turned away ({s}): {str(why)[:300]}")
             if s not in (None, "superseded") or not CLEANUP_STALE_AGAIN:
-                for n in pend["projections"]:
+                for n in pend["materializations"]:
                     mem["cool"][n] = looks + COOL_LOOKS
             # (one whose edit went stale while it was held out, another change having moved the lines it edits, or
             #  stocks drafted on it meanwhile, was not turned away on its merits: found again on the next look, with
@@ -2206,7 +2206,7 @@ def cleanup_all(p, path=None) -> dict:
     with st.opened(p, path) as c:
         evs = st.sample_events(c)
     now_rec = span[1] if span and span[1] else time.time()
-    texts = inferred_projections(spec)
+    texts = inferred_materializations(spec)
     bodies = {n: hl.body_of(t) for n, t in texts.items()}
     folds = {n: cl.folded(spec.items[n], evs) for n in texts}
     healths = {n: cl.health(n, spec.items[n], evs, folds[n]) for n in texts}
@@ -2236,7 +2236,7 @@ def cleanup_all(p, path=None) -> dict:
             raw = _revert_change(p, x, a, why) if x else None
             mem["after"].remove(a)
             if raw is not None:
-                submit(raw, list(a["projections"]))
+                submit(raw, list(a["materializations"]))
             continue
         if a["looks"] >= VERIFY_LOOKS and not a["bad"] and a["what"] != "idle" or a["looks"] >= 4 * VERIFY_LOOKS:
             mem["after"].remove(a)
@@ -2258,14 +2258,14 @@ def cleanup_all(p, path=None) -> dict:
 
     def found(what: str, names: list[str], says: str) -> None:
         k = f"{what}:{'+'.join(names)}"
-        out["found"].append({"what": what, "projections": names, "says": says})
+        out["found"].append({"what": what, "materializations": names, "says": says})
         if mem["said"].get(k) != says:                      # said once, not every look
             mem["said"][k] = says
             note(f"cleanup: {what} {', '.join(names)}: {says}")
 
     from ...durations import human as dur
 
-    # a projection superseded by its new version, verified
+    # a materialization superseded by its new version, verified
     for old, s in sorted(sup.items()):
         new = s.get("by")
         if old not in texts or new not in (spec.items or {}) or mem["done"].get(old) or cool(old):
@@ -2281,7 +2281,7 @@ def cleanup_all(p, path=None) -> dict:
             found("superseded", [old], f"its new version {new} is verified, but {', '.join(deps[:4])} read it: "
                                        + (why_kept or "the owner moves them, then it can go"))
             continue
-        says = (f"projection {old} is superseded by its new version {new}, verified (" +
+        says = (f"materialization {old} is superseded by its new version {new}, verified (" +
                 ("by the prediction check" if st_ == "verified" else
                  f"it keys {cl._pct(hn.get('keyed_share') or 0)} of the {hn['read']} sampled events it reads, at the "
                  f"bars for {VERIFY_LOOKS} looks") + "), and nothing reads it" +
@@ -2296,7 +2296,7 @@ def cleanup_all(p, path=None) -> dict:
         if submit(raw, [old]):
             return done()
 
-    # a projection whose kinds of event came none for IDLE of record
+    # a materialization whose kinds of event came none for IDLE of record
     for n in sorted(texts):
         f = folds[n]
         fs = sorted({cl.family(e) for e in f["read"]})
@@ -2314,7 +2314,7 @@ def cleanup_all(p, path=None) -> dict:
         if deps:
             found("idle", [n], f"none of its kinds of event came for {quiet}, but {', '.join(deps[:4])} read it")
             continue
-        says = (f"projection {n} takes no events: none of its kinds of event ({', '.join(fs[:3])}) came for {quiet} "
+        says = (f"materialization {n} takes no events: none of its kinds of event ({', '.join(fs[:3])}) came for {quiet} "
                 f"of record (the bar: {dur(IDLE)}), and nothing reads it: removed (the record keeps every event; "
                 f"it is restored if they come again)")
         raw = _removal(p, spec, n, "idle", says, f"none of its events came for {quiet}: its objects are history, "
@@ -2328,7 +2328,7 @@ def cleanup_all(p, path=None) -> dict:
         if submit(raw, [n]):
             return done()
 
-    # a projection holding another's objects again (the pods keyed by their address, the running pods alone): removed,
+    # a materialization holding another's objects again (the pods keyed by their address, the running pods alone): removed,
     # with modelling's own parts on it once the other has stocks of its own (``moved_parts``)
     for x in sorted(texts) if CLEANUP_DUPLICATES else []:
         if cool(x) or not healths[x]["enough"]:
@@ -2349,7 +2349,7 @@ def cleanup_all(p, path=None) -> dict:
                 found("duplicate", [x, y], f"{why}; but {', '.join(deps[:4])} read it" +
                       (f": {why_kept}" if why_kept else ""))
                 break
-            says = (f"projection {x} holds {y}'s objects again: {why}" +
+            says = (f"materialization {x} holds {y}'s objects again: {why}" +
                     (f"; modelling's own parts on it ({', '.join(own[:6])}) go with it, {y} having stocks of its own"
                      if own else "") + ": removed (the record keeps every event)")
             raw = _removal(p, spec, x, "duplicate", says, f"{y} holds its objects", also=own)
@@ -2362,8 +2362,8 @@ def cleanup_all(p, path=None) -> dict:
                 return done()
             break
 
-    # a projection whose kinds of event that set no state name other objects besides its lifecycle's (a pods
-    # projection's Events about its ReplicaSets and nodes, each entering its first state as a pod): narrowed
+    # a materialization whose kinds of event that set no state name other objects besides its lifecycle's (a pods
+    # materialization's Events about its ReplicaSets and nodes, each entering its first state as a pod): narrowed
     for n in sorted(texts) if CLEANUP_NARROW else []:
         if cool(n) or not healths[n]["enough"]:
             continue
@@ -2376,7 +2376,7 @@ def cleanup_all(p, path=None) -> dict:
             found("narrow", [n], f"{'; '.join(said)}; but narrowed it does not compile")
             mem["cool"][n] = looks + COOL_LOOKS
             continue
-        says = (f"projection {n} takes events that name other objects besides its own lifecycle's, each of which "
+        says = (f"materialization {n} takes events that name other objects besides its own lifecycle's, each of which "
                 f"enters its first state as one of its objects: {'; '.join(said)}")
         raw = _narrow_change(p, spec, n, body, says)
         ok, why = _tried(p, spec, raw, evs)
@@ -2403,7 +2403,7 @@ def cleanup_all(p, path=None) -> dict:
                 paired |= {a, b}
             if cool(a, b):
                 continue
-            rels = [r.get("projection") if isinstance(r, dict) else r
+            rels = [r.get("materialization") if isinstance(r, dict) else r
                     for x in (bodies[a], bodies[b]) for r in (x.get("relations") or {}).values()]
             if any(r in (a, b) or (isinstance(r, list) and set(r) & {a, b}) for r in rels):
                 continue                                     # related already
@@ -2423,7 +2423,7 @@ def cleanup_all(p, path=None) -> dict:
                     pair = {**pair, "why": f"{pair['why']} ({'; '.join(narrow)})"}
                 k2 = _compiled_kind(p, keep, body)
                 if k2 is None:
-                    found("merge", [keep, drop], f"{pair['why']}; the merged projection does not compile")
+                    found("merge", [keep, drop], f"{pair['why']}; the merged materialization does not compile")
                 elif not any(isinstance(x, dict) for x in (taken.get("events") or {}).values()):
                     found("merge", [keep, drop], f"{pair['why']}; none of its kinds of event names the kept one's objects")
                 else:
@@ -2449,7 +2449,7 @@ def cleanup_all(p, path=None) -> dict:
             if submit(raw, [a, b]):
                 return done()
 
-    # a projection under a bar from the start (one half of a pair is the pair's: merged, never removed alone)
+    # a materialization under a bar from the start (one half of a pair is the pair's: merged, never removed alone)
     for n in sorted(texts):
         h = healths[n]
         if int(mem["poor"].get(n) or 0) < POOR_LOOKS or cool(n) or n in paired:
@@ -2460,7 +2460,7 @@ def cleanup_all(p, path=None) -> dict:
             if deps:
                 found("poor", [n], f"{said}; but {', '.join(deps[:4])} read it")
                 continue
-            says = f"projection {n} explains nothing: {said}; and nothing reads it: removed (its events left unexplained)"
+            says = f"materialization {n} explains nothing: {said}; and nothing reads it: removed (its events left unexplained)"
             raw = _removal(p, spec, n, "poor", says, cl.NOTHING[h["nothing"]] if h["nothing"] else "it keys none of them")
             ok, why = _tried(p, spec, raw, evs)
             if not ok:
@@ -2477,10 +2477,10 @@ def cleanup_all(p, path=None) -> dict:
             continue
         x.update(state="drifting", reinfer=True, was_written=True)   # its replacement: drafted again in shadow
         put(p, CANDIDATE, x["item"], "drifting", {"why": f"under the fixed bars from the start: {said}; drafted "
-                                                         "again in shadow, for a replacement", "projection": n,
+                                                         "again in shadow, for a replacement", "materialization": n,
                                                   "score": h.get("explained_share"), "parts": h.get("parts")})
         mem["cool"][n] = looks + COOL_LOOKS
-        out["found"].append({"what": "replace", "projections": [n], "says": said})
+        out["found"].append({"what": "replace", "materializations": [n], "says": said})
         return done()
     return done()
 

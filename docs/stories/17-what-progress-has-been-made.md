@@ -24,7 +24,7 @@ goal's path over the window and the items finished each step.
 | 1 | open Progress in the nav bar | a row a goal: status, what it keeps, its value now, "closer by 3 tasks (of 12)" or "met all 1h" | Which goals moved toward their setpoint, and which away? |
 | 2 | read *closing an hour* and *met in* | the gap's speed (negative: opening) and when it would close at it | How fast, and when will it be done? |
 | 3 | read *items finished* | the items of what each goal's stock counts that finished in the window | How much work got done? |
-| 4 | read *Items finished, a bar each step* | a bar a step, a shade a projection | Is the work getting done steadily? |
+| 4 | read *Items finished, a bar each step* | a bar a step, a shade a materialization | Is the work getting done steadily? |
 | 5 | read *Each goal's value over the window* | a sparkline a goal, its allowed band shaded | What path did each goal take? |
 
 ## The mockup
@@ -36,9 +36,9 @@ goal's path over the window and the items finished each step.
 │  tasks-running-held   stuck  <= 10   19  further by 3, off by 9    −25.5            936           │
 └────────────────────────────────────────────────────────────────────────────┘
 ┌ Items finished, a bar each step ── Time chart ┐┌ Each goal's value over the window ─ Table ┐
-│ $slice | projections | drop internal | moved   ││ $slice | goals | show name, y over window, │
+│ $slice | materializations | drop internal | moved   ││ $slice | goals | show name, y over window, │
 │  | where finished = 1 | count by time,         ││   allowed lo, allowed hi | as table        │
-│  projection | as time-chart  (bars)            ││ (a sparkline each, its band shaded)        │
+│  materialization | as time-chart  (bars)            ││ (a sparkline each, its band shaded)        │
 └────────────────────────────────────────────────┘└────────────────────────────────────────────┘
 ```
 
@@ -48,5 +48,5 @@ For modelling agents (`ergostat help stories 17`):
 
 - **Every goal has a setpoint and a sensor reading its stock** (docs/MODELLING-WELL.md section 2, *One goal per loop,
   with a clear setpoint and tolerance*): progress is measured toward a setpoint, from the stock's level over the window.
-- **The stock is counted by a projection that declares its finished states** (docs/MODELLING-WELL.md section 3,
+- **The stock is counted by a materialization that declares its finished states** (docs/MODELLING-WELL.md section 3,
   *Declare the states*), so a goal's done counts are known.

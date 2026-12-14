@@ -63,7 +63,7 @@ def fit(p) -> float | None:
     return t.get("nmse") if t and run.valid else None
 
 
-# the fit's why when the model has no stock of its own read by a sensor (a projections-first model at its start):
+# the fit's why when the model has no stock of its own read by a sensor (a materializations-first model at its start):
 # nothing for the owner or the AI tier to do yet, so no modelling request is raised for it (numbers/requests.py)
 NOTHING_READ = "no stock of the model's own is read by a sensor, so there is nothing to replay the model against"
 

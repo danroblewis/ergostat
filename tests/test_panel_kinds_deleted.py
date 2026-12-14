@@ -1,6 +1,6 @@
 """The kinds of panel deleted for the Design Bible's components (docs/roadmap/panels-consolidation.md, the inventory):
 a dashboard that still names one is a model error at its line that says the panel to write instead, with the panel's
-own projection, item or goal in it; and that panel, written as said, checks and is drawn by a component the model
+own materialization, item or goal in it; and that panel, written as said, checks and is drawn by a component the model
 knows. No shim: the old name is read as nothing else."""
 
 import re
@@ -13,7 +13,7 @@ from tests.test_dashboards import MODEL, errors
 
 HEAD = MODEL.split("dashboards:")[0] + "blocks:\n  closer:\n    type: program\n    run: echo 1\n    every: 1h\n" \
     + "dashboards:\n  ops:\n    panels:\n"
-WORDS = {"projection": "ticket", "item": "ticket/1", "goal": "short-queue", "agent": "closer"}
+WORDS = {"materialization": "ticket", "item": "ticket/1", "goal": "short-queue", "agent": "closer"}
 
 
 def test_no_deleted_kind_is_a_kind_or_offered_to_the_editor():
@@ -42,10 +42,10 @@ def test_the_panel_it_says_checks_as_written(tmp_path, kind):
 
 
 def test_the_page_word_is_said_as_the_page_writes_it():
-    assert d.instead("projection-states-over-time", {}).endswith(
-        'query: {model: "all | projection $projection | states | where not finished | show items | as series", '
-        'projection: $projection}, draw: {style: stacked}}')
-    assert "{preset: projection-stays, projection: task}" in d.instead("projection-stays", {"projection": "task"})
+    assert d.instead("materialization-states-over-time", {}).endswith(
+        'query: {model: "all | materialization $materialization | states | where not finished | show items | as series", '
+        'materialization: $materialization}, draw: {style: stacked}}')
+    assert "{preset: materialization-stays, materialization: task}" in d.instead("materialization-stays", {"materialization": "task"})
 
 
 def test_a_document_of_its_own_words_asks_no_query_and_one_with_both_is_an_error(tmp_path):

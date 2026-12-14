@@ -14,7 +14,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: t
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:
@@ -45,10 +45,10 @@ projections:
 stocks:
   review-age:
     unit: hours
-    sensor: {projection: ticket, state: review, measure: oldest, every: 0.2s}
+    sensor: {materialization: ticket, state: review, measure: oldest, every: 0.2s}
   open-tickets:
     unit: tickets
-    sensor: {projection: ticket, state: [todo, doing, review], every: 0.2s}
+    sensor: {materialization: ticket, state: [todo, doing, review], every: 0.2s}
 flows:
   reviewing: {from: review-age}
   closing: {from: open-tickets}

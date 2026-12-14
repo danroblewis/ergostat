@@ -26,11 +26,11 @@ from ergostat.store import Project
 BOT = """
 template: bot
 params:
-  projection: {type: name, default: "${name}"}
+  materialization: {type: name, default: "${name}"}
   work: {type: map, default: {type: program, run: "true", every: 5m}}
-projections:
-  ${projection}:
-    query: key.startswith('${projection}/')
+materializations:
+  ${materialization}:
+    query: key.startswith('${materialization}/')
     fields:
       state:
         values: [ready, done]
@@ -42,7 +42,7 @@ blocks:
   work: ${work}
 """
 JUDGED = "template: judged\nblocks:\n  judge: {type: judge}\n"
-TAKES = {"type": "program", "run": "true", "takes": {"projection": "t", "at": "ready"}}
+TAKES = {"type": "program", "run": "true", "takes": {"materialization": "t", "at": "ready"}}
 MAIN = {"a": {"use": "bot"}, "b": {"use": "bot"}, "t": {"use": "bot", "with": {"work": TAKES}},
         "j": {"use": "judged"}}                                   # 1 + 1 + 1 + 1: the cap
 OWN = "stocks:\n  mine: {unit: x, sensor: {run: 'echo 1'}}\nblocks:\n  go: {type: program, run: 'true', every: 1s}\n"

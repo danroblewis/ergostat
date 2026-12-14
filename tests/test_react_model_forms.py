@@ -30,9 +30,9 @@ pytestmark = pytest.mark.skipif(not __import__("ergostat.web.server", fromlist=[
 ROOT = Path(__file__).resolve().parent
 POINTS = "chirp | keep stock.tasks-running, stock.tasks-pending | as points"
 RESPONSE = "chirp | goal pending-short | as response"
-SPREAD = "chirp | projection task | items | show cost | as distribution"
+SPREAD = "chirp | materialization task | items | show cost | as distribution"
 PANELS = {                                       # title: (family, its model query)
-    "scatter": ("scatter", "chirp | projection task | items | show cost, events | as points"),
+    "scatter": ("scatter", "chirp | materialization task | items | show cost, events | as points"),
     "phase": ("phase", POINTS),
     "bode": ("bode", RESPONSE),
     "nyquist": ("nyquist", RESPONSE),

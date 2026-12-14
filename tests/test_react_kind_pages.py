@@ -1,7 +1,7 @@
 """Every Inbox entry of a kind's page, on the page (SPEC §4f, *Every item of a kind*): an entry's page edited in place
-offers this entry only, every entry of its kind (change, request, ...), every entry, and every item of every projection.
+offers this entry only, every entry of its kind (change, request, ...), every entry, and every item of every materialization.
 Saved for every change entry, another change entry draws it and an entry of another kind does not; Save for every entry
-(the built-in projection's own show, under `pages: ergostat.inbox: show:`) is written, not refused. Over the Story 1
+(the built-in materialization's own show, under `pages: ergostat.inbox: show:`) is written, not refused. Over the Story 1
 fixture with Story 3's goal stuck (`--held`: two change entries waiting), and a request entry added; AI off.
 
 It needs Playwright and a Chromium, as the smoke suite (tests/test_react_pages.py) does."""
@@ -52,7 +52,7 @@ def test_an_entry_saved_for_every_entry_of_its_kind_is_drawn_on_another_of_that_
     assert bar.locator("button[data-save=item]").inner_text() == f"Save for this entry only ({one})"
     assert bar.locator("button[data-save=kind]").inner_text() == "Save for every change entry"
     assert bar.locator("button[data-save=one]").inner_text() == "Save for every entry"
-    assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every projection"
+    assert bar.locator("button[data-save=every]").inner_text() == "Save for every item of every materialization"
     pg.get_by_role("button", name="Remove Its events").click()
     bar.locator("button[data-save=kind]").click()
     saved(pg)

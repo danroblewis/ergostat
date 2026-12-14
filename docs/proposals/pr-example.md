@@ -2,7 +2,7 @@
 
 Status: **proposal for the owner (2026-12-06); not built.** From the at-work PR pilot (index: [at-work.md](at-work.md)).
 Invariants 1 and 12 hold. This is an example a person copies, like `examples/resident-review`. Ergostat ships no unit
-of work: `pr` is the example's projection, not a built-in kind.
+of work: `pr` is the example's materialization, not a built-in kind.
 
 ## The job
 
@@ -23,16 +23,16 @@ Ergostat's resident did this too, but every part had to be written for the pilot
 - States the watcher had to infer had no names.
 - `ergostat why` told the owner to fake `pr.pushed` while the PR waited on a reviewer, because the model had no block
   for the outside party.
-- Fields such as `check: Run Tests` and a FAILED log line never cleared after the merge, because a projection merges
+- Fields such as `check: Run Tests` and a FAILED log line never cleared after the merge, because a materialization merges
   `data` and has no idiom to clear a field.
 - A gated action's ITEM column was empty in `ergostat actions`, because the action was not tied to `pr/N`.
 - The collector wrote CI log tails and thread text into the record, which a work install must not do.
 
 ## Design: `examples/pr-cascade`
 
-- **The `pr` projection**, with these states: `asked`, `turn-ended-unpushed`, `ci-running`, `ci-red`,
+- **The `pr` materialization**, with these states: `asked`, `turn-ended-unpushed`, `ci-running`, `ci-red`,
   `ci-red-flaky`, `ci-red-not-mine`, `review-wait`, `thread-open`, `question-open`, `approved`, `merged`, `stalled`.
-  A `thread` projection is related `in` its pr. Fields that end with a state are cleared on the transition, which
+  A `thread` materialization is related `in` its pr. Fields that end with a state are cleared on the transition, which
   needs a small idiom (`clear: [check, log]` on a handler). That idiom is ordinary reviewed code, and the example is
   its first use.
 - **`gh` collector** (a program block with `daemon:`): it polls `gh pr view --json` and the review threads for the

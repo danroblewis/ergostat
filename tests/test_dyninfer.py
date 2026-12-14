@@ -1,8 +1,8 @@
 """dyninfer (ergostat/numbers/dyninfer), the layered baseline of the joint structure search (stage 1): stocks of states
 and of quantities, flows that conserve, loops from the decision records and the valves (a decoy never one), cascades
 from a value handed down, a predictor that never reads after its origin, the bits score, and everything marked
-inferred. On small records from the dynamics bench's generator (research/projection-inference/bench/dyngen.py), given
-the answer key's projections (what modelling2 would have to find), names hashed or not."""
+inferred. On small records from the dynamics bench's generator (research/materialization-inference/bench/dyngen.py), given
+the answer key's materializations (what modelling2 would have to find), names hashed or not."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import pytest
 from ergostat.numbers import dyninfer
 from ergostat.numbers.dyninfer import bits, laws, record, structure
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import dyngen  # noqa: E402
@@ -24,7 +24,7 @@ import dynscore  # noqa: E402
 
 def _record(case: str, seed: int = 7, n: int = 5000, blind: bool = False):
     recs, key, dyn = dyngen.make(case, seed, n)
-    events, projections = [], {}
+    events, materializations = [], {}
     for i, (t, src, typ, data, of) in enumerate(recs):
         eid = f"e{i:06d}"
         if blind:
@@ -32,8 +32,8 @@ def _record(case: str, seed: int = 7, n: int = 5000, blind: bool = False):
             data = {f"f{abs(hash(k)) % 10007}": v for k, v in data.items()}
         events.append({"id": eid, "time": dyngen.T0 + t, "type": typ, "source": src, "item": None, "data": data})
         for ty, o, s in of:
-            projections.setdefault(ty, {}).setdefault(eid, {})[str(o)] = s
-    ps = [{"name": ty, "members": m} for ty, m in projections.items()]
+            materializations.setdefault(ty, {}).setdefault(eid, {})[str(o)] = s
+    ps = [{"name": ty, "members": m} for ty, m in materializations.items()]
     cut = events[int(len(events) * 0.6) - 1]["time"]
     return events, ps, dyn, cut
 
@@ -162,7 +162,7 @@ def test_skill_beats_persistence_where_the_loops_are(runs):
 def test_bits_add_up_and_count_the_extremes(runs):
     m, *_ = runs["farm"]
     b = m["bits"]
-    assert math.isclose(b["total"], b["data"] + b["projections"] + b["structure"] + b["extremes"]["bits"], abs_tol=0.5)
+    assert math.isclose(b["total"], b["data"] + b["materializations"] + b["structure"] + b["extremes"]["bits"], abs_tol=0.5)
     assert set(b["by_layer"]) >= {"events", "series", "conservation", "stocks", "flow_laws", "loops"}
     assert b["by_layer"]["conservation"] == 0.0                 # the stocks conserve: their residual costs nothing
     assert all(m["flows"][v].get("drivers") is not None for lp in m["loops"].values() for v in lp["valves"])
@@ -229,7 +229,7 @@ def test_a_stock_the_called_agents_work_fills_echoes_the_calls_one_hop_on():
     from types import SimpleNamespace
 
     from ergostat.numbers.dyninfer import loops as lps
-    rec = SimpleNamespace(projections=[
+    rec = SimpleNamespace(materializations=[
         {"name": "agent", "phases": {"on+done+started": ["on", "done", "started"]},
          "orig": {"a1": "on", "s1": "started", "s2": "started", "d1": "done"}},
         {"name": "item", "objects": {}}])
@@ -276,7 +276,7 @@ def test_a_value_handed_object_by_object_is_matched_by_the_words_naming_each_obj
                             "data": {"labels": {"app": a}, "name": f"{a}-x1", "replicas": want[a]}})
                 evs.append({"id": f"dp{n}", "time": t + 60 * minute + 2 + rng.random() * 5, "source": "k8s",
                             "type": "deploy", "data": {"name": a, "replicas": want[a]}})
-    # (the Deployments a projection's objects, in states of their own: their records no controller's)
+    # (the Deployments a materialization's objects, in states of their own: their records no controller's)
     members = {e["id"]: {e["data"]["name"]: ("scaled" if i % 2 else "steady")}
                for i, e in enumerate(x for x in evs if x["type"] == "deploy")}
     both = record.Record(evs, [])
@@ -320,18 +320,18 @@ def test_a_controller_writing_a_burst_each_pass_decides_once_a_pass():
 
 
 def test_a_catch_all_state_whose_objects_never_leave_their_first_is_no_sensor():
-    """A projection whose objects mostly never leave their first state gets no stocks (modelling3 drafts none), so no
+    """A materialization whose objects mostly never leave their first state gets no stocks (modelling3 drafts none), so no
     count of it is a loop's sensor: its other state, entered again and again by another controller's records, echoes
-    that controller. A projection whose states are the kind of its last event keeps its stocks as sensors."""
+    that controller. A materialization whose states are the kind of its last event keeps its stocks as sensors."""
     from types import SimpleNamespace
     from ergostat.numbers.dyninfer import loops
     stuck = {f"d{i}": [(0.0, "deployment", f"a{i}")] + [(t, "deployment", f"b{i}{t}") for t in range(1, 5)]
              for i in range(99)}
     stuck["d99"] = [(0.0, "deployment", "x"), (1.0, "other", "y")]
     live = {f"p{i}": [(0.0, "pending", f"c{i}"), (1.0, "running", f"e{i}")] for i in range(10)}
-    rec = SimpleNamespace(projections=[{"name": "deployment", "objects": stuck}, {"name": "pod", "objects": live}])
-    stocks = {"deployment:other": {"kind": "count", "of": {"projection": "deployment", "states": ["other"]}},
-              "pod:pending": {"kind": "count", "of": {"projection": "pod", "states": ["pending"]}},
+    rec = SimpleNamespace(materializations=[{"name": "deployment", "objects": stuck}, {"name": "pod", "objects": live}])
+    stocks = {"deployment:other": {"kind": "count", "of": {"materialization": "deployment", "states": ["other"]}},
+              "pod:pending": {"kind": "count", "of": {"materialization": "pod", "states": ["pending"]}},
               "on-hand": {"kind": "quantity", "of": {"reading": "x"}}}
     assert set(loops.sensed(rec, stocks)) == {"pod:pending", "on-hand"}
     assert not loops.lifecycle(rec, "deployment")[0] and loops.lifecycle(rec, "pod")[0]
@@ -339,7 +339,7 @@ def test_a_catch_all_state_whose_objects_never_leave_their_first_is_no_sensor():
 
 def _replicasets(seed: int = 5):
     """aws-sim's ReplicaSets in small: each record carries the replicas its Deployment wants (``spec``, then held on
-    ``status.replicas`` too) and the pods of its app running then (``ready``); the pods are a projection's objects (pending, then
+    ``status.replicas`` too) and the pods of its app running then (``ready``); the pods are a materialization's objects (pending, then
     running twenty seconds on), each named by its app, a watch's DELETED its last event once scaled down."""
     import random
     rng = random.Random(seed)
@@ -388,7 +388,7 @@ def test_a_number_its_records_carry_that_reads_a_count_of_objects_named_alike_is
     equal to what it is handed record by record, is the setpoint again."""
     from ergostat.numbers.dyninfer import loops
     rec = _replicasets()
-    end, names = loops.lives(rec, next(p for p in rec.projections if p["name"] == "pod"))
+    end, names = loops.lives(rec, next(p for p in rec.materializations if p["name"] == "pod"))
     assert sum(1 for v in end.values() if v is not None) >= 5 and "labels.app" in names
     got = loops.counted(rec)
     assert set(got) == {("k8s", "rs")} and set(got[("k8s", "rs")]) == {"status.ready"}, got
@@ -399,7 +399,7 @@ def test_a_number_its_records_carry_that_reads_a_count_of_objects_named_alike_is
 
 def _owned(seed: int = 7, late: bool = False):
     """A ReplicaSet controller in small: each record names its app and carries the replicas it is to hold (``spec``);
-    within seconds it makes the pods missing and ends the ones too many (a projection's objects, ``live`` then
+    within seconds it makes the pods missing and ends the ones too many (a materialization's objects, ``live`` then
     ``deleted``, each carrying its app); its records come a few a pass, fewer than the pods it moves."""
     import random
     rng = random.Random(seed)
@@ -499,14 +499,14 @@ def test_an_owned_controllers_line_is_not_pulled_by_passes_whose_setpoint_came_l
     assert dd.robust_line(pts[:5]) is None
 
 
-def test_the_judge_reads_an_owned_valves_moves_by_folding_its_projection(tmp_path):
+def test_the_judge_reads_an_owned_valves_moves_by_folding_its_materialization(tmp_path):
     """A valve that makes objects, its moves each object's first event whatever its kind (a change recorded before
-    the making it followed): the judge folds the valve's projection and reads its moves (``loopjudge._folded_moves``),
+    the making it followed): the judge folds the valve's materialization and reads its moves (``loopjudge._folded_moves``),
     not every event of the kinds the moves were made by."""
     from ergostat import model as mdl
     from ergostat.numbers import loopjudge as lj
     (tmp_path / "ergostat.yaml").write_text(
-        "name: t\nprojections:\n  pod:\n    query: source == 'k8s'\n    key: name\n"
+        "name: t\nmaterializations:\n  pod:\n    query: source == 'k8s'\n    key: name\n"
         "    fields: {name: null, app: null, state: {values: [live, deleted]}}\n    events:\n"
         "      deleted: {when: \"data.type == 'DELETED'\", name: data.name, state: \"set('deleted')\"}\n"
         "      added: {when: \"data.type == 'ADDED'\", name: data.name, app: data.app, state: \"set('live')\"}\n"
@@ -527,20 +527,20 @@ def test_the_judge_reads_an_owned_valves_moves_by_folding_its_projection(tmp_pat
 
     class P:
         events = Events()
-    made = lj._folded_moves(P(), spec, {"projection": "pod", "from": None, "to": "live",
+    made = lj._folded_moves(P(), spec, {"materialization": "pod", "from": None, "to": "live",
                                         "families": [["k8s", "k8s.watch"]]}, 1e9)
-    ended = lj._folded_moves(P(), spec, {"projection": "pod", "from": "live", "to": None, "sink": "deleted",
+    ended = lj._folded_moves(P(), spec, {"materialization": "pod", "from": "live", "to": None, "sink": "deleted",
                                          "families": [["k8s", "k8s.watch"]]}, 1e9)
     assert len(made) == 6 and len(ended) == 6, (made, ended)
     assert all(d["name"] for _t, d in made)
-    assert lj._folded_moves(P(), spec, {"projection": "nope", "families": []}, 1e9) is None
+    assert lj._folded_moves(P(), spec, {"materialization": "nope", "families": []}, 1e9) is None
 
 
 # ---- a loop is a claim that can be wrong (claims: closure and a timing null)
 
 def _decoy(events, ps, kind, seed=1, P=300.0):
     """An open-loop controller added to a record: ``sched`` a cron that follows the daily cycle demand follows,
-    ``ff`` one that opens batches as the disturbance came in (feedforward); its batches a projection of their own, and
+    ``ff`` one that opens batches as the disturbance came in (feedforward); its batches a materialization of their own, and
     nothing it does reaches anything else."""
     import random
     from bisect import bisect_left
@@ -659,9 +659,9 @@ def test_a_slip_share_is_a_relation_only_where_it_is_measured():
 class _Rec:
     """The parts of a ``Record`` ``claims.unmodelled`` reads."""
 
-    def __init__(self, rows, projections=()):
+    def __init__(self, rows, materializations=()):
         self.by_fam, self.data, self.other_fams = {}, {}, []
-        self.projections = list(projections)
+        self.materializations = list(materializations)
         for i, (fam, data, taken) in enumerate(rows):
             self.by_fam.setdefault(fam, []).append(f"e{i}")
             self.data[f"e{i}"] = data
@@ -669,8 +669,8 @@ class _Rec:
                 self.other_fams.append(fam)
 
 
-def test_closure_is_untested_where_the_record_holds_objects_no_projection_takes(monkeypatch):
-    """A way back the model does not hold cannot be shown missing: tickets no projection takes (each record a new id,
+def test_closure_is_untested_where_the_record_holds_objects_no_materialization_takes(monkeypatch):
+    """A way back the model does not hold cannot be shown missing: tickets no materialization takes (each record a new id,
     named by other records too) leave a loop not shown closed untested, never open; a controller's own records (its
     settings, few values) are no such objects."""
     from ergostat.numbers.dyninfer import claims, laws
@@ -678,8 +678,8 @@ def test_closure_is_untested_where_the_record_holds_objects_no_projection_takes(
     rows = [(("desk", "ticket.opened"), {"ticket": f"t{i}"}, False) for i in range(20)]
     rows += [(("desk", "ticket.assigned"), {"ticket": f"t{i}", "agent": f"a{i % 3}"}, False) for i in range(20)]
     rows += [(("boss", "call"), {"pool": "p1", "n": i}, False) for i in range(20)]
-    m = {"loops": {}, "stocks": {"s": {"of": {"projection": "queue"}}, "v": {"of": {"projection": "agent"}}},
-         "flows": {"f": {"from": None, "to": "v", "projection": "agent"}}}
+    m = {"loops": {}, "stocks": {"s": {"of": {"materialization": "queue"}}, "v": {"of": {"materialization": "agent"}}},
+         "flows": {"f": {"from": None, "to": "v", "materialization": "agent"}}}
     lp = {"name": "loop:boss/call", "decides": "boss/call", "sensor": "s", "valves": ["f"]}
     agents = [{"name": "agent", "objects": {"a0": [], "a1": [], "a2": []}}]
     m["record"] = _Rec(rows, agents)
@@ -817,7 +817,7 @@ def test_a_list_of_one_map_is_read_as_that_map():
 
 
 def test_a_kinds_records_that_are_no_objects_life_are_a_family_of_their_own():
-    """A projection's catch-all kind takes the pods' Events (a stateful projection's objects' events) and the
+    """A materialization's catch-all kind takes the pods' Events (a stateful materialization's objects' events) and the
     autoscalers' records alike: the records apart are a family of their own (``record.REST``), so a controller among
     them is read as one; the objects' events stay where they were."""
     evs, members, kinds = [], {}, {}

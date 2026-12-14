@@ -5,7 +5,7 @@ import { itemHref } from "../../lib/hrefs";
 import type { Acts } from "./Dynamics";
 import { gridMap, shortId, stay, STRIP, valueStream, type GridBox, type ProcessDraw } from "./processGrid";
 
-/* The Process view: how items moved, from the record (process.js's pmNode, pmEdgeContent), each projection in its frame. */
+/* The Process view: how items moved, from the record (process.js's pmNode, pmEdgeContent), each materialization in its frame. */
 
 export const pmLabel = (e: any, show: string) =>
   show === "none" ? "" : e.kind === "related" ? (show === "times" ? e.relation : `${e.relation} ${e.count}`)
@@ -49,9 +49,9 @@ export function ProcessDrawing({ g, lay, acts, show }: { g: any; lay: Layout; ac
     <>
       <g className="pm-frames">
         {lay.hulls.map((f) => {
-          const k = (g.projections || []).find((x: any) => x.name === f.name) || {};
+          const k = (g.materializations || []).find((x: any) => x.name === f.name) || {};
           return (
-            <g key={f.name} className="pm-frame hull" data-projection={f.name}>
+            <g key={f.name} className="pm-frame hull" data-materialization={f.name}>
               <rect x={f.x} y={f.y} width={f.width} height={f.height} rx={6} fill="none" stroke="var(--frame, #bbb)" />
               <text x={f.x + 14} y={f.y + 18} className="pm-title">
                 {f.name}<tspan className="t-sub" dx={8}>{moved(k, g.since)}</tspan>
@@ -125,14 +125,14 @@ function GridDefs() {
 
 function hoverOf(b: GridBox): string {
   const r = b.r;
-  return [`${b.state} (${b.projection}): ${r.now} now`, r.median != null ? `median stay ${stay(r.median)}` : "",
+  return [`${b.state} (${b.materialization}): ${r.now} now`, r.median != null ? `median stay ${stay(r.median)}` : "",
     r.p90 != null ? `p90 ${stay(r.p90)}` : "", r.oldest != null ? `the oldest there ${stay(r.oldest)}` : "",
     r.finished ? "finished" : "", r.entered ? `entered ${r.entered} times` : "not reached"].filter(Boolean).join("; ");
 }
 
 function emptyGrid(g: any): string {
-  const ks = (g?.projections || []).map((k: any) => k.name);
-  return ks.length ? `Nothing to draw yet for ${ks.join(", ")}: it declares no states.` : "No projections here.";
+  const ks = (g?.materializations || []).map((k: any) => k.name);
+  return ks.length ? `Nothing to draw yet for ${ks.join(", ")}: it declares no states.` : "No materializations here.";
 }
 
 const tokenClick = (acts: GridActs, id: string) => (e: { stopPropagation: () => void; preventDefault: () => void }) => {
@@ -147,11 +147,11 @@ export function ProcessGridDrawing({ g, draw, compact = false, acts = {} }: { g:
   const W = m.width + pad * 2, H = m.height + 8;
   return (
     <svg className="pm-grid" viewBox={`${-pad} 0 ${W} ${H}`} width={W} style={{ maxWidth: "100%", height: "auto" }} role="img"
-      aria-label={`The process map of ${m.rows.map((r) => r.projection).join(", ")}`}>
+      aria-label={`The process map of ${m.rows.map((r) => r.materialization).join(", ")}`}>
       <GridDefs />
       {m.rows.map((row) => (
-        <g key={row.projection} className="pm-grid-row" data-projection={row.projection}>
-          {m.rows.length > 1 && <text x={0} y={row.y + 12} className="pm-grid-caption">{row.projection}</text>}
+        <g key={row.materialization} className="pm-grid-row" data-materialization={row.materialization}>
+          {m.rows.length > 1 && <text x={0} y={row.y + 12} className="pm-grid-caption">{row.materialization}</text>}
           {row.lines.map((l) => (l.kind === "arrive" ? (
             <text key={l.id} x={-pad + 2} y={l.ly} className="pm-grid-count" data-move="^">{l.label}</text>
           ) : (
@@ -253,7 +253,7 @@ export function ValueStreamDrawing({ g, draw, acts = {} }: { g: any; draw: Proce
             )}
             <g className={`pm-grid-state${acts.pick ? " pickable" : ""}`} transform={`translate(${s.x},${s.y})`}
               onClick={acts.pick && s.states[0] ? () => acts.pick!(s.states[0]) : undefined}>
-              <title>{`${s.name}: ${s.states.join(", ")}${s.projection ? ` of ${s.projection}` : ""}; in work ${s.inWork}, done ${s.done}${s.cycle != null ? `, cycle p50 ${stay(s.cycle)}` : ""}`}</title>
+              <title>{`${s.name}: ${s.states.join(", ")}${s.materialization ? ` of ${s.materialization}` : ""}; in work ${s.inWork}, done ${s.done}${s.cycle != null ? `, cycle p50 ${stay(s.cycle)}` : ""}`}</title>
               <rect width={s.w} height={s.h} fill="var(--bg)" stroke="var(--ink)" strokeWidth={s.bottleneck ? 2.5 : 1} />
               <line x1={0} x2={s.w} y1={22} y2={22} stroke="var(--line-strong)" />
               <text x={8} y={16} className="pm-grid-name">{s.name}</text>

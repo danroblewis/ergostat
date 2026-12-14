@@ -1,6 +1,6 @@
-"""The modelling subsystem's third loop (SPEC §12e, *Unexplained events*): the events no projection takes, counted
+"""The modelling subsystem's third loop (SPEC §12e, *Unexplained events*): the events no materialization takes, counted
 incrementally and grouped into requests; the owner's ignores; the drafter (a stand-in for the AI session) proposing a
-projection, judged by what it takes (passed when the unexplained events it targets fall, failed when it adds events
+materialization, judged by what it takes (passed when the unexplained events it targets fall, failed when it adds events
 with no key); the change waiting for the owner, and Accept writing it; nothing of it with ai off."""
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from ergostat.store import Project
 
 MODEL = """\
 name: t
-projections:
+materializations:
   alert:
     query: key.startswith('alert/')
     description: an alert from the pager
@@ -43,7 +43,7 @@ stocks:
   new-alerts:
     unit: alerts
     description: alerts not yet closed
-    sensor: {projection: alert, state: new, every: 2s}
+    sensor: {materialization: alert, state: new, every: 2s}
 uses:
   modelling:
     use: modelling
@@ -87,16 +87,16 @@ def emit(p: Project, n: int = 3, at: float | None = None) -> None:
     p.events.add("alert.fired", item="alert/1", source="pager", data={"title": "x"}, at=t)     # taken by alert
     p.events.add("debug.tick", source="deployer", data={}, at=t)                              # ignored by the owner
     p.events.add("agent.ran", item="agent/x", source="ergostat", data={}, at=t)               # ergostat's own
-    p.events.add("deploy.noted", source="projection:deploy", data={}, at=t)                   # a projection's own
+    p.events.add("deploy.noted", source="materialization:deploy", data={}, at=t)                   # a materialization's own
 
 
-def test_the_measure_counts_what_no_projection_takes_and_groups_it(tmp_path):
+def test_the_measure_counts_what_no_materialization_takes_and_groups_it(tmp_path):
     p = project(tmp_path)
     emit(p)
     got = ux.sync(p)
     assert got["events"] == 3 and got["ignored"] == 1 and got["groups"] == 1
     gs = {g["type"]: g for g in ux.groups(p)}
-    assert set(gs) == {"deploy.finished", "debug.tick"}                   # never agent.ran, nor a projection's own
+    assert set(gs) == {"deploy.finished", "debug.tick"}                   # never agent.ran, nor a materialization's own
     assert gs["debug.tick"]["ignored"] == "debug.*" and gs["deploy.finished"]["by"] == {"unread": 3}
     (r,) = [r for r in rq.current(p) if r.get("source") == "events"]
     assert r["code"] == ux.CODE and r["tier"] == "events" and r["group"] == {"source": "deployer", "type": "deploy.finished"}
@@ -133,11 +133,11 @@ def test_it_reads_only_the_new_events_each_time(tmp_path, monkeypatch):
     assert ux.total(ux.groups(p, st=st)) == 52
 
 
-def test_it_falls_when_a_projection_takes_them(tmp_path):
+def test_it_falls_when_a_materialization_takes_them(tmp_path):
     p = project(tmp_path)
     emit(p)
     ux.sync(p)
-    text = p.model.path.read_text().replace("projections:\n", "projections:\n  deploy:\n"
+    text = p.model.path.read_text().replace("materializations:\n", "materializations:\n  deploy:\n"
                                             + textwrap.indent(DEPLOY, "    "), 1)
     p.model.path.write_text(text)
     p = again(p)
@@ -172,13 +172,13 @@ def drafted(tmp_path, monkeypatch, body: str):
     return p, out
 
 
-def test_the_drafters_projection_passes_when_it_explains_them_and_waits_for_the_owner(tmp_path, monkeypatch):
+def test_the_drafters_materialization_passes_when_it_explains_them_and_waits_for_the_owner(tmp_path, monkeypatch):
     p, out = drafted(tmp_path, monkeypatch, DEPLOY)
     assert len(out["proposed"]) == 1, out
     (pid,) = out["proposed"]
     x = pr.stored(p)[pid]
     assert x["kind"] == "structure" and x["made_by"] == "drafter" and x["drafted"]["deploy"].startswith("query:")
-    assert x["explains"] and x["projections_changed"] == ["deploy"]
+    assert x["explains"] and x["materializations_changed"] == ["deploy"]
     (r,) = [r for r in rq.stored(p).values() if r.get("source") == "events"]
     assert ux.sync(p)["proposed"] == 1                                         # its change cites it
     assert "1 group has a draft waiting for the judge" in dr.run(p, daily=1.0)["said"]   # not "no events wait"
@@ -205,7 +205,7 @@ def test_a_draft_that_leaves_events_with_no_key_fails(tmp_path, monkeypatch):
     jd.run(p, "judge")
     x = pr.stored(p)[pid]
     assert x["state"] == "failed" and "no key" in x["verdict"]["why"], x["verdict"]
-    assert x["verdict"]["evidence"]["projections"]["deploy"]["after"]["no_key"] == 3
+    assert x["verdict"]["evidence"]["materializations"]["deploy"]["after"]["no_key"] == 3
     (r,) = [r for r in rq.stored(p).values() if r.get("source") == "events"]
     ux.sync(p)
     assert rq.stored(p)[r["id"]]["state"] == "held"                            # its change failed: held, with why
@@ -252,7 +252,7 @@ def test_the_inbox_offers_the_draft_in_the_workbench(tmp_path, monkeypatch):
     jd.run(p, "judge")
     (e,) = [e for e in entries._changes(p, p.model.spec, time.time()) if e["id"] == f"change/{pid}"]
     assert e["links"] == [{"label": "Open deploy in the workbench", "link": f"/?workbench=deploy&proposal={pid}",
-                           "projection": "deploy"}]
+                           "materialization": "deploy"}]
 
 
 def test_the_sensor_prints_the_unexplained_events(tmp_path, monkeypatch, capsys):
@@ -275,7 +275,7 @@ def _with(**more) -> str:
     return MODEL.replace("      ai: true\n", "      ai: true\n" + "".join(f"      {k}: {v}\n" for k, v in more.items()))
 
 
-def test_with_accept_auto_the_drafted_projection_is_written_by_policy_not_the_owner(tmp_path, monkeypatch):
+def test_with_accept_auto_the_drafted_materialization_is_written_by_policy_not_the_owner(tmp_path, monkeypatch):
     from ergostat.inbox import history
     p = project(tmp_path, _with(review="{when: off}", accept="auto"))
     emit(p)
@@ -293,7 +293,7 @@ def test_with_accept_auto_the_drafted_projection_is_written_by_policy_not_the_ow
     assert verdict == "approved" and by == "judge" and note.startswith("by policy (accept: structure: auto)")
 
 
-def test_without_accept_auto_the_drafted_projection_waits_for_the_owner(tmp_path, monkeypatch):
+def test_without_accept_auto_the_drafted_materialization_waits_for_the_owner(tmp_path, monkeypatch):
     p = project(tmp_path, _with(review="{when: off}"))
     emit(p)
     ux.sync(p)
@@ -321,15 +321,15 @@ def test_with_accept_auto_and_the_reviewer_on_it_is_written_only_after_the_revie
 
 def test_auto_lifts_the_owners_hold_only_for_what_modelling_drafted():
     auto = {"structure": "auto", "control": "auto"}
-    projection = {"kind": "structure", "drafted": {"deploy": "query: x"}, "verdict": {"on": "structure"}}
-    assert jd.owners(projection) and not jd.owners(projection, auto)            # on structure alone: lifted by auto
-    assert jd.owners(projection, {"structure": "owner"})
+    materialization = {"kind": "structure", "drafted": {"deploy": "query: x"}, "verdict": {"on": "structure"}}
+    assert jd.owners(materialization) and not jd.owners(materialization, auto)            # on structure alone: lifted by auto
+    assert jd.owners(materialization, {"structure": "owner"})
     hand = {"kind": "structure", "verdict": {"on": "structure"}}
     assert jd.owners(hand, auto)                                               # not drafted: still the owner's
-    chain = {"kind": "structure", "chain": {"projection": "x"}, "rewires": True, "new_chain": True}
+    chain = {"kind": "structure", "chain": {"materialization": "x"}, "rewires": True, "new_chain": True}
     assert jd.owners(chain) and not jd.owners(chain, auto)                     # a chain of its own new stocks
     assert jd.owners({**chain, "new_chain": False}, auto)                      # one rewiring a chain there: the owner's
-    assert jd.owners({**projection, "gone_parts": ["items.alert"]}, auto)      # a removal: always the owner's
+    assert jd.owners({**materialization, "gone_parts": ["items.alert"]}, auto)      # a removal: always the owner's
     goal = {"kind": "control", "goal": {"part": "stock.x"}, "verdict": {"on": "goal"}}
     assert not jd.owners(goal, auto) and jd.drafted(goal) and not jd.drafted({"kind": "control"})
 

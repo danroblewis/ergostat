@@ -1,17 +1,17 @@
-"""The change pipeline (SPEC §12e3): every change a modelling template makes to the model's structure (a projection
+"""The change pipeline (SPEC §12e3): every change a modelling template makes to the model's structure (a materialization
 added, modified, split, merged, re-keyed or deleted; stocks and flows drafted from one) goes, as a feedback loop of its
 own, through
 
     drafted -> tried -> in shadow -> simulated -> dry run -> ready -> written (within the churn budget)
             -> verified | regressed -> reverted
 
-- **tried**: ergostat's judge, as for any change (``judge.py``): a projection's change judged on the events it takes
+- **tried**: ergostat's judge, as for any change (``judge.py``): a materialization's change judged on the events it takes
   (``unexplained.judged``) or simulated on the record after it was made (``projsim.py``); stocks and flows replayed
   against persistence. A change the judge fails never enters the pipeline.
-- **in shadow**: a change that can lose something (it modifies, splits, merges, re-keys or deletes a projection) folds
-  the live events beside the projections as they are for ``shadow-windows`` windows (each the judge's hold-out), every
-  window compared on the same events by the projection simulation (``projsim.simulate``/``verdict``): one window
-  failed fails the change. An additive one (a new projection taking events no projection takes, a repair that keeps
+- **in shadow**: a change that can lose something (it modifies, splits, merges, re-keys or deletes a materialization) folds
+  the live events beside the materializations as they are for ``shadow-windows`` windows (each the judge's hold-out), every
+  window compared on the same events by the materialization simulation (``projsim.simulate``/``verdict``): one window
+  failed fails the change. An additive one (a new materialization taking events no materialization takes, a repair that keeps
   everything the old one read and adds to it) needs ``shadow-additive`` windows (none by default): it was judged on what
   it takes.
 - **simulated**, then the **dry run** (``dryrun.run``): the whole model compiled and checked in memory with the change,
@@ -20,11 +20,11 @@ own, through
   structural changes written in the last day, each costing by its class (``COSTS``: additive repairs cheap, splits,
   merges and re-keys more, deletes most), held at or under ``churn`` (the goal churn-bounded). Over it, it waits.
 - **written**, then, after ``verify-windows`` windows of record, **verified** or **regressed**: the model as it is
-  replayed beside the same model with the change undone, on the record since it was written (a projection's by the
-  projection simulation; stocks and flows by the forecast error, ``verify.check_one``).
-- **reverted**: a regressed change is undone at once, by policy, under ``accept: all`` when every projection it touched
+  replayed beside the same model with the change undone, on the record since it was written (a materialization's by the
+  materialization simulation; stocks and flows by the forecast error, ``verify.check_one``).
+- **reverted**: a regressed change is undone at once, by policy, under ``accept: all`` when every materialization it touched
   is one ergostat inferred (stamped ``# inferred:``); the undoing is dry-run too, and recorded as a change of its own.
-  A projection the owner declared is never undone by policy: the undoing waits in the Inbox (``held``).
+  A materialization the owner declared is never undone by policy: the undoing waits in the Inbox (``held``).
 
 Each change's way through is an item of ``ergostat.pipeline-change`` (its states the stages); the stocks
 changes-in-shadow, changes-ready, changes-written and changes-reverted count them, and the auxiliary churn is the day's
@@ -151,8 +151,8 @@ def classify(spec, after, x: dict) -> str:
     """additive, modify, split, merge, rekey or delete: what the change does to the model's structure."""
     from . import projsim as ps
     heals = x.get("heals") or {}
-    ch = ps.projection_change(spec, after) if after is not None else None
-    if ch is None:                                       # stocks and flows (or nothing the projections show)
+    ch = ps.materialization_change(spec, after) if after is not None else None
+    if ch is None:                                       # stocks and flows (or nothing the materializations show)
         if x.get("gone_parts"):
             return "delete"
         return "additive" if x.get("new_parts") and not x.get("rewires") else "modify"
@@ -161,18 +161,18 @@ def classify(spec, after, x: dict) -> str:
         return "rekey"
     if removed and not added and not changed:
         return "delete"
-    if not changed and not removed:                      # new projections only
+    if not changed and not removed:                      # new materializations only
         return "additive"
     rekeyed = any(_rekeyed(spec.items[n], after.items[n]) for n in changed)
     olds, news = len(changed) + len(removed), len(changed) + len(added)
     if removed or added:
         if olds > news:
-            return "merge"                               # several projections' objects into fewer
+            return "merge"                               # several materializations' objects into fewer
         if news > olds:
             if not removed and not rekeyed and (heals.get("kind") == "additive" or
                                                 all(_extends(spec.items[n], after.items[n]) for n in changed)):
                 return "additive"
-            return "split"                               # one projection's objects cut into more
+            return "split"                               # one materialization's objects cut into more
         return "rekey"                                   # as many, under other names or keys
     if rekeyed:
         return "rekey"
@@ -204,25 +204,25 @@ def enter(p, spec, x: dict, now: float, cfg: dict) -> tuple[str, dict]:
     except tr.TrialError as e:
         put(p, x["id"], "refused", {"why": f"its edit no longer applies ({e})", "change": _mc(x)}, at=now)
         return "refused", {}
-    ch = ps.projection_change(spec, after)
+    ch = ps.materialization_change(spec, after)
     cls = classify(spec, after, x)
     n = windows_for(cfg, cls, ch)
     base = {"change": _mc(x), "title": x.get("title"), "name": x.get("title"), "class": cls,
             "cost": cfg["costs"].get(cls, 2.0), "windows": n, "window": window(spec), "made_by": x.get("made_by"),
-            "projections": ch}
+            "materializations": ch}
     if n <= 0:
         data = {**base, "since": now, "done": [], "why": f"{cls}: no window in shadow needed"}
         put(p, x["id"], "simulated", data, at=now)
         return "simulated", data
     data = {**base, "since": now, "done": [],
-            "why": f"{cls}: folding live events beside the projections as they are for {n} windows"}
+            "why": f"{cls}: folding live events beside the materializations as they are for {n} windows"}
     put(p, x["id"], "shadow", data, at=now)
     return "shadow", data
 
 
 def shadow(p, spec, x: dict, led: dict, now: float) -> tuple[str, dict]:
     """Each window of live events completed since the change went into shadow, simulated: the same events through the
-    projections as they are and as it leaves them (``projsim``). One failed fails the change (the judge's verdict
+    materializations as they are and as it leaves them (``projsim``). One failed fails the change (the judge's verdict
     with it); all passed (or showing no difference), simulated."""
     from . import projsim as ps
     from . import trial as tr
@@ -236,7 +236,7 @@ def shadow(p, spec, x: dict, led: dict, now: float) -> tuple[str, dict]:
     except tr.TrialError as e:
         put(p, x["id"], "refused", {**led, "why": f"its edit no longer applies ({e})"}, at=now)
         return "refused", led
-    ch = ps.projection_change(spec, after) or {"added": [], "changed": [], "removed": []}
+    ch = ps.materialization_change(spec, after) or {"added": [], "changed": [], "removed": []}
     for i in range(len(done), k):
         a, b = since + i * w, since + (i + 1) * w
         ev = ps.simulate(p, spec, after, a, b, ch)
@@ -326,7 +326,7 @@ def _mc(x: dict) -> str:
 # ---- verified or regressed, and reverted
 
 def _stamped(text: str, name: str, line: int | None) -> bool:
-    """Whether the projection ``name`` in this file's text carries ergostat's ``# inferred:`` stamp."""
+    """Whether the materialization ``name`` in this file's text carries ergostat's ``# inferred:`` stamp."""
     import re
     ls = text.splitlines()
     pat = re.compile(rf"^(\s*){re.escape(name)}:\s*(#.*)?$")
@@ -344,11 +344,11 @@ def _stamped(text: str, name: str, line: int | None) -> bool:
 
 
 def declared(without, texts: dict[str, str], spec, x: dict) -> list[str]:
-    """The parts the undoing would put back that the owner declared (not stamped inferred): a projection the change
+    """The parts the undoing would put back that the owner declared (not stamped inferred): a materialization the change
     modified or removed, as it was before it; a stock, flow or auxiliary likewise."""
     from . import projsim as ps
     out = []
-    ch = ps.projection_change(without, spec)
+    ch = ps.materialization_change(without, spec)
     if ch is not None:
         for n in [*ch["changed"], *ch["removed"]]:      # as before the change: in the model without it
             k = without.items.get(n)
@@ -361,7 +361,7 @@ def declared(without, texts: dict[str, str], spec, x: dict) -> list[str]:
                 except OSError:
                     text = ""
             if not _stamped(text or "", n, getattr(w, "line", None)):
-                out.append(f"projection {n}")
+                out.append(f"materialization {n}")
         return out
     for sec in ("stocks", "flows", "auxiliaries", "goals", "blocks", "agents"):
         b, a = getattr(without, sec, {}) or {}, getattr(spec, sec, {}) or {}
@@ -394,7 +394,7 @@ def verify(p, spec, x: dict, led: dict, now: float, cfg: dict) -> tuple[str, dic
         data = {**led, "unjudged": "undone, the model would not compile"}
         put(p, x["id"], "written", data, at=now)
         return "written", data
-    ch = ps.projection_change(without, spec)
+    ch = ps.materialization_change(without, spec)
     if x.get("loop"):                                    # an observed loop: its decisions held out since it was written
         from . import loopjudge as lj
         verdict, why = lj.verify(p, spec, x, at, now)

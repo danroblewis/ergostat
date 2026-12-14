@@ -1,9 +1,9 @@
-"""A projection tried before it is written (SPEC §5a, *Trying a projection*): its YAML body compiled in the context of
+"""A materialization tried before it is written (SPEC §5a, *Trying a materialization*): its YAML body compiled in the context of
 the model as it is (in memory: no file, no item index, no model changed), folded over the record's events (or events
 given) by the same fold the item index uses (``items.fold``), and said as a small report, sized for an agent's
 tokens: what it matched and by which handler, what it read and could not key, what changed nothing, what it refused,
 its items and their fields, its states, the events that came twice, and, given what each item should be, how far it
-is from that. The draft's items are kept here a while under a draft id, so the projection's own page can draw them
+is from that. The draft's items are kept here a while under a draft id, so the materialization's own page can draw them
 (``scratch``). ``shape`` is the stream's shape: each path into the events' JSON, its types, how often it is there
 and a few of its values, so an agent reads that instead of the events themselves."""
 
@@ -80,17 +80,17 @@ def _sample(e: dict) -> str:
 # ---- the draft as YAML lines in the model
 
 def body_of(name: str | None, text: str) -> tuple[str, str]:
-    """The projection's name and its body's text from what was given: a body (``match:``, ``events:``...), or a file
-    of ``projections: {NAME: {...}}`` (its one projection, or ``name``'s)."""
+    """The materialization's name and its body's text from what was given: a body (``match:``, ``events:``...), or a file
+    of ``materializations: {NAME: {...}}`` (its one materialization, or ``name``'s)."""
     try:
         data = yaml.safe_load(text) if text and text.strip() else {}
     except yaml.YAMLError:
         return str(name or ""), text or ""              # said by check, with its line
-    if isinstance(data, dict) and isinstance(data.get("projections"), dict):
-        ps = data["projections"]
+    if isinstance(data, dict) and isinstance(data.get("materializations"), dict):
+        ps = data["materializations"]
         pick = name if name in ps else (next(iter(ps)) if len(ps) == 1 else None)
         if pick is None:
-            raise TryError(f"the file declares projections {', '.join(map(str, ps))}: name one (--name)")
+            raise TryError(f"the file declares materializations {', '.join(map(str, ps))}: name one (--name)")
         body = ps[pick] or {}
         return str(pick), yaml.safe_dump(body, sort_keys=False, allow_unicode=True)
     return str(name or ""), text or ""
@@ -110,7 +110,7 @@ def _yaml_error(text: str) -> dict | None:
         return {"line": mark.line + 1 if mark else None, "message": f"the YAML does not read: "
                 f"{getattr(e, 'problem', None) or e}"}
     if data is not None and not isinstance(data, dict):
-        return {"line": 1, "message": "a projection's body is a map (query:, key:, fields:, events:...)"}
+        return {"line": 1, "message": "a materialization's body is a map (query:, key:, fields:, events:...)"}
     if isinstance(data, dict) and "dashboards" in data:
         return {"line": None, "message": "dashboards: are edited on the page, not in the definition"}
     return None
@@ -122,12 +122,12 @@ def existing(spec, name: str):
 
 
 def definition_text(spec, name: str) -> str | None:
-    """The projection's body as it is written in its file, its ``dashboards:`` left out (the page edits them)."""
+    """The materialization's body as it is written in its file, its ``dashboards:`` left out (the page edits them)."""
     from ..numbers import display
     from ..numbers import yamledit as ye
     if existing(spec, name) is None:
         return None
-    f, at = display._projection_line(spec, name)
+    f, at = display._materialization_line(spec, name)
     ls = ye.lines_of(f)
     end, _ = ye.children(ls, at)
     body = ls[at:end]
@@ -139,8 +139,8 @@ def definition_text(spec, name: str) -> str | None:
 
 
 def placed(p, spec, name: str, text: str, system: str = "", today: str | None = None):
-    """The YAML edit that puts the draft in the model (in place of the projection, its ``dashboards:`` kept; a new one
-    at the end of ``projections:`` in the system's file, else the main file), and the line its body starts on.
+    """The YAML edit that puts the draft in the model (in place of the materialization, its ``dashboards:`` kept; a new one
+    at the end of ``materializations:`` in the system's file, else the main file), and the line its body starts on.
     ``today`` (Save's): the parts that changed dated ``# updated TODAY``, the rest kept as written (``dated.py``)."""
     from ..numbers import display
     from ..numbers import yamledit as ye
@@ -148,9 +148,9 @@ def placed(p, spec, name: str, text: str, system: str = "", today: str | None = 
     body = _dedent(text)
     k = (getattr(spec, "items", None) or {}).get(name)
     if k is not None and getattr(k, "where", None) is None:
-        raise TryError(f"{name} is one of ergostat's own projections: name yours otherwise")
+        raise TryError(f"{name} is one of ergostat's own materializations: name yours otherwise")
     if k is not None:
-        f, at = display._projection_line(spec, name)
+        f, at = display._materialization_line(spec, name)
         ls = ye.lines_of(f)
         end, _ = ye.children(ls, at)
         head = ls[at - 1].split("#")[0].rstrip()
@@ -176,13 +176,13 @@ def placed(p, spec, name: str, text: str, system: str = "", today: str | None = 
         return ye.Edit(str(f), [ye.Hunk(first, ls[first - 1:end], new)]), at + 1 + (1 if changed and first == at else 0), \
             len(body)
     if not NAME.match(name):
-        raise TryError(f"{name!r} is not a projection's name (lowercase letters, digits, - and _, starting with a letter)")
+        raise TryError(f"{name!r} is not a materialization's name (lowercase letters, digits, - and _, starting with a letter)")
     f = (display.system_file(spec, system) if system else None) or Path(p.model.path)
     extra = [f"    system: {json.dumps(system)}"] if system and display._defaults_system(f) != system else []
     if today is not None:
         body = dated(None, body, today)[0]
     lines = [*([f"  # updated {today}"] if today else []), f"  {name}:", *extra, *(("    " + x) if x else "" for x in body)]
-    edit = ye.add_entries(f, "projections", [lines])
+    edit = ye.add_entries(f, "materializations", [lines])
     h = edit.hunks[0]
     start = h.line + next(i for i, x in enumerate(h.new) if x.strip() == f"{name}:") + 1 + len(extra)
     return edit, start, len(body)
@@ -210,10 +210,10 @@ def compiled(p, name: str, text: str, system: str = "", today: str | None = None
         line = None
         if w is not None and str(Path(str(w.file)).resolve()) == f and start <= w.line < start + max(n, 1):
             line = w.line - start + 1
-        if line is not None or f"projection {name}" in x.message or f"projection {name}." in x.message:
+        if line is not None or f"materialization {name}" in x.message or f"materialization {name}." in x.message:
             errors.append({"line": line, "message": x.message})
     if name not in after.items:
-        errors = errors or [{"line": None, "message": f"projection {name} does not compile"}]
+        errors = errors or [{"line": None, "message": f"materialization {name} does not compile"}]
     return after, edit, errors
 
 
@@ -411,7 +411,7 @@ def _type_name(v) -> str:
 
 
 def fields_of(items: list, kind=None) -> dict:
-    """Each field's coverage, its values' types and commonest values; a field the projection gives no type (``kind``'s
+    """Each field's coverage, its values' types and commonest values; a field the materialization gives no type (``kind``'s
     declared fields) also ``suggest``: the narrowest type every folded value fits (``fields.narrowest``)."""
     from .fields import narrowest
     declared = getattr(kind, "declared", None) or {}
@@ -536,12 +536,12 @@ def run(p, name: str | None, text: str, since: float | None = None, until: float
     """The try's report (see the module's words). Never raises for what the draft gets wrong: its check errors are
     the report (``ok`` false)."""
     if getattr(p.model, "spec", None) is None:
-        raise TryError("the model is an ergostat.toml: projections are declared in ergostat.yaml")
+        raise TryError("the model is an ergostat.toml: materializations are declared in ergostat.yaml")
     name, text = body_of(name, text)
     if not name:
-        raise TryError("name: the projection's name")
+        raise TryError("name: the materialization's name")
     spec, _, errors = compiled(p, name, text, system)
-    out: dict = {"projection": name, "ok": not errors}
+    out: dict = {"materialization": name, "ok": not errors}
     if errors:
         return {**out, "errors": errors[:GROUPS]}
     kind = spec.items[name]
@@ -700,7 +700,7 @@ def stream_shape(p, type: str | None = None, since: float | None = None, limit: 
         d = _get(draft)
         if d is not None and d["events"]:
             return {**shape(d["events"][-(limit or 5000):], most, prefix, ex),
-                    "of": f"the events projection {d['name']} reads"}
+                    "of": f"the events materialization {d['name']} reads"}
     n = max(1, min(int(limit or 5000), 50_000))
     evs = p.events.query(n=n, type=type or None, since=since, skip=() if type else SKIP)
     return {**shape(evs, most, prefix, ex), "of": f"the newest {n} events" + (f" of type {type}" if type else "")}
@@ -787,10 +787,10 @@ def _n(x) -> str:
 def text_of(r: dict) -> str:
     """The report as a few aligned lines (the CLI's)."""
     if not r.get("ok"):
-        return "\n".join([f"projection {r['projection']}: does not check"] +
+        return "\n".join([f"materialization {r['materialization']}: does not check"] +
                          [f"  {'line ' + str(e['line']) + ': ' if e.get('line') else ''}{e['message']}" for e in r["errors"]])
     m, ev = r["matched"], r["events"]
-    out = [f"projection {r['projection']}: {_n(ev['read'])} events read ({ev['source']}"
+    out = [f"materialization {r['materialization']}: {_n(ev['read'])} events read ({ev['source']}"
            f"{', capped' if ev.get('capped') else ''}), {r['took_s']}s",
            *([f"  window     {ev['window']['says']}"] if ev.get("window") else []),
            f"  matched    {_n(m['count']):>8}  {m['pct']}%   " + ", ".join(f"{h} {_n(c)}" for h, c in m["by_handler"].items())]

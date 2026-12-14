@@ -4,7 +4,7 @@ and say each flower's loss (-ln of the probability it gives the flower's species
 adds nothing up: ergostat sums them into the candidate's loss and wrong.
 
 stdin: the candidate item. It reads the training flowers from ergostat. stdout: candidate.loss per training flower,
-then candidate.scored (each with the candidate's name, its projection's key). It says no flow moved: which flow the
+then candidate.scored (each with the candidate's name, its materialization's key). It says no flow moved: which flow the
 candidate leaves by (accepted or rejected) is ergostat's decision, made after this run.
 """
 import math

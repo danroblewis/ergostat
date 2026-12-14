@@ -56,7 +56,7 @@ from reading the prompt and the code, which is exactly what the record should co
 | Block | Its kinds of work in one run | Where each part could go |
 |---|---|---|
 | `answer-tickets-ai` (aws-sim, the ladder's assist demo) | read a ticket; sort it (refund, how-to, bug, outage); answer it; escalate some; count | sorting by the ticket's fields: **rule** (`lookup`). A how-to answer from kept answers: **program**. Escalate when the customer is on an open incident: **rule**. A free answer to an odd ticket: **narrow AI**. The rest: AI |
-| `drafter` (modelling) | look at the events' shape; choose the `query:`; split into kinds; choose the key; map states; give each field a type; name it; review until explained; or say `cannot` | the query by source: **program** (`source == 'collector-x'`). The kinds: **program** (`events kinds` already suggests them). The types: **program** (`projection try` already says the narrowest). The key: **narrow AI**, or a program that prefers a field named `id` unique per thing. States in order, the name and title: **narrow AI**. A shape nothing fits: AI |
+| `drafter` (modelling) | look at the events' shape; choose the `query:`; split into kinds; choose the key; map states; give each field a type; name it; review until explained; or say `cannot` | the query by source: **program** (`source == 'collector-x'`). The kinds: **program** (`events kinds` already suggests them). The types: **program** (`materialization try` already says the narrowest). The key: **narrow AI**, or a program that prefers a field named `id` unique per thing. States in order, the name and title: **narrow AI**. A shape nothing fits: AI |
 | `improver` (modelling) | read fit and findings; recalibrate a parameter; fix bad practice; add a missing flow or delay; disagree with the code | recalibration: **program** (ergostat's calibrations already are one). Findings with one mechanical fix: **rule** (the fixer already does several). A flow the structure finder found: **narrow AI** (write the change, cite it). New structure from reading the code: AI |
 | page designer (modelling) | answer a question with a page | **already decomposed by hand**: rule (`page-rule`), program (`page-finder`), narrow AI (`page-adapter`), AI (`page-drafter`), the lowest that can answer first |
 | modelling's requests | answer what `check` finds | **already decomposed by hand**: the fixer (program) answers what it can, the modeller (AI) the rest |
@@ -67,7 +67,7 @@ Two things to take from the table:
 
 - **There are two ways to take a block apart.** By **output** (parts of the result: which fields, which event types,
   which kinds of proposal) and by **input** (which cases: a cheap block answers the cases it is sure of and passes the
-  rest up). The page designer and modelling's request tiers are split by input. A drafted projection is a case for
+  rest up). The page designer and modelling's request tiers are split by input. A drafted materialization is a case for
   splitting by output: its key, its types, its states and its name are different work.
 - **Ergostat already does this by hand, twice.** Nothing observes a block's runs to find the split, proposes it,
   or checks that the parts together do what the whole did.
@@ -113,11 +113,11 @@ says who writes it. Never written of its own accord (invariant 12).
 A run's output is compared as its **effects**, not its lines:
 
 - **Events.** The incumbent's events and the candidate's would-be events are each folded onto the items as they
-  stood before the run (a scratch fold, the one `projection try` uses). Per item touched: the same state, and each
+  stood before the run (a scratch fold, the one `materialization try` uses). Per item touched: the same state, and each
   field the role writes equal (text trimmed, numbers within `within`). Agreement for the run is the share of items that
   agree; an item only one of them touched disagrees. Kept **per field** too: "the key always agrees, the title agrees
   41 of 50", which is what decomposition reads (section 3).
-- **Drafts and proposals** (a projection, a model change, a page). "The same text" is the wrong test. A draft agrees
+- **Drafts and proposals** (a materialization, a model change, a page). "The same text" is the wrong test. A draft agrees
   when it **passes the same check as well**: the judge passes it, it explains the same events, its review numbers are
   no worse, the reviewer passes it. "As good as", not "the same as".
 - **Commands, flows and a verdict**: as today.
@@ -131,12 +131,12 @@ The shadow must keep the candidate's event and draft lines for this (today `of_l
 
 ### Seeing the kinds of work
 
-Each run's outputs are grouped by **what they change**: an event's type with the projection and the fields or state it
+Each run's outputs are grouped by **what they change**: an event's type with the materialization and the fields or state it
 changes (`ticket: state → escalated`; `ticket: field answer`); a proposal's kind (`parameter`, `structure`); a flow; a
 command. Each group is a **kind of work** of the role. The inputs are grouped too, by the trigger's type and the item's
 state and fields, so "which cases" can be seen beside "which parts".
 
-These are items of a built-in projection, `ergostat.work` (key `ROLE/KIND`), **inferred** (invariant 11), folded from
+These are items of a built-in materialization, `ergostat.work` (key `ROLE/KIND`), **inferred** (invariant 11), folded from
 the role's runs and what they caused. Each says: how many runs did it, the items it changed, its share of the role's
 output, and its share of the role's cost (estimated from the transcript's steps before the output: said as an
 estimate). Shown on the block's page with existing components (a `table`, and `bars` for the shares).
@@ -152,13 +152,13 @@ fields), the role drafter proposes a **split**: one model change of several edit
 - **The residual.** The original AI keeps everything no part owns. Its prompt is narrowed (the parts' outputs are
   named as done by others), and it may not write what a part owns. What is left to it is a residual in the invariant 7
   sense: the work the parts do not explain.
-- **How they combine: through events into projections.** Each part writes its own events about the same items; the
-  projections fold them by the event's own time. Two shapes:
+- **How they combine: through events into materializations.** Each part writes its own events about the same items; the
+  materializations fold them by the event's own time. Two shapes:
   - **by output**: the parts run on the same trigger, cheapest first; each writes its own fields; the AI runs last
     on the item as the parts left it. A part that needs another's field is started by that part's event (`on:`).
   - **by input** (a cascade, as the page designer is): the cheap part answers the cases it is sure of and emits
     `ROLE.passed-up` for the rest; the AI is started by that event. The residual is the cases passed up.
-- **Conflicts.** One writer per field of a projection. `check` finds two blocks whose `emits:` write the same field
+- **Conflicts.** One writer per field of a materialization. `check` finds two blocks whose `emits:` write the same field
   (`field-two-writers`) and refuses the split. Order is the event's time; nothing is merged.
 - **Rights.** The parts together hold only the valves and actions the original held, each part a subset (invariant 6).
 
@@ -241,7 +241,7 @@ honest agreement. Phase 4 can be built before 3 if seeing the kinds of work matt
    each AI block's past runs, write a rule, a program or a smaller AI that does the same, and start it shadowing.
    *Recommended:* yes, behind one switch in the modelling template (`ladder: draft`), off by default, paid from
    `ai-daily`.
-2. **When the work is a draft (a projection, a page, a model change), is "passes the same checks as well" good enough
+2. **When the work is a draft (a materialization, a page, a model change), is "passes the same checks as well" good enough
    to count as agreeing?** Two drafts are rarely word for word the same, but both can pass the judge equally well.
    *Recommended:* yes; for events and commands, keep "the same result on each item".
 3. **May ergostat add a Python program the AI wrote to your project, and run it as a block?** It would be tested on

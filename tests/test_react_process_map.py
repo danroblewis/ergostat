@@ -1,6 +1,6 @@
 """The Process map's options (the Design Bible's C11; the sheet K-Process; v3's proposals 1 and 4) on one dashboard:
 modelling's ergostat.unexplained compact with its items as links and the states no group reached left out, a
-projection's map on the column grid with its finished state double-ruled and a click on a state setting $state (B2),
+materialization's map on the column grid with its finished state double-ruled and a click on a state setting $state (B2),
 and the value stream (steps' data boxes, queues, a supplier, the owner's step, a return, the lead-time ladder), each
 drawn from its model query's answer with no page error."""
 
@@ -32,29 +32,29 @@ dashboards:
       state: {values: none, default: none}
     panels:
       - panel: diagram
-        title: Events no projection takes, by group
-        query: {model: "modelling | projection ergostat.unexplained | as process"}
+        title: Events no materialization takes, by group
+        query: {model: "modelling | materialization ergostat.unexplained | as process"}
         compact: true
         draw: {node: {wip: true, median: false, tokens: true}, tokens_most: 5, counts: true, times: median,
                hide_unreached: true}
       - panel: diagram
         title: How tasks move
-        query: {model: "chirp | projection task | as process"}
+        query: {model: "chirp | materialization task | as process"}
         draw: {node: {wip: true, median: true}, counts: true, grid: 152}
         on: {click: {set: state, from: state}}
       - panel: diagram
         title: How tasks move, only the common moves
-        query: {model: "chirp | projection task | as process"}
+        query: {model: "chirp | materialization task | as process"}
         draw: {counts: true, exceptions: {share: 0.5, most: 3}}
       - panel: diagram
         title: Engine faults
-        query: {model: "all | keep projection.ergostat.fault | as process"}
+        query: {model: "all | keep materialization.ergostat.fault | as process"}
         draw: {counts: true}
       - panel: diagram
         title: Modelling's value stream
         size: full
         fit: true
-        query: {model: "all | keep projection.ergostat.unexplained | as process"}
+        query: {model: "all | keep materialization.ergostat.unexplained | as process"}
         draw:
           value_stream:
             steps:
@@ -128,7 +128,7 @@ def test_the_process_map_s_options_draw_and_a_state_sets_the_variable(browser, b
     assert vs.locator(".pm-vs-rung").count() >= 1                                    # the lead-time ladder
     assert "lead" in vs.locator(".pm-vs-ladder").text_content()
     assert vs.locator("[data-vs-end=sources]").count() == 1 and vs.locator("[data-vs-end=written]").count() == 1
-    assert "task" in vs.locator("[data-vs-end=written]").text_content()           # the projection it wrote
+    assert "task" in vs.locator("[data-vs-end=written]").text_content()           # the materialization it wrote
     assert "from feed-" in vs.locator("[data-ladder-label]").first.text_content()   # a rung's words, its fields
     assert vs.locator(".pm-vs-rung[data-open] [data-ahead]").count() >= 1          # an open item's steps ahead
     common = pg.locator("article.panel[aria-label='How tasks move, only the common moves'] .pm-grid[aria-label*='task']").first

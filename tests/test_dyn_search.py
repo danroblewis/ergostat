@@ -15,10 +15,10 @@ from ergostat.numbers.dyninfer import bits as bt
 from ergostat.numbers.dyninfer import search as sr
 from ergostat.numbers.dyninfer.record import Record
 from ergostat.numbers.dyninfer.search import moves as mv
-from ergostat.numbers.dyninfer.search import projections as pj
+from ergostat.numbers.dyninfer.search import materializations as pj
 from ergostat.numbers.dyninfer.search import system
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import bench  # noqa: E402
@@ -44,7 +44,7 @@ def test_gate_stops_the_backorder_trap(data):
     (stage 2's weakness); gated by the shelf's emptiness (chosen on the training record, ``laws.gates``), they win."""
     d, _, _ = _case(data, "inventory", 101)
     ds = dyntraps.Dataset(d)
-    step = bt.step_for(Record(ds.events, ds.projections(ds.rows), ds.cut))
+    step = bt.step_for(Record(ds.events, ds.materializations(ds.rows), ds.cut))
     out = {}
     for gates in (False, True):
         dyntraps.GATES = gates
@@ -52,7 +52,7 @@ def test_gate_stops_the_backorder_trap(data):
             m = dyntraps.truth_model(ds, ds.rows, step)
         finally:
             dyntraps.GATES = True
-        m["projection_bits"] = 0.0
+        m["materialization_bits"] = 0.0
         sc = bt.Scorer(m["record"], step)
         f = "inventory:order:placed->backordered"
         if gates:
@@ -66,7 +66,7 @@ def test_gate_chosen_only_where_the_events_take_the_stock(data):
     """A gate's stock is one whose units the same events take: none on a case with no such stock."""
     d, _, _ = _case(data, "farm", 101)
     ds = dyntraps.Dataset(d)
-    step = bt.step_for(Record(ds.events, ds.projections(ds.rows), ds.cut))
+    step = bt.step_for(Record(ds.events, ds.materializations(ds.rows), ds.cut))
     m = dyntraps.truth_model(ds, ds.rows, step)
     assert not any(x.get("gate") for x in m["flows"].values())
 
@@ -82,23 +82,23 @@ def test_search_re_roots_accounts(data):
     m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=60)
     got = m["search"]
     kinds = [c["kind"] for c in got["changes"]]
-    assert any(k in ("re-key a projection", "add a projection") for k in kinds), kinds
-    cust = [p for p in m["projections"] if pj.is_spec(p) and p.get("rule") == "field"]
+    assert any(k in ("re-key a materialization", "add a materialization") for k in kinds), kinds
+    cust = [p for p in m["materializations"] if pj.is_spec(p) and p.get("rule") == "field"]
     assert cust and all(set(p["key"].values()) == {"data.customer"} for p in cust)
     assert any(lp["decides"] == "onboarding/invite.decision" for lp in m["loops"].values())
     assert got["score"] < got["start"]
     props = sr.proposals(m)
-    assert props["projections"] and "data.customer" in props["projections"][0]["yaml"]
+    assert props["materializations"] and "data.customer" in props["materializations"][0]["yaml"]
 
 
 @pytest.mark.slow
 def test_search_adds_the_pool_workqueue(data):
     """workqueue-202: modelling2 leaves the agents out (12 objects); the prototype proposer finds their key, the
-    projection pays by the stocks and the staffing loop it lets the layers above find, sensing the waiting items."""
+    materialization pays by the stocks and the staffing loop it lets the layers above find, sensing the waiting items."""
     _, events, cut_i = _case(data, "workqueue", 202)
     projs = methods.modelling2(events[:cut_i + 1], events)
     m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=60, challengers=False)
-    names = [p["name"] for p in m["projections"]]
+    names = [p["name"] for p in m["materializations"]]
     assert any(n.startswith("agent") for n in names), names
     lp = m["loops"].get("loop:queue/staffing.decision")
     assert lp is not None and lp["sensor"].endswith(":arrived") and lp["sign"] == 1
@@ -111,7 +111,7 @@ def _ctx(data, case="fulfil", seed=101, declared=()):
 
 
 def test_owner_rules(data):
-    """The dormant backlog is never removed; a declared projection is never changed; a key is one projection's."""
+    """The dormant backlog is never removed; a declared materialization is never changed; a key is one materialization's."""
     ctx, projs = _ctx(data, "fulfil", 101)
     m = ctx.system([])
     dormant = [s for s, x in m["stocks"].items() if x.get("dormant")]
@@ -122,12 +122,12 @@ def test_owner_rules(data):
                    for c in sr.proposers.parts(m, ctx))
     p0 = projs[0]["name"]
     ctx2, _ = _ctx(data, "fulfil", 101, declared=(p0,))
-    base = ctx2.projections([])
-    assert mv.MergeStates(target=p0, a="a", b="b").apply_projections(base, ctx2) is None
-    assert mv.Rekey(target=p0, spec={"name": "x", "key": {"f/t": "data.x"}}).apply_projections(base, ctx2) is None
+    base = ctx2.materializations([])
+    assert mv.MergeStates(target=p0, a="a", b="b").apply_materializations(base, ctx2) is None
+    assert mv.Rekey(target=p0, spec={"name": "x", "key": {"f/t": "data.x"}}).apply_materializations(base, ctx2) is None
     kp = pj.key_paths(base[0], ctx2.ev)
     same = {"name": "twin", "key": dict(kp), "rule": "type", "states": {}}
-    assert mv.AddProjection(spec=same).apply_projections(base, ctx2) is None
+    assert mv.AddMaterialization(spec=same).apply_materializations(base, ctx2) is None
 
 
 def test_scores_by_the_cone_equal_a_full_score(data):
@@ -155,11 +155,11 @@ def test_population_and_greedy_never_worse(data):
         assert got["history"]
 
 
-def test_projection_draft_says_the_spec():
+def test_materialization_draft_says_the_spec():
     spec = {"name": "customer@route", "key": {"api/request.completed": "data.customer"}, "rule": "field",
             "field": "data.route", "values": {"/signup": "/signup", "/billing/cancel": "/billing/cancel"}}
     import yaml
-    d = sr.changes.projection_draft(spec)
+    d = sr.changes.materialization_draft(spec)
     body = yaml.safe_load(d["yaml"])
     assert body["key"] == "customer" and set(body["fields"]["state"]["values"]) == {"/signup", "/billing/cancel"}
     assert all("data.route" in k["when"] and k[body["key"]] == "str(data.customer)" for k in body["events"].values())
@@ -180,7 +180,7 @@ def test_per_object_aggregated(data):
     projs = projs + [{"name": "agents", "members": per}]
     ctx = system.Context(events, projs, float(events[cut_i]["time"]))
     m0 = ctx.system([])
-    agg = [c for c in sr.proposers.keys(m0, ctx, ctx.projections([])) if isinstance(c, mv.Aggregate)]
+    agg = [c for c in sr.proposers.keys(m0, ctx, ctx.materializations([])) if isinstance(c, mv.Aggregate)]
     assert [c.kw["target"] for c in agg] == ["agents"]
     s0 = ctx.score(m0)
     m1 = ctx.system(agg)
@@ -190,7 +190,7 @@ def test_per_object_aggregated(data):
 
 
 def test_search_budget_is_work_not_wall_time(data, monkeypatch):
-    """A pass is bounded by its work (systems scored, projection sets built), never by the host's speed: on a clock
+    """A pass is bounded by its work (systems scored, materialization sets built), never by the host's speed: on a clock
     that runs a hundred times slower the search judges the same moves and ends at the same system (a replay's model
     does not depend on how busy the machine was); a small budget stops it, and says so."""
     from ergostat.numbers.dyninfer.search import schedule
@@ -212,20 +212,20 @@ def test_search_budget_is_work_not_wall_time(data, monkeypatch):
     assert sr.search(events, projs, cut, work=None, budget_s=None, challengers=False)["stopped"] is None
 
 
-def test_challenger_roots_change_the_projections(data, monkeypatch):
-    """A challenger whose root leaves the projections as they are is the current system again: never improved nor
+def test_challenger_roots_change_the_materializations(data, monkeypatch):
+    """A challenger whose root leaves the materializations as they are is the current system again: never improved nor
     judged as one."""
     from ergostat.numbers.dyninfer.search import schedule
     ctx, projs = _ctx(data, "farm", 101)
     p0 = projs[0]["name"]
     same = mv.Rekey(target=p0, spec={"name": "same", "key": {"no/such": "data.nothing"}})
     monkeypatch.setattr(schedule.pr, "keys", lambda m, c, p: [same])
-    monkeypatch.setattr(mv.Rekey, "apply_projections", lambda self, projs_, ctx_: None)
+    monkeypatch.setattr(mv.Rekey, "apply_materializations", lambda self, projs_, ctx_: None)
     got = schedule.challenge(ctx, [], ctx.score(ctx.system([])), schedule.Budget(None))
     assert got["challengers"] == [] and got["winner"] is None
 
 
-def test_a_time_never_keys_a_projection():
+def test_a_time_never_keys_a_materialization():
     """Readings of one minute share their time across kinds of event (aws-sim's lb.metrics, app.metrics, load.minute):
     a time recurs across families as a key's values do, but names no object (projinfer's ``keyable``); an id does."""
     evs = []
@@ -242,7 +242,7 @@ def test_a_time_never_keys_a_projection():
     assert proto.eligible(("s/lb.metrics", "data.pod"))
 
 
-def test_a_gauge_read_every_15_minutes_never_keys_a_projection():
+def test_a_gauge_read_every_15_minutes_never_keys_a_materialization():
     """A queue's depth read every 15 minutes (the workqueue's gauge, and each staffing decision logging it) moves by a
     few each reading, more than a tenth of its range, and was keyed as objects by a 300-event record: its whole numbers
     rise and fall from one reading to the next (von Neumann's ratio 0.3), where a pool's numbered members, called in
@@ -287,7 +287,7 @@ def test_a_loop_stage_1_finds_survives_a_search_that_loses_it(data):
 
 
 def test_realisations_sharing_one_context_make_the_same_models(data):
-    """``improve`` makes its model and ``keep_loops``'s base and tries in one context (``final_context``): a projection
+    """``improve`` makes its model and ``keep_loops``'s base and tries in one context (``final_context``): a materialization
     set built once, the gauges' selections shared. Each model is the one a context of its own makes, in any order."""
     _, events, cut_i = _case(data, "farm", 101)
     projs = methods.modelling2(events[:cut_i + 1], events)
@@ -304,9 +304,9 @@ def test_realisations_sharing_one_context_make_the_same_models(data):
     assert shared == alone and shared[0] == shared[2] and shared[0] != shared[1]
 
 
-def test_the_search_reads_a_family_as_the_kinds_the_models_projections_fold_it_into():
+def test_the_search_reads_a_family_as_the_kinds_the_models_materializations_fold_it_into():
     """aws-sim's watch stream holds its pods, its ReplicaSets and its Events in one family; dyninfer reads it as the
-    kinds the model's projections fold (``record.kinds_of``), so the ReplicaSet controller's records are a family of
+    kinds the model's materializations fold (``record.kinds_of``), so the ReplicaSet controller's records are a family of
     their own. The search's context dropped the kinds: its record never had that family, and stage 1's loop on it was
     lost to every search, whatever it changed."""
     evs, kinds = [], {}
@@ -391,11 +391,11 @@ def test_the_model_improve_returns_is_scored_on_the_loops_its_claims_kept(data, 
     seen = {}
 
     def refuse_all(m, *a, **k):
-        seen["before"] = bt.score(m["record"], {**m, "projection_bits": 0.0})["total"]
+        seen["before"] = bt.score(m["record"], {**m, "materialization_bits": 0.0})["total"]
         m["loops"] = {}
         m["claims"] = {}
         return {}
     monkeypatch.setattr(claims, "judge", refuse_all)
     m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=None, work=300)
     assert m["loops"] == {} and seen["before"] != m["bits"]["total"]     # (the refused loop changed the score)
-    assert m["bits"]["total"] == bt.score(m["record"], {**m, "projection_bits": 0.0})["total"]
+    assert m["bits"]["total"] == bt.score(m["record"], {**m, "materialization_bits": 0.0})["total"]

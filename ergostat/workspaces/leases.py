@@ -40,12 +40,12 @@ def fence_of(value) -> int | None:
 
 
 def finished(p, spec, item: str, kind: str | None = None) -> bool:
-    """Whether the item is in a state its projection finishes in (``kind``, the lease's; with none named, each
-    projection that sees the id and has states): as ``messages: {done:}`` says, else its last state or a dead letter
+    """Whether the item is in a state its materialization finishes in (``kind``, the lease's; with none named, each
+    materialization that sees the id and has states): as ``messages: {done:}`` says, else its last state or a dead letter
     (as a lease's end says ``terminal``). A state between, a review, is not finished: its work is kept."""
     from ..leases.dispatch import terminal
     from ..spec import items as its
-    ks = [k for k in ([its.projection(spec, item, kind)] if kind else its.projections_of(spec, item)) if k and k.states]
+    ks = [k for k in ([its.materialization(spec, item, kind)] if kind else its.materializations_of(spec, item)) if k and k.states]
     if not ks:
         return False
     for k in ks:
@@ -58,7 +58,7 @@ def finished(p, spec, item: str, kind: str | None = None) -> bool:
 
 
 def fields_of(p, spec, item: str, kind: str | None = None) -> dict:
-    """The item's fields: projection ``kind``'s fold of its events (a block's ``takes:``; with none, ``items.projection``)."""
+    """The item's fields: materialization ``kind``'s fold of its events (a block's ``takes:``; with none, ``items.materialization``)."""
     from ..spec import items as its
     it = its.one(p.events, spec, item, kind)
     return it.fields if it else {}
@@ -94,7 +94,7 @@ def on_event(p, spec, ev: dict) -> list[dict]:
     if ev["type"] == EXPIRED and ev["id"] in refused_expiries(p.events, spec, [ev]):
         return []                                        # (renewed after it was judged: not an expiry, nothing released)
     how = "expired" if ev["type"] == EXPIRED else "ended"
-    done = bool(d["terminal"]) if "terminal" in d else finished(p, spec, item, d.get("projection"))
+    done = bool(d["terminal"]) if "terminal" in d else finished(p, spec, item, d.get("materialization"))
     why = f"its lease {how}" + (f" ({d['state']})" if d.get("state") else "")
     why += ", the item finished" if done else ", the item not finished"
     fenced = None

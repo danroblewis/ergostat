@@ -1,5 +1,5 @@
 """The notes in a conversation's margin (the Transcript's ``notes``, the Design Bible C18; the owner, 2026-12-05:
-"associate message events from the jsonl to which lease they are acting on ... show a link to the projection item
+"associate message events from the jsonl to which lease they are acting on ... show a link to the materialization item
 ... what fields were changed by the message", drawn "as a margin to the right or left of the message, they are
 annotations on the message"). Each note names an item and says how it was linked (``how``), so what is exact and
 what is inferred stay apart (invariant 11):
@@ -224,7 +224,7 @@ def changed(p, spec, its, item: str, made: list[dict]) -> list[dict]:
     """The fields of ``item`` the events ``made`` changed: the item folded from its events before the first of them,
     and folded again with them (and only them) added; each field whose value differs, its state first."""
     ids = {e["id"] for e in made}
-    k = its.projection(spec, item) if spec is not None else None
+    k = its.materialization(spec, item) if spec is not None else None
     try:
         all_ = its.events_for(p.events, k, item, spec=spec) if spec is not None else p.events.query(n=None, item=item)
     except Exception:                                    # noqa: BLE001 - a fold that cannot be read: no changes said
@@ -319,7 +319,7 @@ def known(p, item: str) -> bool:
 
 
 def value_index(p, spec) -> dict[str, list[tuple[str, str]]]:
-    """Each text an item's field holds (of the model's own projections; a list's texts each), the items and fields
+    """Each text an item's field holds (of the model's own materializations; a list's texts each), the items and fields
     holding it: kept for the record as it is (its last seq), so a chat asked live reads it once a change."""
     if spec is None or not getattr(spec, "items", None):
         return {}
@@ -337,7 +337,7 @@ def value_index(p, spec) -> dict[str, list[tuple[str, str]]]:
             continue
         try:
             got = its.project(p.events, spec, name)
-        except Exception:                                # noqa: BLE001 - a projection that cannot be read adds nothing
+        except Exception:                                # noqa: BLE001 - a materialization that cannot be read adds nothing
             continue
         for it in got:
             for f, v in (it.fields or {}).items():

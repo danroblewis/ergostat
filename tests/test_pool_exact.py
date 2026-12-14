@@ -13,7 +13,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: elect
-projections:
+materializations:
   slot:
     query: type.startswith('slot.')
     fields:
@@ -32,11 +32,11 @@ projections:
       elected: {when: "type == 'cand.elected'", state: "set('elected')"}
 stocks:
   open-slots:
-    sensor: {projection: slot, state: open, every: 1h}
+    sensor: {materialization: slot, state: open, every: 1h}
 blocks:
   elect:
     type: program
-    takes: {projection: cand, at: scored}
+    takes: {materialization: cand, at: scored}
     pool: {now: stock.open-slots, most: 10EXACT}
     run: RUN
 """
@@ -96,7 +96,7 @@ def test_exact_counts_again_where_the_held_reading_over_selects(tmp_path):
 
 def test_exact_needs_a_stock_that_counts_items(tmp_path):
     text = textwrap.dedent(MODEL).replace("RUN", json.dumps(RUN)).replace("EXACT", ", exact: true").replace(
-        "sensor: {projection: slot, state: open, every: 1h}", "sensor: {run: echo 4, every: 1h}")
+        "sensor: {materialization: slot, state: open, every: 1h}", "sensor: {run: echo 4, every: 1h}")
     (tmp_path / "ergostat.yaml").write_text(text)
     from ergostat import spec as sp
     _, problems = sp.read(tmp_path / "ergostat.yaml", extremes=False)

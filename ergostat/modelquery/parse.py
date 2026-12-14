@@ -10,7 +10,7 @@ which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query i
     steps      = step { "|" step } ;                            (* a member may start with qualities alone *)
     nouns      = NOUN { "," NOUN } { quality } ;                (* goals stuck, correcting; blocks ai in $system *)
     quality    = [ "not" ] word { "," word } | "in" system ;
-    singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" | "scope" ) ( names | "in" sub ) ;
+    singular   = ( "goal" | "materialization" | "block" | "item" | "loop" | "budget" | "system" | "scope" ) ( names | "in" sub ) ;
     select     = "focus" "on" ( sub | parts )                 (* the set, its loops, what feeds and drains it, their goals *)
                | "keep" parts | "connecting" parts [ along ] | "path" part "to" part [ along ]
                | "around" part [ "within" int ] [ along ] | "about" name | "loops" "through" ( parts | sub ) ;
@@ -59,7 +59,7 @@ from .graph import EDGE_KINDS, NODE_KINDS
 # suggests and writes the new words only once it is set (new_engine)
 ALGEBRA = 4
 
-SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
+SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "materialization", "budget", "keep", "drop", "fold",
           "open", "block", "system", "focus", "scope")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episodes", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
@@ -75,9 +75,9 @@ SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "cont
 # the plural nouns (7.1): each keeps the parts of its kind; words after it are its qualities (7.3)
 NOUN_KIND = {"goals": "goal", "blocks": "block", "stocks": "stock", "flows": "flow", "sensors": "sensor",
              "valves": "valve", "controllers": "controller", "auxiliaries": "auxiliary", "parameters": "parameter",
-             "projections": "projection", "systems": "system", "budgets": "budget", "daemons": "daemon"}
+             "materializations": "materialization", "systems": "system", "budgets": "budget", "daemons": "daemon"}
 NOUNS = tuple(NOUN_KIND)
-SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system", "scope")   # a name, or in (Q): a submodel (7.2)
+SINGULAR = ("goal", "materialization", "block", "item", "loop", "budget", "system", "scope")   # a name, or in (Q): a submodel (7.2)
 TIME = ("during", "since", "between")                  # and "as of": the slice's window (section 11)
 DATA = ("unexplained", "shared")                       # narrow the data only (section 10)
 COMPARE = ("against",)                                 # a slice with itself at another time (9.9, D11)
@@ -92,12 +92,12 @@ SLICE_STEPS = (*SELECT, "nouns", "quals", "loops through", "in", "group", *TIME,
 
 # ---- the step lists the laws read (20.2; tests/model_algebra/test_laws.py): never restated in the tests
 # WIDENING: the steps allowed to grow what they are given (6.1, 6.2). A new one changes this list and the guard test
-# together, so a reviewer sees both. The two watched rules (a box's cover, 4.4; the process view drawing the projection
+# together, so a reviewer sees both. The two watched rules (a box's cover, 4.4; the process view drawing the materialization
 # that counts a selected stock) are kept with their reasons in 6.2 and are not steps, so never precedent.
 WIDENING = ("with", "group at the start", "group after a pipe with a widening member")
 # FIXED: an intersection with a set the model fixes, whatever else is left: they commute (L3), distribute over a group
 # (L7) and into one (L9)
-FIXED = ("nouns", "quality", "goal", "projection", "block", "item", "loop", "budget", "system", "scope", "keep", "where", "drop",
+FIXED = ("nouns", "quality", "goal", "materialization", "block", "item", "loop", "budget", "system", "scope", "keep", "where", "drop",
          "loops through", "about", "in", "group after a pipe of fixed members")
 # WALKING: their answer depends on what is left (a walk of it, or its order): never grow (L1), idempotent (L2) only
 WALKING = ("around", "connecting", "path", "first", "has", "lacks")

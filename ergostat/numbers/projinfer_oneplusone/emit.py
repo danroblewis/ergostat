@@ -1,6 +1,6 @@
-"""A genome (``evolve``) said two ways: as modelling2's drafts (each kind a projection's YAML, in the form the candidate
+"""A genome (``evolve``) said two ways: as modelling2's drafts (each kind a materialization's YAML, in the form the candidate
 finder, the validator, the writer and the judge already take: the plumbing is modelling2's), and as the benchmark's
-projections (each event's objects and their states, folded here)."""
+materializations (each event's objects and their states, folded here)."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def _ordered(steps: list, objs: dict) -> list:
 
 
 def kind_draft(k: dict, ctx: Ctx, fam_st: dict, scorer: Scorer | None = None, taken_names: set | None = None) -> dict:
-    """One kind as a modelling2 draft: ``{id, name, why, variants, key, families, ...}``, its YAML a projection keyed by
+    """One kind as a modelling2 draft: ``{id, name, why, variants, key, families, ...}``, its YAML a materialization keyed by
     its families' key paths (a key of several fields: each), its states its state field's values or its kinds of event."""
     taken_names = taken_names if taken_names is not None else set()
     fams = sorted(k["fams"], key=lambda f: (-len(ctx.by_fam.get(f, ())), f))
@@ -157,8 +157,8 @@ def drafts(g: dict, ctx: Ctx, fam_st: dict, scorer: Scorer | None = None, theirs
     return out
 
 
-def projections(g: dict, ctx_train: Ctx, apply_ctx: Ctx, scorer: Scorer | None = None) -> list[dict]:
-    """The genome as the benchmark's projections: each kind folded over ``apply_ctx``'s events (event id -> {object:
+def materializations(g: dict, ctx_train: Ctx, apply_ctx: Ctx, scorer: Scorer | None = None) -> list[dict]:
+    """The genome as the benchmark's materializations: each kind folded over ``apply_ctx``'s events (event id -> {object:
     state after it}); its finished states the states no object of the training fold left."""
     out = []
     for n, k in enumerate(g["kinds"]):

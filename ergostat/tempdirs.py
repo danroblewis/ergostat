@@ -1,5 +1,5 @@
 """Ergostat's own temporary folders, in the system's temporary folder: each is removed by what made it when it is done
-with it (a judge's trial, a drafted program, a projection's draft, a parity session's empty folder, a claim's checkout)
+with it (a judge's trial, a drafted program, a materialization's draft, a parity session's empty folder, a claim's checkout)
 or, for what is kept on purpose for a while (``try_use``'s scratch copy, which ``coherence`` reads afterwards), by
 ``sweep``: at an engine's start and an MCP server's, every one of these older than a day is removed, so one left by a
 process killed before its cleanup does not stay."""

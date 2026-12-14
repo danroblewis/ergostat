@@ -14,7 +14,7 @@ flows:
     system: ach
     description: ACH cells an AI drafted (half weight until the researcher rates them)
     to: cells-judged
-    sensor: {projection: cell, entering: drafted}
+    sensor: {materialization: cell, entering: drafted}
 
 blocks:
   cell-drafter:
@@ -23,7 +23,7 @@ blocks:
     system: ach
     description: drafts the rating of a high-value empty ACH cell from its brief (AI, capped, off by default)
     prompt: prompts/cell-drafter.md
-    takes: {projection: research, at: wanted, to: [done], where: {kind: cell}}
+    takes: {materialization: research, at: wanted, to: [done], where: {kind: cell}}
     goal: matrix-covered
     tools: []
     actions: []

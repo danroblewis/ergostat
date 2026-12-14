@@ -97,7 +97,7 @@ def test_an_events_sensor_says_what_it_reads(tmp_path):
 def _fast():
     import sys
     from pathlib import Path
-    e2e = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench" / "e2e"
+    e2e = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench" / "e2e"
     for d in (str(e2e), str(e2e.parent)):
         if d not in sys.path:
             sys.path.insert(0, d)
@@ -114,7 +114,7 @@ def test_a_gauge_and_a_cascades_outer_loop_are_written(tmp_path):
     import yaml
     fast = _fast()
     fast.record(tmp_path, only=["dyn-inventory"])
-    r = fast.run("dyn-inventory", projections="oracle", passes=6, out=tmp_path / "m", streams=tmp_path)
+    r = fast.run("dyn-inventory", materializations="oracle", passes=6, out=tmp_path / "m", streams=tmp_path)
     doc = yaml.safe_load((tmp_path / "m" / "ergostat.yaml").read_text())
     gauge = doc["stocks"]["warehouse-stock-level"]
     assert gauge["sensor"] == {"events": {"source": "warehouse", "type": "stock.level"}, "value": "value"}
@@ -143,7 +143,7 @@ def test_a_loop_with_no_setpoint_in_its_records_is_written_at_the_median_assumed
     import yaml
     fast = _fast()
     fast.record(tmp_path, only=["dyn-lagged"])
-    r = fast.run("dyn-lagged", projections="oracle", passes=6, out=tmp_path / "m", streams=tmp_path)
+    r = fast.run("dyn-lagged", materializations="oracle", passes=6, out=tmp_path / "m", streams=tmp_path)
     doc = yaml.safe_load((tmp_path / "m" / "ergostat.yaml").read_text())
     (goal,) = doc["goals"].values()
     assert "assumed" in goal and r["parts"]["loops.found"] == 1.0 and r["parts"]["loops.sign"] == 1.0

@@ -41,7 +41,7 @@ flowchart LR
 Everything ergostat knows, and everything that happens, is an **event** in one append-only log in the project's
 state folder (`~/.ergostat/<project>/events/`). There is no message broker: the log is the bus. A sensor's
 observation, a run starting and ending, a lease taken, a webhook from Jira, the owner approving a change: each is a
-line in the log, and everything else (an item's state, a lease, a projection's page) is folded from those lines.
+line in the log, and everything else (an item's state, a lease, a materialization's page) is folded from those lines.
 
 **Two backends.** The default, `segments`, keeps the newest events in `head.jsonl`, one JSON line each, and every
 32,768 events seals them into a compressed segment with an index (by item, by type, by time), so a question about one
@@ -94,7 +94,7 @@ A sensor measures one stock or one flow. How it reads decides what it costs:
 
 | Sensor | How it reads | Processes started |
 |---|---|---|
-| `projection:` | a count of a projection's items in a state, or moving between states, kept up to date as the record folds | none |
+| `materialization:` | a count of a materialization's items in a state, or moving between states, kept up to date as the record folds | none |
 | `changes:` | a flow's rate, worked out from its stock's own readings | none |
 | `builtin:` | one of ergostat's own measures (the model's fit, costs, leases) | one per reading (`ergostat measure`) |
 | `query:` | a PromQL query to a Prometheus source, or another ergostat's reading | none (an HTTP request, on the pool) |
@@ -159,7 +159,7 @@ commands do the work themselves. A run's call that finds no engine (one restarti
 a restart under a new name removes), and what it records is recorded once however often it is asked,
 by the engine or by the command falling back (the same key on each).
 
-A program reads items with **`$ERGOSTAT_READ`** (`$ERGOSTAT_READ item ID`, `$ERGOSTAT_READ items --projection K
+A program reads items with **`$ERGOSTAT_READ`** (`$ERGOSTAT_READ item ID`, `$ERGOSTAT_READ items --materialization K
 --state S [--all]`), or from Python with `from ergostat.calls import client; client.item(ID)`: answered by the
 engine in milliseconds, with no ergostat started. A read can name an event it must include (`--after EVENT`, an id
 or a seq): it waits, bounded, until the record holds it. A run's reads include every event recorded before the

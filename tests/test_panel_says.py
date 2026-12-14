@@ -54,17 +54,17 @@ def errors(f: Path) -> list[str]:
 GOOD = """\
       - panel: table
         title: Tasks
-        query: {sql: "select id, state, events from item_list where projection = 'task'"}
+        query: {sql: "select id, state, events from item_list where materialization = 'task'"}
         says: ["{#rows} tasks, {sum(events)|number} events; the first {id} is {state}", "no tasks"]
         draw: {columns: [{name: id}, {name: state, text: "{state} ({events} events)"}]}
       - panel: stat
         title: Counts
-        query: {sql: "select 'tasks' as label, count(*) as value, min(entered) as since from item_list where projection = 'task'"}
+        query: {sql: "select 'tasks' as label, count(*) as value, min(entered) as since from item_list where materialization = 'task'"}
         draw: {value: value, label: label, of: "the first since {since|clock}"}
       - panel: diagram
         title: Its map
-        query: {model: "all | projection task | as process"}
-        says: {query: {model: "all | projection task | states | as table"}, text: "{sum(items now)|number} tasks now", row: last}
+        query: {model: "all | materialization task | as process"}
+        says: {query: {model: "all | materialization task | states | as table"}, text: "{sum(items now)|number} tasks now", row: last}
       - panel: time-chart
         title: Levels
         query: {model: "chirp | where kind = stock | as series"}

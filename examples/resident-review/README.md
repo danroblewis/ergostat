@@ -21,7 +21,7 @@ just said.
 
 ## The model
 
-- **Projections.** `change` (asked, split, gathered, in-review, revise, approved, closed) and `part` (open, done), a
+- **Materializations.** `change` (asked, split, gathered, in-review, revise, approved, closed) and `part` (open, done), a
   part's `change` a relation (its inverse `parts`: the lead is given a change with its parts, `with: [parts]`).
 - **Stocks and flows.** `changes-open` (the change everywhere but with the reviewer) fills from `changes-asked` (a
   disturbance: the owner's asks) and from `reviews` (the reviewer's valves, back to the lead), drains through

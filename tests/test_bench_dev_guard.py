@@ -1,4 +1,4 @@
-"""The projection-inference bench never builds or reads the dev dataset (the owner's real record under ~/.ergostat)
+"""The materialization-inference bench never builds or reads the dev dataset (the owner's real record under ~/.ergostat)
 unless asked for by its exact name with --allow-dev; an unknown dataset kind is an error, never a fallback."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import bench  # noqa: E402

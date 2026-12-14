@@ -11,7 +11,7 @@ from ergostat.cli import main
 from ergostat.store import Project
 
 MODEL = """
-projections:
+materializations:
   pr:
     query: key.startswith('pr/')
     fields:
@@ -35,7 +35,7 @@ stocks:
       manual: true
   open-prs:
     sensor:
-      projection: pr
+      materialization: pr
       state: open
 flows:
   gained:

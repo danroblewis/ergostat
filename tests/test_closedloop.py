@@ -174,7 +174,7 @@ def test_a_draining_blocks_identified_model_is_little_s_law_from_its_record(tmp_
 
 TAKES = """\
 name: t
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -191,19 +191,19 @@ projections:
 stocks:
   ready:
     unit: jobs
-    sensor: {projection: job, state: ready, every: 5s}
+    sensor: {materialization: job, state: ready, every: 5s}
 flows:
   arrivals:
     to: ready
     sensor: {manual: true}
   worked:
     from: ready
-    sensor: {projection: job, entering: done, over: 10m}
+    sensor: {materialization: job, entering: done, over: 10m}
 blocks:
   developer:
     type: program
     run: "true"
-    takes: {projection: job, at: ready, to: [done]}
+    takes: {materialization: job, at: ready, to: [done]}
     pool: 3
     lease: {ttl: 30m}
     out: flow.worked

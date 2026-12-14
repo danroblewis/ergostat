@@ -68,7 +68,7 @@ def test_the_steps_a_part_takes_are_the_language_s(story1):
     assert not CG._applies("steps", block, g, None, None)
     for step, kinds in C.READS.items():
         assert step in C.EXPANDS, step
-        assert set(kinds) <= {"projection", "goal", "block", "daemon", "item"}, step
+        assert set(kinds) <= {"materialization", "goal", "block", "daemon", "item"}, step
 
 
 def test_without_a_probe_nothing_is_asked_and_each_is_a_query_the_analyser_takes(story1):

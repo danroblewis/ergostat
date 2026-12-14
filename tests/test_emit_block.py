@@ -16,7 +16,7 @@ from ergostat.store import Project
 
 MODEL = """\
 name: em
-projections:
+materializations:
   sample:
     query: key.startswith('sample/')
     fields:
@@ -34,13 +34,13 @@ projections:
         weights: merge(data.weights)
         state: set('weighed')
 stocks:
-  waiting: {unit: samples, sensor: {projection: sample, state: new}}
+  waiting: {unit: samples, sensor: {materialization: sample, state: new}}
 flows:
   weighing: {from: waiting}
 blocks:
   weigh:
     type: emit
-    takes: {projection: sample, at: new, to: [weighed]}
+    takes: {materialization: sample, at: new, to: [weighed]}
     emit:
       event: sample.weighed
       data:
@@ -114,7 +114,7 @@ def test_an_item_taken_says_one_event_with_fields_named_by_values(tmp_path):
 def test_started_by_an_event_and_by_a_goals_miss(tmp_path):
     text = """\
     name: em
-    projections:
+    materializations:
       clf:
         query: key.startswith('clf/')
         fields:
@@ -197,7 +197,7 @@ def test_check_refuses_what_it_cannot_say(tmp_path):
     assert any(c == "bad-emit" and "no run:" in m for c, m in got), got
     got = errors(tmp_path, base.replace("    emit:\n      event: sample.weighed\n", "    nothing:\n      event: x.y\n"))
     assert any(c == "missing-key" and "needs emit:" in m for c, m in got), got
-    missed = base.replace("    takes: {projection: sample, at: new, to: [weighed]}\n", "    on: {missed: nope}\n")
+    missed = base.replace("    takes: {materialization: sample, at: new, to: [weighed]}\n", "    on: {missed: nope}\n")
     got = errors(tmp_path, missed)
     assert any(c == "bad-emit" and "names no item" in m for c, m in got), got
     assert any(c == "unknown-ref" and "nope" in m for c, m in got), got
@@ -208,7 +208,7 @@ def test_check_refuses_what_it_cannot_say(tmp_path):
         "[data.feature]": data.delta
         weights[data.feature]: data.delta * 2
         twice: data.delta * param.factor
-""", "    run: 'true'\n").replace("    takes: {projection: sample, at: new, to: [weighed]}\n",
+""", "    run: 'true'\n").replace("    takes: {materialization: sample, at: new, to: [weighed]}\n",
                               "    on: {missed: nope}\n").replace("    type: emit\n", "    type: program\n")
     got = errors(tmp_path, prog)
     assert any(c == "bad-trigger" and "only a block that says an event" in m for c, m in got), got

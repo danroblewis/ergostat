@@ -1,4 +1,4 @@
-"""The projections of the owner's intent, rendered as Markdown to put at the start of a session (harness parity
+"""The materializations of the owner's intent, rendered as Markdown to put at the start of a session (harness parity
 §2.10, its first two recipes): ``ergostat context decisions`` and ``ergostat context corrections``.
 
 Each takes the confirmed items (``--proposed`` adds the ones still waiting, marked so), most relevant first, and
@@ -145,5 +145,5 @@ def render(p, kind: str, scope: str | None = None, budget: int = 8000, proposed:
         if lines:
             text += "\n" + head + "".join(lines)
     if rest:
-        text += f"\n{rest} more not shown: `ergostat item --projection {kind}` lists them.\n"
+        text += f"\n{rest} more not shown: `ergostat item --materialization {kind}` lists them.\n"
     return text

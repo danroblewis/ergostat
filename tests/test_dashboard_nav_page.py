@@ -47,8 +47,8 @@ dashboards:
   ticket:
     title: Tickets, my way
     panels:
-      - {panel: table, query: {model: "all | projection $projection | counted | as table"}}
-projections:
+      - {panel: table, query: {model: "all | materialization $materialization | counted | as table"}}
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -92,16 +92,16 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     assert ds["watch"].panels[0].params == {"draw": {"text": "What is on watch"}}
     assert ds["goals"].panels[0].params == {"quiet": True, "query": {"events": ""}}
     assert ds["one-agent"].panels[0].params["query"]["model"].endswith("name = $agent | show rung | as document")
-    assert ds["ticket"].panels[0].params == {"query": {"model": "all | projection $projection | counted | as table"}}   # named as a projection: its page, $projection it
+    assert ds["ticket"].panels[0].params == {"query": {"model": "all | materialization $materialization | counted | as table"}}   # named as a materialization: its page, $materialization it
     p = Project(mdl.load(d))
     listed = {x["name"]: (x["nav"], x["page"]) for x in dashboard_api.listing(p)}
     assert listed == {"default": (None, None), "crew": ("", None), "watch": ("On watch", None),
                       "goals": (None, None), "one-agent": (None, "agent"), "ticket": (None, None)}
     from ergostat.web import server
     routes = server.api(server.Live(p), "routes", {})
-    assert [x for x in routes["projections"] if x["declared"]] == [{"name": "ticket", "id": "ticket/*", "declared": True, "group": None,
+    assert [x for x in routes["materializations"] if x["declared"]] == [{"name": "ticket", "id": "ticket/*", "declared": True, "group": None,
                                                                     "system": ""}]
-    assert {"name": "session", "id": "session/*", "declared": False, "group": None, "system": ""} in routes["projections"]      # ergostat's own: linked
+    assert {"name": "session", "id": "session/*", "declared": False, "group": None, "system": ""} in routes["materializations"]      # ergostat's own: linked
     assert routes["reserved"] == ["api", "static"]
     assert "goals" in routes["builtin"] and [x["name"] for x in routes["dashboards"]] == list(listed)
 
@@ -114,7 +114,7 @@ def test_nav_and_page_are_checked_kept_and_listed(tmp_path, capsys):
     ("    page: agent\n", "    page: agent\n    nav: true\n", "bad-dashboard"),
     ("    nav: true\n", "    page: agent\n", "defined-twice"),           # crew first: one-agent is the second
     ("  crew:\n", "  api:\n", "bad-name"),
-    ("      - {panel: table, query: {model: \"all | projection $projection | counted | as table\"}}", "      - {panel: table, query: {model: \"all | projection $item | counted | as table\"}}", "bad-dashboard"),
+    ("      - {panel: table, query: {model: \"all | materialization $materialization | counted | as table\"}}", "      - {panel: table, query: {model: \"all | materialization $item | counted | as table\"}}", "bad-dashboard"),
     ("    page: agent\n", "    page: item\n", "bad-dashboard"),        # $agent: not the item page's word
     ("    page: agent\n", "", "bad-dashboard"),                     # $agent taken from no address
     ("{panel: log, query: {events: \"\"}, quiet: true}", "{panel: log, query: {events: \"\"}, quiet: maybe}", "bad-dashboard"),

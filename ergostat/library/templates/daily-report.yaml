@@ -15,10 +15,10 @@ example: |
         cron: "30 8 * * 1-5"          # 08:30 on working days
         render: ./bin/morning.sh       # prints the report as Markdown
 params:
-  projection:
+  materialization:
     type: name
     default: ${name}
-    description: the projection; one item a report, PROJECTION/<date>
+    description: the materialization; one item a report, MATERIALIZATION/<date>
   cron:
     type: cron
     default: "0 9 * * 1-5"
@@ -32,21 +32,21 @@ params:
     description: where the reports are kept, in the project's folder
   title:
     default: ""
-    description: the report's title (default, the projection and the date)
+    description: the report's title (default, the materialization and the date)
   check:
     type: duration
     default: 1m
     description: how often the clock is read
-projections:
-  ${projection}:
-    query: key.startswith('${projection}/')
+materializations:
+  ${materialization}:
+    query: key.startswith('${materialization}/')
     description: one report, its file in report
     fields:
       state:
         values: [written]
     events:
       written:
-        when: type == '${projection}.written'
+        when: type == '${materialization}.written'
         '...': data
         state: set('written')
       other:
@@ -60,14 +60,14 @@ stocks:
     unit: reports
     description: a scheduled time has passed and no report was written since (1), or not (0)
     sensor:
-      run: ${lib} due --projection ${projection} --cron ${cron:quote}
+      run: ${lib} due --materialization ${materialization} --cron ${cron:quote}
       every: ${check}
   written:
     unit: reports
     cumulative: true
     description: every report written, a running total
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       every: 30s
 flows:
   falling-due:
@@ -89,7 +89,7 @@ blocks:
   writer:
     type: program
     goal: on-time
-    run: ${lib} report --projection ${projection} --cron ${cron:quote} --render ${render:quote} --folder ${folder:quote} --title ${title:quote} --flow flow.writing
+    run: ${lib} report --materialization ${materialization} --cron ${cron:quote} --render ${render:quote} --folder ${folder:quote} --title ${title:quote} --flow flow.writing
     max: 1
     every: 30s
     out: flow.writing

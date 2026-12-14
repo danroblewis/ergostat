@@ -2,7 +2,7 @@
 (``writers``, ``lineage``), its dependents (``readers``) and its neighbours (``causes``, ``caused``, ``neighbours``).
 
 Every step reads one item's own fold (its events by its key, folded once with its history and kept until something new
-of it is recorded: spec/items._folded, as its work log reads it), the item index (its row, its fields, its projection's
+of it is recorded: spec/items._folded, as its work log reads it), the item index (its row, its fields, its materialization's
 moves), the model, and the record's own indexes (an event by its id, the events that name one as ``causedby``), each
 bounded; never the record whole, so what a step costs grows with the item, not with the record. Object-centric process
 mining (van der Aalst; OCEL 2.0) reads an object's lifecycle and its object graph together; data lineage (W3C PROV,
@@ -31,14 +31,14 @@ ERGOSTAT = "ergostat"
 
 
 def _fold(a: Asker, item: str):
-    """The item's events and its fold with its history (spec/items._folded), and its projection; (None, None, k) when
+    """The item's events and its fold with its history (spec/items._folded), and its materialization; (None, None, k) when
     nothing is recorded about it or it cannot be read (said in notes)."""
     from ..spec import items as its
     a._kept("events", f"key == {item!r}")
     if a.dry:
         return [], None, None
     try:
-        k = its.projection_holding(a.p.events, a.spec, item)
+        k = its.materialization_holding(a.p.events, a.spec, item)
         evs, it = its._folded(a.p.events, a.spec, k, item, a.until if a.past else None)
         return evs, it, k
     except Exception as e:                          # (never the answer's undoing)
@@ -113,8 +113,8 @@ NEXT = ("state", "share", "moves", "finished", "from")
 
 
 def next_states(a: Asker, prev: Rows, at) -> Rows:
-    """The states its items are known to move to from the state it is in, all time (the item index's per-projection
-    count of each move, ``projection_steps``: one indexed read), each with its ``share`` of those moves (0 to 1), how
+    """The states its items are known to move to from the state it is in, all time (the item index's per-materialization
+    count of each move, ``materialization_steps``: one indexed read), each with its ``share`` of those moves (0 to 1), how
     many (``moves``) and whether it finishes; none for an item in a finished state (the doc says so). With none on the
     record yet, the states the model says it moves on to (``finished.declared_next``: no share, 0 moves; the doc's
     ``declared``), so a sendback state is never shown as an end. A move into a
@@ -122,30 +122,30 @@ def next_states(a: Asker, prev: Rows, at) -> Rows:
     cols = [col("state", role="dim"), col("share", "number", "measure", COMPUTED), col("moves", "number", "measure"),
             col("finished", "bool", cls=COMPUTED), col("from", role="dim")]
     item = _one(a, prev, "next", at)
-    k = prev.projection
+    k = prev.materialization
     if item is None or k is None:
-        return Rows("next", cols, [], projection=k)
+        return Rows("next", cols, [], materialization=k)
     a.computed_reading(f"item.{item}", "next")
     now = next((r.get("state") for r in prev.rows if str(r.get("id")) == item and "state" in r), None)
     if now is None:
-        got = a.sql("select state from item_list where projection = :projection and id = :item",
-                    {"projection": k, "item": item})
+        got = a.sql("select state from item_list where materialization = :materialization and id = :item",
+                    {"materialization": k, "item": item})
         now = got[1][0][0] if got and got[1] else None
     done = finished_of(a, k)
     if now is None or now in done:
-        return Rows("next", cols, [], projection=k, doc={"state": now, "finished": now in done})
-    got = a.sql("select to_state, n from projection_steps where projection = :projection and from_state = :state "
-                "and to_state is not null and to_state != from_state", {"projection": k, "state": now})
+        return Rows("next", cols, [], materialization=k, doc={"state": now, "finished": now in done})
+    got = a.sql("select to_state, n from materialization_steps where materialization = :materialization and from_state = :state "
+                "and to_state is not null and to_state != from_state", {"materialization": k, "state": now})
     moves = [(str(t), int(n or 0)) for t, n in (got[1] if got else []) if t not in ("leased",)]
     total = sum(n for _, n in moves)
     if not moves:                                    # none on the record yet: where the model says it goes (no share)
         from ..spec.finished import declared_next
         rows = [{"state": t, "share": None, "moves": 0, "finished": t in done, "from": now}
                 for t in declared_next(a.spec, k, now)]
-        return Rows("next", cols, rows, projection=k, doc={"state": now, "moves": 0, "declared": bool(rows)})
+        return Rows("next", cols, rows, materialization=k, doc={"state": now, "moves": 0, "declared": bool(rows)})
     rows = [{"state": t, "share": round(n / total, 4) if total else None, "moves": n, "finished": t in done, "from": now}
             for t, n in sorted(moves, key=lambda x: (-x[1], x[0]))]
-    return Rows("next", cols, rows, projection=k, doc={"state": now, "moves": total})
+    return Rows("next", cols, rows, materialization=k, doc={"state": now, "moves": total})
 
 
 # ---- 2. its makers: who wrote it, and each field's lineage
@@ -155,7 +155,7 @@ WRITERS = ("writer", "kind", "rung", "types", "events", "moves", "fields", "runs
 
 
 def _declared_writes(spec, k: str | None) -> dict[str, list[str]]:
-    """Per field, the kinds of event of projection ``k`` that write it, as written (``routed: queue ← data.queue``); a
+    """Per field, the kinds of event of materialization ``k`` that write it, as written (``routed: queue ← data.queue``); a
     spread (``each field of data``) under ``*``. The model alone."""
     from ..spec.handlers import SPREAD
     kind = (getattr(spec, "items", None) or {}).get(k) if k else None
@@ -175,7 +175,7 @@ def _declared_writes(spec, k: str | None) -> dict[str, list[str]]:
 
 
 def _types_of(spec, k: str | None) -> set[str]:
-    """The event types projection ``k``'s kinds of event name literally in their ``when`` (``type == 'x'``)."""
+    """The event types materialization ``k``'s kinds of event name literally in their ``when`` (``type == 'x'``)."""
     kind = (getattr(spec, "items", None) or {}).get(k) if k else None
     if kind is None:
         return set()
@@ -189,7 +189,7 @@ def _types_of(spec, k: str | None) -> set[str]:
 
 def _tally(a: Asker, item: str, by: dict, causes: dict):
     """One item's events counted into ``by`` by writer (types, events, moves, fields set, first, last) from its fold,
-    and each writer's distinct ``causedby`` ids into ``causes`` (its runs, looked up later). Returns its projection."""
+    and each writer's distinct ``causedby`` ids into ``causes`` (its runs, looked up later). Returns its materialization."""
     evs, it, kk = _fold(a, item)
     changed: dict[str, set] = {}
     for c in (it.changes if it is not None else ()):
@@ -212,12 +212,12 @@ def _tally(a: Asker, item: str, by: dict, causes: dict):
     return kk
 
 
-SAMPLE = 20               # a projection's newest items whose folds its writers' events and fields are read from
+SAMPLE = 20               # a materialization's newest items whose folds its writers' events and fields are read from
 
 
 def writers(a: Asker, prev: Rows | None, k: str | None, at) -> Rows:
     """The blocks and collectors whose events fold into it: after one item, from its fold (each event's ``source``: its
-    types, how many, the moves it made, the fields it set, its runs, first and last); after a projection, its items'
+    types, how many, the moves it made, the fields it set, its runs, first and last); after a materialization, its items'
     moves in the window by the source of the event that made each (the item index's moves, one indexed count per
     state, as a flow's rate by source) and the rest from its newest ``SAMPLE`` items' folds (said in the answer's
     notes); beside both, the blocks the model declares to take its items or to emit what its kinds of event name
@@ -237,13 +237,13 @@ def writers(a: Asker, prev: Rows | None, k: str | None, at) -> Rows:
             return Rows("writers", cols, [])
         a.computed_reading(f"item.{item}", "writers")
         kk = _tally(a, item, by, causes)
-        k = kk.name if kk is not None else prev.projection
-    else:                                           # a projection: its moves in the window by source; its newest items
+        k = kk.name if kk is not None else prev.materialization
+    else:                                           # a materialization: its moves in the window by source; its newest items
         if k is None:
             return Rows("writers", cols, [])
-        a.computed_reading(f"projection.{k}", "writers")
+        a.computed_reading(f"materialization.{k}", "writers")
         from ..spec import items as its
-        got = a.sql("select state from model_states where projection = :projection", {"projection": k})
+        got = a.sql("select state from model_states where materialization = :materialization", {"materialization": k})
         states = [r[0] for r in (got[1] if got else []) if r[0]]
         moved: dict = {}
         if not a.dry:
@@ -254,8 +254,8 @@ def writers(a: Asker, prev: Rows | None, k: str | None, at) -> Rows:
                 except Exception as e:              # (the index busy: said, never a wrong number)
                     a.note(f"writers: could not be read ({type(e).__name__})")
                     break
-        got = a.sql(f"select id from item_list where projection = :projection order by last desc limit {SAMPLE}",
-                    {"projection": k})
+        got = a.sql(f"select id from item_list where materialization = :materialization order by last desc limit {SAMPLE}",
+                    {"materialization": k})
         newest = [str(r[0]) for r in (got[1] if got else [])]
         for i in newest:
             _tally(a, i, by, causes)
@@ -282,11 +282,11 @@ def writers(a: Asker, prev: Rows | None, k: str | None, at) -> Rows:
                      "fields": sorted(x["fields"]), "runs": x.get("runs"), "first": x["first"], "last": x["last"],
                      "why": who["why"], "goal": who["goal"], "declared": x.get("declared"), "link": who["link"]})
     rows.sort(key=lambda r: (-(r["events"] or 0), -(r["moves"] or 0), r["writer"]))
-    return Rows("writers", cols, rows[:MOST_ROWS], projection=k)
+    return Rows("writers", cols, rows[:MOST_ROWS], materialization=k)
 
 
 def _declared_writers(a: Asker, k: str | None) -> dict[str, str]:
-    """The blocks the model declares to write projection ``k``'s items: those that take them (``takes:``), and those
+    """The blocks the model declares to write materialization ``k``'s items: those that take them (``takes:``), and those
     whose runs may say (``on: {emits:}``) a type its kinds of event name. The model alone."""
     spec = a.spec
     if k is None or spec is None:
@@ -304,7 +304,7 @@ def _declared_writers(a: Asker, k: str | None) -> dict[str, str]:
 
 
 def _kind_of(k, e: dict | None) -> str | None:
-    """The projection's kind of event that takes ``e`` (its ``events:`` name); none for a projection declaring none."""
+    """The materialization's kind of event that takes ``e`` (its ``events:`` name); none for a materialization declaring none."""
     if k is None or e is None or getattr(k, "handlers", None) is None:
         return None
     try:
@@ -324,11 +324,11 @@ LINEAGE = ("field", "value", "set by", "kind", "rung", "event", "as", "run", "wh
 
 
 def lineage(a: Asker, prev: Rows, at) -> Rows:
-    """A row per field of one item (its state first), and per field its projection declares that it does not hold yet:
-    its ``value`` now; the event that last set it (``event`` its type, ``as`` its projection's kind of event), that
+    """A row per field of one item (its state first), and per field its materialization declares that it does not hold yet:
+    its ``value`` now; the event that last set it (``event`` its type, ``as`` its materialization's kind of event), that
     event's writer (``set by``: its source's block or collector; ``kind``, ``rung``), its ``run`` (the event's
     ``causedby`` when that is a run's start), ``when``, how many ``changes`` it had, ``why`` (the writer's description
-    and goal); and ``declared``, the kinds of event that write it as the projection writes them. ``seen``: observed
+    and goal); and ``declared``, the kinds of event that write it as the materialization writes them. ``seen``: observed
     (set by an event) or declared (no event has set it yet). From the item's fold with its history (its events by its
     key), never the record."""
     cols = [col("field", role="dim"), col("value", cls=COMPUTED), col("set by", role="dim", cls=COMPUTED),
@@ -342,9 +342,9 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
         return Rows("lineage", cols, [])
     a.computed_reading(f"item.{item}", "lineage")
     evs, it, kk = _fold(a, item)
-    k = kk.name if kk is not None else prev.projection
+    k = kk.name if kk is not None else prev.materialization
     if it is None:
-        return Rows("lineage", cols, [], projection=k)
+        return Rows("lineage", cols, [], materialization=k)
     by_id = {e.get("id"): e for e in evs}
     last: dict[str, dict] = {}
     n: dict[str, int] = {}
@@ -386,7 +386,7 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
         e = by_id.get(c.get("event")) if c else None
         r["set in"] = r["run"] or (episode_at(a, r["set by"], e["time"]) if e and r["set by"] else None) \
             or (e or {}).get("id")
-    return Rows("lineage", cols, rows, projection=k)
+    return Rows("lineage", cols, rows, materialization=k)
 
 
 def episode_at(a: Asker, block: str | None, t: float) -> str | None:
@@ -396,7 +396,7 @@ def episode_at(a: Asker, block: str | None, t: float) -> str | None:
     if not block:
         return None
     lo = f"{EPISODE}/{block}/"
-    got = a.sql("select id from item_list where projection = :k and id >= :lo and id < :hi and first <= :t "
+    got = a.sql("select id from item_list where materialization = :k and id >= :lo and id < :hi and first <= :t "
                 "order by first desc limit 1", {"k": EPISODE, "lo": lo, "hi": lo[:-1] + "0", "t": t})
     return got[1][0][0] if got and got[1] else None
 
@@ -407,13 +407,13 @@ READERS = ("id", "kind", "name", "why", "now", "when", "state", "stuck at", "sys
 
 
 def readers(a: Asker, graph, prev: Rows | None, ks: list[str], at) -> Rows:
-    """What in the model reads it. After a projection: ``counted`` (every part that counts its items, with why). After
+    """What in the model reads it. After a materialization: ``counted`` (every part that counts its items, with why). After
     one item: that, narrowed to the item as it is now (its state and fields from the item index; its moves, when a flow
     counts them, from its fold: never the record): a
     stock's or auxiliary's sensor counting its state with its fields holding the sensor's ``where`` (``now``); a flow
     that counted a move it made (``when``); a block that takes it now (its ``at`` state and ``where``) or took it (its
     runs: the item index's ``run_links``); the goals on those or served by those blocks, each with its state and where
-    a stuck one stops; the feedback loops through them; and the owner's dashboards whose queries name its projection.
+    a stuck one stops; the feedback loops through them; and the owner's dashboards whose queries name its materialization.
     The stuck goals first among the goals."""
     from ..spec.footprint import _holds, kind_footprint
     cols = [col("id", role="link", cls=LITERAL), col("kind", role="dim", cls=LITERAL),
@@ -426,20 +426,20 @@ def readers(a: Asker, graph, prev: Rows | None, ks: list[str], at) -> Rows:
             r.setdefault("now", None)
             r.setdefault("when", None)
         rows = got.rows + [r for k in ks for r in _dashboards(a, k)]
-        return Rows("readers", cols, rows, projection=ks[0] if len(ks) == 1 else None)
+        return Rows("readers", cols, rows, materialization=ks[0] if len(ks) == 1 else None)
     item = _one(a, prev, "readers", at)
-    k = prev.projection
+    k = prev.materialization
     if item is None or k is None:
-        return Rows("readers", cols, [], projection=k)
+        return Rows("readers", cols, [], materialization=k)
     a.computed_reading(f"item.{item}", "readers")
     fp = kind_footprint(a.spec, k)
     if fp is None:
-        return Rows("readers", cols, [], projection=k)
-    got = a.sql("select state from item_list where projection = :projection and id = :item",
-                {"projection": k, "item": item})
+        return Rows("readers", cols, [], materialization=k)
+    got = a.sql("select state from item_list where materialization = :materialization and id = :item",
+                {"materialization": k, "item": item})
     state = got[1][0][0] if got and got[1] else None
-    got = a.sql("select field, value from item_fields where projection = :projection and id = :item",
-                {"projection": k, "item": item})
+    got = a.sql("select field, value from item_fields where materialization = :materialization and id = :item",
+                {"materialization": k, "item": item})
     fields = {f: _parsed(v) for f, v in (got[1] if got else []) if f is not None}
     moves = []                                       # (its moves, for the flows that counted one: from its fold,
     if any(c["kind"] == "flow" for c in fp["counted_in"]):   # its events by its key, as its other panels read it)
@@ -505,7 +505,7 @@ def readers(a: Asker, graph, prev: Rows | None, ks: list[str], at) -> Rows:
         r["id"] = f"{r['kind']}.{r['name']}"
         r.setdefault("state", None)
         r.setdefault("stuck at", None)
-    return Rows("readers", cols, rows, projection=k, doc={"state": state})
+    return Rows("readers", cols, rows, materialization=k, doc={"state": state})
 
 
 def _parsed(v):
@@ -535,11 +535,11 @@ def _took_by(a: Asker, k: str, item: str) -> dict[str, int]:
 
 
 def _dashboards(a: Asker, k: str) -> list[dict]:
-    """The owner's dashboards with a panel whose query names projection ``k`` (as a word): the model alone."""
+    """The owner's dashboards with a panel whose query names materialization ``k`` (as a word): the model alone."""
     out = []
     word = re.compile(rf"(?<![\w.-]){re.escape(k)}(?![\w-])")
     for d in (getattr(a.spec, "dashboards", None) or {}).values():
-        if d.projection == k:
+        if d.materialization == k:
             continue                                 # (its own list or item page: not another's interest)
         if any(word.search(json.dumps(p.params, default=str)) for p in d.panels):
             out.append({"kind": "dashboard", "name": d.name, "why": f"a dashboard that asks of {k}"
@@ -551,12 +551,12 @@ def _dashboards(a: Asker, k: str) -> list[dict]:
 
 # ---- 4. its neighbours: what caused it, what it caused, and its relations
 
-CAUSES = ("item", "projection", "name", "state", "what", "source", "type", "caused", "events", "hops", "first", "last",
+CAUSES = ("item", "materialization", "name", "state", "what", "source", "type", "caused", "events", "hops", "first", "last",
           "way", "link")
 
 
 def _chain_cols() -> list[dict]:
-    return [col("item", role="link", cls=COMPUTED), col("projection", role="dim"), col("name", cls=COMPUTED),
+    return [col("item", role="link", cls=COMPUTED), col("materialization", role="dim"), col("name", cls=COMPUTED),
             col("state", role="dim"), col("what", cls=COMPUTED), col("source", role="dim", cls=COMPUTED),
             col("type", role="dim", cls=COMPUTED), col("caused", role="dim", cls=COMPUTED),
             col("events", "number", "measure", COMPUTED), col("hops", "number", cls=COMPUTED),
@@ -694,7 +694,7 @@ def _chain_rows(a: Asker, on: dict, way: str, kind: str) -> Rows:
     rows = []
     for x in on.values():
         d = said.get(x["item"], {}) if x.get("item") else {}
-        rows.append({"item": x.get("item"), "projection": d.get("projection"), "name": d.get("name"),
+        rows.append({"item": x.get("item"), "materialization": d.get("materialization"), "name": d.get("name"),
                      "state": d.get("state"), "what": x.get("what") or d.get("name") or x.get("item"),
                      "source": x.get("source"), "type": x.get("type"),
                      "caused": ", ".join(sorted(x["caused"], key=lambda t: -x["caused"][t])) or None,
@@ -705,7 +705,7 @@ def _chain_rows(a: Asker, on: dict, way: str, kind: str) -> Rows:
 
 
 def describe(a: Asker, ids: list[str]) -> dict[str, dict]:
-    """Each item's projection, state and name (its projection's ``name:`` over its fields, else its title), from the
+    """Each item's materialization, state and name (its materialization's ``name:`` over its fields, else its title), from the
     item index's rows and fields for those ids alone."""
     from .rows import ABOUT, TITLED
     out: dict[str, dict] = {}
@@ -714,20 +714,20 @@ def describe(a: Asker, ids: list[str]) -> dict[str, dict]:
         return out
     names = ", ".join(f"'{t}'" for t in dict.fromkeys((*TITLED, *ABOUT)))
     ps = {f"d{k}": x for k, x in enumerate(ids)}
-    got = a.sql(f"select projection, id, state from item_list where id in ({', '.join(f':d{k}' for k in range(len(ids)))})",
+    got = a.sql(f"select materialization, id, state from item_list where id in ({', '.join(f':d{k}' for k in range(len(ids)))})",
                 ps)
     for k, i, st in (got[1] if got else []):
-        out.setdefault(i, {"projection": k, "state": st, "fields": {}})
-    for k in {r["projection"] for r in out.values() if r["projection"]}:   # (its fields: by its projection, indexed)
-        mine = [i for i, r in out.items() if r["projection"] == k]
-        ps = {"projection": k, **{f"d{j}": x for j, x in enumerate(mine)}}
-        got = a.sql(f"select id, field, value from item_fields where projection = :projection and field in ({names}) "
+        out.setdefault(i, {"materialization": k, "state": st, "fields": {}})
+    for k in {r["materialization"] for r in out.values() if r["materialization"]}:   # (its fields: by its materialization, indexed)
+        mine = [i for i, r in out.items() if r["materialization"] == k]
+        ps = {"materialization": k, **{f"d{j}": x for j, x in enumerate(mine)}}
+        got = a.sql(f"select id, field, value from item_fields where materialization = :materialization and field in ({names}) "
                     f"and id in ({', '.join(f':d{j}' for j in range(len(mine)))})", ps)
         for i, fld, val in (got[1] if got else []):
             if fld and val not in (None, ""):
                 out[i]["fields"][fld] = val
-    for k in {r["projection"] for r in out.values() if r["projection"]}:
-        mine = [{"id": i} for i, r in out.items() if r["projection"] == k]
+    for k in {r["materialization"] for r in out.values() if r["materialization"]}:
+        mine = [{"id": i} for i, r in out.items() if r["materialization"] == k]
         if names_by(a.spec, k):
             _names(a, k, mine)
         for m in mine:
@@ -736,7 +736,7 @@ def describe(a: Asker, ids: list[str]) -> dict[str, dict]:
     return out
 
 
-NEIGHBOURS_COLS = ("item", "projection", "name", "state", "way", "how", "events", "last", "link")
+NEIGHBOURS_COLS = ("item", "materialization", "name", "state", "way", "how", "events", "last", "link")
 
 
 def neighbours(a: Asker, prev: Rows, at) -> Rows:
@@ -745,7 +745,7 @@ def neighbours(a: Asker, prev: Rows, at) -> Rows:
     what (``caused ticket.routed``); at most ``NEIGHBOURS`` rows, its relations first. ``as graph`` draws it with the
     item in the middle."""
     from .rows import relations
-    cols = [col("item", role="link", cls=COMPUTED), col("projection", role="dim"), col("name", cls=COMPUTED),
+    cols = [col("item", role="link", cls=COMPUTED), col("materialization", role="dim"), col("name", cls=COMPUTED),
             col("state", role="dim"), col("way", role="dim", cls=COMPUTED), col("how", cls=COMPUTED),
             col("events", "number", "measure", COMPUTED), col("last", "time", cls=COMPUTED), col("link", cls=COMPUTED)]
     item = _one(a, prev, "neighbours", at)
@@ -753,7 +753,7 @@ def neighbours(a: Asker, prev: Rows, at) -> Rows:
         return Rows("neighbours", cols, [])
     rows: list[dict] = []
     for r in relations(a, [item], at).rows:
-        rows.append({"item": r["other"], "projection": r.get("projection"), "name": r.get("name") or r.get("title"),
+        rows.append({"item": r["other"], "materialization": r.get("materialization"), "name": r.get("name") or r.get("title"),
                      "state": r.get("state"), "way": "related",
                      "how": r["relation"] if r["way"] == "it names" else f"{r['relation']} (names it)",
                      "events": None, "last": None, "link": None})
@@ -768,7 +768,7 @@ def neighbours(a: Asker, prev: Rows, at) -> Rows:
                 x.update(way="both", how=f"{x['how']}; {how}", events=(x["events"] or 0) + (r["events"] or 0),
                          last=max(x["last"] or 0, r["last"] or 0))
                 continue
-            chained[key] = {"item": r["item"], "projection": r["projection"], "name": r["name"] or r["what"],
+            chained[key] = {"item": r["item"], "materialization": r["materialization"], "name": r["name"] or r["what"],
                             "state": r["state"], "way": r["way"], "how": how, "events": r["events"], "last": r["last"],
                             "link": None}
     rows += list(chained.values())
@@ -806,14 +806,14 @@ def neighbours_graph(rows: Rows) -> dict:
     return panel(_graph(full), {})
 
 
-# ---- what it is: a projection's representative fields (story 6, G1)
+# ---- what it is: a materialization's representative fields (story 6, G1)
 
-INFER_SAMPLE = 200        # a projection's newest items its representative fields are inferred from
+INFER_SAMPLE = 200        # a materialization's newest items its representative fields are inferred from
 INFER_MOST = 4            # the representative fields inferred, at most
 HOLD_SHARE = 0.8          # of its items a field must hold to be one
 VARY_SHARE = 0.5          # its values distinct in at least this share of those that hold it
 WORDS_MOST = 120          # a value read as words is at most this long, typically
-_INFERRED: dict = {}      # (projection, its newest item's last, the model) → its inferred fields
+_INFERRED: dict = {}      # (materialization, its newest item's last, the model) → its inferred fields
 _IDLIKE = re.compile(r"^(?:[0-9a-f]{12,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$", re.I)
 INFERRED_WORDS = "inferred: the fields its objects differ in; declare show: to choose"
 
@@ -821,7 +821,7 @@ INFERRED_WORDS = "inferred: the fields its objects differ in; declare show: to c
 def representative(a: Asker, k: str | None) -> tuple[list[str], bool]:
     """The fields that say what one of ``k``'s objects is and why it matters, most telling first, and whether they were
     inferred: its ``show:`` as declared (its state and a lease left out); with none, inferred (invariant 11: said so)
-    from its newest ``INFER_SAMPLE`` items' fields (``item_fields`` for those ids alone, never the projection's every
+    from its newest ``INFER_SAMPLE`` items' fields (``item_fields`` for those ids alone, never the materialization's every
     item): those at least ``HOLD_SHARE`` of them hold, whose values vary (distinct in at least ``VARY_SHARE`` of them),
     and that read as words (text, not an id, a hash or a path, ``WORDS_MOST`` characters typically), a time, or a link
     to another object; never its name's field, its key or an id; at most ``INFER_MOST``, in their declared order, else
@@ -832,16 +832,16 @@ def representative(a: Asker, k: str | None) -> tuple[list[str], bool]:
     shown = [str(f) for f in (getattr(kind, "show", None) or ()) if str(f) not in ("state", "lease")]
     if shown:
         return shown, False
-    got = a.sql(f"select id, last from item_list where projection = :projection order by last desc limit {INFER_SAMPLE}",
-                {"projection": k})
+    got = a.sql(f"select id, last from item_list where materialization = :materialization order by last desc limit {INFER_SAMPLE}",
+                {"materialization": k})
     ids = [str(r[0]) for r in (got[1] if got else [])]
     if not ids:
         return [], True
     key = (k, got[1][0][1], id(a.spec))
     if key in _INFERRED:
         return _INFERRED[key], True
-    ps = {"projection": k, **{f"r{j}": x for j, x in enumerate(ids)}}
-    got = a.sql(f"select id, field, value from item_fields where projection = :projection and id in "
+    ps = {"materialization": k, **{f"r{j}": x for j, x in enumerate(ids)}}
+    got = a.sql(f"select id, field, value from item_fields where materialization = :materialization and id in "
                 f"({', '.join(f':r{j}' for j in range(len(ids)))})", ps)
     by: dict[str, list] = {}
     for _i, f, v in (got[1] if got else []):
@@ -850,7 +850,7 @@ def representative(a: Asker, k: str | None) -> tuple[list[str], bool]:
     declared = getattr(kind, "declared", None) or {}
     types = {f: getattr(getattr(d, "type", None), "base", None) for f, d in declared.items()}
     from ..spec.ir import own_type
-    from ..spec.items import projections_of
+    from ..spec.items import materializations_of
     name_field = str(getattr(getattr(kind, "display", None), "text", "") or "").strip()
     out = []
     for f in [*[x for x in declared if x in by], *sorted(x for x in by if x not in declared)]:
@@ -861,7 +861,7 @@ def representative(a: Asker, k: str | None) -> tuple[list[str], bool]:
             continue
         timed = types.get(f) == "time" or own_type(k, f, vs[:50]) == "time"
         texts = [v for v in vs if isinstance(v, str)]
-        linked = len(texts) == len(vs) and all("/" in v and " " not in v and projections_of(a.spec, v) for v in texts[:20])
+        linked = len(texts) == len(vs) and all("/" in v and " " not in v and materializations_of(a.spec, v) for v in texts[:20])
         words = len(texts) == len(vs) and not any(_IDLIKE.match(v) or ("/" in v and " " not in v) or v[:1] in "[{"
                                                   for v in texts[:50])
         if words:

@@ -1,5 +1,5 @@
-"""A projection's list page draws its states as the graph its items made (SPEC §5a, *The projection's page*), in its
-graph panel (C6, `projection P | moves | as graph`): an arrow for each move that happened, with how many times, none for one that never did; the
+"""A materialization's list page draws its states as the graph its items made (SPEC §5a, *The materialization's page*), in its
+graph panel (C6, `materialization P | moves | as graph`): an arrow for each move that happened, with how many times, none for one that never did; the
 arrivals as an entry; the finishing states marked; a chip still filters the list. Its summary is a panel too: the
 page is all panels, no line of "finishes" of its own.
 
@@ -41,7 +41,7 @@ CHANGE = """
 def branched(tmp_path_factory):
     p = project_with_items(tmp_path_factory.mktemp("state-graph") / EXAMPLE)
     text = p.model.path.read_text()
-    p.model.path.write_text(text.replace("projections:\n", "projections:\n" + CHANGE.lstrip("\n"), 1))
+    p.model.path.write_text(text.replace("materializations:\n", "materializations:\n" + CHANGE.lstrip("\n"), 1))
     p = Project(mdl.load(p.model.path.parent))
     now = time.time() - 600
     for i in range(10):
@@ -71,10 +71,10 @@ def test_the_list_header_draws_the_moves_made_not_the_declared_order(browser, br
     assert g.locator(".sg-edge[data-to=verified], .sg-edge[data-from=verified]").count() == 0      # with no arrow
     assert "not reached yet" not in g.inner_text()                                                    # no line of its own
     assert "refused: finishes" in g.locator(".stbox[data-state=refused]").get_attribute("title")      # how it ends: on hover
-    summary = pg.locator("[data-panel=summary] .page-head")                    # its projection's readings
+    summary = pg.locator("[data-panel=summary] .page-head")                    # its materialization's readings
     assert summary.locator("h1").count() == 1 and summary.locator("[data-field=objects] dd").inner_text() == "11"
     assert "finishes" not in pg.locator(".page").inner_text()                                         # no line of its own
-    assert pg.locator(".page > .projection-bar").count() == 0                                         # nothing outside the panels
+    assert pg.locator(".page > .materialization-bar").count() == 0                                         # nothing outside the panels
     box = {s: g.locator(f".sg-canvas .stbox[data-state={s}]").bounding_box() for s in ("made", "checked", "refused", "superseded", "verified")}
     assert box["made"]["x"] < box["checked"]["x"] < box["refused"]["x"] == box["superseded"]["x"]    # left to right, side by side
     assert box["verified"]["x"] >= box["refused"]["x"]                                                # an end: the last column
@@ -85,7 +85,7 @@ def test_the_list_header_draws_the_moves_made_not_the_declared_order(browser, br
     g.locator(".stbox.on[data-state=superseded]").wait_for(timeout=WAIT)                            # chosen, and drawn so
     assert settled(pg) == []
     pg.close()
-    pg = opened(browser, branched + "/ticket")                       # every projection's states panel: the ticket's, in a line
+    pg = opened(browser, branched + "/ticket")                       # every materialization's states panel: the ticket's, in a line
     g = pg.locator(".panel-kind-graph[data-panel=states] .state-graph")
     g.locator(".sg-edge").first.wait_for(timeout=WAIT)
     edges = {(e.get_attribute("data-from"), e.get_attribute("data-to")) for e in g.locator(".sg-edge").all()}

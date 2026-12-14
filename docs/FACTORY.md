@@ -48,8 +48,8 @@ Each stock is a count across many objects, never one object's state (MODELLING-W
 
 | Stock | Unit | Counted from | Why it is a stock |
 |---|---|---|---|
-| `requests-waiting` | requests | a `request` projection: the owner's asks, not yet started | the backlog: it fills at the owner's pace and empties at the factory's |
-| `changes-in-progress` | changes | a `change` projection: an agent briefed, not yet pushed or given up | work in progress; Little's law ties it to lead time |
+| `requests-waiting` | requests | a `request` materialization: the owner's asks, not yet started | the backlog: it fills at the owner's pace and empties at the factory's |
+| `changes-in-progress` | changes | a `change` materialization: an agent briefed, not yet pushed or given up | work in progress; Little's law ties it to lead time |
 | `commits-unverified` | commits | commits on main newer than the last full unit-suite pass | the debt that merge-then-test creates on purpose; the full suite drains it |
 | `failing-tests-main` | tests | the newest full run's failures on main, by test id | the inner loop's error. It is not 0/1: three failures are worse than one |
 | `tests-disabled` | tests | `tests/broken_by_redesign.txt` and quarantine | measured: 174 today. A stock that only grows under merge-then-test unless something drains it |
@@ -224,9 +224,9 @@ ours, not ergostat's).
 
 Invariant 11 says everything in the model must say whether it was declared or inferred. For the factory:
 
-- **Declared by us:** the projections `request`, `change`, `run` and `test`. We know their keys, and modelling2 should
+- **Declared by us:** the materializations `request`, `change`, `run` and `test`. We know their keys, and modelling2 should
   not have to rediscover them. Also the protection goals (`one-suite`, `ai-budget`) and every loop we hand over (§3.4).
-- **Inferred by modelling3:** the stocks and flows of those projections (which states work waits in), the loops it
+- **Inferred by modelling3:** the stocks and flows of those materializations (which states work waits in), the loops it
   sees in the record (the coordinator spawning a fixer when tests fail; the coordinator running a full suite after a
   run of pushes), and their lags and setpoints. Each is marked `inferred:` and goes through the judge and the change
   pipeline.
@@ -252,7 +252,7 @@ uses:
 
 What to expect, honestly:
 
-- **Projections** within minutes. They are mostly declared already, so little is new here.
+- **Materializations** within minutes. They are mostly declared already, so little is new here.
 - **Stocks and flows** after the judge's 10-minute hold-out, if the stocks move in that time. Measured on the render
   farm: the first stock was written at 16 minutes (examples/modelling3-farm/README.md). The factory moves slowly
   (dozens of pushes a day, a few suite runs). The judge says "it waits for record in which it moves", so expect hours.
@@ -289,7 +289,7 @@ stocks:
   failing-tests-main:
     unit: tests
     description: tests failing on main's newest full run, across all tests (never 0/1 for "main is red")
-    sensor: {projection: test, state: failing}
+    sensor: {materialization: test, state: failing}
 
 goals:
   main-healthy:
@@ -317,7 +317,7 @@ blocks:
 | "a fixer when main goes red" | `on: {stock: failing-tests-main, rises-by: 1}` with `fresh: true` |
 | the pipeline manager every 2 h, or after 30 min broken | `on: {stock: triggers-unanswered, rises-by: 1, at-most: 1d}`, a count of standing triggers no rule answered: it wakes only when a rule could not decide |
 | "retry the push" | `on: {event: change.push-failed, after: 1m, backoff: {factor: 2, cap: 1h}}` |
-| `gaps-ready` read `every: 1m` | a projection stock counted from events is seen as events are recorded; no `every:` at all |
+| `gaps-ready` read `every: 1m` | a materialization stock counted from events is seen as events are recorded; no `every:` at all |
 
 The heartbeat (`at-most:`) is the only clock left. It keeps a trickle from starving: one commit still gets a full run
 within 2 hours. It is not a schedule.
@@ -435,7 +435,7 @@ its own.
 
 ### Phase 1: record the real factory (half a day)
 
-- **What.** A new small model, `dev/v2/ergostat.yaml`, beside the old one. It holds the projections `request`,
+- **What.** A new small model, `dev/v2/ergostat.yaml`, beside the old one. It holds the materializations `request`,
   `change`, `run` and `test`; a git collector (commits reaching `github/main`, by branch); a collector of the
   watchdog's final lines; the coordinator writing one event per ask and per spawn. It observes only, with no valves,
   and runs in its own `ERGOSTAT_HOME`.
@@ -458,7 +458,7 @@ its own.
 
 - **What.** Write the truth file `dev/factory-loops.yaml`. Replay 8 days of git and watchdog history into a copy, with
   `use: modelling3`, `accept: all`, and score what it finds.
-- **Works when.** It finds the declared projections' stocks and flows (precision and recall against the truth file).
+- **Works when.** It finds the declared materializations' stocks and flows (precision and recall against the truth file).
   It finds the coordinator's "full suite after a run of pushes" loop with the right sign. It drafts nothing per
   object (no `one-object-stock` notes).
 - **Risks.** Too few decisions to judge a loop (12 needed). The coordinator's habits are irregular and may read as no
@@ -473,7 +473,7 @@ its own.
 - **Works when.** The search beats stage 1 on the factory's copy, as it did on `workqueue` and `lagged`.
   `regressions-open` stays at 0 while the selection narrows. Phase C of the handover: the fixer loop is recognised as
   declared.
-- **Risks.** The search's projection precision falls where it adds kinds (workqueue's stocks P 0.94 to 0.82). The
+- **Risks.** The search's materialization precision falls where it adds kinds (workqueue's stocks P 0.94 to 0.82). The
   cascade's outer loop is slow, so its tuning is noisy.
 
 ### Phase 5: move roles down and retire the old factory (weeks)

@@ -22,7 +22,7 @@ agents:
     kind: ai
     model: haiku
     resident: {gap: 1s}
-projections:
+materializations:
   issue:
     query: key.startswith('issue/')
     fields:
@@ -33,9 +33,9 @@ projections:
       fixed:    {when: type == 'issue.fixed', state: set('fixed')}
 stocks:
   untriaged:
-    sensor: {projection: issue, state: new, every: 1m}
+    sensor: {materialization: issue, state: new, every: 1m}
   unfixed:
-    sensor: {projection: issue, state: triaged, every: 1m}
+    sensor: {materialization: issue, state: triaged, every: 1m}
 goals:
   all-triaged: {stock: untriaged, hold: "<= 0"}
   all-fixed: {stock: unfixed, hold: "<= 0"}
@@ -53,7 +53,7 @@ blocks:
     type: ai
     agent: fixer-ai
     prompt: You triage issues.
-    resident: {items: {projection: issue, states: [new]}}
+    resident: {items: {materialization: issue, states: [new]}}
     on: {event: [issue.reported], emits: []}
     actions: [triage]
     tools: []
@@ -63,7 +63,7 @@ blocks:
     type: ai
     agent: fixer-ai
     prompt: You fix triaged issues.
-    resident: {items: {projection: issue, states: [triaged]}}
+    resident: {items: {materialization: issue, states: [triaged]}}
     on: {event: [issue.triaged], emits: []}
     actions: [fix]
     tools: []
@@ -97,8 +97,8 @@ def test_one_daemon_for_the_agent_taking_both_blocks_runs(tmp_path):
 
 
 @pytest.mark.parametrize("change, says", [
-    ("resident: {items: {projection: issue, states: [new]}}",
-     "resident: {items: {projection: issue, states: [new]}, handoff: 20000}"),
+    ("resident: {items: {materialization: issue, states: [new]}}",
+     "resident: {items: {materialization: issue, states: [new]}, handoff: 20000}"),
 ])
 def test_a_bound_said_on_a_block_it_shares_is_an_error(tmp_path, change, says):
     root = tmp_path / "m"

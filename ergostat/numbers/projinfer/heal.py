@@ -1,21 +1,21 @@
-"""Self-healing of written projections (modelling2 step 9; docs/proposals/modelling2-inference.md §6): a control loop
-on each written projection.
+"""Self-healing of written materializations (modelling2 step 9; docs/proposals/modelling2-inference.md §6): a control loop
+on each written materialization.
 
-- **Sensor** (``health``): the projection re-scored on the newest window of events: its *fitness* (the share of the
+- **Sensor** (``health``): the materialization re-scored on the newest window of events: its *fitness* (the share of the
   events it reads that it takes with a key), each declared field's *coverage* (the share of the objects born in the
   window that have it, against the share it had when written), its *orphans* (events naming one of its objects, by
   value in any field, that it does not take: a kind of event it does not know), and its *mid-life births* (objects
   first seen in the window in a state no object was born in when it was written: one object cut in two, a broken key,
-  conservation broken). One number, ``score``, their product: 1 for a projection that holds.
+  conservation broken). One number, ``score``, their product: 1 for a materialization that holds.
 - **Detection** (``Watch``): a one-sided CUSUM on that score against its level when written (Page's: the sum of the
-  drops beyond a slack, ``SLACK``, reset at zero), an alarm past ``ALARM``. Hysteresis: a projection drifting is
+  drops beyond a slack, ``SLACK``, reset at zero), an alarm past ``ALARM``. Hysteresis: a materialization drifting is
   healthy again only after ``SETTLE`` windows back at its level; one repaired is not repaired again for ``COOLDOWN``
   windows; a repair is never undone (no flip-flop).
 - **Repair** (``repairs``), the cheapest compatible first, each additive (old items stay valid):
-  1. *a new kind of event*: orphans of one family (source and type) the projection does not read, nine in ten
+  1. *a new kind of event*: orphans of one family (source and type) the materialization does not read, nine in ten
      naming its objects under one field: the family added to its ``query:`` and a kind of event for it, keyed by
      that field;
-  2. *a renamed field*: a field the projection reads, gone from its kind's events, and a new field in its place whose
+  2. *a renamed field*: a field the materialization reads, gone from its kind's events, and a new field in its place whose
      values are the old one's (containment of the values, the shape of the values): read as ``(old or new)``;
   3. *a new state*: a state field's new values added to its states.
   Only when none restores the score: a re-inference in shadow and a *breaking* change, proposed as a new version
@@ -23,9 +23,9 @@ on each written projection.
   normalisation found by its values: the objects cut in two by the new format meet again).
 - **A rare kind of its objects' events** (``kin_see``, ``kin_found``, ``rare_kind``): not a drift. A kind of event
   one object in fifty ends with (a render that fails) never moves the score past the slack, and never comes five to a
-  window, so neither the CUSUM nor the repair above ever sees it; and the re-inference never redrafts a projection
-  written. Its evidence is kept across windows instead, from the projection's reference sample on: each family the
-  projection does not take, each of its fields' values, which of them are its objects' keys, and which of those
+  window, so neither the CUSUM nor the repair above ever sees it; and the re-inference never redrafts a materialization
+  written. Its evidence is kept across windows instead, from the materialization's reference sample on: each family the
+  materialization does not take, each of its fields' values, which of them are its objects' keys, and which of those
   objects were *live* when the event came (their last kind of event one objects go on after: not a kind no object
   ever acted after), and in which kind of event's state. Key evidence, as joins.py has it: the field's values
   contained in its objects' keys (nine in ten, ``ORPHAN_FIELD``), and beyond chance: the objects it names were live,
@@ -38,7 +38,7 @@ on each written projection.
   Proposed by modelling2's healer through the judge, as the repairs above are, with no drift needed; the health
   sensor counts each such family as a violation (goal no-drift), so the healer runs.
 
-Names never decide: a field is found by its values, as everywhere in projinfer. Standard library only; the projection
+Names never decide: a field is found by its values, as everywhere in projinfer. Standard library only; the materialization
 language is read through a compiled kind (``compile(text) -> kind or None``) and ``spec.workbench.fold_all``."""
 
 from __future__ import annotations
@@ -53,12 +53,12 @@ from . import infer as inf
 
 SLACK = 0.05          # a drop of the score a window under this is noise (CUSUM's k)
 ALARM = 0.15          # the CUSUM past this: a change (CUSUM's h)
-SETTLE = 2            # windows back at the level before a drifting projection is healthy again
-COOLDOWN = 3          # windows after a repair before the same projection is repaired again
+SETTLE = 2            # windows back at the level before a drifting materialization is healthy again
+COOLDOWN = 3          # windows after a repair before the same materialization is repaired again
 BASELINE = 2          # windows before the level is set
 LEAST = 5             # events of a window a decision needs
 STATE_REFUSED = re.compile(r"""["']([^"']+)["'] is not (?:one of )?its states|state '([^']+)'""")   # (the fold's
-                      # refusal of a state value the projection does not have, its value quoted either way: the fold
+                      # refusal of a state value the materialization does not have, its value quoted either way: the fold
                       # writes it as JSON, "shutting-down"; the value read by its first group or its second)
 KEEP = 20_000         # its objects' keys kept (the newest)
 VALUES = 2_000        # values kept of each field it reads, when written
@@ -71,7 +71,7 @@ PATH = re.compile(r"\bdata(?:\.[A-Za-z_][A-Za-z0-9_]*|\[(?:'[^']*'|\"[^\"]*\")\]
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# The projection's text
+# The materialization's text
 
 
 def body_of(text: str) -> dict:
@@ -146,7 +146,7 @@ def carried(body: dict, evs: list[dict], took: dict, memo: dict) -> dict:
 
 def names(keys: set) -> set:
     """Its objects' keys that can name them anywhere: an id (three characters or more, not a small number), of a
-    projection of ``LEAST`` objects or more. A projection of a few objects keyed by a host or a constant (``h1``,
+    materialization of ``LEAST`` objects or more. A materialization of a few objects keyed by a host or a constant (``h1``,
     ``3``) names nothing found by value elsewhere: none."""
     if len(keys) < LEAST:
         return set()
@@ -160,7 +160,7 @@ def firsts(by_key: dict, took: dict) -> dict:
 
 
 def profile(body: dict, kind, evs: list[dict], memo: dict | None = None) -> dict:
-    """What the projection is like when written (its level's reference): each declared field's coverage of the objects
+    """What the materialization is like when written (its level's reference): each declared field's coverage of the objects
     born, the states its objects are born in, each kind of event's fields (the paths most of its events carry), and
     the values of each path it reads (``VALUES`` at most)."""
     memo = {} if memo is None else memo
@@ -198,7 +198,7 @@ def profile(body: dict, kind, evs: list[dict], memo: dict | None = None) -> dict
 
 
 def health(body: dict, kind, evs: list[dict], ref: dict, known: set, memo: dict | None = None) -> dict:
-    """The projection on one window of events (``evs``: every event of the window, of any kind): ``score`` and its
+    """The materialization on one window of events (``evs``: every event of the window, of any kind): ``score`` and its
     parts, and what they rest on (the orphans by family, the kinds of event missing a field)."""
     memo = {} if memo is None else memo
     items, by_key, took, remainder, unkeyed = fold(kind, evs)
@@ -264,7 +264,7 @@ def health(body: dict, kind, evs: list[dict], ref: dict, known: set, memo: dict 
 
 
 class Watch:
-    """The CUSUM of one projection's score, with its hysteresis, kept as a plain dict (``state``)."""
+    """The CUSUM of one materialization's score, with its hysteresis, kept as a plain dict (``state``)."""
 
     def __init__(self, state: dict | None = None):
         self.s = state or {"n": 0, "level": None, "first": [], "cusum": 0.0, "mode": "healthy", "since": None,
@@ -287,7 +287,7 @@ class Watch:
             if s["cusum"] > ALARM:
                 s.update(mode="drifting", since=t, good=0)
                 return "drift"
-            if ok:                                   # the level follows a projection that holds, slowly
+            if ok:                                   # the level follows a materialization that holds, slowly
                 s["level"] = 0.9 * s["level"] + 0.1 * score
             return None
         s["good"] = s["good"] + 1 if ok else 0
@@ -342,7 +342,7 @@ def _or_chain(q: str) -> bool:
 
 
 def _with_kind(body: dict, src, typ, e: str, state: tuple | None = None) -> tuple[dict, str] | None:
-    """The projection with family ``(src, typ)`` read and a kind of event for it keyed by expression ``e``, its state
+    """The materialization with family ``(src, typ)`` read and a kind of event for it keyed by expression ``e``, its state
     ``state`` (``(expression, the states' values)``) when given: ``(body, the kind's name)``; None when it reads the
     family already."""
     keys = key_fields(body)
@@ -386,7 +386,7 @@ def readings_of(evs: list[dict], src, typ, path: str, memo: dict | None = None) 
 
 def owned_by(evs: list[dict], src, typ, known: set, memo: dict | None = None) -> bool:
     """Whether the window's objects (``objects.extract``: identifiers by where they are born and who names them) make
-    the family ``src``/``typ`` a kind of event of the projection's own objects (``known``: their keys): the kind
+    the family ``src``/``typ`` a kind of event of the materialization's own objects (``known``: their keys): the kind
     holding most of those keys owns it. A family that only names them (a k8s Event naming a Pod, an alert naming a
     service) is a relation to them, never membership. Unknown (no kind holds the keys): True, as before."""
     from . import objects as ob
@@ -416,7 +416,7 @@ def owned_by(evs: list[dict], src, typ, known: set, memo: dict | None = None) ->
 
 def new_kind(body: dict, h: dict, known: set, kin: dict | None = None, evs: list[dict] | None = None,
              memo: dict | None = None) -> dict | None:
-    """A family the projection does not read whose events name its objects under one field: added (with its state as
+    """A family the materialization does not read whose events name its objects under one field: added (with its state as
     the lifecycle shows, ``kin_state``, when its evidence across windows, ``kin``, says it). Never a family of
     readings of its objects (``readings_of``, on the window's events ``evs``): their metric series is no kind of event
     of their lives, and as a state it would cut every life into the minutes it was read in (aws-sim's Deployments were
@@ -470,7 +470,7 @@ def terminal(kin: dict, kn: str) -> bool:
 
 
 def kin_see(mem: dict, kind, evs: list[dict]) -> None:
-    """One window of events (or the reference sample) read for the families the projection does not take: in time
+    """One window of events (or the reference sample) read for the families the materialization does not take: in time
     order, each of its objects' last kind of event (``life``), how often each kind is followed by another event of its
     object (``ends``), and, for each family not taken, each field's values, those naming its objects (``hits``), and
     those naming objects live then (``live``: their last kind one objects go on after), with the chance of a named
@@ -550,7 +550,7 @@ def kin_see(mem: dict, kind, evs: list[dict]) -> None:
 
 
 def kin_found(mem: dict, body: dict) -> list[dict]:
-    """The families the projection does not read whose events name its objects beyond chance (the module docstring):
+    """The families the materialization does not read whose events name its objects beyond chance (the module docstring):
     each ``{family, path, values, named, live, p, terminal, before, again}``, the most named first."""
     from . import joins as jn
     k_ = mem.get("kin") or {}
@@ -596,7 +596,7 @@ def kin_found(mem: dict, body: dict) -> list[dict]:
 
 
 def kin_state(body: dict, f: dict) -> tuple | None:
-    """The state a rare kind gives its objects, as the projection says its others' (``state: set('KIND')``): a
+    """The state a rare kind gives its objects, as the materialization says its others' (``state: set('KIND')``): a
     finished one, last of its states, when no object it named acted again; else after the state its objects were in
     when it came (the commonest). None when its kinds say no state so (a state field, or none)."""
     evs = {kn: ev for kn, ev in (body.get("events") or {}).items() if isinstance(ev, dict)}
@@ -663,7 +663,7 @@ def renamed(body: dict, h: dict, evs: list[dict], ref: dict, known: set, memo: d
             by[took[e["id"]]].append(_flat(e, memo))
     shape = ref.get("shape") or {}
     vals = ref.get("values") or {}
-    # each path read, over the events of every kind of event reading it (a projection's kinds may be many and small)
+    # each path read, over the events of every kind of event reading it (a materialization's kinds may be many and small)
     readers: dict = defaultdict(set)
     keyish: set = set()
     for kn, fields in reads(body).items():
@@ -722,7 +722,7 @@ def renamed(body: dict, h: dict, evs: list[dict], ref: dict, known: set, memo: d
 
 
 def new_states(body: dict, kind, h: dict) -> dict | None:
-    """A state field's values the projection does not declare, seen in the window: added to its states."""
+    """A state field's values the materialization does not declare, seen in the window: added to its states."""
     st = (body.get("fields") or {}).get("state")
     if not isinstance(st, dict) or not isinstance(st.get("values"), list):
         return None
@@ -838,7 +838,7 @@ def _merge(cur: dict, new: dict, base: dict) -> dict:
 
 
 def begin(mem: dict, text: str, kind, evs: list[dict]) -> None:
-    """The projection's reference, from the events it was written on (its level's: what it reads, the kinds its
+    """The materialization's reference, from the events it was written on (its level's: what it reads, the kinds its
     objects are born by, its objects' keys)."""
     memo: dict = {}
     mem["ref"] = profile(body_of(text), kind, evs, memo)
@@ -854,7 +854,7 @@ def begin(mem: dict, text: str, kind, evs: list[dict]) -> None:
 
 
 def step(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: bool = True) -> dict:
-    """One window of one written projection: re-scored, watched, and when drifting the cheapest repair that restores
+    """One window of one written materialization: re-scored, watched, and when drifting the cheapest repair that restores
     its score on this window (each tried on it, compiled; additive first, then breaking). ``mem``: its memory (a
     plain dict, kept between windows: its reference profile, the keys of its objects, its watch). Returns
     ``{"health", "event": drift|healed|None, "repair": None | {what, kind, text, why, before, after}}``; the caller
@@ -884,7 +884,7 @@ def step(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: 
 
 def search(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, memo: dict, compile_, level: float,
            try_breaking: bool = True, out: dict | None = None, kin: dict | None = None) -> dict | None:
-    """The cheapest repair that restores a projection's score on one window (``h``: its health there): each candidate
+    """The cheapest repair that restores a materialization's score on one window (``h``: its health there): each candidate
     repair compiled and re-scored, additive first (several together as one), then breaking; the best one that raises
     the score by the slack or more, or None. What was tried is said in ``out["tried"]``."""
     out = {} if out is None else out
@@ -913,8 +913,8 @@ def search(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, me
 
 
 def scored(mem: dict, text: str, compile_, evs: list[dict], t: int) -> dict | None:
-    """One window of one written projection scored, with no detection of its own (the sensor of modelling2's
-    projection-shortfall: the goal projections-hold's ``drift:`` CUSUM decides when it has drifted). Its level (its
+    """One window of one written materialization scored, with no detection of its own (the sensor of modelling2's
+    materialization-shortfall: the goal materializations-hold's ``drift:`` CUSUM decides when it has drifted). Its level (its
     score when written) follows it slowly while it is not drifting (``mem["watch"]["mode"]``, set by the healer); its
     windows at the level in a row counted (``good``: back after ``SETTLE``). Kept in ``mem``: ``last`` (``t``, score,
     level, shortfall, parts), ``win_new`` (the keys first seen in this window, so the healer scores it as the sensor
@@ -938,7 +938,7 @@ def scored(mem: dict, text: str, compile_, evs: list[dict], t: int) -> dict | No
     w["n"] += 1
     w["series"] = (w["series"] + [round(h["score"], 4)])[-200:]
     w["good"] = w["good"] + 1 if ok else 0
-    if ok and w["mode"] != "drifting":            # the level follows a projection that holds, slowly
+    if ok and w["mode"] != "drifting":            # the level follows a materialization that holds, slowly
         w["level"] = 0.9 * level + 0.1 * h["score"]
     new = [str(k) for k in h["_items"] if str(k) not in known]
     mem["watch"] = w
@@ -950,7 +950,7 @@ def scored(mem: dict, text: str, compile_, evs: list[dict], t: int) -> dict | No
 
 
 def repair_of(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: bool = True) -> dict:
-    """The healer's look at one drifting projection's newest window (``evs``, as the sensor scored it): its health
+    """The healer's look at one drifting materialization's newest window (``evs``, as the sensor scored it): its health
     there and, unless it was repaired within ``COOLDOWN`` windows, the cheapest repair that restores it (``search``).
     Returns ``{"health", "repair", "tried"}``."""
     kind = compile_(text)

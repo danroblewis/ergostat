@@ -28,7 +28,7 @@ next solve; a solved page is kept per facts and settings, so a changed value sol
 | `fill_count` | 4 | ... those takeaways | About four chunks are taken in at a glance (Cowan 2001); the first screen is read at a glance. |
 | `fill_page` | 75 % | "no holes", its floor: the first screen's panels cover at least this share of it (holes at most 25 %); below it the family is given up | Masonry leaves holes under short panels; 75 % bounds them without forcing equal heights. |
 | `holes_step` | 5 % | "no holes", its aspiration: the first screen's holes at most this share of it, loosened by this step (5, 10, ... 25 %) before any family is given up | The owner (2026-12-07): short panels beside a good one "leave a ton of white space ... we try to fill it if at all possible". 5 %: about one 37 px strip across a 739 px screen, a row gap's worth per panel. Set before looking at the page. |
-| `distance` | 1 | "relevant": a panel's part at most this many steps from the subject in the scope graph | The subject's own sections are 0, its scopes and projections 1; a candidate from elsewhere (2+) is out. |
+| `distance` | 1 | "relevant": a panel's part at most this many steps from the subject in the scope graph | The subject's own sections are 0, its scopes and materializations 1; a candidate from elsewhere (2+) is out. |
 | `top_band` | 320 px | eyes: the top takeaway's answer element starts within this many px of the page's top | About the first third of a 900 px viewport: where the UEyes prior (M1) puts most of the first second's fixations. |
 | `numbers_first` | 4 | eyes: at most this many large numbers (24 px or more) on the first screen | Large numbers compete for the first fixation (M1's content utility gives a number a high share); more than four tiles make each a fifth of the glance or less. |
 | `looks_max` | 6 | eyes: the top takeaway's answer found within this many looks (its panel alone, M1 + M2 over its elements) | The research's value; off by default (below). |
@@ -150,7 +150,7 @@ Meaning-preserving changes to how it is solved, each giving the answer a check o
   satisfying page. Before, a core-guided loop gave up one preference a round. On `$system` and the goal page it ran
   out at 40 rounds with every check unsat, and the page was then any satisfying one. Measured on the captured
   bodies (weight given up, before -> after): `$system` 52 -> 34 of 561, the goal page (80 sections) 47 -> 28 of 382,
-  program 9 -> 7 (proved), projection 6 -> 4 (proved), the small goal page and stocks the same. The page was drawn
+  program 9 -> 7 (proved), materialization 6 -> 4 (proved), the small goal page and stocks the same. The page was drawn
   no later: goal 51 -> 36 s, `$system` 35 s both. Measured, not kept: 10 s a check (the last check ran out all
   the same, 7 s more), the SAT core for the improving checks (more rounds, the same weight, 18 s more), and a bound
   on the weight in the packer's checks after a no-good in place of the preferences kept (they ran out: goal 63 s).
@@ -206,7 +206,7 @@ to make a panel appear. The other human choices in the model and its instance:
   component than a section's own is offered only when its drawing is held to its size facts (the catalogue's
   tolerance of 2 px): an estimate-sized one (an xy plot of the runs table) drew nothing where the model placed it. Two sections
   with the same query text are one answer (the first kept). A section's distance when its takeaways carry none: 0 for
-  the subject's own sections and the plan's candidates, 1 for a scope or a projection's items.
+  the subject's own sections and the plan's candidates, 1 for a scope or a materialization's items.
 - **The height ranges' steps** (`ROW_STEPS`: 3, 5, 8, 13, 21, 34 rows; the least, 3, the smallest legible table)
   and the master's hole unit (16 px, a row gap) and check time while the holes' level is an aspiration (5 s).
 - **The generator's facts chosen here**: a table's key columns never left out (`KEEP_COLUMNS`: id, name, state,

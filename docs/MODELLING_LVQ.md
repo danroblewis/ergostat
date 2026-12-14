@@ -1,4 +1,4 @@
-# modelling_lvq: projections inferred, each event's kind said by moving prototypes
+# modelling_lvq: materializations inferred, each event's kind said by moving prototypes
 
 `modelling_lvq` is modelling2 ([MODELLING2.md](MODELLING2.md)) with one step done another way: which **kinds of
 event** each family (a source and a type) holds is said by learning vector quantization, as the iris model
@@ -34,7 +34,7 @@ Its state is its own (`<state>/modelling_lvq/infer.db`).
 ## What you will see
 
 - Everything modelling2 shows (`/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`, `/ergostat.unexplained`,
-  the Inbox, the projections written marked `# inferred:`).
+  the Inbox, the materializations written marked `# inferred:`).
 - **`/ergostat.prototype`**: each prototype (its family, its kind, the events it won, its pulls, pushes and current
   learning rate), and each event set aside as `suspect`.
 - **The diagrams**: modelling2's parts, and the learner's loop: the stocks `events-unvisited`, `prototypes` (the
@@ -82,5 +82,5 @@ next and move toward what was validated.
 
 ## Going back
 
-Change `use: modelling_lvq` back to `use: modelling2` (or `modelling`). The projections it wrote stay. Its state is
+Change `use: modelling_lvq` back to `use: modelling2` (or `modelling`). The materializations it wrote stay. Its state is
 left in `<state>/modelling_lvq/`; delete that folder to start afresh.

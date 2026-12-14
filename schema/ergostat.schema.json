@@ -10,7 +10,7 @@
       "$ref": "#/$defs/name"
     },
     "functions": {
-      "description": "The model's own fold functions (main file only, SPEC section 5a): Python files in the model's folder, written from it; each top-level def NAME(current, *args) is called by name from a projection's events: handlers. A built-in's name cannot be used.",
+      "description": "The model's own fold functions (main file only, SPEC section 5a): Python files in the model's folder, written from it; each top-level def NAME(current, *args) is called by name from a materialization's events: handlers. A built-in's name cannot be used.",
       "type": "array",
       "items": {"type": "string", "pattern": "\\.py$"}
     },
@@ -35,13 +35,13 @@
       "enum": ["current"]
     },
     "pages": {
-      "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, projection, item or session) over ergostat's default page, under any dashboard the model names for one system or projection. The in-page editor's Save for every such page writes here; written as a design's pages are.",
+      "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, materialization, item or session) over ergostat's default page, under any dashboard the model names for one system or materialization. The in-page editor's Save for every such page writes here; written as a design's pages are.",
       "type": "object",
       "patternProperties": {
-        "^ergostat\\.": {"description": "A built-in projection's own pages, as a declared projection's are under its own dashboards: (SPEC section 4f): list (drawn at /PROJECTION), show (every item's page), kinds: KIND: (every item of a kind's page: the kind its key's first part, /PROJECTION/KIND/REST, an Inbox entry's change or request) and items: KEY: (one item's own page: ergostat.agent one agent's, ergostat.goal one goal's, ergostat.inbox one entry's). Each a dashboard; an item's own is drawn over its kind's, its kind's over show:.", "type": "object", "additionalProperties": false, "properties": {"list": {"$ref": "#/$defs/projection-dashboard"}, "show": {"$ref": "#/$defs/projection-dashboard"}, "kinds": {"type": "object", "propertyNames": {"pattern": "^[^/]+$"}, "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}, "items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}}}
+        "^ergostat\\.": {"description": "A built-in materialization's own pages, as a declared materialization's are under its own dashboards: (SPEC section 4f): list (drawn at /MATERIALIZATION), show (every item's page), kinds: KIND: (every item of a kind's page: the kind its key's first part, /MATERIALIZATION/KIND/REST, an Inbox entry's change or request) and items: KEY: (one item's own page: ergostat.agent one agent's, ergostat.goal one goal's, ergostat.inbox one entry's). Each a dashboard; an item's own is drawn over its kind's, its kind's over show:.", "type": "object", "additionalProperties": false, "properties": {"list": {"$ref": "#/$defs/materialization-dashboard"}, "show": {"$ref": "#/$defs/materialization-dashboard"}, "kinds": {"type": "object", "propertyNames": {"pattern": "^[^/]+$"}, "additionalProperties": {"$ref": "#/$defs/materialization-dashboard"}}, "items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/materialization-dashboard"}}}}
       },
-      "propertyNames": {"anyOf": [{"enum": ["overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "projection", "item", "session", "part-gap", "part-stock", "part-flow", "part-process", "part-sum", "part-valve", "part-controller", "part-sensor", "part-sampler"]}, {"pattern": "^ergostat\\."}]},
-      "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
+      "propertyNames": {"anyOf": [{"enum": ["overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "materialization", "item", "session", "part-gap", "part-stock", "part-flow", "part-process", "part-sum", "part-valve", "part-controller", "part-sensor", "part-sampler"]}, {"pattern": "^ergostat\\."}]},
+      "additionalProperties": {"$ref": "#/$defs/materialization-dashboard"}
     },
     "budget": {
       "description": "The day's AI budget (SPEC 9.9): no charged run starts unless daily, less what runs spent over the last day and what runs in flight reserved, covers max-cost. Main file only.",
@@ -131,13 +131,13 @@
         "$ref": "#/$defs/system"
       }
     },
-    "projections": {
+    "materializations": {
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/name"
       },
       "additionalProperties": {
-        "$ref": "#/$defs/projection"
+        "$ref": "#/$defs/materialization"
       }
     },
     "parameters": {
@@ -244,14 +244,14 @@
         },
         "follow-up": {
           "type": "string",
-          "description": "The projection a follow-up is made as (default: the finished item's own)"
+          "description": "The materialization a follow-up is made as (default: the finished item's own)"
         },
         "reopen-to": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
           },
-          "description": "By projection, the state reopening moves an item back to (default: its first)"
+          "description": "By materialization, the state reopening moves an item back to (default: its first)"
         },
         "done": {
           "type": "object",
@@ -259,7 +259,7 @@
             "type": "array",
             "items": {"type": "string"}
           },
-          "description": "By projection, the states an item is finished in (default: inferred from the record)"
+          "description": "By materialization, the states an item is finished in (default: inferred from the record)"
         },
         "description": {"type": "string"}
       }
@@ -373,7 +373,7 @@
                 "every": {
                   "$ref": "#/$defs/duration"
                 },
-                "projections": {
+                "materializations": {
                   "type": "object",
                   "additionalProperties": {
                     "anyOf": [
@@ -548,7 +548,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/context"
       },
-      "description": "Named, versioned projection recipes for sessions' starting contexts (SPEC §12i)"
+      "description": "Named, versioned materialization recipes for sessions' starting contexts (SPEC §12i)"
     },
     "actions": {
       "type": "object",
@@ -678,7 +678,7 @@
         "window": {"$ref": "#/$defs/duration"},
         "nav": {"description": "In the page's navigation, at /d/NAME: true (its title), or its link's words", "oneOf": [{"type": "boolean"}, {"type": "string", "minLength": 1, "maxLength": 40}]},
         "page": {
-          "description": "One of the page's own pages it is drawn in place of; agent, item and projection take a panel's $agent, $item or $projection from the address",
+          "description": "One of the page's own pages it is drawn in place of; agent, item and materialization take a panel's $agent, $item or $materialization from the address",
           "enum": [
             "goals",
             "agents",
@@ -686,7 +686,7 @@
             "record",
             "agent",
             "item",
-            "projection"
+            "materialization"
           ]
         },
         "variables": {"$ref": "#/$defs/variables"},
@@ -708,8 +708,8 @@
         }
       }
     },
-    "projection-dashboard": {
-      "description": "A projection's own list or show dashboard (SPEC section 5a): drawn at the projection's addresses, so no nav or page.",
+    "materialization-dashboard": {
+      "description": "A materialization's own list or show dashboard (SPEC section 5a): drawn at the materialization's addresses, so no nav or page.",
       "type": "object",
       "additionalProperties": false,
       "required": ["panels"],
@@ -789,9 +789,9 @@
         "states": {"enum": ["all", "groups"]},
         "view": {"enum": ["dynamics", "blocks", "process"]},
         "quiet": {"type": "boolean"},
-        "per_projection": {"type": "integer", "minimum": 1, "maximum": 500},
-        "projection": {"type": "string", "minLength": 1},
-        "projections": {"oneOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]},
+        "per_materialization": {"type": "integer", "minimum": 1, "maximum": 500},
+        "materialization": {"type": "string", "minLength": 1},
+        "materializations": {"oneOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]},
         "field": {"type": "string", "minLength": 1},
         "query": {
           "oneOf": [
@@ -1514,7 +1514,7 @@
           "type": "string"
         },
         "description": {"type": "string"},
-        "projection": {
+        "materialization": {
           "$ref": "#/$defs/name"
         },
         "state": {
@@ -1620,7 +1620,7 @@
         },
         {
           "required": [
-            "projection"
+            "materialization"
           ]
         },
         {
@@ -1927,7 +1927,7 @@
         },
         "affects": {
           "$ref": "#/$defs/refs",
-          "description": "What its work moves by a path ergostat does not draw (events a projection folds, data an SQL sensor reads): goal.G, stock.S, flow.F or auxiliary.A. The loop through it closes for check, ergostat loop and explain"
+          "description": "What its work moves by a path ergostat does not draw (events a materialization folds, data an SQL sensor reads): goal.G, stock.S, flow.F or auxiliary.A. The loop through it closes for check, ergostat loop and explain"
         },
         "system": {"$ref": "#/$defs/name"},
         "description": {"type": "string"},
@@ -2140,11 +2140,11 @@
                     {
                       "type": "object",
                       "required": [
-                        "projection"
+                        "materialization"
                       ],
                       "additionalProperties": false,
                       "properties": {
-                        "projection": {
+                        "materialization": {
                           "type": "string"
                         },
                         "state": {
@@ -2234,9 +2234,9 @@
           ],
           "description": "A judge's job: model (changes to the model, SPEC §12e, the default) or intent (finished work held to what the owner meant, SPEC §12i)"
         },
-        "projections": {
+        "materializations": {
           "type": "object",
-          "description": "An intent judge's: the projections it judges, each the state it is judged in (at:) and more",
+          "description": "An intent judge's: the materializations it judges, each the state it is judged in (at:) and more",
           "additionalProperties": {
             "oneOf": [
               {"type": "string"},
@@ -2366,7 +2366,7 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "projection": {"type": "string"},
+                    "materialization": {"type": "string"},
                     "states": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
                   }
                 },
@@ -2758,7 +2758,7 @@
         }
       }
     },
-    "projection": {
+    "materialization": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -2822,30 +2822,30 @@
         },
         "attention": {
           "type": "string",
-          "description": "The field whose words, on the latest item of the projection that has them (by its latest event), are shown on the attention list: a finding that needs the owner, said where it is seen (SPEC section 5a)"
+          "description": "The field whose words, on the latest item of the materialization that has them (by its latest event), are shown on the attention list: a finding that needs the owner, said where it is seen (SPEC section 5a)"
         },
         "group": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$",
-          "description": "The nav bar menu the projection is shown in, labelled by the group's name, with the other projections of its group; without one, the projection is its own link in the nav bar."
+          "description": "The nav bar menu the materialization is shown in, labelled by the group's name, with the other materializations of its group; without one, the materialization is its own link in the nav bar."
         },
         "dashboards": {
-          "description": "The projection's own dashboards (SPEC section 5a, 4f): list, drawn at /PROJECTION (its panels may write $projection), and show, drawn for each of its items at /PROJECTION/REST ($item and $projection). Display only; saved here when the owner edits the page in place.",
+          "description": "The materialization's own dashboards (SPEC section 5a, 4f): list, drawn at /MATERIALIZATION (its panels may write $materialization), and show, drawn for each of its items at /MATERIALIZATION/REST ($item and $materialization). Display only; saved here when the owner edits the page in place.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "list": {"$ref": "#/$defs/projection-dashboard"},
-            "show": {"$ref": "#/$defs/projection-dashboard"},
+            "list": {"$ref": "#/$defs/materialization-dashboard"},
+            "show": {"$ref": "#/$defs/materialization-dashboard"},
             "kinds": {
-              "description": "The page of every item of a kind, by the kind (its items' keys' first part: /PROJECTION/KIND/REST), drawn for those items over show: and under an item's own (SPEC section 4f, *Every item of a kind*).",
+              "description": "The page of every item of a kind, by the kind (its items' keys' first part: /MATERIALIZATION/KIND/REST), drawn for those items over show: and under an item's own (SPEC section 4f, *Every item of a kind*).",
               "type": "object",
               "propertyNames": {"pattern": "^[^/]+$"},
-              "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
+              "additionalProperties": {"$ref": "#/$defs/materialization-dashboard"}
             },
             "items": {
-              "description": "One item's own page, by its key (the REST of /PROJECTION/REST), drawn for that item alone over show: (SPEC section 4f, *One item's own page*). An item no longer in the record is a warning.",
+              "description": "One item's own page, by its key (the REST of /MATERIALIZATION/REST), drawn for that item alone over show: (SPEC section 4f, *One item's own page*). An item no longer in the record is a warning.",
               "type": "object",
-              "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}
+              "additionalProperties": {"$ref": "#/$defs/materialization-dashboard"}
             }
           }
         },
@@ -2866,11 +2866,11 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "projection",
+                "materialization",
                 "state"
               ],
               "properties": {
-                "projection": {
+                "materialization": {
                   "type": "string"
                 },
                 "state": {
@@ -2881,7 +2881,7 @@
                   "items": {"type": "string"}
                 }
               },
-              "description": "The line of work it takes from: a projection, its state, the fields it is taken in order of"
+              "description": "The line of work it takes from: a materialization, its state, the fields it is taken in order of"
             }
           },
           "description": "Its items record named stages, folded into stages by merge (SPEC section 5a, Stages)"
@@ -2933,7 +2933,7 @@
         },
         "relations": {
           "type": "object",
-          "description": "Its typed relations to other items (SPEC section 5a, Relations): each a field holding the ids it names, folded as a set. A projection, a list of projections, or {projection, precedence, inverse, group}. blocked_by, after and depends_on are precedence (the item is ready once each item it names is finished); parent is a group. Never enforced",
+          "description": "Its typed relations to other items (SPEC section 5a, Relations): each a field holding the ids it names, folded as a set. A materialization, a list of materializations, or {materialization, precedence, inverse, group}. blocked_by, after and depends_on are precedence (the item is ready once each item it names is finished); parent is a group. Never enforced",
           "propertyNames": {
             "pattern": "^[a-z][a-z0-9_-]*$"
           },
@@ -2949,10 +2949,10 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "projection"
+                  "materialization"
                 ],
                 "properties": {
-                  "projection": {
+                  "materialization": {
                     "oneOf": [
                       {"type": "string"},
                       {
@@ -3486,7 +3486,7 @@
           "description": "the states of the item worked on that count as the work's success or failure"
         }
       },
-      "description": "A projection recipe (SPEC §12i): parts rendered in order, each within its budget, into a starting context"
+      "description": "A materialization recipe (SPEC §12i): parts rendered in order, each within its budget, into a starting context"
     },
     "inferred": {
       "description": "Added by ergostat (SPEC section 12e): the model change that added it, ergostat.model-change/<id>, or true where that is not known. It stays when the owner accepts or edits the part; taking the key away makes it declared",
@@ -3656,12 +3656,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "projection",
+        "materialization",
         "at"
       ],
-      "description": "The items a block works (SPEC §9.5): one run per item of the projection that reaches a state in at:, each leasing its item",
+      "description": "The items a block works (SPEC §9.5): one run per item of the materialization that reaches a state in at:, each leasing its item",
       "properties": {
-        "projection": {
+        "materialization": {
           "$ref": "#/$defs/name"
         },
         "at": {

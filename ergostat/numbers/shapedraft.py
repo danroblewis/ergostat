@@ -1,23 +1,23 @@
 """modelling3's per-object loop shapes as drafts the model can express today (``numbers/dyninfer/shapes.py`` finds
 them; docs/proposals/per-object-loops.md says what the model cannot say yet). Each draft has dyndraft's form (``key``,
-``what``, ``says``, ``raw`` with its ``edit`` for ``improve.edits``, or ``unexpressed`` with why), and the projections
+``what``, ``says``, ``raw`` with its ``edit`` for ``improve.edits``, or ``unexpressed`` with why), and the materializations
 it reads come first as ``{"name", "yaml"}``, as the structure finder's proposals carry them.
 
-- **a reaction** ("B follows A on the same object within w"): a projection of the objects A happens to, ``waiting``
+- **a reaction** ("B follows A on the same object within w"): a materialization of the objects A happens to, ``waiting``
   when A happens and ``answered`` when B does; a stock of those waiting, the flow answering them, a goal holding the
   waiting at 0, and an ``external`` block (the agent that answers, its rung by how regular its lag is) acting through
   the flow, which is ``driven-by`` the stock (more waiting, more answered: a balancing loop).
-- **a convergence** (live children per parent reach the parent's field): the children's projection (live until a
+- **a convergence** (live children per parent reach the parent's field): the children's materialization (live until a
   record says they ended, each naming its parent) and the parents' (their field); a stock of the children missing,
-  summed over the parents (SQL over the two projections' views: a sensor on a per-object quantity), the children made
+  summed over the parents (SQL over the two materializations' views: a sensor on a per-object quantity), the children made
   as the valve, a goal holding the missing at 0. The surplus (children removed) is the same controller's second loop,
   drafted as a second block on the same agent.
-- **a scaler law**: the deciding objects' projection (the decision, the reading, the target, the count); the reading
+- **a scaler law**: the deciding objects' materialization (the decision, the reading, the target, the count); the reading
   averaged over the objects as the sensed stock (SQL), the decision summed as a stock and its rises as the valve, a
   goal at the target's median. The law is said on the block; the model has no form for it (each object's own
   target: the proposal's section 3).
 
-Everything drafted is said to be inferred, with its evidence (invariant 11); a path the projection language cannot
+Everything drafted is said to be inferred, with its evidence (invariant 11); a path the materialization language cannot
 read (a list's elements past the first that matter, a key that is no word) leaves the draft unexpressed, said why."""
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def name_of(*parts) -> str:
 
 
 def expr(path: str) -> str | None:
-    """A leaf's path as the projection language reads it: ``data.a.b``, a list's first element ``[0]``, a key that is
+    """A leaf's path as the materialization language reads it: ``data.a.b``, a list's first element ``[0]``, a key that is
     no word ``["a-b"]``; None when it cannot be said."""
     parts = path.split(".")
     if parts[0] != "data":
@@ -185,12 +185,12 @@ def reaction_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[d
         ka = expr(ix.about.get(a[0]) or "")
         kb = expr(ix.about.get(b[0]) or "")
         if None in (wa, wb, ca, cb, ka, kb):
-            out.append({**base, "unexpressed": "a path the projection language cannot read (a list's later "
+            out.append({**base, "unexpressed": "a path the materialization language cannot read (a list's later "
                                                "elements, or an event about no one object)"})
             continue
         if not lp.get("direct", True):
             out.append({**base, "unexpressed": "the reaction lands on an object the trigger's object references (a "
-                                               "node's pods): a projection keyed by both is the proposal's section 4"})
+                                               "node's pods): a materialization keyed by both is the proposal's section 4"})
             continue
         ns = name_of(kind_of(a[0]), _atom_name(a)[:32], "reaction")
         pname = ns
@@ -204,10 +204,10 @@ def reaction_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[d
         rung = "program" if lp.get("regular") else "person"
         edit = _loop_parts(ns, base["decides"], sensor,
                            {"unit": "objects", "description": f"objects waiting for their reaction ({BY})",
-                            "sensor": {"projection": pname, "state": "waiting"}},
+                            "sensor": {"materialization": pname, "state": "waiting"}},
                            flow, {"from": sensor, "unit": "objects",
                                   "description": f"objects answered ({BY})",
-                                  "sensor": {"projection": pname, "entering": "answered", "from": "waiting",
+                                  "sensor": {"materialization": pname, "entering": "answered", "from": "waiting",
                                              "over": "1h"}},
                            "<= 0", 1.0, lp["lag_s"], says, rung, +1, False)
         raw = {"kind": "control", "parts": [f"stock.{sensor}", f"flow.{flow}"], "edit": grouped(edit), "confidence": 0.5,
@@ -216,7 +216,7 @@ def reaction_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[d
                "loop": {"by": "modelling3-shapes", "shape": "reaction", "key": key, "families": [a[0], b[0]],
                         "lag_s": lp["lag_s"], "share": lp["share"], "shuffled": lp["shuffled"], "p": lp["p"],
                         "n": lp["n"], **({"labelled": lp["labelled"]} if lp.get("labelled") else {})}}
-        out.append({**base, "raw": raw, "block": f"observed-{ns}", "projections": [pname]})
+        out.append({**base, "raw": raw, "block": f"observed-{ns}", "materializations": [pname]})
     return pjs, out
 
 
@@ -245,7 +245,7 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
         endv = sh._end_values(ix, ix.recs[c])
         pend = sh._end_values(ix, ix.recs[P])
         if None in (wc, wp, ck, cv, pk, pf) or not endv:
-            out.append({**base, "unexpressed": "a path the projection language cannot read, or no record saying a "
+            out.append({**base, "unexpressed": "a path the materialization language cannot read, or no record saying a "
                                                "child ended"})
             continue
         ends = [f"{expr(q)} == {lit(v)}" for q, v in endv if expr(q)]
@@ -275,7 +275,7 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
         says = x["says"]
         live_s = f"{name_of(kind_of(c))}-live"
         edit = [{"add": "stocks", "name": live_s, "set": {
-            "unit": "objects", "description": f"live {kind_of(c)} ({BY})", "sensor": {"projection": cn, "state": "live"}}}]
+            "unit": "objects", "description": f"live {kind_of(c)} ({BY})", "sensor": {"materialization": cn, "state": "live"}}}]
         edit += _loop_parts(f"{ns}-make", base["decides"], s1,
                            {"unit": "objects", "description": f"{kind_of(c)} missing: each {kind_of(P)}'s "
                                                              f"{field.split('.')[-1]} less its live {kind_of(c)}, "
@@ -283,7 +283,7 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
                             "sensor": {"query": {"source": "sql", "sql": short}, "every": "1m"},
                             "driven-by": f"-stock.{live_s}"},
                            made, {"to": live_s, "unit": "objects", "description": f"{kind_of(c)} made ({BY})",
-                                  "sensor": {"projection": cn, "entering": "live", "from": "outside", "over": "1h"}},
+                                  "sensor": {"materialization": cn, "entering": "live", "from": "outside", "over": "1h"}},
                            "<= 0", 1.0, x["lag_s"], says, "program", +1, True, aux=True)
         edit2 = _loop_parts(f"{ns}-remove", base["decides"], s2,
                             {"unit": "objects", "description": f"{kind_of(c)} beyond each {kind_of(P)}'s "
@@ -291,7 +291,7 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
                              "sensor": {"query": {"source": "sql", "sql": over}, "every": "1m"},
                              "driven-by": f"+stock.{live_s}"},
                             ended, {"from": live_s, "unit": "objects", "description": f"{kind_of(c)} ended ({BY})",
-                                    "sensor": {"projection": cn, "entering": "ended", "from": "live", "over": "1h"}},
+                                    "sensor": {"materialization": cn, "entering": "ended", "from": "live", "over": "1h"}},
                             "<= 0", 1.0, x["lag_s"], says, "program", +1, True, aux=True)
         # (one agent fills both roles: the second loop's agent is the first's)
         edit2 = [e for e in edit2 if e.get("add") != "agents"]
@@ -308,7 +308,7 @@ def convergence_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], lis
                         "null": x["null"], "class": x.get("class")}}
         out.append({**base, "raw": raw, "block": f"observed-{ns}-make", "blocks": [f"observed-{ns}-make",
                                                                                     f"observed-{ns}-remove"],
-                    "projections": [cn, pn],
+                    "materializations": [cn, pn],
                     "partly": "each parent's own setpoint is summed into one stock: the model holds no goal per "
                               "object at its own field yet (docs/proposals/per-object-loops.md, section 2)"})
     return pjs, out
@@ -326,7 +326,7 @@ def scaler_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dic
         paths = {"decision": expr(x["decision"]), "reading": expr(x["reading"]), "target": expr(x["target"]),
                  "count": expr(x["count"])}
         if w is None or k is None or None in paths.values():
-            out.append({**base, "unexpressed": "a path the projection language cannot read"})
+            out.append({**base, "unexpressed": "a path the materialization language cannot read"})
             continue
         pn = name_of(kind_of(fam), "scaling")
         pjs.append({"name": pn, "yaml": _pj(f"each {kind_of(fam)}'s decision, the reading it acts on, its target",
@@ -363,17 +363,17 @@ def scaler_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dic
                         "exact": x["exact"], "copy": x["copy"],
                         "law": {"decision": x["decision"], "count": x["count"], "reading": x["reading"],
                                 "reading_from": x["reading_from"], "target": x["target"]}}}
-        out.append({**base, "raw": raw, "block": f"observed-{pn}", "projections": [pn],
+        out.append({**base, "raw": raw, "block": f"observed-{pn}", "materializations": [pn],
                     "partly": "the law (each object's own count, reading and target) is said on the block; the model "
                               "has no form for it (docs/proposals/per-object-loops.md, section 3)"})
     return pjs, out
 
 
 def law_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dict]]:
-    """A per-object law (``shapes.object_laws``) as a loop the model can say: the deciding family's projection (each
+    """A per-object law (``shapes.object_laws``) as a loop the model can say: the deciding family's materialization (each
     object's reading, and its setpoint field when its law reads one) with the reading averaged over the objects as the
     sensed auxiliary; the decision a field of the object (its level summed as a stock, its rises the valve) or the
-    objects that name it (their projection, live until an end mark: the live ones the stock, those made the valve).
+    objects that name it (their materialization, live until an end mark: the live ones the stock, those made the valve).
     Each carries its evidence in record terms (``evidence``: where its decisions show, its sensor, its valves, its
     setpoint field)."""
     pjs, out = [], []
@@ -396,8 +396,8 @@ def law_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dict]]
         if dpath:
             paths["decision"] = expr(dpath)
         if w is None or k is None or None in paths.values():
-            out.append({**base, "unexpressed": "a path the projection language cannot read, or a reading that is a "
-                                               "count of other objects (not yet said as a projection's field)"})
+            out.append({**base, "unexpressed": "a path the materialization language cannot read, or a reading that is a "
+                                               "count of other objects (not yet said as a materialization's field)"})
             continue
         pn = name_of(kind_of(P), "law")
         pjs.append({"name": pn, "yaml": _pj(f"each {kind_of(P)}'s reading" + (", its target" if tgt else "") +
@@ -444,7 +444,7 @@ def law_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dict]]
                     ends.append((child, f"{wc} and {expr(q)} == {lit(val)}", ck))
             if None in (ck, via, wc) or not ends:
                 out.append({**base, "unexpressed": "the objects it makes have no record saying they ended, or a path "
-                                                   "the projection language cannot read"})
+                                                   "the materialization language cannot read"})
                 continue
             cn = name_of(kind_of(child), "made")
             evs = {"made": {"when": wc, "oid": ck, "parent": via, "state": "set('live')"}}
@@ -459,15 +459,15 @@ def law_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dict]]
             read_set["driven-by"] = f"{'-' if x['sign'] > 0 else '+'}stock.{s_live}"
             edit = [{"add": "stocks", "name": s_live, "set": {
                 "unit": "objects", "description": f"live {kind_of(child)} ({BY})",
-                "sensor": {"projection": cn, "state": "live"}}}]
+                "sensor": {"materialization": cn, "state": "live"}}}]
             edit += _loop_parts(pn, base["decides"], s_read, read_set, made,
                                 {"to": s_live, "unit": "objects", "description": f"{kind_of(child)} made ({BY})",
-                                 "sensor": {"projection": cn, "entering": "live", "from": "outside", "over": "1h"}},
+                                 "sensor": {"materialization": cn, "entering": "live", "from": "outside", "over": "1h"}},
                                 hold, max(1.0, abs(x.get("setpoint") or 0) * 0.1), x["lag_s"], x["says"], rung,
                                 x["sign"], True, aux=True)
             edit.append({"add": "flows", "name": gone, "set": {
                 "from": s_live, "unit": "objects", "description": f"{kind_of(child)} ended ({BY})",
-                "sensor": {"projection": cn, "entering": "ended", "from": "live", "over": "1h"}}})
+                "sensor": {"materialization": cn, "entering": "ended", "from": "live", "over": "1h"}}})
             parts = [f"auxiliary.{s_read}", f"stock.{s_live}", f"flow.{made}", f"flow.{gone}"]
         raw = {"kind": "control", "parts": parts, "edit": grouped(edit), "confidence": 0.5,
                "title": f"{base['decides']}: a law per {kind_of(P)} on {pn}",
@@ -478,14 +478,14 @@ def law_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[dict]]
                         "closure_p": x.get("closure_p"),
                         "law": {"decision": D, "reading": S, "reading_from": x["reading_from"],
                                 "setpoint_field": tgt}}}
-        out.append({**base, "raw": raw, "block": f"observed-{pn}", "projections": projs,
+        out.append({**base, "raw": raw, "block": f"observed-{pn}", "materializations": projs,
                     "partly": "each object's own law and setpoint are said on the block; the model holds one goal over "
                               "the objects' average (docs/proposals/per-object-loops.md, sections 2-3)"})
     return pjs, out
 
 
 def drafts(found: dict) -> dict:
-    """``{"projections": [{"name", "yaml"}], "dynamics": [draft]}`` from ``shapes.find``'s result (its ``_index``)."""
+    """``{"materializations": [{"name", "yaml"}], "dynamics": [draft]}`` from ``shapes.find``'s result (its ``_index``)."""
     ix = found["_index"]
     pjs, ds = [], []
     for fn, key in ((convergence_drafts, "convergence"), (scaler_drafts, "scalers"), (law_drafts, "laws"),
@@ -498,7 +498,7 @@ def drafts(found: dict) -> dict:
         if p["name"] not in seen:
             seen.add(p["name"])
             uniq.append(p)
-    return {"projections": uniq, "dynamics": ds}
+    return {"materializations": uniq, "dynamics": ds}
 
 
 def says_of(d: dict) -> dict:
@@ -507,33 +507,33 @@ def says_of(d: dict) -> dict:
 
 
 def engine(found: dict, spec, span_s: float) -> list[dict]:
-    """The shapes' drafts as the structure finder's (``modelling3.find``) carry them: a loop whose projections the
+    """The shapes' drafts as the structure finder's (``modelling3.find``) carry them: a loop whose materializations the
     model has is a draft ready (its ``raw.loop`` the shape's key, families and the record's span it was found on, for
-    the judge to find it again on the record held out: ``loopjudge``); one whose projections the model lacks waits for
-    them, each drafted as a projection (``what: projection``, proposed through modelling2's path) once; one the model
+    the judge to find it again on the record held out: ``loopjudge``); one whose materializations the model lacks waits for
+    them, each drafted as a materialization (``what: materialization``, proposed through modelling2's path) once; one the model
     cannot say is unexpressed, said why."""
     import yaml as _yaml
     props = drafts(found)
-    pmap = {x["name"]: x for x in props["projections"]}
+    pmap = {x["name"]: x for x in props["materializations"]}
     have = set(getattr(spec, "items", None) or {})
     out, asked = [], set()
     for d in props["dynamics"]:
         if d.get("raw") is None:
             out.append({k: v for k, v in d.items() if k != "raw"} | {"raw": None})
             continue
-        missing = [n for n in d.get("projections") or [] if n not in have]
+        missing = [n for n in d.get("materializations") or [] if n not in have]
         if missing:
             for n in missing:
                 if n in asked or n not in pmap:
                     continue
                 asked.add(n)
                 text = _yaml.safe_dump(pmap[n]["yaml"], sort_keys=False, width=200, allow_unicode=True)
-                says = (f"a projection {n} for the {d['decides']} loop the shapes found ({BY}): "
+                says = (f"a materialization {n} for the {d['decides']} loop the shapes found ({BY}): "
                         f"{str(pmap[n]['yaml'].get('description') or '')}").strip()
-                out.append({"key": f"shape:projection:{n}", "what": "projection", "says": says[:600], "projection": n,
+                out.append({"key": f"shape:materialization:{n}", "what": "materialization", "says": says[:600], "materialization": n,
                             "supersedes": None, "proj": {"name": n, "yaml": text, "supersedes": None, "saved": None},
                             "raw": {"several": True}, "unexpressed": None})
-            out.append({**d, "raw": None, "waits": [f"projection {n}" for n in missing]})
+            out.append({**d, "raw": None, "waits": [f"materialization {n}" for n in missing]})
             continue
         raw = dict(d["raw"])
         raw["loop"] = {**raw["loop"], "span_s": round(float(span_s), 1)}

@@ -26,21 +26,21 @@ dashboards:
       - panel: table
         title: Tickets
         size: m
-        query: {{sql: "select id, state, last, events from item_list where projection = 'ticket' order by id"}}
+        query: {{sql: "select id, state, last, events from item_list where materialization = 'ticket' order by id"}}
         draw: {{columns: [{{name: id, format: link, to: item}}, {{name: state, format: text}}, {{name: last, format: ago}},
                          {{name: events, format: number}}]}}
         on: {{click: {{set: ticket, from: id}}}}
       - panel: stat
         title: By state
         size: m
-        query: {{sql: "select state, count(*) as n from item_list where projection = 'ticket' group by state"}}
+        query: {{sql: "select state, count(*) as n from item_list where materialization = 'ticket' group by state"}}
         draw: {{value: n, label: state}}
       - panel: stat
         title: All
         size: s
-        query: {{sql: "select count(*) as n from item_list where projection = 'ticket'"}}
+        query: {{sql: "select count(*) as n from item_list where materialization = 'ticket'"}}
         draw: {{value: n}}
-      - {{panel: time-chart, title: Events, size: l, query: {{preset: projection-events, projection: ticket}}, on: {{drag: window}}}}
+      - {{panel: time-chart, title: Events, size: l, query: {{preset: materialization-events, materialization: ticket}}, on: {{drag: window}}}}
       - panel: spans
         title: Lanes
         size: full
@@ -50,14 +50,14 @@ dashboards:
       - panel: time-chart
         title: Split
         size: l
-        query: {{preset: projection-events, projection: ticket}}
+        query: {{preset: materialization-events, materialization: ticket}}
         draw: {{split: series, legend: end}}
       - panel: table
         title: Listed
         says: "{{#rows}} tickets"
         size: l
         fit: true
-        query: {{sql: "select id, state from item_list where projection = 'ticket' order by id"}}
+        query: {{sql: "select id, state from item_list where materialization = 'ticket' order by id"}}
 """
 
 TICKETS = 13

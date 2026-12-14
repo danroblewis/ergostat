@@ -19,7 +19,7 @@ from ergostat.store import Project
 
 BASE = """
 name: coh
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -46,22 +46,22 @@ projections:
         when: true
         '...': data
 stocks:
-  new: {unit: tickets, sensor: {projection: ticket, state: new}}
-  doing: {unit: tickets, sensor: {projection: ticket, state: doing}}
-  review: {unit: tickets, sensor: {projection: ticket, state: review}}
+  new: {unit: tickets, sensor: {materialization: ticket, state: new}}
+  doing: {unit: tickets, sensor: {materialization: ticket, state: doing}}
+  review: {unit: tickets, sensor: {materialization: ticket, state: review}}
 flows:
-  arriving: {to: new, sensor: {projection: ticket, entering: new}}
-  start: {from: new, to: doing, sensor: {projection: ticket, entering: doing}}
-  submit: {from: doing, to: review, sensor: {projection: ticket, entering: review}}
-  merge: {from: review, sensor: {projection: ticket, entering: done}}
+  arriving: {to: new, sensor: {materialization: ticket, entering: new}}
+  start: {from: new, to: doing, sensor: {materialization: ticket, entering: doing}}
+  submit: {from: doing, to: review, sensor: {materialization: ticket, entering: review}}
+  merge: {from: review, sensor: {materialization: ticket, entering: done}}
 goals:
   new-clear: {stock: new, hold: "<= 0"}
   doing-clear: {stock: doing, hold: "<= 0"}
   review-clear: {stock: review, hold: "<= 0"}
 blocks:
-  starter: {type: program, run: 'true', goal: new-clear, takes: {projection: ticket, at: new, to: [doing]}, out: flow.start}
-  worker: {type: program, run: 'true', goal: doing-clear, takes: {projection: ticket, at: doing, to: [review]}, out: flow.submit}
-  merger: {type: program, run: 'true', goal: review-clear, takes: {projection: ticket, at: review, to: [done]}, out: flow.merge}
+  starter: {type: program, run: 'true', goal: new-clear, takes: {materialization: ticket, at: new, to: [doing]}, out: flow.start}
+  worker: {type: program, run: 'true', goal: doing-clear, takes: {materialization: ticket, at: doing, to: [review]}, out: flow.submit}
+  merger: {type: program, run: 'true', goal: review-clear, takes: {materialization: ticket, at: review, to: [done]}, out: flow.merge}
 """
 
 PATH = (("ticket.started", "starter"), ("ticket.submitted", "worker"), ("ticket.merged", "merger"))
@@ -107,7 +107,7 @@ def test_a_coherent_model_and_record_agree_everywhere(tmp_path):
     p = project(tmp_path)
     work(p)
     got, _ = found(p)
-    k = got["projections"]["ticket"]
+    k = got["materializations"]["ticket"]
     assert mismatches(got) == [] and k["needs"] is None
     assert k["agree"] == k["compared"] and k["compared"] >= 15
     assert all(k["pairs"][x]["compared"] for x in co.PAIRS)            # every pair compared something
@@ -118,7 +118,7 @@ def test_too_little_record_says_how_much_more_it_needs(tmp_path):
     p = project(tmp_path)
     work(p, n=2)
     got, _ = found(p)
-    k = got["projections"]["ticket"]
+    k = got["materializations"]["ticket"]
     # both tickets are first seen as the record begins (within START_MARGIN): there already, so not arrivals (2 moves fewer)
     assert k["needs"].startswith("4 more moves and 1 more item of ticket in the window (has 6 moves of 2 items")
     assert k["pairs"]["process-dynamics"]["compared"] == 0 and k["pairs"]["blocks-process"]["compared"] == 0
@@ -154,8 +154,8 @@ def test_a_step_the_record_skips_and_an_order_it_contradicts(tmp_path):
 
 
 def test_arrivals_and_completions_match_the_chain_s_ends(tmp_path):
-    text = BASE.replace("  merge: {from: review, sensor: {projection: ticket, entering: done}}\n", "").replace(", out: flow.merge}", "}")
-    text = text.replace("  arriving: {to: new, sensor: {projection: ticket, entering: new}}\n", "")
+    text = BASE.replace("  merge: {from: review, sensor: {materialization: ticket, entering: done}}\n", "").replace(", out: flow.merge}", "}")
+    text = text.replace("  arriving: {to: new, sensor: {materialization: ticket, entering: new}}\n", "")
     p = project(tmp_path, text)
     work(p)
     got, by = found(p)
@@ -167,15 +167,15 @@ def test_arrivals_and_completions_match_the_chain_s_ends(tmp_path):
 
 
 def test_a_modelled_flow_the_record_never_moved_is_said_not_counted(tmp_path):
-    text = BASE.replace("flows:\n", "flows:\n  bounced: {from: review, to: new, sensor: {projection: ticket, entering: new, "
+    text = BASE.replace("flows:\n", "flows:\n  bounced: {from: review, to: new, sensor: {materialization: ticket, entering: new, "
                                     "where: {bounced: true}}}\n")
     p = project(tmp_path, text)
     work(p)
     got = co.compare(p.model.spec, p.events, problems=[], quiet={})
-    f = next(x for x in got["findings"] if x["id"] == "flow-not-seen@projections.ticket")
+    f = next(x for x in got["findings"] if x["id"] == "flow-not-seen@materializations.ticket")
     assert f["level"] == "note" and "Quiet is not absent" in f["message"] and "in the window: bounced." in f["message"]
-    assert got["projections"]["ticket"]["unseen"] == ["bounced"] and mismatches(got) == []
-    k = got["projections"]["ticket"]
+    assert got["materializations"]["ticket"]["unseen"] == ["bounced"] and mismatches(got) == []
+    k = got["materializations"]["ticket"]
     assert k["agree"] == k["compared"]                                 # not counted against
     quiet = {"flow.bounced": {"says": "it never moved (at most 0 an hour)"}}
     g2 = co.compare(p.model.spec, p.events, problems=[], quiet=quiet)
@@ -199,20 +199,20 @@ def test_a_stock_where_work_waits_needs_a_goal_and_a_loop(tmp_path):
 
 
 def test_a_flow_work_moves_is_moved_by_a_block_or_said_to_come_from_outside(tmp_path):
-    text = BASE.replace("  submit: {from: doing, to: review, sensor: {projection: ticket, entering: review}}",
+    text = BASE.replace("  submit: {from: doing, to: review, sensor: {materialization: ticket, entering: review}}",
                         "  submit: {from: doing, to: review}") \
-        .replace("worker: {type: program, run: 'true', goal: doing-clear, takes: {projection: ticket, at: doing, to: [review]}, "
+        .replace("worker: {type: program, run: 'true', goal: doing-clear, takes: {materialization: ticket, at: doing, to: [review]}, "
                  "out: flow.submit}", "worker: {type: program, run: 'true', goal: doing-clear, out: flow.start}")
-    text = text.replace("starter: {type: program, run: 'true', goal: new-clear, takes: {projection: ticket, at: new, to: [doing]}, "
-                        "out: flow.start}", "starter: {type: program, run: 'true', goal: new-clear, takes: {projection: ticket, "
+    text = text.replace("starter: {type: program, run: 'true', goal: new-clear, takes: {materialization: ticket, at: new, to: [doing]}, "
+                        "out: flow.start}", "starter: {type: program, run: 'true', goal: new-clear, takes: {materialization: ticket, "
                         "at: new, to: [doing]}, out: block.worker}")
     p = project(tmp_path, text)
     got, by = found(p)
     f = by["flow-moved-by-nothing@flow.submit"]
     assert "no block moves it and nothing measures it" in f["message"] and "type: external, out: flow.submit" in f["fix"]
     assert "flow-moved-by-nothing@flow.arriving" not in by            # an observed rate from outside: said, fine
-    assert got["projections"]["ticket"]["movers"]["arriving"] == "outside (observed by its sensor)"
-    assert got["projections"]["ticket"]["movers"]["merge"] == "block merger"
+    assert got["materializations"]["ticket"]["movers"]["arriving"] == "outside (observed by its sensor)"
+    assert got["materializations"]["ticket"]["movers"]["merge"] == "block merger"
     # a block that takes the items and moves no flow: the other direction
     q = project(tmp_path, BASE.replace(", out: flow.merge}", "}"), "q")
     got, by = found(q)
@@ -244,7 +244,7 @@ def test_a_move_from_outside_where_the_model_says_a_block_moves_it(tmp_path):
     # said as an outside rate, it agrees
     text = BASE.replace(", out: flow.merge}", "}").replace("  merger: {type: program", "  merging: {type: external, "
                                                                                        "out: flow.merge}\n  merger: {type: program")
-    q = project(tmp_path, text.replace("merger: {type: program, run: 'true', goal: review-clear, takes: {projection: ticket, at: "
+    q = project(tmp_path, text.replace("merger: {type: program, run: 'true', goal: review-clear, takes: {materialization: ticket, at: "
                                        "review, to: [done]}}\n", ""), "q")
     work(q, by={"ticket.merged": None})
     got, by = found(q)
@@ -260,7 +260,7 @@ def test_check_says_coherence_in_its_text_and_json(tmp_path, capsys):
     assert "Coherence" in out and "ticket: " in out and "Blocks ↔ Process" in out and "acts-undeclared" in out
     main(["-C", str(p.model.spec.root), "check", "--json"])
     j = json.loads(capsys.readouterr().out)
-    assert j["coherence"]["projections"]["ticket"]["compared"] > 0
+    assert j["coherence"]["materializations"]["ticket"]["compared"] > 0
     assert any(f["id"] == "acts-undeclared@block.worker" for f in j["coherence"]["findings"])
 
 
@@ -283,7 +283,7 @@ def test_the_examples_model_alone_has_no_dynamics_blocks_mismatch(example):
     spec, _ = read(root / "ergostat.yaml")
     got = co.compare(spec, None, problems=[])
     assert mismatches(got) == []
-    assert all(k["needs"] == "a record (none yet)" for k in got["projections"].values())
+    assert all(k["needs"] == "a record (none yet)" for k in got["materializations"].values())
 
 
 def _fresh(example: str, dest: Path) -> Path:
@@ -320,7 +320,7 @@ def test_the_coherent_examples_agree_after_a_short_run_on_their_stand_ins(tmp_pa
         p = Project(mdl.load(d))
         got = co.of_project(p, p.model.spec)
         assert mismatches(got) == [], (d.name, [f["message"] for f in got["findings"] if f["level"] == "mismatch"])
-        compared += sum(x["compared"] for x in got["projections"].values() if not x["needs"])
+        compared += sum(x["compared"] for x in got["materializations"].values() if not x["needs"])
     assert compared > 20                                  # the record was compared, not only waited for
 
 
@@ -337,13 +337,13 @@ def test_an_arrival_its_first_event_moves_on_is_carried_by_the_first_state_s_arr
     work(p, first="")
     got, by = found(p)
     assert "arrival-not-modelled@stock.doing" not in by
-    assert got["projections"]["ticket"]["initial"] == 1                 # the seed, there as the record began
-    assert "arriving" not in by.get("flow-not-seen@projections.ticket", {}).get("message", "")
+    assert got["materializations"]["ticket"]["initial"] == 1                 # the seed, there as the record began
+    assert "arriving" not in by.get("flow-not-seen@materializations.ticket", {}).get("message", "")
 
 
 def test_items_there_when_the_record_began_are_initial_stock_not_arrivals(tmp_path):
     # a record that begins with tickets already in doing, review: no flow from outside needs to bring them in
-    text = BASE.replace("  arriving: {to: new, sensor: {projection: ticket, entering: new}}\n", "")
+    text = BASE.replace("  arriving: {to: new, sensor: {materialization: ticket, entering: new}}\n", "")
     p = project(tmp_path, text)
     t0 = time.time() - 3600
     for i in range(12):
@@ -353,12 +353,12 @@ def test_items_there_when_the_record_began_are_initial_stock_not_arrivals(tmp_pa
         if i % 2:
             p.events.add("ticket.merged", item=f"ticket/{i}", source="merger", causedby=run["id"], at=t0 + 601 + i * 60)
     got, by = found(p)
-    assert got["projections"]["ticket"]["initial"] == 12
+    assert got["materializations"]["ticket"]["initial"] == 12
     assert not [x for x in by if x.startswith("arrival-not-modelled@")]
 
 
 def test_an_arrival_later_in_the_record_with_no_flow_in_is_still_said(tmp_path):
-    text = BASE.replace("  arriving: {to: new, sensor: {projection: ticket, entering: new}}\n", "")
+    text = BASE.replace("  arriving: {to: new, sensor: {materialization: ticket, entering: new}}\n", "")
     p = project(tmp_path, text)
     _seeded(p, time.time() - 7200)
     work(p, first="")
@@ -371,7 +371,7 @@ def test_an_arrival_later_in_the_record_with_no_flow_in_is_still_said(tmp_path):
 
 DRAFTED = """
 name: coh
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -390,10 +390,10 @@ projections:
         when: true
         '...': data
 stocks:
-  tickets-new: {unit: tickets, inferred: true, sensor: {projection: ticket, state: new}}
-  tickets-doing: {unit: tickets, inferred: true, sensor: {projection: ticket, state: doing}}
+  tickets-new: {unit: tickets, inferred: true, sensor: {materialization: ticket, state: new}}
+  tickets-doing: {unit: tickets, inferred: true, sensor: {materialization: ticket, state: doing}}
 flows:
-  tickets-doing-to-done: {from: tickets-doing, inferred: true, sensor: {projection: ticket, entering: done}}
+  tickets-doing-to-done: {from: tickets-doing, inferred: true, sensor: {materialization: ticket, entering: done}}
 """
 
 
@@ -424,7 +424,7 @@ def test_the_rule_tier_draws_an_arrival_a_drafted_chain_lacks_measured_from_firs
     r, raw = _rule_on(p, "arrival-not-modelled", "stock.tickets-new")
     said = _flows(raw)
     assert "tickets-arrived-new:" in said and "to: tickets-new" in said
-    assert "sensor: {projection: ticket, entering: new, from: outside}" in said
+    assert "sensor: {materialization: ticket, entering: new, from: outside}" in said
     assert "equation" not in said                               # arrivals are the world's: measured, no guessed rate
     assert raw["reasons"][0]["evidence"] == "coherence:arrival-not-modelled@stock.tickets-new"
 
@@ -437,6 +437,6 @@ def test_an_arrival_moved_on_at_once_draws_the_path_the_sensors_count_not_a_seco
         p.events.add("ticket.started", item=f"ticket/{i}", source="person", at=t0 + i * 60)
     r, raw = _rule_on(p, "arrival-not-modelled", "stock.tickets-doing")
     said = _flows(raw)
-    assert "sensor: {projection: ticket, entering: new, from: outside}" in said
-    assert "from: tickets-new" in said and "sensor: {projection: ticket, entering: doing, from: new}" in said
+    assert "sensor: {materialization: ticket, entering: new, from: outside}" in said
+    assert "from: tickets-new" in said and "sensor: {materialization: ticket, entering: doing, from: new}" in said
     assert "entering: doing}" not in said                      # never every move into doing counted again

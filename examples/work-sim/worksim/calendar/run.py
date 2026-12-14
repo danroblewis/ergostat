@@ -118,7 +118,7 @@ def truth(key, arm, seed):
     return {
         "what": "a real document review (public IETF QUIC drafts, issues, minutes) replayed on a compressed calendar: "
                 "reviewers' comments, coworkers' requests, a meeting whose minutes decide, a due date",
-        "projections": {
+        "materializations": {
             "comment": {"key": "item", "states": ["received", "triaged", "decided", "dispositioned"],
                         "finished": ["dispositioned"]},
             "request": {"key": "item", "states": ["received", "answered"], "finished": ["answered"]},

@@ -2,7 +2,7 @@
 checks go. It loads under its settings and never beside another modelling; its state is its own; each event is
 predicted before it is learned; the most uncertain candidates are checked first, under a budget, and a checked one
 is not asked again on the same evidence; outliers are quarantined and released when their shape comes back; and a
-stream of orders becomes a written projection under accept: all."""
+stream of orders becomes a written materialization under accept: all."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def test_an_outlier_is_quarantined_and_released_when_its_shape_comes_back(tmp_pa
     assert act.fold(None, path=db, events=odd[:1], quarantine=0)["held"] == 0
 
 
-def test_a_stream_becomes_a_written_projection_under_accept_all_in_its_own_state(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_under_accept_all_in_its_own_state(tmp_path, monkeypatch, capsys):
     p = project(tmp_path)
     orders(p, 40)
     monkeypatch.chdir(tmp_path)

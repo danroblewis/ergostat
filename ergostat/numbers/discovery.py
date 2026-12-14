@@ -1,6 +1,6 @@
 """Structure discovery (SPEC §12e, *Discovery*): what the stocks' readings say the model lacks, found by the structure
 finder (sdlab's kalman_lna, vendored as a program of its own: ``library/templates/modelling/discover/``) and kept as
-items of the built-in projection ``ergostat.discovery`` (present with ``discover: true``). Every one is **inferred** (invariant 11): a hint from the
+items of the built-in materialization ``ergostat.discovery`` (present with ``discover: true``). Every one is **inferred** (invariant 11): a hint from the
 data, worth checking, never part of the model. It reaches the model only as any change does: the improver proposes it
 (citing ``discovery:<item id>``), ergostat checks it, the judge replays it, and ``accept`` (or the owner) writes it.
 
@@ -55,7 +55,7 @@ import subprocess
 import time
 from pathlib import Path
 
-PROJECTION = "ergostat.discovery"  # the built-in projection of the findings (spec/ir.py: discovery_kind)
+MATERIALIZATION = "ergostat.discovery"  # the built-in materialization of the findings (spec/ir.py: discovery_kind)
 BLOCK = "structure-finder"       # the template's block that runs the search
 STANDING = ("found", "still-found")
 MIN_POINTS = 50                  # steps with every searched stock read: kalman_lna's output-error refit needs 50
@@ -91,7 +91,7 @@ def needs_extra() -> str | None:
 def on(spec) -> bool:
     """Whether the model has the structure finder (``use: modelling`` with ``discover: true``)."""
     from ..spec.ir import template_made
-    return PROJECTION in spec.items and BLOCK in spec.blocks and template_made(spec.blocks[BLOCK])
+    return MATERIALIZATION in spec.items and BLOCK in spec.blocks and template_made(spec.blocks[BLOCK])
 
 
 # ---- what is searched
@@ -148,9 +148,9 @@ FREE_MARKER = "ergostat_sensor"   # freemetrics.MARK: the label naming the senso
 
 
 def _not_free(spec):
-    """Which labelled samples are no free series: ergostat's own (``ergostat_*``) and the projections' item metrics
-    (``KIND_items`` and the rest, ``promnames.item_labels``), by their names: the model's projections' own, and any
-    name ending as an item metric does that carries an item metric's labels (a projection since taken out). And what the
+    """Which labelled samples are no free series: ergostat's own (``ergostat_*``) and the materializations' item metrics
+    (``KIND_items`` and the rest, ``promnames.item_labels``), by their names: the model's materializations' own, and any
+    name ending as an item metric does that carries an item metric's labels (a materialization since taken out). And what the
     model's PromQL sensors read (``read_by_queries``): a sample of a metric one reads that agrees with its selector on
     any of the selector's labels is a part of the same quantity (a stock read as ``m{service="api",state="used"}``: its
     ``state="idle"`` is the pool's size less the stock itself, and in the scoring replay it "drove" the stock, 7 false
@@ -491,7 +491,7 @@ def search(req: dict, command: list[str] | None = None, timeout: float | None = 
 # ---- what it found
 
 def item_of(identity: str) -> str:
-    return f"{PROJECTION}/{hashlib.sha256(identity.encode()).hexdigest()[:10]}"
+    return f"{MATERIALIZATION}/{hashlib.sha256(identity.encode()).hexdigest()[:10]}"
 
 
 def _rate(f: dict, w: float) -> dict:
@@ -676,9 +676,9 @@ def standing(p, spec=None) -> list:
     """The findings standing now (found, or found again by the newest search), strongest first."""
     from ..spec import items as its
     spec = spec or p.model.spec
-    if PROJECTION not in spec.items:
+    if MATERIALIZATION not in spec.items:
         return []
-    got = [i for i in its.project(p.events, spec, PROJECTION) if i.state in STANDING]
+    got = [i for i in its.project(p.events, spec, MATERIALIZATION) if i.state in STANDING]
     return sorted(got, key=lambda i: (-(i.fields.get("gain") or 0.0), i.id))
 
 
@@ -688,7 +688,7 @@ def record(p, found: list[dict], info: dict, run: str | None = None, source: str
     from ..spec import items as its
     spec = p.model.spec
     now = now or time.time()
-    have = {i.id: i for i in its.project(p.events, spec, PROJECTION)} if PROJECTION in spec.items else {}
+    have = {i.id: i for i in its.project(p.events, spec, MATERIALIZATION)} if MATERIALIZATION in spec.items else {}
     searched = {f"stock.{n}" for n in info.get("stocks") or []}
     moved = {"found": 0, "still": 0, "gone": 0}
     ids = set()
@@ -698,18 +698,18 @@ def record(p, found: list[dict], info: dict, run: str | None = None, source: str
         was = have.get(iid)
         data = {**{k: v for k, v in x.items() if k != "identity"}, "identity": x["identity"], "run": run, "seen": now}
         if was is None or was.state not in STANDING:
-            p.events.add(f"{PROJECTION}.found", item=iid, source=source, causedby=run, at=now,
+            p.events.add(f"{MATERIALIZATION}.found", item=iid, source=source, causedby=run, at=now,
                          data={**data, "first_run": run, "first_seen": now, "runs": 1})
             moved["found"] += 1
         else:
-            p.events.add(f"{PROJECTION}.still-found", item=iid, source=source, causedby=run, at=now,
+            p.events.add(f"{MATERIALIZATION}.still-found", item=iid, source=source, causedby=run, at=now,
                          data={**data, "runs": int(was.fields.get("runs") or 1) + 1})
             moved["still"] += 1
     for iid, it in have.items():
         about = {a for a in it.fields.get("about") or [] if a.startswith("stock.")}
         if iid in ids or it.state not in STANDING or not about or not about <= searched:
             continue
-        p.events.add(f"{PROJECTION}.gone", item=iid, source=source, causedby=run, at=now,
+        p.events.add(f"{MATERIALIZATION}.gone", item=iid, source=source, causedby=run, at=now,
                      data={"run": run, "gone_at": now, "why": "the newest search over its stocks did not find it"})
         moved["gone"] += 1
     return moved
@@ -790,10 +790,10 @@ def cited(p, iid: str, spec=None):
     """The standing finding ``iid`` (``ergostat.discovery/<hash>``, or the hash alone), or None."""
     from ..spec import items as its
     spec = spec or p.model.spec
-    if PROJECTION not in spec.items:
+    if MATERIALIZATION not in spec.items:
         return None
-    iid = iid if iid.startswith(f"{PROJECTION}/") else f"{PROJECTION}/{iid}"
-    it = its.one(p.events, spec, iid, PROJECTION)
+    iid = iid if iid.startswith(f"{MATERIALIZATION}/") else f"{MATERIALIZATION}/{iid}"
+    it = its.one(p.events, spec, iid, MATERIALIZATION)
     return it if it is not None and it.state in STANDING else None
 
 

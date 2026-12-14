@@ -26,7 +26,7 @@ name: t
 agents:
   bot: {{kind: program}}
   anon: {{}}
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -47,7 +47,7 @@ projections:
 blocks:
   worker:
     type: program
-    takes: {{projection: ticket, at: ready}}
+    takes: {{materialization: ticket, at: ready}}
     pool: 1
     run: "true"
   solo:

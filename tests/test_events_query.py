@@ -1,6 +1,6 @@
 """The Events dashboard's query (SPEC §5a, *The Events dashboard's query*): plain words a full-text search, an
 expression a filter, the scope words kept, an events panel's ``query:``, and ``unexplained()``: the events no
-projection takes, from the tally's postings, dropped once a projection takes them, never by a scan."""
+materialization takes, from the tally's postings, dropped once a materialization takes them, never by a scan."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ergostat.web.server import Live, api
 
 MODEL = """\
 name: t
-projections:
+materializations:
   alert:
     query: key.startswith('alert/')
     fields:
@@ -124,10 +124,10 @@ def test_a_quoted_phrase_is_the_phrase_and_a_hyphened_name_is_an_error_not_a_sub
     assert events(p, query="time - 1 > 0")["total"] >= 1                     # a subtraction: spaced
 
 
-def test_an_event_a_projection_reads_by_its_own_time_carries_that_time(tmp_path):
-    """The Events page's time is the recorded one (a backfill all at the moment it arrived); where a projection reads an
+def test_an_event_a_materialization_reads_by_its_own_time_carries_that_time(tmp_path):
+    """The Events page's time is the recorded one (a backfill all at the moment it arrived); where a materialization reads an
     event by its own time (``time: data.time``), the event carries that time too (``own``), for its own column."""
-    p = project(tmp_path, MODEL.replace("projections:\n", "projections:\n" + FEED.replace(
+    p = project(tmp_path, MODEL.replace("materializations:\n", "materializations:\n" + FEED.replace(
         "    key: [instance]\n", "    key: [instance]\n    time: data.time\n"), 1))
     t = time.time()
     p.events.add("aws.eventbridge", source="ec2-feed", at=t,
@@ -166,7 +166,7 @@ def test_a_log_keeps_an_event_query(tmp_path):
     assert len(errs) == 1 and "bad.panels[0].query" in errs[0] and "does not parse" in errs[0], errs
 
 
-def test_unexplained_lists_what_no_projection_takes_and_drops_it_once_one_does(tmp_path):
+def test_unexplained_lists_what_no_materialization_takes_and_drops_it_once_one_does(tmp_path):
     p = project(tmp_path)
     emit(p)
     got = events(p, query="unexplained()")
@@ -176,8 +176,8 @@ def test_unexplained_lists_what_no_projection_takes_and_drops_it_once_one_does(t
     assert [e["type"] for e in got["events"]] == ["aws.eventbridge"] * 4 and "unexplained" not in got
     assert got["total"] == 4 and got["rechecked"] == 5 and got["dropped"] == 1    # debug.tick: the owner ignores it
     assert [e["data"]["detail"]["instance"] for e in events(p, query="unexplained() and has('running')")["events"]] == ["i-1", "i-3"]
-    # a projection that takes them now: they drop out, and their postings with them
-    p.model.path.write_text(p.model.path.read_text().replace("projections:\n", "projections:\n" + FEED, 1))
+    # a materialization that takes them now: they drop out, and their postings with them
+    p.model.path.write_text(p.model.path.read_text().replace("materializations:\n", "materializations:\n" + FEED, 1))
     p = again(p)
     got = events(p, query="unexplained()")
     assert got["events"] == [] and got["dropped"] == 5 and got["total"] == 0

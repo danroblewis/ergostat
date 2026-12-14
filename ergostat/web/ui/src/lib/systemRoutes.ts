@@ -3,7 +3,7 @@
    (tests/test_system_routes.py runs this file with node). Self-contained, with no imports and only erasable types, so
    node runs it as it is. The page's resolver (Resolve.tsx) and every link it writes (lib/hrefs.ts) are these. */
 
-export type Segment = { kind: "dashboard" | "projection" | "system"; name: string; default?: boolean; projection?: string };
+export type Segment = { kind: "dashboard" | "materialization" | "system"; name: string; default?: boolean; materialization?: string };
 /** A scope: its segment under its parent (`name`), its path, the names read in it (a name goes to one thing, by the
  *  fixed order: routes.py), and the goals and agents under its goals/ and agents/ by their names there. */
 export type Scope = { within: string | null; name: string; path: string; segments: Record<string, Segment>;
@@ -15,7 +15,7 @@ export type RouteTable = {
   reserved: string[];
   defaults: string[];
   scopes: Record<string, Scope>;
-  projections: Record<string, Thing & { id: string }>;
+  materializations: Record<string, Thing & { id: string }>;
   goals: Record<string, Thing>;
   agents: Record<string, Thing>;
   dashboards: Record<string, string>;
@@ -25,20 +25,20 @@ export type RouteTable = {
 };
 export type Resolved = {
   scope: string;
-  kind: "dashboard" | "projection" | "item" | "goal" | "agent" | "system";
+  kind: "dashboard" | "materialization" | "item" | "goal" | "agent" | "system";
   name: string;
   id?: string;
-  projection?: string;
+  materialization?: string;
   redirect?: string;
 };
 export type Named =
-  | { kind: "projection" | "goal" | "agent" | "dashboard" | "system"; name: string }
-  | { kind: "item"; id: string; projection?: string };
+  | { kind: "materialization" | "goal" | "agent" | "dashboard" | "system"; name: string }
+  | { kind: "item"; id: string; materialization?: string };
 
 const TOP = "";
 const SHOWS: Record<string, "goal" | "agent"> = { goals: "goal", agents: "agent" };
-/** The built-in projections whose list is a default dashboard and whose items are the things under it: the
- *  projection at its system's Goals or Agents, an object at its goal's or agent's own address (routes.py PAGED). */
+/** The built-in materializations whose list is a default dashboard and whose items are the things under it: the
+ *  materialization at its system's Goals or Agents, an object at its goal's or agent's own address (routes.py PAGED). */
 export const PAGED: Record<string, ["goals" | "agents", "goal" | "agent"]> = {
   "ergostat.goal": ["goals", "goal"], "ergostat.agent": ["agents", "agent"],
 };
@@ -103,7 +103,7 @@ function prefixOf(glob: string): string | null {
   return /[*?[]/.test(p) ? null : p;
 }
 
-/** What a projection's items' ids start with, left out of their addresses: none of an open one's (routes.py _prefix_of). */
+/** What a materialization's items' ids start with, left out of their addresses: none of an open one's (routes.py _prefix_of). */
 const prefixOfThing = (thing: Thing): string | null => (thing.open ? "" : prefixOf(thing.id!));
 
 function at(t: RouteTable, s: string, rest = ""): string {
@@ -112,28 +112,28 @@ function at(t: RouteTable, s: string, rest = ""): string {
 }
 
 function table(t: RouteTable, kind: string): Record<string, Thing> {
-  return kind === "projection" || kind === "item" ? t.projections : kind === "goal" ? t.goals : t.agents;
+  return kind === "materialization" || kind === "item" ? t.materializations : kind === "goal" ? t.goals : t.agents;
 }
 
 function addr(t: RouteTable, kind: string, name: string, s: string, id?: string): string {
   const seg = table(t, kind)[name].at[s] ?? name;
-  if (kind === "projection") return at(t, s, enc(seg));
+  if (kind === "materialization") return at(t, s, enc(seg));
   if (kind === "item") {
-    const p = prefixOfThing(t.projections[name]);
+    const p = prefixOfThing(t.materializations[name]);
     const rest = p !== null && id!.startsWith(p) ? id!.slice(p.length) : id!;
     return at(t, s, `${enc(seg)}/${segs(rest)}`);
   }
   return at(t, s, `${kind === "goal" ? "goals" : "agents"}/${enc(seg)}`);
 }
 
-/** A projection's, goal's or agent's name in a scope (its short name inside the remote or template instance that made
+/** A materialization's, goal's or agent's name in a scope (its short name inside the remote or template instance that made
  *  it), else its own: for the nav bar's and a dashboard's words. */
-export function nameAt(t: RouteTable | null | undefined, kind: "projections" | "goals" | "agents", name: string,
+export function nameAt(t: RouteTable | null | undefined, kind: "materializations" | "goals" | "agents", name: string,
                        scope: string | null | undefined): string {
   return (t && scope !== null && scope !== undefined && t[kind]?.[name]?.at?.[scope]) || name;
 }
 
-function thingAt(t: RouteTable, s: string, kind: "projection" | "item" | "goal" | "agent", name: string,
+function thingAt(t: RouteTable, s: string, kind: "materialization" | "item" | "goal" | "agent", name: string,
                  rest?: string): Resolved | null {
   const thing = table(t, kind)[name];
   if (!thing || !(s in thing.at)) return null;
@@ -169,8 +169,8 @@ export function resolve(t: RouteTable, path: string): Resolved | null {
       continue;
     }
     if (e.kind === "dashboard") {
-      if (!rest.length) return { scope: s, kind: "dashboard", name: e.name, ...(e.projection ? { projection: e.projection } : {}) };
-      if (e.projection) return thingAt(t, s, "item", e.projection, rest.join("/"));
+      if (!rest.length) return { scope: s, kind: "dashboard", name: e.name, ...(e.materialization ? { materialization: e.materialization } : {}) };
+      if (e.materialization) return thingAt(t, s, "item", e.materialization, rest.join("/"));
       const show = SHOWS[parts[i]];
       if (show && rest.length === 1 && (e.default || e.name === parts[i] || e.name.endsWith("." + parts[i]))) {
         const got = t.scopes[s][parts[i] as "goals" | "agents"]?.[rest[0]];
@@ -178,14 +178,14 @@ export function resolve(t: RouteTable, path: string): Resolved | null {
       }
       return null;
     }
-    return rest.length ? thingAt(t, s, "item", e.name, rest.join("/")) : thingAt(t, s, "projection", e.name);
+    return rest.length ? thingAt(t, s, "item", e.name, rest.join("/")) : thingAt(t, s, "materialization", e.name);
   }
   return { scope: s, kind: "system", name: s };
 }
 
-/** The first projection, in the model's order, whose id glob matches the id. */
-export function projectionOf(t: RouteTable, id: string): string | null {
-  return Object.keys(t.projections).find((n) => globRe(t.projections[n].id).test(id)) ?? null;
+/** The first materialization, in the model's order, whose id glob matches the id. */
+export function materializationOf(t: RouteTable, id: string): string | null {
+  return Object.keys(t.materializations).find((n) => globRe(t.materializations[n].id).test(id)) ?? null;
 }
 
 /** A thing's address: routes.py href. */
@@ -204,12 +204,12 @@ export function href(t: RouteTable, thing: Named, scope?: string | null): string
   let name: string | null;
   let id: string | undefined;
   if (thing.kind === "item") {
-    name = thing.projection ?? projectionOf(t, thing.id) ?? (Object.keys(PAGED).find((n) => thing.id.startsWith(n + "/")) || null);
+    name = thing.materialization ?? materializationOf(t, thing.id) ?? (Object.keys(PAGED).find((n) => thing.id.startsWith(n + "/")) || null);
     id = thing.id;
   } else name = thing.name;
   if (name === null) return null;
   const paged = PAGED[name];                       // a goal's or agent's object: its own page, the list its Goals/Agents
-  if (paged && thing.kind === "projection") return href(t, { kind: "dashboard", name: paged[0] }, scope ?? TOP);
+  if (paged && thing.kind === "materialization") return href(t, { kind: "dashboard", name: paged[0] }, scope ?? TOP);
   if (paged && id && id.startsWith(name + "/")) {
     const own = href(t, { kind: paged[1], name: id.slice(name.length + 1) }, scope);
     if (own) return own;

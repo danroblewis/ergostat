@@ -6,7 +6,7 @@ expensive work is chosen:
 
 - **Learning as folds.** Each new event of the record updates running sufficient statistics and is never read again:
   per family (source and type) its count, the shapes its events have (which fields they carry) and a decayed Beta
-  posterior on the share of its events its current key names; per candidate projection, the same Beta for its own
+  posterior on the share of its events its current key names; per candidate materialization, the same Beta for its own
   key, a bounded table of its objects' last kinds of event, the transition counts between kinds (start included) and
   the marginal counts of kinds.
 - **Prequential (test, then learn).** Each event is first *predicted* by every candidate whose families hold it: the
@@ -385,7 +385,7 @@ def keys_of(res: dict, drafts: dict) -> dict:
     """Each draft's key options by family, from the search's result: {ident: {"fams": {fam: [opts]}, "state_path"}}."""
     from .projinfer import infer as inf
     out = {}
-    projs = res.get("projections") or []
+    projs = res.get("materializations") or []
     for ident, d in drafts.items():
         g = d.get("group")
         if g is None or g >= len(projs):

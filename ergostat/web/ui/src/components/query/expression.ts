@@ -2,7 +2,7 @@ import { StreamLanguage, type StringStream } from "@codemirror/language";
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { tags } from "@lezer/highlight";
 
-/* The expression language (SPEC §5a: a projection's query, a kind's when:, spec/handlers.py): drawn by a small
+/* The expression language (SPEC §5a: a materialization's query, a kind's when:, spec/handlers.py): drawn by a small
    StreamLanguage (Python's tokens, its few names and functions), and completed at the cursor from what the record
    holds: the paths into the events (the sample the page was given and GET /api/events/shape) after `data.`, a name
    that is not an identifier in bracket form (`data['detail-type']`), the values seen at a path after `PATH == '`,
@@ -16,7 +16,7 @@ export const FUNCTIONS: [string, string][] = [
   ["int", "int(x): a whole number from a number or its text (null if not)"], ["float", "float(x): a number (null if not)"],
   ["str", "str(x): as text"], ["json", "json(text): the JSON parsed (null if not JSON)"],
   ["lower", "lower(x): lower case"], ["upper", "upper(x): upper case"],
-  ["unexplained", "unexplained(): no projection takes the event (the Events query only)"],
+  ["unexplained", "unexplained(): no materialization takes the event (the Events query only)"],
 ];
 export const METHODS = ["startswith", "endswith", "lower", "upper", "strip", "split", "replace", "get"];
 const WORDS = ["and", "or", "not", "in", "if", "else", "true", "false", "null"];

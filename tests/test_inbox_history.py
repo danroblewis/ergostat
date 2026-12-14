@@ -1,4 +1,4 @@
-"""The inbox's history (SPEC §12o): each thing asked of a person an item of the built-in projection ergostat.inbox,
+"""The inbox's history (SPEC §12o): each thing asked of a person an item of the built-in materialization ergostat.inbox,
 asked once, answered by whoever answered it (with by and note), or superseded; listed by the Events query."""
 
 from __future__ import annotations

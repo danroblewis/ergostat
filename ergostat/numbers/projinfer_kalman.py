@@ -1,4 +1,4 @@
-"""modelling_kalman's improvement strategy (docs/MODELLING_KALMAN.md): a candidate projection's structure judged as state
+"""modelling_kalman's improvement strategy (docs/MODELLING_KALMAN.md): a candidate materialization's structure judged as state
 estimation, not once. Everything else (the fold, profiles, keys, joins, drafting, the score, the judge) is projinfer's,
 as modelling2 runs it; only how a candidate is decided differs.
 
@@ -10,7 +10,7 @@ covariance P, the parameters measured independently on each batch):
     whole   one less the share of its objects breaking a lifecycle constraint (born twice, mid-life, ...)
     saved   the bits an event its fold saves over leaving the event unexplained, scored on held-out time
 
-On every batch of newly sampled events of its families, the candidate's projection is folded over the batch and the four
+On every batch of newly sampled events of its families, the candidate's materialization is folded over the batch and the four
 measured (``observe``); the measurement's noise R from the batch's size (a share's binomial variance, the bits' 4/n). The
 filter is a random walk: predict adds the process noise Q to P (so the estimate can follow slow drift), update moves the
 estimate by the gain K = P / (P + R) times the innovation (measured less estimated). The innovation is gated: its

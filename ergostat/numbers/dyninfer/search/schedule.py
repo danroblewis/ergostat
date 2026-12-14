@@ -6,13 +6,13 @@ it (``Context.score``: the joint score, re-scored by the change's cone).
   are judged, the cheapest first by what they were judged at before (a lazy greedy: a move far from the last change
   keeps its delta), and the one that saves the most beyond what it costs to write is taken (``EPS`` bits a point of
   the change pipeline's cost of its class: a deletion must save five times what an addition must). A move that costs a little (under the
-  temperature) and opens a valley (a projection change, a structure move, a loop replaced) may be taken into a
+  temperature) and opens a valley (a materialization change, a structure move, a loop replaced) may be taken into a
   **shadow branch** instead: never written, its follow-ups tried on it for ``SHADOW`` steps, the branch taken whole
   when it ends better than the current system, dropped otherwise (annealing's tolerance, held in shadow). The
   temperature cools each step (``COOL``). It stops when no move saves bits and no branch is open (converged), or at
   its budget.
 - **Challengers** (``challenge``; section 8, owner's decision 5: built on a stall): the system rebuilt from scratch on
-  another root (each projection re-keyed by another kind of object its events name), improved by the same scheduler
+  another root (each materialization re-keyed by another kind of object its events name), improved by the same scheduler
   a few steps, and compared whole with the current system on the same held-out record; it replaces the current one
   only when it scores better.
 - ``Population`` (the genetic / evolution-strategies family): candidates held as change sets against the base, never
@@ -37,7 +37,7 @@ T0 = 40.0               # the starting temperature (bits a valley move may cost 
 COOL = 0.7              # the temperature, each step
 SHADOW = 3              # steps a shadow branch is given to end better than the current system
 PER_STEP = 60           # moves judged a step at most (the most promising first)
-PER_STEP_BUILT = 12     # ... of them projection changes at most (each builds the layers above again: the dear ones)
+PER_STEP_BUILT = 12     # ... of them materialization changes at most (each builds the layers above again: the dear ones)
 CHALLENGE_STEPS = 6     # steps a challenger is improved before it is compared whole
 
 
@@ -48,7 +48,7 @@ CAP_S = 600.0           # its safety ceiling in seconds of wall time (never mean
 
 class Budget:
     """What a search may spend: ``work`` units of the context's work (``system.Context``: a system scored is a unit, a
-    projection set's layers built ``system.BUILD`` units), or ``seconds`` of wall time, a
+    materialization set's layers built ``system.BUILD`` units), or ``seconds`` of wall time, a
     ceiling only. Counted in work, a pass stops at the same move whatever the machine's load: the same record, code
     and seed make the same search (a replay's model does not depend on how busy the host was)."""
 
@@ -79,7 +79,7 @@ class Budget:
 
 class Anneal:
     def __init__(self, ctx, temperature: float = T0, seed: int = 0, budget: Budget | None = None, log=None,
-                 max_steps: int = 200, per_step: int = PER_STEP, layers=("projections", "dynamics")):
+                 max_steps: int = 200, per_step: int = PER_STEP, layers=("materializations", "dynamics")):
         self.ctx = ctx
         self.T = float(temperature)
         self.rng = random.Random(seed)
@@ -102,7 +102,7 @@ class Anneal:
             return None
         if m.get("skipped") and c.label() in m["skipped"]:
             return None
-        if c.layer == "projections" and self.ctx.projections(base + [c]) == self.ctx.projections(base):
+        if c.layer == "materializations" and self.ctx.materializations(base + [c]) == self.ctx.materializations(base):
             return None
         d = self.ctx.score(m) - s_base
         self.known[c.label()] = d
@@ -114,16 +114,16 @@ class Anneal:
 
     def candidates(self, base: list) -> list:
         m = self.ctx.system(base)
-        projs = self.ctx.projections(base)
+        projs = self.ctx.materializations(base)
         got = []
-        if "projections" in self.layers:
+        if "materializations" in self.layers:
             got += pr.keys(m, self.ctx, projs)
         if "dynamics" in self.layers:
             got += pr.loops(m, self.ctx) + pr.parts(m, self.ctx)
         done = {c.label() for c in base}
         got = [c for c in got if c.label() not in done]
         # the most promising first: what each was judged at before; a move never judged by its proposer's order
-        return sorted(got, key=lambda c: (self.known.get(c.label(), -1e9 if c.layer == "projections" else -1e6),))
+        return sorted(got, key=lambda c: (self.known.get(c.label(), -1e9 if c.layer == "materializations" else -1e6),))
 
     def step(self, cur: list, s_cur: float, shadow: dict | None) -> tuple[list, float, dict | None, bool]:
         base = shadow["changes"] if shadow else cur
@@ -135,7 +135,7 @@ class Anneal:
         for c in cands:
             if judged >= self.per_step or self.budget.out():
                 break
-            if c.layer == "projections":
+            if c.layer == "materializations":
                 if built >= PER_STEP_BUILT:
                     continue
                 built += 1
@@ -149,7 +149,7 @@ class Anneal:
             net = d + EPS * c.price()
             if best is None or net < best[2]:
                 best = (d, c, net)
-            if (c.layer == "projections" or c.size in ("structure", "loop")) and 0 <= d < self.T \
+            if (c.layer == "materializations" or c.size in ("structure", "loop")) and 0 <= d < self.T \
                     and (valley is None or d < valley[0]):
                 valley = (d, c)
         took = False
@@ -207,14 +207,14 @@ class Anneal:
 
 
 def challenge(ctx, cur: list, s_cur: float, budget: Budget, seed: int = 0, log=None) -> dict:
-    """Challengers (section 8): the system rebuilt on another root (each projection re-keyed by another kind of object
+    """Challengers (section 8): the system rebuilt on another root (each materialization re-keyed by another kind of object
     its events name), improved a few steps, compared whole. Returns the winner's ``{changes, score, challengers}``."""
     say = log or (lambda *a: None)
     m = ctx.system([])
-    base = ctx.projections([])
-    # (a root that leaves the projections as they are is the current system again, improved the same way: never a
-    # challenger; aws-sim's 74 re-keys of a projection keyed already were each judged whole, three quarters of a pass)
-    roots = [c for c in pr.keys(m, ctx, base) if isinstance(c, mv.Rekey) and ctx.projections([c]) != base]
+    base = ctx.materializations([])
+    # (a root that leaves the materializations as they are is the current system again, improved the same way: never a
+    # challenger; aws-sim's 74 re-keys of a materialization keyed already were each judged whole, three quarters of a pass)
+    roots = [c for c in pr.keys(m, ctx, base) if isinstance(c, mv.Rekey) and ctx.materializations([c]) != base]
     tried = []
     best = (s_cur, cur, None, s_cur + written(cur))
     for c in roots:
@@ -268,7 +268,7 @@ class Population:
 
     @staticmethod
     def ordered(cs: list) -> list:
-        return [c for c in cs if c.layer == "projections"] + [c for c in cs if c.layer != "projections"]
+        return [c for c in cs if c.layer == "materializations"] + [c for c in cs if c.layer != "materializations"]
 
     def cross(self, a: list, b: list) -> list:
         out = list(a)
@@ -300,7 +300,7 @@ class Population:
             best = pop[0]
             if not pool or gen % 3 == 0:          # (the moves proposed on the best set: the mutation's pool)
                 m = self.ctx.system(best)
-                pool = pr.keys(m, self.ctx, self.ctx.projections(best)) + pr.loops(m, self.ctx) + pr.parts(m, self.ctx)
+                pool = pr.keys(m, self.ctx, self.ctx.materializations(best)) + pr.loops(m, self.ctx) + pr.parts(m, self.ctx)
             nxt = pop[: self.elite]
             while len(nxt) < self.size and not self.budget.out():
                 a, b = self.rng.sample(pop[: max(2, len(pop))], 2) if len(pop) >= 2 else (pop[0], pop[0])

@@ -1,8 +1,8 @@
 """Every item of a kind's page (SPEC §4f, *Every item of a kind*): an item whose key leads with a kind (an Inbox entry's
-``change/KEY`` at /ergostat.inbox/change/KEY) has a save level between this item only and every item of its projection:
-every item of that kind. It is kept under the projection by the kind (a declared projection's ``dashboards: kinds:
+``change/KEY`` at /ergostat.inbox/change/KEY) has a save level between this item only and every item of its materialization:
+every item of that kind. It is kept under the materialization by the kind (a declared materialization's ``dashboards: kinds:
 KIND:``, a built-in's under ``pages: P: kinds: KIND:`` in the main file), drawn under an item's own and over the
-projection's show. A built-in projection's own show (every Inbox entry's page) is saved under ``pages: P: show:``.
+materialization's show. A built-in materialization's own show (every Inbox entry's page) is saved under ``pages: P: show:``.
 modelling's page promoter proposes the kind level for a page kept for one Inbox entry and asked again at its kind."""
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ pages:
     assert spec.kind_pages["ergostat.inbox"]["change"].panels[0].params["draw"]["text"] == "Every change."
     assert spec.item_pages["ergostat.inbox"]["change/abc"].panels[0].params["draw"]["text"] == "This one."
     show = spec.dashboards["ergostat.inbox.show"]
-    assert (show.projection, show.role) == ("ergostat.inbox", "show")
+    assert (show.materialization, show.role) == ("ergostat.inbox", "show")
     p = Project(mdl.load(tmp_path))
     got = _answer(Live(p), "routes", {}, p)
     assert got["kinds"]["ergostat.inbox"]["change"]["panels"][0]["draw"]["text"] == "Every change."
@@ -63,7 +63,7 @@ pages:
 
 def test_save_for_every_inbox_entry_is_written_under_pages_not_refused(tmp_path):
     p = project(tmp_path, MODEL)
-    x = display.save(p, {"projection": "ergostat.inbox", "role": "show", "panels": [PANEL]}, snap())
+    x = display.save(p, {"materialization": "ergostat.inbox", "role": "show", "panels": [PANEL]}, snap())
     assert x["status"] == "accepted" and x["dashboard"] == "ergostat.inbox.show"
     assert "\npages:\n  ergostat.inbox:\n    show:\n      panels:\n" in p.model.path.read_text()
     q = Project(mdl.load(tmp_path))
@@ -71,40 +71,40 @@ def test_save_for_every_inbox_entry_is_written_under_pages_not_refused(tmp_path)
     display.save(q, {"name": "ergostat.inbox.show", "panels": [{**PANEL, "draw": {"text": "Again."}}]}, snap())
     r = Project(mdl.load(tmp_path))
     assert r.model.spec.dashboards["ergostat.inbox.show"].panels[0].params["draw"]["text"] == "Again."
-    display.reset(r, {"projection": "ergostat.inbox", "role": "show"}, snap())
+    display.reset(r, {"materialization": "ergostat.inbox", "role": "show"}, snap())
     assert p.model.path.read_text().rstrip() == MODEL.rstrip()   # pages: taken out with it
 
 
 def test_save_for_every_entry_of_a_kind_beside_this_entry_and_revert(tmp_path):
     text = "# mine\n" + MODEL
     p = project(tmp_path, text)
-    display.save(p, {"level": "item", "projection": "ergostat.inbox", "item": "change/abc", "panels": [PANEL]}, snap())
+    display.save(p, {"level": "item", "materialization": "ergostat.inbox", "item": "change/abc", "panels": [PANEL]}, snap())
     q = Project(mdl.load(tmp_path))
-    x = display.save(q, {"level": "kind", "projection": "ergostat.inbox", "kind": "change", "panels": [PANEL]}, snap())
+    x = display.save(q, {"level": "kind", "materialization": "ergostat.inbox", "kind": "change", "panels": [PANEL]}, snap())
     assert x["dashboard"] == "ergostat.inbox.kinds.change"
     after = p.model.path.read_text()
     assert "\n  ergostat.inbox:\n    items:\n      change/abc:\n" in after and "\n    kinds:\n      change:\n" in after
     r = Project(mdl.load(tmp_path))
     assert set(r.model.spec.kind_pages["ergostat.inbox"]) == {"change"}
-    display.save(r, {"level": "kind", "projection": "ergostat.inbox", "kind": "request", "panels": [PANEL]}, snap())
+    display.save(r, {"level": "kind", "materialization": "ergostat.inbox", "kind": "request", "panels": [PANEL]}, snap())
     s = Project(mdl.load(tmp_path))
     assert set(s.model.spec.kind_pages["ergostat.inbox"]) == {"change", "request"}
     for k in ("change", "request"):
-        display.reset(Project(mdl.load(tmp_path)), {"level": "kind", "projection": "ergostat.inbox", "kind": k}, snap())
-    display.reset(Project(mdl.load(tmp_path)), {"level": "item", "projection": "ergostat.inbox", "item": "change/abc"}, snap())
+        display.reset(Project(mdl.load(tmp_path)), {"level": "kind", "materialization": "ergostat.inbox", "kind": k}, snap())
+    display.reset(Project(mdl.load(tmp_path)), {"level": "item", "materialization": "ergostat.inbox", "item": "change/abc"}, snap())
     assert p.model.path.read_text().rstrip() == text.rstrip()
-    for bad in ({"level": "kind", "projection": "ergostat.inbox", "kind": "change/abc"},
-                {"level": "kind", "projection": "nothing", "kind": "change"},
-                {"level": "kind", "projection": "ergostat.inbox", "kind": ""}):
+    for bad in ({"level": "kind", "materialization": "ergostat.inbox", "kind": "change/abc"},
+                {"level": "kind", "materialization": "nothing", "kind": "change"},
+                {"level": "kind", "materialization": "ergostat.inbox", "kind": ""}):
         with pytest.raises(pr.ProposalError):
             display.save(Project(mdl.load(tmp_path)), {**bad, "panels": [PANEL]}, snap())
 
 
-def test_a_declared_projections_kind_is_kept_under_its_own_dashboards(tmp_path):
+def test_a_declared_materializations_kind_is_kept_under_its_own_dashboards(tmp_path):
     p = project(tmp_path, MODEL)
-    display.save(p, {"level": "kind", "projection": "ticket", "kind": "bug", "panels": [PANEL]}, snap())
+    display.save(p, {"level": "kind", "materialization": "ticket", "kind": "bug", "panels": [PANEL]}, snap())
     assert "    dashboards:\n      kinds:\n        bug:\n" in p.model.path.read_text()
     q = Project(mdl.load(tmp_path))
     assert "bug" in q.model.spec.kind_pages["ticket"]
-    display.reset(q, {"level": "kind", "projection": "ticket", "kind": "bug"}, snap())
+    display.reset(q, {"level": "kind", "materialization": "ticket", "kind": "bug"}, snap())
     assert p.model.path.read_text() == MODEL

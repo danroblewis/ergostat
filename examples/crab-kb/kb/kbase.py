@@ -24,14 +24,14 @@ def given() -> dict:
         return {}
 
 
-def items(projection: str) -> list[dict]:
-    """Every item of a projection, as ergostat folds them (the record is the only store: invariant 10)."""
+def items(materialization: str) -> list[dict]:
+    """Every item of a materialization, as ergostat folds them (the record is the only store: invariant 10)."""
     cmd = shlex.split(os.environ.get("ERGOSTAT_CMD") or "ergostat")
-    out = subprocess.run(cmd + ["item", "--projection", projection, "--json", "-n", "5000"],
+    out = subprocess.run(cmd + ["item", "--materialization", materialization, "--json", "-n", "5000"],
                          capture_output=True, text=True, timeout=120)
     if out.returncode != 0:
-        raise SystemExit(f"ergostat item --projection {projection}: {out.stderr.strip()[:300]}")
-    return [i for i in json.loads(out.stdout).get("items", []) if i.get("projection") == projection]
+        raise SystemExit(f"ergostat item --materialization {materialization}: {out.stderr.strip()[:300]}")
+    return [i for i in json.loads(out.stdout).get("items", []) if i.get("materialization") == materialization]
 
 
 def by_id(rows: list[dict]) -> dict[str, dict]:

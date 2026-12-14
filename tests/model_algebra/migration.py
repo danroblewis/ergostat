@@ -9,7 +9,7 @@ change where the doc gives one, and why, with the section.
   cover): **a page shows less**;
 - ``beyond``: what it holds includes today's (the cover reads more: a goal's items' events, every source);
 - ``answers``: today it is an error, and the new design answers it;
-- ``differs``: the doc changes it with no direction (a process view's projections), compared by hand;
+- ``differs``: the doc changes it with no direction (a process view's materializations), compared by hand;
 - ``slice``: no ``as`` on a slice: the bare slice (12), on the Query page only.
 """
 
@@ -70,9 +70,9 @@ def verdict(text: str) -> dict:
             if steps[0] == "all" and i == 1:
                 return {"verdict": "changes", "expect": "beyond",
                         "why": "all covers every event, the engine's and the session hook's too (4.5)"}
-            if "goal" in before or "projection" in before or "about" in before:
+            if "goal" in before or "materialization" in before or "about" in before:
                 return {"verdict": "changes", "expect": "beyond",
-                        "why": "a goal's or a projection's events include the events folded into its items (4.3, D3)"}
+                        "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)"}
             if "item" in before:
                 return {"verdict": "changes", "expect": "within",
                         "why": "item X narrows the restriction to X: its own events, not its blocks' (4.7)"}
@@ -84,10 +84,10 @@ def verdict(text: str) -> dict:
         if "items" in words[:i] and "item" not in words[:i] and "where id =" not in text:
             return {"verdict": "changes", "expect": "answers",
                     "why": "readers takes up to 50 items, not one (5.4 item 7)"}
-    # 5.4 item 8: as process draws the projections the slice covers
+    # 5.4 item 8: as process draws the materializations the slice covers
     if shape == "process" and narrowed:
         return {"verdict": "changes", "expect": "differs",
-                "why": "as process draws the projections the slice covers, not those counting its stocks (5.4 item 8)"}
+                "why": "as process draws the materializations the slice covers, not those counting its stocks (5.4 item 8)"}
     # 5.4 item 9: all | as dynamics is opened
     if shape == "dynamics" and steps[0] == "all" and not narrowed:
         return {"verdict": "changes", "expect": "beyond",

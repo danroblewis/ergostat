@@ -1,4 +1,4 @@
-"""A projection's graph of states (SPEC §5a, *The list's header*): the moves its items have made, kept by the item
+"""A materialization's graph of states (SPEC §5a, *The list's header*): the moves its items have made, kept by the item
 index as they are folded (``steps``), never the declared list with an arrow between neighbours."""
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def _branching(tmp_path):
                 when: type == 'change.{s}'
                 state: set('{s}')""" for s in STATES[1:])
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(f"""
-        projections:
+        materializations:
           change:
             query: key.startswith('change/')
             fields:
@@ -66,7 +66,7 @@ def test_a_branch_is_two_moves_from_its_state_and_none_between_its_ends(tmp_path
     got = _moves(p, "change")
     assert got == {(None, "made"): 11, ("made", "checked"): 10, ("checked", "refused"): 3, ("checked", "superseded"): 7}
     assert ("refused", "superseded") not in got and ("superseded", "verified") not in got   # never made: never drawn
-    k = next(k for k in its.listing(p.events, p.model.spec, kind="change")["projections"] if k["name"] == "change")
+    k = next(k for k in its.listing(p.events, p.model.spec, kind="change")["materializations"] if k["name"] == "change")
     assert k["moves"][0] == {"from": None, "to": "made", "n": 11}        # the most first, on the listing the header reads
     assert {"refused", "superseded", "verified"} <= set(k["finished"])  # its ends, as the header marks them
     from ergostat.cli.record import moves_line

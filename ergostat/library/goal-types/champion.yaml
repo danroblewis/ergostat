@@ -1,6 +1,6 @@
 goal-type: champion
 description: >-
-  holds the best candidate seen as the champion: one item of the projection NAME-champion, its winner replaced by a
+  holds the best candidate seen as the champion: one item of the materialization NAME-champion, its winner replaced by a
   challenger only when both were scored on the same data and the challenger scored better (replace-if-better). The
   champion scored again on new data moves to that data. Without a measure of its own the goal holds the champion's
   score.
@@ -15,9 +15,9 @@ let:
   win: "item.winner == null or item.winner == str(${of}) or (item.scored_on == str(${data}) and (${score}) ${cmp} item.score)"
 adds:
   goal:
-    query: "select cast(value as real) as value from item_fields where projection = '${goal}-champion' and field = 'score'"
+    query: "select cast(value as real) as value from item_fields where materialization = '${goal}-champion' and field = 'score'"
     source: sql
-  projections:
+  materializations:
     ${goal}-champion:
       description: "goal ${goal}'s champion: the best candidate scored on ${scored}, replaced only by a better one scored on the same data"
       query: type == '${scored}'

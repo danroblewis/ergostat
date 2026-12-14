@@ -99,7 +99,7 @@ def truth(w, arm):
     return {
         "what": f"one PR ({sc['id']}) on the work simulator's PR world: pushes, CI, a replayed reviewer, a coworker's "
                 "question, and the session that stops and (in some arms) resumes",
-        "projections": {
+        "materializations": {
             "pr": {"key": "item", "states": ["opened", "pushed", "merged"], "finished": ["merged"]},
             "check": {"key": "item", "states": ["queued", "completed"], "finished": ["completed"]},
             "thread": {"key": "item", "states": ["opened", "replied", "resolved"], "finished": ["resolved"]},

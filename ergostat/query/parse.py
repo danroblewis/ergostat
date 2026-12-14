@@ -24,7 +24,7 @@ MOST_POINTS = 1000
 POINTS = 120
 MOST_WINDOW = 400 * 86400.0
 MOST_AVERAGED = 200         # buckets in a moving average
-KEYS = {"id", "source", "projection", "field", "where", "group_by", "agg", "transform", "rate_per", "bucket", "window",
+KEYS = {"id", "source", "materialization", "field", "where", "group_by", "agg", "transform", "rate_per", "bucket", "window",
         "measure", "state", "series", "type", "first_only", "include_open", "x", "input", "output", "segments", "model",
         "diagram"}
 DEFAULT_AGG = {"items": "sum", "moves": "count", "counts": "last", "series": "avg", "events": "count", "frequency": "avg",
@@ -77,7 +77,7 @@ class Query:
     model: str | None = None
     first_only: bool = False        # entries: only each item's first entry to the state, never a return to it
     include_open: bool = False      # time_in_state: also the items in the state now, at their age so far
-    diagram: str | None = None      # graph: which of ergostat's own graphs (DIAGRAMS); ``projection`` narrows it to one projection
+    diagram: str | None = None      # graph: which of ergostat's own graphs (DIAGRAMS); ``materialization`` narrows it to one materialization
 
 
 @dataclass(frozen=True)
@@ -89,7 +89,7 @@ class SourceQuery:
     vars: tuple = ()        # a dashboard's variables it may use: (name, (value, ...)), ...
     params: tuple = ()      # the page's words it is asked with (PARAMS): (name, value), ...; SQL binds them
     agg: str | None = None  # a model query's series asked as candles (``ohlc``: a candlestick asks it, lib/forms.ts)
-    draft: str | None = None   # a model query asked of a projection's draft as tried (spec/trying.py scratch), by its id
+    draft: str | None = None   # a model query asked of a materialization's draft as tried (spec/trying.py scratch), by its id
     bare: bool | str = False   # a model query as the Query page asks a bare slice (story 11): true, plan, or a section
 
     @property
@@ -108,7 +108,7 @@ BARE = (True, "plan", "plan-general", "member", "dynamics", "control", "process"
 DRAFT_ID = re.compile(r"^[0-9a-zA-Z_-]{1,64}$")    # a try's id (spec/trying.py): a bound value, never text of the query
 # the words a page binds into a query (the Design Bible 5.2): SQL takes each as ``:name``, a bound parameter, never
 # text written in; PromQL as ``$name``, written in by its rules (datasources/_interpolate.py). A fixed list: no other.
-PARAMS = ("system", "projection", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort",
+PARAMS = ("system", "materialization", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort",
           "finished", "slice")
 # (slice: the page's address, which a model query's $slice reads as its page's query: docs/proposals/model-algebra.md
 #  12.6, modelquery/slices.py)
@@ -159,7 +159,7 @@ def _source_query(d: dict, id_: str, who: str, depth: int) -> SourceQuery:
     if d.get("agg") not in (None, "ohlc"):
         raise BadQuery(f"{who}: a model query's agg is ohlc (its series as candles), or none")
     if d.get("draft") is not None and not (isinstance(d["draft"], str) and DRAFT_ID.match(d["draft"])):
-        raise BadQuery(f"{who}: a model query's draft is the id a try of a projection gave (POST /api/projections/try)")
+        raise BadQuery(f"{who}: a model query's draft is the id a try of a materialization gave (POST /api/materializations/try)")
     if d.get("bare") not in (None, False, *BARE):
         raise BadQuery(f"{who}: a model query's bare is true, plan, member or a section of the bare slice "
                        f"({', '.join(str(x) for x in BARE[3:])})")
@@ -276,9 +276,9 @@ def _x(d: dict, who: str, depth: int) -> X | None:
     if ty == "query" and got.query is None:
         raise BadQuery(f"{who}: x.query is missing (the id of another query in this request)")
     if ty == "field" and not got.field:
-        raise BadQuery(f"{who}: x.field is missing (a numeric field of the projection)")
+        raise BadQuery(f"{who}: x.field is missing (a numeric field of the materialization)")
     if ty == "category" and not got.by:
-        raise BadQuery(f"{who}: x.by is missing (state, projection or a low-cardinality field)")
+        raise BadQuery(f"{who}: x.by is missing (state, materialization or a low-cardinality field)")
     if ty == "bins" and got.field and got.query is not None:
         raise BadQuery(f"{who}: x takes a field or a query to bin, not both")
     return got
@@ -320,11 +320,11 @@ def _query(d, i: int, depth: int = 0) -> Query | SourceQuery:
     if source is None:
         raise BadQuery(f"{who}: source is missing (one of {', '.join(SOURCES)})")
     if source == "graph" or "diagram" in d:
-        extra = sorted(set(d) - {"id", "source", "diagram", "projection"})
+        extra = sorted(set(d) - {"id", "source", "diagram", "materialization"})
         if depth or source != "graph" or extra or d.get("diagram") not in DIAGRAMS:
-            raise BadQuery(f"{who}: a graph is asked as {{source: graph, diagram: {' | '.join(DIAGRAMS)}, projection?}}, "
+            raise BadQuery(f"{who}: a graph is asked as {{source: graph, diagram: {' | '.join(DIAGRAMS)}, materialization?}}, "
                            f"and is never an X, an input or an output" + (f"; {extra[0]!r} is not one of its keys" if extra else ""))
-        return Query(id=str(id_), source=source, agg="count", kind=_text(d, "projection", who), diagram=d["diagram"])
+        return Query(id=str(id_), source=source, agg="count", kind=_text(d, "materialization", who), diagram=d["diagram"])
     measure = _word(d, "measure", MEASURES, None, who)
     if source == "moves" and measure is None:
         raise BadQuery(f"{who}: measure is missing (one of {', '.join(MEASURES)})")
@@ -336,7 +336,7 @@ def _query(d, i: int, depth: int = 0) -> Query | SourceQuery:
         raise BadQuery(f"{who}: agg 'none' is only for an x of type field, where each point is one item, "
                        "or category, where each category answers with its items' spread")
     q = Query(id=str(id_), source=source, agg=agg, x=x,
-              transform=_word(d, "transform", TRANSFORMS, "none", who), kind=_text(d, "projection", who),
+              transform=_word(d, "transform", TRANSFORMS, "none", who), kind=_text(d, "materialization", who),
               field=_text(d, "field", who), where=_where(d, who), group_by=_text(d, "group_by", who),
               rate_per=_word(d, "rate_per", tuple(RATE_PER), None, who), bucket=_bucket(d, who),
               window=_window(d, who), measure=measure,
@@ -348,7 +348,7 @@ def _query(d, i: int, depth: int = 0) -> Query | SourceQuery:
     if source == "items" and not q.field and x and x.type == "bins" and x.field:
         q = replace(q, field=x.field)
     if source == "items" and not q.field:
-        raise BadQuery(f"{who}: field is missing (a numeric field of the projection)")
+        raise BadQuery(f"{who}: field is missing (a numeric field of the materialization)")
     if source == "series" and not q.series:
         raise BadQuery(f"{who}: series is missing (a metric's name)")
     return q

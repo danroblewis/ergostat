@@ -1,5 +1,5 @@
 """What check finds, as objects (SPEC §12e, *Findings*): each finding, craft note, goal whose loop has no process and
-stock with a significant residual an object of the built-in projection ``ergostat.finding``, keyed ``CODE@ABOUT``
+stock with a significant residual an object of the built-in materialization ``ergostat.finding``, keyed ``CODE@ABOUT``
 (``ergostat.finding/no-description@block.x``), so that a stock counting them (``ergostat.model.open-findings``,
 ``.unidentified-loops``, ``.unexplained``) lists them as its items.
 
@@ -10,7 +10,7 @@ it is found, resolved when it is not, dismissed while the owner has dismissed it
 
 ``sync`` writes ``ergostat.finding.opened``, ``.changed`` (its words, place or request), ``.resolved`` and
 ``.dismissed``, each only when the object moved since it was last written, read back from the item index
-(``projections.stored``) under a lock of its own: a sync that finds what it found before writes nothing. It is called
+(``materializations.stored``) under a lock of its own: a sync that finds what it found before writes nothing. It is called
 where check's findings are worked out for the record already: the request collector (``requests.sync``) and the
 measures (``measures.findings``, ``.loops_unidentified``); a stock's residual where it is recorded
 (``state.note_residuals``)."""
@@ -54,8 +54,8 @@ def of_problems(problems) -> dict[str, dict] | None:
 
 
 def stored(p) -> dict[str, dict]:
-    from ..spec import projections
-    return projections.stored(p, "finding")
+    from ..spec import materializations
+    return materializations.stored(p, "finding")
 
 
 def _requests(p) -> dict[str, dict]:

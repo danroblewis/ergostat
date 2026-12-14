@@ -17,7 +17,7 @@ T0 = 1_700_000_000.0
 
 MODEL = """\
 name: es
-projections:
+materializations:
   child:
     query: type.startswith('child.')
     key: n
@@ -35,7 +35,7 @@ projections:
         loss: data.loss
         state: "'settled'"
 stocks:
-  children: {unit: children, sensor: {projection: child, state: settled}}
+  children: {unit: children, sensor: {materialization: child, state: settled}}
 flows:
   children-in: {to: children}
 goals:

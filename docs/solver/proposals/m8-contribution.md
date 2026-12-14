@@ -71,5 +71,5 @@ Modelling note are behind the fold (3.6 weighted unfolds).
 **What it would make worse.** Voting, it pulls toward pages that answer more of the offered questions, so a page
 grows unless another term (M7 complexity, M1/M2 reach) pushes back; question weights are the importance placeholders,
 so it inherits their guesses; reading "what a panel is about" from query text misses equal things named differently
-(`inbox` and `projections where name = ergostat.inbox`) until scope facts say which model elements each query reads;
+(`inbox` and `materializations where name = ergostat.inbox`) until scope facts say which model elements each query reads;
 with flat tables it cannot prefer one form over another for the same answer (M3 does that).

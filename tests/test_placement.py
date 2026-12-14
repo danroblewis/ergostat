@@ -65,7 +65,7 @@ def test_the_guide_s_example_passes_check_with_no_placement_note(tmp_path):
     doc = (ROOT.parent / "docs" / "MODELLING-WELL.md").read_text()
     snippet = doc.split("### Placing agents")[1].split("```yaml\n")[1].split("```")[0]
     fixture = FIXTURE.joinpath("ergostat.yaml").read_text()
-    parts = fixture.split("agents:\n")[0] + "projections:" + fixture.split("projections:")[1].split("blocks:\n")[0]
+    parts = fixture.split("agents:\n")[0] + "materializations:" + fixture.split("materializations:")[1].split("blocks:\n")[0]
     d = tmp_path / "doc"
     d.mkdir()
     (d / "ergostat.yaml").write_text(parts + snippet + "budget: {daily: 1, max-cost: 0.2}\n")

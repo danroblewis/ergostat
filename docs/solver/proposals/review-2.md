@@ -18,7 +18,7 @@ is 0.1). But there are many of them: on `$system` 78 of 260 propositions are abs
 coverage aspiration sums their importance with the rest. Raising coverage by 10 % steps then pulls in panels whose
 only takeaways are absences: a full-width chart of two flat zeros (cost "its own 0, modelling 0", 12 wide, 326 px), a
 flat "objects routed-ticket 0" chart, "readers 0", "compared 0" sparklines (review/c3 shots of `$system` and the
-projection page). The importance of each is right; what is wrong is that coverage treats "nothing happened here" as
+materialization page). The importance of each is right; what is wrong is that coverage treats "nothing happened here" as
 content to cover. The owner (2026-12-06): an empty-state panel is not information; the textbook page: no empty or
 lonely panels.
 

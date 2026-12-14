@@ -167,18 +167,18 @@ def test_an_entry_opened_shows_the_investigation_the_page_designer_drafted_befor
 
 
 PLAN = {"plan": {
-    "problem": "Items of the projection task that entered running and never left it: the stock of tasks running, and "
+    "problem": "Items of the materialization task that entered running and never left it: the stock of tasks running, and "
                "the items that stay in it.",
     "glance": ["How many tasks are running now (the answer)", "Tasks by state: how running compares with stopped",
                "Which tasks are running, the oldest first (where to look closer)"],
     "panels": ["How many tasks are running now: a stat", "Tasks by state: bars", "The running tasks, oldest first: a table"]}}
 STUCK = {"dashboard": {"title": "Tasks stuck running", "panels": [
     {"title": "How many tasks are running now", "source": "sql", "kind": "stat", "size": "s",
-     "query": "select count(*) as n from item_list where projection = :projection and state = 'running'"},
+     "query": "select count(*) as n from item_list where materialization = :materialization and state = 'running'"},
     {"title": "Tasks by state", "source": "sql", "kind": "bars", "size": "l",
-     "query": "select state, count(*) as n from item_list where projection = :projection group by state order by n desc"},
+     "query": "select state, count(*) as n from item_list where materialization = :materialization group by state order by n desc"},
     {"title": "The running tasks, the oldest first", "source": "model", "kind": "table", "size": "full",
-     "query": "all | projection $projection | items | where state = running | show id, cluster, first | as table"}]}}
+     "query": "all | materialization $materialization | items | where state = running | show id, cluster, first | as table"}]}}
 PARAGRAPH = ("Every morning I open this list and I can't tell whether anything is wrong.\n"
              "Some tasks seem to start and never stop, and I'd like to know how many, since when, and which ones, "
              "so I know where to look first.\n"
@@ -202,7 +202,7 @@ def shots(pg, name: str, at=None):
     pg.emulate_media(color_scheme="light")
 
 
-def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved(browser, site):
+def test_from_a_materialization_s_items_a_paragraph_is_planned_then_drafted_and_saved(browser, site):
     p, url, script = site
     script.write_text(json.dumps([PLAN, STUCK, CONFIRM, PLAN, STUCK, CONFIRM]))
     pg = opened(browser, url + "/task")
@@ -227,7 +227,7 @@ def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved
     titles = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('aria-label'))")
     assert titles == ["How many tasks are running now", "Tasks by state", "The running tasks, the oldest first"]  # a whole new page
     brief = json.loads(Path(str(script) + ".prompts").read_text().splitlines()[0])
-    assert "start and never stop" in brief and "The page's `$projection` is `task`" in brief
+    assert "start and never stop" in brief and "The page's `$materialization` is `task`" in brief
     assert "The page as it is now" not in brief
     shots(pg, "plan", plan)
     (drafted,) = questions(p, "drafted")
@@ -246,7 +246,7 @@ def test_from_a_projection_s_items_a_paragraph_is_planned_then_drafted_and_saved
     pg.locator("button[data-save=one]").click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
     text = "".join(f.read_text() for f in p.model.path.parent.glob("*.yaml"))
-    assert "all | projection $projection | items | where state = running" in text
+    assert "all | materialization $materialization | items | where state = running" in text
     deadline = time.time() + WAIT / 1000
     while not questions(p, "kept") and time.time() < deadline:
         pg.wait_for_timeout(100)

@@ -24,7 +24,7 @@ answer's age.
 
 Parked by the factory (review/status-reads-the-projections-1, 2026-11-23 01:18).
 
-Nothing is done beyond the definition of done and a 'Where it stopped' note. The branch was cut from ead497d1, before status-projections-in-the-index landed, so the tables it depends on did not exist in its clone. Still to do, all of it: merge origin/main (which now holds 38d367b4); move the status snapshot's event-log reads onto the tables in ergostat/spec/projections.py; delete the folding code those reads replace; write the three acceptance tests (no segment query once the index is current plus under 100 ms on a factory-sized record; field-by-field equality with the old answer; the answer says its age). It stops because the dependency was missing when the work ran. That dependency is now on main, so the gap can resume immediately.
+Nothing is done beyond the definition of done and a 'Where it stopped' note. The branch was cut from ead497d1, before status-projections-in-the-index landed, so the tables it depends on did not exist in its clone. Still to do, all of it: merge origin/main (which now holds 38d367b4); move the status snapshot's event-log reads onto the tables in ergostat/spec/materializations.py; delete the folding code those reads replace; write the three acceptance tests (no segment query once the index is current plus under 100 ms on a factory-sized record; field-by-field equality with the old answer; the answer says its age). It stops because the dependency was missing when the work ran. That dependency is now on main, so the gap can resume immediately.
 
 ## Where it stopped
 
@@ -34,7 +34,7 @@ table, and the 100 ms bound is not met (measured below). Net code outside tests,
 127 deleted) of the 600.
 
 What is built:
-- Every read the status makes of what `spec/projections.py` tables hold now reads the tables. `projections.stored`
+- Every read the status makes of what `spec/materializations.py` tables hold now reads the tables. `materializations.stored`
   (records), `query` (marks) and `asks` are used by `actions.record.stored`, `messages.record.stored`,
   `reports.record.stored`, `numbers.proposals.changes`, `numbers.requests.stored`, `inbox.interventions.requests_now`,
   `inbox.entries.asks`, the inbox's breakers and step tests, `inbox.stats.asked` (step tests approved, model changes,
@@ -79,23 +79,23 @@ Decisions taken alone (the reversible option each time):
 - The acceptance test counts `Segments._scan` calls outside the index's own catch-up. A read of a single item's events
   is attributed to the item index's as-of fold, not to these tables. `agent.ran` counts as a table read only beside a
   person's ask.
-- The dependency's property test (`tests/test_index_projections.py`) compared the tables with the modules' `stored()`.
+- The dependency's property test (`tests/test_index_materializations.py`) compared the tables with the modules' `stored()`.
   Those now read the tables, so it compares them with the old code in `tests/status_before.py` instead. It also
   covers the modules, the in-memory path and the as-of path.
 
 Tests:
-- `tests/test_status_reads_projections.py`: 3 pass and 1 strict xfail.
+- `tests/test_status_reads_materializations.py`: 3 pass and 1 strict xfail.
   - `test_once_the_index_is_current_the_status_reads_none_of_the_tables_from_the_log` also checks that the old code,
     counted the same way, does read those types.
   - `test_the_answer_equals_the_old_codes_field_by_field`.
   - `test_the_answer_says_how_old_it_is`.
   - the xfail above.
-- `tests/test_index_projections.py`: 11 pass.
+- `tests/test_index_materializations.py`: 11 pass.
 - Seen to fail, each with its break in place:
-  - with `projections.query` reading the log, the first test fails;
+  - with `materializations.query` reading the log, the first test fails;
   - with the `command` field dropped from an action's table view, the equality test fails at `inbox`;
   - with `as_of` renamed in the status answer, the age test fails;
-  - with the `newer` check removed, the as-of check in test_index_projections fails.
+  - with the `newer` check removed, the as-of check in test_index_materializations fails.
 - Also run, passing: test_inbox, test_interventions, test_leases, test_messages, test_gated_actions, test_reports,
   test_modelling_core, test_modelling_core2, test_modelreview, test_improve, test_changesets, test_churn, test_modeller,
   test_modeller_budget, test_modelling_ai_cap, and test_churn_carry, test_factory and test_intent together (251
@@ -107,7 +107,7 @@ Tests:
 
 Parked by the factory (review/status-reads-the-projections-2, 2026-11-23 11:21).
 
-Done: items 2 and 3. The inbox, its stats, interventions, gated actions, messages, reports, model changes, modelling requests, leases' attention and loop crossings read projections.stored, query and asks. The old folds are deleted (kept only as the test reference in tests/status_before.py). As-of reads are answered from the table when no item of the family has a newer event (records.last, index VERSION 8), else by an in-memory fold. as_of and age are in the snapshot and the status API, and the field-by-field equality test is in place. Left: done item 1, the whole of it. Every remaining event-log read of state.snapshot (each agent's latest run, failure and start, each loop's latest decision and opening, the window's run tallies and openings, the item index's as-of fold of items changed since, refused_expiries) must move onto index tables, and the status must answer in under 100 ms on the factory-size fixture, so that the strict xfail passes. It stops because this is the second failed review. The gap's own work is incomplete, and the reason given (it needs another gap) is not one the definition allows, since those reads are named in it. Whoever resumes should either build those tables here within the budget, or have the owner split the definition so that item 1 waits for a real, named gap.
+Done: items 2 and 3. The inbox, its stats, interventions, gated actions, messages, reports, model changes, modelling requests, leases' attention and loop crossings read materializations.stored, query and asks. The old folds are deleted (kept only as the test reference in tests/status_before.py). As-of reads are answered from the table when no item of the family has a newer event (records.last, index VERSION 8), else by an in-memory fold. as_of and age are in the snapshot and the status API, and the field-by-field equality test is in place. Left: done item 1, the whole of it. Every remaining event-log read of state.snapshot (each agent's latest run, failure and start, each loop's latest decision and opening, the window's run tallies and openings, the item index's as-of fold of items changed since, refused_expiries) must move onto index tables, and the status must answer in under 100 ms on the factory-size fixture, so that the strict xfail passes. It stops because this is the second failed review. The gap's own work is incomplete, and the reason given (it needs another gap) is not one the definition allows, since those reads are named in it. Whoever resumes should either build those tables here within the budget, or have the owner split the definition so that item 1 waits for a real, named gap.
 
 ## Where it stopped
 
@@ -118,10 +118,10 @@ dev: +325 lines (522 added, 197 deleted) of the 600, for the whole branch.
 The review's finding: done item 1 was not met (the snapshot's remaining event-log reads, and 100 ms). What changed:
 - Each agent's latest run, failure and start, and each loop's latest decision, opening and auxiliary set: a new
   `latest` table in the item index (each item's newest event of the `LATEST` types, by seq). A read as of a moment
-  before that newest event reads the record for that item (exact). `projections.latest`.
+  before that newest event reads the record for that item (exact). `materializations.latest`.
 - The window's run tallies and openings (`events.runs`, `opened`, `times`, and the ladder hint's amounts): a new
   `ticks` table (what each run and opening adds to `segments.TALLIES`, with its time and its amount as written).
-  One query per tally for all agents or valves. `projections.runs`, `opened`, `openings`, `opened_amounts`.
+  One query per tally for all agents or valves. `materializations.runs`, `opened`, `openings`, `opened_amounts`.
 - Claims contradicted: now one of `MARKS`.
 - The item index's as-of fold of items changed since a reading (`items._late`, from `state.counted`): the index now
   keeps, per item, when each top-level field was last touched by an event (a snapshot or a `set` touches all of them;
@@ -170,14 +170,14 @@ Decisions taken alone (the reversible option each time):
   best of several.
 
 Tests:
-- `tests/test_status_reads_projections.py`: 4 pass, none xfailed.
+- `tests/test_status_reads_materializations.py`: 4 pass, none xfailed.
   - `test_a_status_request_makes_no_segment_query_and_answers_in_100_ms` (was the strict xfail).
   - `test_once_the_index_is_current_the_status_reads_none_of_the_tables_from_the_log` (now no read at all; the old
     code reads every one of the types and over 20 single items).
   - `test_the_answer_equals_the_old_codes_field_by_field` (the seed now gives work items an impact, so the why is
     compared).
   - `test_the_answer_says_how_old_it_is`.
-- `tests/test_index_projections.py`: 13 pass. The randomized record now holds runs, failures, starts, openings
+- `tests/test_index_materializations.py`: 13 pass. The randomized record now holds runs, failures, starts, openings
   (amounts of every kind and none), decisions and claims. `latest`, `runs`, `opened`, `openings` and the amounts are
   compared with the record's reads through catch-up, rebuild, roll-up and prune, with and without an index. New:
   `test_as_of_a_moment_only_an_item_whose_matched_fields_may_have_changed_is_folded_again`, on both stores.
@@ -186,7 +186,7 @@ Tests:
   - `touches` ignoring data keys: the as-of test fails.
   - the out-of-order check removed: the as-of test fails (on its written-late case; the random draws alone did not).
   - `ranges` without its raw-held condition: the measurements test fails.
-  - `latest` without its as-of fallback: test_index_projections fails (10 of 13).
+  - `latest` without its as-of fallback: test_index_materializations fails (10 of 13).
 - Also run, passing: test_item_index, test_store_conformance, test_leases (142 passed; the 12 skips are the
   VictoriaMetrics store with no server and stores with no tiers), test_inbox, test_interventions, test_gated_actions,
   test_runner_and_state, test_observer, test_graph_cli_web, test_quiet_system, test_off_by_words, test_model,
@@ -218,7 +218,7 @@ Tests:
 - `tests/test_state_sensor_cache.py` (new): 2 pass. The first puts the competing write in the gap: a sensors dict
   whose `len()` makes another model take the cache between the check and the read. Seen to fail with the old read of
   the shared cache put back (`['theirs'] == ['ours']`).
-- Run again after the merge, passing: test_status_reads_projections (4), test_index_projections (13),
+- Run again after the merge, passing: test_status_reads_materializations (4), test_index_materializations (13),
   test_segments_keyed (7), test_lease_watch_slices (2), test_measurements_read_together (2), test_runner_and_state
   (47), test_item_index (59), test_store_conformance (46 passed, 12 skipped: VictoriaMetrics with no server, stores
   with no tiers). Ruff clean.
@@ -232,13 +232,13 @@ merged, nothing new). All three done items stay built and their tests pass. Net 
 
 The queue's findings (a batch of 9 failed to merge; two tests then failed on this branch alone), and what changed:
 - `tests/test_item_about.py::test_status_with_an_unreadable_index_says_unknown`: once the index could not be read and
-  could not be built again, the status raised `DatabaseError` from the new table reads (`projections.opened` →
-  `ticks_of`). The old code read those from the log. Now `projections.index_of` probes the index under its healing
+  could not be built again, the status raised `DatabaseError` from the new table reads (`materializations.opened` →
+  `ticks_of`). The old code read those from the log. Now `materializations.index_of` probes the index under its healing
   guard. When it cannot be read (`sqlite3.DatabaseError`, `OSError`), it returns None, and every table read takes its
   existing no-index path: the record's own events, folded the same way. This is not a fail-open: the record is the
   truth, so the answer is the same, only slower. The about line still says "unknown", as before.
 - `tests/test_upkeep_template.py::test_the_tidier_block_moves_its_two_flows_through_the_engine`: a block run delivers
-  messages (`deliver.for_context` → `messages.record.stored` → `projections.stored`), and that now opened the item
+  messages (`deliver.for_context` → `messages.record.stored` → `materializations.stored`), and that now opened the item
   index. Opening it made a new index file, so the tidier counted one more file and tidied 3, not 2. Now the status's
   table reads never make an index file: `itemindex.index_for(..., made=True)` gives None when no index file exists and
   none is open, and the read takes the record path, as before this branch. Whatever made the index before (the item
@@ -248,14 +248,14 @@ The queue's findings (a batch of 9 failed to merge; two tests then failed on thi
 - SPEC §4b says both.
 
 Tests:
-- `tests/test_index_projections.py`: 14 pass. New:
+- `tests/test_index_materializations.py`: 14 pass. New:
   `test_with_no_index_made_or_one_unreadable_the_reads_make_no_file_and_read_the_record` (no file made by the reads;
   the answers equal the old code's with no index, and again with an unreadable one that cannot be healed). It was seen
   to fail with `made=False` put back (a file made) and with the probe and its catch removed (`index_of` gives the
   broken index). Its seed also showed a bug in this branch's own `_check`: an action with neither `class` nor `action`
   made it ask `records(cls=None)`, which means no filter. That one test line now skips None.
 - The two queue failures pass, and both failed before the change (seen above).
-- Also run, passing: test_item_about and test_upkeep_template whole, test_status_reads_projections (4),
+- Also run, passing: test_item_about and test_upkeep_template whole, test_status_reads_materializations (4),
   test_item_index, test_inbox, test_messages (116), test_runner_and_state, test_gated_actions, test_reports (70).
   Ruff clean.
 - Not run here: the whole unit suite and the four browser files (no page changed). The factory runs them.

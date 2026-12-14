@@ -31,14 +31,14 @@ STALE_RUNS = 3          # a reading older than this many of its agent's periods 
 def crossings_of(project, loop: str, since: float, until: float) -> list[dict]:
     """A loop's crossings in a span, and the last one before it (whether it was off when the span
     began): never every crossing of the whole record."""
-    from .spec.projections import query
+    from .spec.materializations import query
     before = query(project, "loop.*", n=1, item=loop, until=since - 1e-6, unvoided=True)
     return before + query(project, "loop.*", n=None, item=loop, since=since, until=until, unvoided=True)
 
 
 def _crossings(project, loops: list[str], since: float, until: float) -> dict[str, list[dict]]:
     """``crossings_of`` for each of several loops, read together (from the item index's ``marks``)."""
-    from .spec.projections import query
+    from .spec.materializations import query
     got = {lp: query(project, "loop.*", n=1, item=lp, until=since - 1e-6, unvoided=True) for lp in loops}
     for e in query(project, "loop.*", n=None, since=since, until=until, unvoided=True):
         if e.get("item") in got:
@@ -188,7 +188,7 @@ def setting_moved(project, block: str, t0: float, t1: float) -> float | None:
 
 def _discovered(project) -> list[dict]:
     """The structure finder's standing findings the Dynamics view draws, inferred (``discovery.drawable``); none when
-    discovery is off or its projection cannot be read now."""
+    discovery is off or its materialization cannot be read now."""
     spec = getattr(project.model, "spec", None)
     if spec is None or "ergostat.discovery" not in spec.items:
         return []
@@ -202,7 +202,7 @@ def _discovered(project) -> list[dict]:
 def snapshot(project, window: float = WINDOW, now: float | None = None) -> dict:
     """The state at ``now`` (default: now), over the window before it; a past ``now`` looks back. ``as_of``: the last
     event the record held as it was read (``seq``) and when the answer was made (``made``): how old it is. What it
-    reads of the event log it reads from the item index's tables (``spec/projections.py``), caught up once."""
+    reads of the event log it reads from the item index's tables (``spec/materializations.py``), caught up once."""
     from .spec.itemindex import pinned
     newest = getattr(project.measurements, "newest", None)
     with pinned():
@@ -214,8 +214,8 @@ def snapshot(project, window: float = WINDOW, now: float | None = None) -> dict:
 
 
 def _snapshot(project, window: float, now: float | None) -> dict:
-    from .spec.projections import latest, openings, query, runs
-    from .spec.projections import opened as opened_in
+    from .spec.materializations import latest, openings, query, runs
+    from .spec.materializations import opened as opened_in
     m = project.model
     seq = project.events.last_seq() if hasattr(project.events, "last_seq") else None
     live = now is None
@@ -608,7 +608,7 @@ def sensors_failing(project, now: float) -> list[dict]:
     """The sensors whose newest read failed (a ``sensor.failed`` after their newest reading, or with none): what it
     measures, why, when it last tried and last read, and how many reads in a row failed (counted to FAILING_ASKS)."""
     from .spec.legacy import sensor_name
-    from .spec.projections import latest
+    from .spec.materializations import latest
     spec = getattr(project.model, "spec", None)
     if spec is None:
         return []
@@ -637,7 +637,7 @@ def sensors_unmeasurable(project, now: float) -> list[dict]:
     starts or its why changes) and that have neither read a value nor failed since: not a fault, nothing to measure
     yet. Each with what it measures, why, and since when."""
     from .spec.legacy import sensor_name
-    from .spec.projections import latest
+    from .spec.materializations import latest
     spec = getattr(project.model, "spec", None)
     if spec is None:
         return []
@@ -704,7 +704,7 @@ _FINDINGS: dict = {}
 
 
 def findings(project) -> list[dict]:
-    """For each projection with ``attention: FIELD`` (SPEC §5a): its latest item (by its latest event, then its id) whose
+    """For each materialization with ``attention: FIELD`` (SPEC §5a): its latest item (by its latest event, then its id) whose
     FIELD has words, and those words. Worked out again only when the record changes. One that cannot be read is
     said as unread, never left out."""
     spec = getattr(project.model, "spec", None)
@@ -722,12 +722,12 @@ def findings(project) -> list[dict]:
             got = [i for i in its.project(ev, spec, k.name, transcript=False)
                    if isinstance(i.fields.get(k.attention), str) and i.fields[k.attention].strip()]
         except Exception as e:
-            out.append({"projection": k.name, "item": None, "field": k.attention, "says": None,
+            out.append({"materialization": k.name, "item": None, "field": k.attention, "says": None,
                         "error": f"{type(e).__name__}: {e}"[:200]})
             continue
         if got:
             i = max(got, key=lambda x: (x.last, x.id))
-            out.append({"projection": k.name, "item": i.id, "field": k.attention, "says": i.fields[k.attention].strip()})
+            out.append({"materialization": k.name, "item": i.id, "field": k.attention, "says": i.fields[k.attention].strip()})
     _FINDINGS.clear()
     _FINDINGS[key] = out
     return out
@@ -883,7 +883,7 @@ def ladder_hints(project, snap: dict) -> list[dict]:
         if load > 0 and ours < 0.95 * load:
             # falling behind: what went out was less than what came in. Saturated only when each
             # opening moved the same amount (the valve at its limit); else it may be asking too little
-            from .spec.projections import opened_amounts
+            from .spec.materializations import opened_amounts
             amounts = [a for v in lp["valves"] for a in opened_amounts(project, v, since, snap["at"])]
             limits = [m.valves[v].max for v in lp["valves"] if m.valves[v].max]
             at_limit = (bool(limits) and len(amounts) >= 3 and sum(a >= limits[0] * 0.999 for a in amounts) >= len(amounts) / 2) or (
@@ -987,7 +987,7 @@ COUNTS = ("items", "events")     # units that count things: never below 0
 
 
 def never_negative(spec, stock: str) -> bool:
-    """Whether a stock cannot go below 0 (a count): its sensor counts a projection's items, it lists its items
+    """Whether a stock cannot go below 0 (a count): its sensor counts a materialization's items, it lists its items
     (``items:``), or its unit is a count of items or events (SPEC §8, *Its words*)."""
     st = (spec.stocks.get(stock) or spec.auxiliaries.get(stock)) if spec is not None else None
     if st is None:
@@ -1147,7 +1147,7 @@ def record_delays(project, snap: dict) -> None:
     where that came from. What a page marks as a bad event (the item page's timeline: ``goal G | alarms``), never a move
     of the goal's object (its four words stay its state). Read from the record's index by the goal and type, once a
     spell (``_DELAYS_SAID``), never once a look."""
-    from .spec.projections import query
+    from .spec.materializations import query
     spec = getattr(project.model, "spec", None)
     if spec is None:
         return

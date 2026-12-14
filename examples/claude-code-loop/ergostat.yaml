@@ -37,7 +37,7 @@ parameters:
   fix-calls: {value: 40, unit: calls, description: "calls in a row in an edit-and-test loop, at most"}
   reengage-most: {value: 2, unit: times, description: "a stop sent back at most this often between two prompts"}
 
-projections:
+materializations:
   process:
     description: "a Claude Code session's process: its phase, and the stocks it holds open"
     query: key.startswith('process/')
@@ -200,55 +200,55 @@ stocks:
   files-unverified:
     unit: files
     description: "files a session edited and no check has passed on since (the error the loop works off)"
-    sensor: {projection: file, state: [edited, failing], every: 30s}
+    sensor: {materialization: file, state: [edited, failing], every: 30s}
   files-verified:
     unit: files
     description: "files verified and not yet committed"
-    sensor: {projection: file, state: verified, every: 30s}
+    sensor: {materialization: file, state: verified, every: 30s}
   tests-failing:
     unit: tests
     description: "test commands whose latest run failed"
-    sensor: {projection: test, state: failed, every: 30s}
+    sensor: {materialization: test, state: failed, every: 30s}
   sessions-off-track:
     unit: sessions
     description: "sessions that stopped holding work open (gave up)"
-    sensor: {projection: process, state: gave-up, every: 30s}
+    sensor: {materialization: process, state: gave-up, every: 30s}
 
 flows:
   edits:
     to: files-unverified
     description: "Claude Code's valve: its edits (a disturbance to this loop: nothing here decides them)"
-    sensor: {projection: file, entering: edited}
+    sensor: {materialization: file, entering: edited}
   verifications:
     from: files-unverified
     to: files-verified
     description: "a test or check passing after a file's last edit (the session's own, or one the Stop hook sent it back for)"
-    sensor: {projection: file, entering: verified}
+    sensor: {materialization: file, entering: verified}
   commits:
     from: files-verified
     description: "files committed"
-    sensor: {projection: file, entering: committed}
+    sensor: {materialization: file, entering: committed}
   abandoned:
     from: files-unverified
     description: "files a session ended holding, never verified"
-    sensor: {projection: file, entering: abandoned}
+    sensor: {materialization: file, entering: abandoned}
 
   tests-failed:
     to: tests-failing
     description: "a test command's run failing (after it passed, or its first)"
-    sensor: {projection: test, entering: failed}
+    sensor: {materialization: test, entering: failed}
   tests-passed:
     from: tests-failing
     description: "a failing test command passing again, or left failing when its session ended"
-    sensor: {projection: test, leaving: failed}
+    sensor: {materialization: test, leaving: failed}
   going-off-track:
     to: sessions-off-track
     description: "a session stopping with work open"
-    sensor: {projection: process, entering: gave-up}
+    sensor: {materialization: process, entering: gave-up}
   back-on-track:
     from: sessions-off-track
     description: "a session going on again (the owner's next prompt, or the Stop hook sending it back)"
-    sensor: {projection: process, leaving: gave-up}
+    sensor: {materialization: process, leaving: gave-up}
 
 goals:
   nothing-left-unverified:
@@ -337,7 +337,7 @@ dashboards:
     panels:
       - name: Sessions
         note: "each session's phase now, what it holds open, how many calls, fix loops, re-engagements and refusals by the hooks, and how it ended"
-        query: {model: "all | projection process | items | show id, state, files_unverified, tests_failing, todos_open, calls, fixes, reengaged, refused, outcome | as table"}
+        query: {model: "all | materialization process | items | show id, state, files_unverified, tests_failing, todos_open, calls, fixes, reengaged, refused, outcome | as table"}
         on: {click: link}
         draw:
           columns:
@@ -355,7 +355,7 @@ dashboards:
         fit: true
       - name: What the hooks did
         note: "a stop sent back with what was open, and a call refused past a limit (the model's parameters)"
-        query: {model: "all | projection process | items | where reengaged or refused | show id, reengaged_why, refusal | as table"}
+        query: {model: "all | materialization process | items | where reengaged or refused | show id, reengaged_why, refusal | as table"}
         on: {click: link}
         draw:
           flex: reengaged_why
@@ -367,7 +367,7 @@ dashboards:
         fit: true
       - name: Files held
         note: "each file a session changed, and where it is: edited, failing (a check after its last edit failed), verified, committed, pushed, or abandoned"
-        query: {model: "all | projection file | items | where state != read | show id, state, edits, by, commit | as table"}
+        query: {model: "all | materialization file | items | where state != read | show id, state, edits, by, commit | as table"}
         on: {click: link}
         draw:
           flex: id
@@ -380,12 +380,12 @@ dashboards:
         size: full
         fit: true
       - name: Files by state
-        query: {model: "all | projection file | items | count by state | as bars"}
+        query: {model: "all | materialization file | items | count by state | as bars"}
         size: m
         fit: true
       - name: Tests
         note: "each test command a session ran: its latest run, how many runs, how many failed in a row"
-        query: {model: "all | projection test | items | show id, state, suite, runs, failed_in_a_row | as table"}
+        query: {model: "all | materialization test | items | show id, state, suite, runs, failed_in_a_row | as table"}
         on: {click: link}
         draw:
           columns:
@@ -398,7 +398,7 @@ dashboards:
         fit: true
       - name: Commits
         note: "commits the sessions made, and whether they were pushed"
-        query: {model: "all | projection commit | items | show id, state, subject, branch, files, session | as table"}
+        query: {model: "all | materialization commit | items | show id, state, subject, branch, files, session | as table"}
         on: {click: link}
         draw:
           flex: subject
@@ -413,7 +413,7 @@ dashboards:
         fit: true
       - name: What the moves started
         note: "ordinary blocks started by the objects' moves: the merge gate on a commit, the suite on a verified stop, a knowledge-base record on a fix"
-        query: {model: "all | projection gate, suite, kb | items | show id, state, first | sort -first | as table"}
+        query: {model: "all | materialization gate, suite, kb | items | show id, state, first | sort -first | as table"}
         on: {click: link}
         draw:
           columns:

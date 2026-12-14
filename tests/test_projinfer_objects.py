@@ -112,8 +112,8 @@ def test_each_source_read_on_its_own_clock_unless_a_value_is_an_objects_attribut
 
 
 def test_a_composite_kinds_objects_are_known_by_their_item_keys():
-    """heal.owned_by reads a projection's keys as its items say them (``repository/number``): a family of another kind
-    (builds, with ids of their own) is never added to a projection keyed by (repository, number)."""
+    """heal.owned_by reads a materialization's keys as its items say them (``repository/number``): a family of another kind
+    (builds, with ids of their own) is never added to a materialization keyed by (repository, number)."""
     rng = random.Random(3)
     evs, t, keys = [], 1.0e9, set()
     for r in range(6):

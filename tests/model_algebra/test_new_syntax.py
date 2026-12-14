@@ -1,5 +1,5 @@
 """The new constructs of docs/proposals/model-algebra.md (revision 4), table-driven on Story 1's fixture (held=True)
-and one small built model (two systems whose projections fold a known number of the same events, for overlap).
+and one small built model (two systems whose materializations fold a known number of the same events, for overlap).
 
 Each case is a query in the new words, asked as written, and what it must answer, said against a **reference** where
 there is one: a query in words today's language and the new one both keep (``where kind = …`` is an alias for good,
@@ -7,7 +7,7 @@ D13), so the expectation holds whichever engine answers. Where the doc gives a n
 
 Against today's engine every case of a construct that does not exist yet is xfail(strict): it turns into a plain
 pass as an engine grown in place lands it (then take ``new=True`` off that case's row, or the strict xfail fails).
-Cases of steps today's language already has (``projection P``, ``goal X``) are plain tests."""
+Cases of steps today's language already has (``materialization P``, ``goal X``) are plain tests."""
 
 from __future__ import annotations
 
@@ -164,7 +164,7 @@ def bare(*sections: str, absent: tuple[str, ...] = ()):
         assert set(sections) <= set(have), sorted(have)
         assert not set(absent) & set(have), sorted(set(absent) & set(have))
         order = ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
-        got = [order.index(s.get("section")) for s in g["sections"]]     # (items: once per projection, 12.2)
+        got = [order.index(s.get("section")) for s in g["sections"]]     # (items: once per materialization, 12.2)
         assert got == sorted(got), "the diagrams first, in 12.2's order"
         for name, most in BOUNDS.items():
             s = have.get(name)
@@ -190,9 +190,9 @@ def total_of(w, text: str) -> int:
 
 
 def objects(k: str) -> Callable:
-    """A projection's items, as its part's reading counts them (the item index's count, never its 500 rows)."""
+    """A materialization's items, as its part's reading counts them (the item index's count, never its 500 rows)."""
     def want(w):
-        names, rows = _rows(ask(w, f"all | projections | where name = {k} | show objects | as table"))
+        names, rows = _rows(ask(w, f"all | materializations | where name = {k} | show objects | as table"))
         return rows[0][names.index("objects")]
     return want
 
@@ -228,7 +228,7 @@ def series_sum(want: Callable):
 def kinds_counted():
     def check(w, got):
         names, rows = _rows(got)
-        kn, kr = _rows(ask(w, "all | projection task | kinds | as table"))
+        kn, kr = _rows(ask(w, "all | materialization task | kinds | as table"))
         want = {r[kn.index("kind")]: r[kn.index("events")] for r in kr if r[kn.index("events")]}
         assert {r[0]: r[1] for r in rows} == want
     return check
@@ -295,8 +295,8 @@ CASES: list[Case] = [
          section="7.3"),
     Case("qualities in sequence", "all | blocks ai failing | show name, failing | as table",
          same("all | where kind = block and rung = ai and failing | show name, failing | as table"), section="7.3"),
-    Case("quality: not", "all | projections not internal | as table",
-         same("all | where kind = projection and not internal | as table"), section="7.3"),
+    Case("quality: not", "all | materializations not internal | as table",
+         same("all | where kind = materialization and not internal | as table"), section="7.3"),
     Case("quality: in a system", "all | blocks in $system | as table",
          same("all | where kind = block and scope = $system | as table"), section="7.3"),
     Case("drop a quality", "all | drop internal | as table", same("all | drop where internal | as table"),
@@ -309,7 +309,7 @@ CASES: list[Case] = [
     Case("system S", "all | system tasks | as table", same("all | where in tasks | as table"), section="7.2, D5"),
     Case("system S, a box's inside", "all | system modelling | goals | as table",
          same("all | where in modelling and kind = goal | as table"), section="7.2"),
-    Case("projection P (today)", "all | projection task | as table", lambda w, g: _ok(g) and None
+    Case("materialization P (today)", "all | materialization task | as table", lambda w, g: _ok(g) and None
          if len(ids(g)) == 20 else pytest.fail(f"{len(ids(g))} parts, the doc's 20"), new=False, section="7.2"),
     Case("goal X (today)", f"all | goal {G} | as table", lambda w, g: None if len(ids(_ok(g))) == 9 else
          pytest.fail(f"{len(ids(g))} parts, the doc's 9"), new=False, section="4.3"),
@@ -320,8 +320,8 @@ CASES: list[Case] = [
     Case("the focus: a singular's one-row answer", f"all | goal {G} | show state, keeps | as document",
          same(f"all | where kind = goal and name = {G} | show state, keeps | as document"), new=False,
          section="7.2, 12.6"),
-    Case("the focus, for a table of its own row", "all | projection $projection | show name, title | as table",
-         same("all | where kind = projection and name = $projection | show name, title | as table"),
+    Case("the focus, for a table of its own row", "all | materialization $materialization | show name, title | as table",
+         same("all | where kind = materialization and name = $materialization | show name, title | as table"),
          section="7.5 (the 5 saved tables)"),
     # ---- 6.2, D2: loops through, feedback
     Case("feedback lists loops", "$system | feedback | as table", same("$system | loops | as table"), section="D2"),
@@ -349,13 +349,13 @@ CASES: list[Case] = [
     Case("all covers every event", "all | events | as log", total("=", record_window), section="4.5"),
     Case("item X narrows the restriction", "all | item $item | events | as log",
          total("=", "all | item $item | items | events | as log"), section="4.7"),
-    Case("readers takes several items", "all | projection task | items | where state = running | readers | as table",
+    Case("readers takes several items", "all | materialization task | items | where state = running | readers | as table",
          answers("table"), section="5.4 item 7"),
-    Case("as process draws every projection all covers", "all | as process",
-         lambda w, g: None if set(_ok(g).get("projections") and [p if isinstance(p, str) else p.get("name")
-                                                                  for p in g["projections"]]) >=
-         {r.split(".", 1)[1] for r in ids(_ok(ask(w, "all | projections not internal | as table")))}
-         else pytest.fail("a projection left out"), section="5.4 item 8"),
+    Case("as process draws every materialization all covers", "all | as process",
+         lambda w, g: None if set(_ok(g).get("materializations") and [p if isinstance(p, str) else p.get("name")
+                                                                  for p in g["materializations"]]) >=
+         {r.split(".", 1)[1] for r in ids(_ok(ask(w, "all | materializations not internal | as table")))}
+         else pytest.fail("a materialization left out"), section="5.4 item 8"),
     Case("all | as dynamics is opened", "all | as dynamics",
          lambda w, g: None if not any(n.get("kind") == "system" for n in _ok(g).get("nodes") or [])
          else pytest.fail("a system drawn as a box"), section="5.4 item 9"),
@@ -405,12 +405,12 @@ CASES: list[Case] = [
          lambda w, g: union(*[f"all | goal {x[5:]} | as table" for x in
                               sorted(ids(_ok(ask(w, "all | where kind = goal and state = stuck | as table"))))])(w, g),
          section="9.4"),
-    Case("goal in (readers)", "all | goal in (all | projection task | readers | goals) | as table",
+    Case("goal in (readers)", "all | goal in (all | materialization task | readers | goals) | as table",
          lambda w, g: union(*[f"all | goal {x[5:]} | as table" for x in sorted(ids(_ok(ask(
-             w, "all | projection task | readers | where kind = goal | as table"))))])(w, g), section="9.4"),
-    Case("the owner's sub-query", "all | goal in (all | projection task | items | where state = running | readers "
+             w, "all | materialization task | readers | where kind = goal | as table"))))])(w, g), section="9.4"),
+    Case("the owner's sub-query", "all | goal in (all | materialization task | items | where state = running | readers "
          "| goals) | as control", answers("control"), section="9.4"),
-    Case("item in (…)", "all | item in (all | projection task | items | where state = running | first 3) | events"
+    Case("item in (…)", "all | item in (all | materialization task | items | where state = running | first 3) | events"
          " | as log", answers("log"), section="9.4"),
     Case("goal X, Y", f"all | goal {G}, tasks-provisioning-held | as table",
          union(f"all | goal {G} | as table", "all | goal tasks-provisioning-held | as table"), section="9.4"),
@@ -435,7 +435,7 @@ CASES: list[Case] = [
          same("all | where kind = goal | as table"), section="11, D7"),
     Case("as of before as", "all | as of {a} | goal tasks-running-held | as control", answers("control"),
          section="11"),
-    Case("a time step after a conversion is refused", "all | projection task | items | during 1h | as table",
+    Case("a time step after a conversion is refused", "all | materialization task | items | during 1h | as table",
          refused("time"), section="11"),
     # ---- 10: coverage as an algebra
     Case("unexplained: the residual", "all | unexplained | events | as log", total("=", record_unexplained),
@@ -449,13 +449,13 @@ CASES: list[Case] = [
     Case("shared narrows", "(tasks; modelling) | shared | as table", within("(tasks; modelling) | as table"),
          section="10.3"),
     Case("shared events", "(tasks; modelling) | shared | events | as log", answers("log"), section="10.3"),
-    Case("overlap counts the events two projections fold", "(a; b) | overlap | as table",
+    Case("overlap counts the events two materializations fold", "(a; b) | overlap | as table",
          lambda w, g: _overlap_counts(w, g), world="twins", section="10.3, 10.5, phase 6"),
     # ---- 12: no as, the bare slice (D8)
     Case("a bare goal", f"all | goal {G}", bare("control", "dynamics", "parts", "runs", "events"), section="12.2"),
     Case("a bare all", "all", bare("dynamics", "control", "process", "parts", "items", "readings", "events", "runs"),
          section="12.2"),
-    Case("a bare slice with no projection has no process", "all | keep block.stopper",
+    Case("a bare slice with no materialization has no process", "all | keep block.stopper",
          bare("parts", "runs", absent=("process", "items")), section="12.2"),
     Case("the bare slice's parts are bounded", "all",
          lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 174 and len(s.get("rows")) == 50
@@ -480,9 +480,9 @@ CASES: list[Case] = [
     Case("a system's costs hold only what it covers", "a | costs | as table",
          lambda w, g: _cost_names(g, {"feed-x"}), world="twins", section="5.4 item 4"),
     # ---- 21: aggregates and the remaining gaps (approved 2026-12-04)
-    Case("A1 count is the total", "all | projection task | items | count | as table",
+    Case("A1 count is the total", "all | materialization task | items | count | as table",
          first_cell(objects("task")), section="21.2"),
-    Case("A2 counts by a column add up to the count", "all | projection task | items | count by state | as table",
+    Case("A2 counts by a column add up to the count", "all | materialization task | items | count by state | as table",
          column_sum("count", objects("task")), section="21.2"),
     Case("A2 counted over the rows read add up too", "all | blocks | runs | count by outcome | as table",
          column_sum("count", lambda w: total_of(w, "all | blocks | runs | as table")), section="21.2"),
@@ -491,7 +491,7 @@ CASES: list[Case] = [
          section="21.2"),
     Case("a sum by a group", "all | blocks | runs | count, sum cost by block | as table",
          both(answers("table"), columns_are("block", "count", "sum cost")), section="21.2"),
-    Case("events by kind: the count table", "all | projection task | events | count by kind | as table",
+    Case("events by kind: the count table", "all | materialization task | events | count by kind | as table",
          kinds_counted(), section="21.2"),
     Case("count by time drawn as series", "all | blocks | runs | count by time, outcome | as series",
          series_sum(lambda w: in_window(w, "all | blocks | runs | show started | as table", "started")),
@@ -514,22 +514,22 @@ CASES: list[Case] = [
          same("all | stocks | as table"), section="21.4"),
     Case("moved: an item's every move", "all | item $item | items | moved | as table",
          same_count("all | item $item | items | stays | as table"), section="21.5"),
-    Case("moved, a where asked of the index", "all | projection task | moved | where from = none | count | as table",
-         first_cell(lambda w: total_of(w, "all | projection task | moved | where from = none | as table")),
+    Case("moved, a where asked of the index", "all | materialization task | moved | where from = none | count | as table",
+         first_cell(lambda w: total_of(w, "all | materialization task | moved | where from = none | as table")),
          section="21.5"),
-    Case("moved summed by time, pushed down", "all | projection task | moved | sum arrived | as table",
-         first_cell(lambda w: total_of(w, "all | projection task | moved | where from = none | as table")),
+    Case("moved summed by time, pushed down", "all | materialization task | moved | sum arrived | as table",
+         first_cell(lambda w: total_of(w, "all | materialization task | moved | where from = none | as table")),
          section="21.5"),
-    Case("a key inside a field as a column", "all | projection ergostat.model-change | items | show review.verdict | as table",
+    Case("a key inside a field as a column", "all | materialization ergostat.model-change | items | show review.verdict | as table",
          columns_are("id", "review.verdict"), section="21.7"),
-    Case("the id pattern of a projection keyed by its fields",
-         "all | projections | where name = task | show id pattern | as table", cell("id pattern", "task/*"),
+    Case("the id pattern of a materialization keyed by its fields",
+         "all | materializations | where name = task | show id pattern | as table", cell("id pattern", "task/*"),
          section="21.8"),
     Case("a union of rows of one kind", "(all | inbox; all | inbox | where state = waiting) | as table",
          total_sum("all | inbox | as table", "all | inbox | where state = waiting | as table"), section="21.10"),
-    Case("a union's via only when named", "(all | blocks ai; all | projections) | show name | as table",
+    Case("a union's via only when named", "(all | blocks ai; all | materializations) | show name | as table",
          columns_are("id", "name"), section="21.10"),
-    Case("a union's via when named", "(all | blocks ai; all | projections) | show name, via | as table",
+    Case("a union's via when named", "(all | blocks ai; all | materializations) | show name, via | as table",
          columns_are("id", "name", "via"), section="21.10"),
     Case("a union of different rows is refused", "(all | inbox; all | blocks | runs) | as table",
          refused("one kind"), section="21.10"),
@@ -569,13 +569,13 @@ def _cost_names(got, want: set) -> None:
     rows = _ok(got).get("rows") or []
     assert {r[0] for r in rows} == want, rows
 
-# the twins model: two systems, each with a projection; b's also takes a's events, so they share exactly N of them
+# the twins model: two systems, each with a materialization; b's also takes a's events, so they share exactly N of them
 TWINS = """\
 name: twins
 systems:
   a: {description: the first}
   b: {description: the second}
-projections:
+materializations:
   pa:
     query: key.startswith('x/')
     fields: {state: {values: [new, done]}}
@@ -587,8 +587,8 @@ projections:
       moved-x: {when: "type == 'x.moved'", '...': data}
       moved-y: {when: "type == 'y.moved'", '...': data}
 stocks:
-  xs: {system: a, unit: things, sensor: {projection: pa, state: new}}
-  ys: {system: b, unit: things, sensor: {projection: pb, state: new}}
+  xs: {system: a, unit: things, sensor: {materialization: pa, state: new}}
+  ys: {system: b, unit: things, sensor: {materialization: pb, state: new}}
 flows:
   x-in: {system: a, to: xs}
   y-in: {system: b, to: ys}

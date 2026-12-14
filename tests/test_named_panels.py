@@ -38,10 +38,10 @@ def _ops(spec):
     ("all | keep stock.queue | as series", "time-chart"),
     ("all | as table", "table"),
     ("$system | as control", "diagram"),
-    ("all | projection ticket | items | as stat", "stat"),
-    ("all | projection ticket | items | as spans", "spans"),
-    ("all | projection ticket | items | events | as transcript", "transcript"),
-    ("all | projection ticket | moves | as graph", "graph"),
+    ("all | materialization ticket | items | as stat", "stat"),
+    ("all | materialization ticket | items | as spans", "spans"),
+    ("all | materialization ticket | items | events | as transcript", "transcript"),
+    ("all | materialization ticket | moves | as graph", "graph"),
     ("all | as (control; dynamics)", None),
     ("all | goals", None),
     ("all | where", None),
@@ -58,7 +58,7 @@ def test_a_named_panel_with_no_kind_is_drawn_by_its_as(tmp_path):
 
 
 def test_kind_is_written_where_the_as_cannot_say_it(tmp_path):
-    spec, errors = _read(tmp_path, '{name: Stays, kind: bars, query: {preset: projection-stays, projection: ticket}}')
+    spec, errors = _read(tmp_path, '{name: Stays, kind: bars, query: {preset: materialization-stays, materialization: ticket}}')
     assert not errors, errors
     assert _ops(spec).panel == "bars"
 
@@ -92,7 +92,7 @@ dashboards:
       - panel: spans
         title: What ran
         query:
-          model: all | projection ticket | items | as table
+          model: all | materialization ticket | items | as table
         size: m
       - title: Its runs
         panel: table
@@ -115,7 +115,7 @@ def test_a_block_panel_takes_the_new_form_and_its_as_names_its_kind(tmp_path):
     got = mg.plan_panels([tmp_path / "d.yaml"], write=True)
     assert got[0].written, got[0].why_not
     panels = yaml.safe_load((tmp_path / "d.yaml").read_text())["dashboards"]["x"]["panels"]
-    assert panels[0] == {"name": "What ran", "query": {"model": "all | projection ticket | items | as spans"},
+    assert panels[0] == {"name": "What ran", "query": {"model": "all | materialization ticket | items | as spans"},
                          "size": "m"}
     assert panels[1] == {"name": "Its runs", "kind": "table", "query": {"sql": "select 1 as n"}}
     assert panels[2] == {"panel": "document", "draw": {"text": "words"}}         # (no title: named by hand)

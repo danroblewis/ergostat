@@ -1,6 +1,6 @@
 # Story 1 at 15 minutes: the four AWS simulators' project (tests/fixtures/story1/build.py seeds its record).
 # Served by scripts/story1_serve.py with no blocks run and no AI called.
-# The four AWS simulators as daemon program blocks, for a model whose modelling drafts projections from their
+# The four AWS simulators as daemon program blocks, for a model whose modelling drafts materializations from their
 # events. Copy the *.py files beside your ergostat.yaml and add these sections (the name and uses: are an example).
 # Each daemon is a collector: ergostat starts it once and records every event line it prints. The first tick
 # prints the --backfill (6 h of history) at once, then about every 10 s what EventBridge has delivered since.
@@ -33,7 +33,7 @@ blocks:                      # a program block naming a daemon, with no schedule
   ecs-feed: {type: program, daemon: ecs-feed, description: "ECS task events (simulated)"}
   rds-feed: {type: program, daemon: rds-feed, description: "RDS DB instance events (simulated)"}
 
-projections:
+materializations:
   task:
     query: source == 'ecs-feed'
     key: taskArn
@@ -101,9 +101,9 @@ projections:
       lost: {when: "type == 'session.lost'", '...': data, state: set('lost')}
       said: {when: "type.startswith('claude.')", '...': data}
     relations:
-      task: {projection: task, inverse: sessions}
+      task: {materialization: task, inverse: sessions}
 
-# ---- the chain of projection task, as the fixer (modelling's rule tier) drafts it: ergostat/numbers/chaindraft.py's
+# ---- the chain of materialization task, as the fixer (modelling's rule tier) drafts it: ergostat/numbers/chaindraft.py's
 # draft(p, spec, "task") run on this fixture's built record, written here as checked-in configuration (its stocks,
 # flows and estimated parameters as drafted; only the system placed within chirp).
 systems:
@@ -111,7 +111,7 @@ systems:
     description: the four AWS simulators' project
   tasks:
     within: chirp
-    description: "the tasks of projection task, as stocks and flows: the states where they wait and the moves between them"
+    description: "the tasks of materialization task, as stocks and flows: the states where they wait and the moves between them"
 
 # ---- two goals on the chain, of the kinds chaindraft.goals suggests (accepted by the owner, the setpoints theirs)
 auxiliaries:
@@ -120,7 +120,7 @@ auxiliaries:
     system: tasks
     description: how long the oldest task in running has been there
     driven-by: +stock.tasks-running
-    sensor: {projection: task, state: running, measure: oldest}
+    sensor: {materialization: task, state: running, measure: oldest}
 
 goals:
   tasks-provisioning-held:
@@ -141,42 +141,42 @@ stocks:
     unit: tasks
     system: tasks
     description: "tasks in provisioning, counted from the record"
-    sensor: {projection: task, state: provisioning}
+    sensor: {materialization: task, state: provisioning}
   tasks-pending:
     unit: tasks
     system: tasks
     description: "tasks in pending, counted from the record"
-    sensor: {projection: task, state: pending}
+    sensor: {materialization: task, state: pending}
   tasks-activating:
     unit: tasks
     system: tasks
     description: "tasks in activating, counted from the record"
-    sensor: {projection: task, state: activating}
+    sensor: {materialization: task, state: activating}
   tasks-running:
     unit: tasks
     system: tasks
     description: "tasks in running, counted from the record"
-    sensor: {projection: task, state: running}
+    sensor: {materialization: task, state: running}
   tasks-deactivating:
     unit: tasks
     system: tasks
     description: "tasks in deactivating, counted from the record"
-    sensor: {projection: task, state: deactivating}
+    sensor: {materialization: task, state: deactivating}
   tasks-stopping:
     unit: tasks
     system: tasks
     description: "tasks in stopping, counted from the record"
-    sensor: {projection: task, state: stopping}
+    sensor: {materialization: task, state: stopping}
   tasks-deprovisioning:
     unit: tasks
     system: tasks
     description: "tasks in deprovisioning, counted from the record"
-    sensor: {projection: task, state: deprovisioning}
+    sensor: {materialization: task, state: deprovisioning}
   tasks-stopped:
     unit: tasks
     system: tasks
     description: "tasks in stopped, counted from the record"
-    sensor: {projection: task, state: stopped}
+    sensor: {materialization: task, state: stopped}
 
 flows:
   # the fixer's chain of task (chaindraft.draft): every move the record shows, the rarer one too (about 5% of tasks
@@ -185,7 +185,7 @@ flows:
     to: tasks-provisioning
     system: tasks
     description: "tasks arriving in provisioning, from outside the boundary"
-    sensor: {projection: task, entering: provisioning, from: outside}
+    sensor: {materialization: task, entering: provisioning, from: outside}
   tasks-provisioning-to-pending:
     from: tasks-provisioning
     to: tasks-pending
@@ -193,7 +193,7 @@ flows:
     description: tasks moving from provisioning to pending
     driven-by: +stock.tasks-provisioning
     equation: stock.tasks-provisioning / tasks-provisioning-time
-    sensor: {projection: task, entering: pending, from: provisioning}
+    sensor: {materialization: task, entering: pending, from: provisioning}
   tasks-pending-to-activating:
     from: tasks-pending
     to: tasks-activating
@@ -201,7 +201,7 @@ flows:
     description: tasks moving from pending to activating
     driven-by: +stock.tasks-pending
     equation: tasks-pending-to-activating-share * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: activating, from: pending}
+    sensor: {materialization: task, entering: activating, from: pending}
   tasks-pending-to-deprovisioning:
     from: tasks-pending
     to: tasks-deprovisioning
@@ -209,7 +209,7 @@ flows:
     description: tasks moving from pending to deprovisioning
     driven-by: +stock.tasks-pending
     equation: (1 - tasks-pending-to-activating-share) * stock.tasks-pending / tasks-pending-time
-    sensor: {projection: task, entering: deprovisioning, from: pending}
+    sensor: {materialization: task, entering: deprovisioning, from: pending}
   tasks-activating-to-running:
     from: tasks-activating
     to: tasks-running
@@ -217,7 +217,7 @@ flows:
     description: tasks moving from activating to running
     driven-by: +stock.tasks-activating
     equation: stock.tasks-activating / tasks-activating-time
-    sensor: {projection: task, entering: running, from: activating}
+    sensor: {materialization: task, entering: running, from: activating}
   tasks-running-to-deactivating:
     from: tasks-running
     to: tasks-deactivating
@@ -225,7 +225,7 @@ flows:
     description: tasks moving from running to deactivating
     driven-by: +stock.tasks-running
     equation: stock.tasks-running / tasks-running-time
-    sensor: {projection: task, entering: deactivating, from: running}
+    sensor: {materialization: task, entering: deactivating, from: running}
   tasks-deactivating-to-stopping:
     from: tasks-deactivating
     to: tasks-stopping
@@ -233,7 +233,7 @@ flows:
     description: tasks moving from deactivating to stopping
     driven-by: +stock.tasks-deactivating
     equation: stock.tasks-deactivating / tasks-deactivating-time
-    sensor: {projection: task, entering: stopping, from: deactivating}
+    sensor: {materialization: task, entering: stopping, from: deactivating}
   tasks-stopping-to-deprovisioning:
     from: tasks-stopping
     to: tasks-deprovisioning
@@ -241,7 +241,7 @@ flows:
     description: tasks moving from stopping to deprovisioning
     driven-by: +stock.tasks-stopping
     equation: stock.tasks-stopping / tasks-stopping-time
-    sensor: {projection: task, entering: deprovisioning, from: stopping}
+    sensor: {materialization: task, entering: deprovisioning, from: stopping}
   tasks-deprovisioning-to-stopped:
     from: tasks-deprovisioning
     to: tasks-stopped
@@ -249,10 +249,10 @@ flows:
     description: tasks moving from deprovisioning to stopped
     driven-by: +stock.tasks-deprovisioning
     equation: stock.tasks-deprovisioning / tasks-deprovisioning-time
-    sensor: {projection: task, entering: stopped, from: deprovisioning}
+    sensor: {materialization: task, entering: stopped, from: deprovisioning}
 
 parameters:
-  # as the fixer estimates them from the record's stays, by the events' own time (the projection's time:): at
+  # as the fixer estimates them from the record's stays, by the events' own time (the materialization's time:): at
   # --speed 60 a task passes each state but running in about a second, and runs for minutes
   tasks-provisioning-time:
     value: 1.008s

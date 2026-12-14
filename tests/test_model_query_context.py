@@ -23,7 +23,7 @@ FAKE = Path(__file__).with_name("resident_fake_claude.py")
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -39,14 +39,14 @@ projections:
         state: set('done')
 stocks:
   open-tickets:
-    sensor: {projection: ticket, state: open, every: 1m}
+    sensor: {materialization: ticket, state: open, every: 1m}
 flows:
   arrivals:
     to: open-tickets
-    sensor: {projection: ticket, entering: open, over: 10m}
+    sensor: {materialization: ticket, entering: open, over: 10m}
   answered:
     from: open-tickets
-    sensor: {projection: ticket, entering: done, over: 10m}
+    sensor: {materialization: ticket, entering: done, over: 10m}
 goals:
   few-open:
     stock: open-tickets
@@ -93,7 +93,7 @@ def test_the_first_context_has_the_guide_and_the_blocks_place(tmp_path):
     assert "mcp__actions__query" in text
     assert "all | block desk | as graph" in text and "all | goal few-open | as graph" in text   # its own parts
     assert "all | around stock.open-tickets within 1 | as table" in text
-    assert "all | projection ticket | states" not in text            # it takes no projection's items
+    assert "all | materialization ticket | states" not in text            # it takes no materialization's items
     assert "## Your place in the system" in text
     assert "goal.few-open holds stock.open-tickets at <= 2 (at most two tickets open)" in text
     assert "stock.open-tickets is fed by arrivals and drained by answered" in text

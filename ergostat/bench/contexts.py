@@ -1,6 +1,6 @@
 """Built-in starting contexts for the parity benchmark (``parity.py``): plain text a fresh session starts from.
 
-Each is a function returning text; any other projection (``ergostat context decisions``, a file written by hand)
+Each is a function returning text; any other materialization (``ergostat context decisions``, a file written by hand)
 is a file, and the benchmark takes files. The built-ins:
 
 - ``none``: nothing;

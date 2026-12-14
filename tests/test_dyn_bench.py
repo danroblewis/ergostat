@@ -1,4 +1,4 @@
-"""The dynamics bench (research/projection-inference/bench: dyngen.py, dynscore.py): every case's truth conserves, the
+"""The dynamics bench (research/materialization-inference/bench: dyngen.py, dynscore.py): every case's truth conserves, the
 answer key scores perfect, a decoy is correlated but never a stock, persistence scores no skill, matching ignores
 names, and compare.py's table shows the dynamics columns only when a run has them. The traps are what they say: the
 wrong root (requests most of the record, customers the system), a dormant backlog (kept at no cost, and reported), a
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import bench  # noqa: E402

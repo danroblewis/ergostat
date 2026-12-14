@@ -20,7 +20,7 @@ from ergostat.web.server import Live
 NOW = time.time()
 MODEL = """
 name: w
-projections:
+materializations:
   task:
     query: key.startswith('task/')
     fields:
@@ -49,7 +49,7 @@ projections:
       ran: {when: "type == 'session.ran'", '...': data, state: set('ran')}
       said: {when: "type.startswith('claude.')", '...': data}
     relations:
-      task: {projection: task, inverse: sessions}
+      task: {materialization: task, inverse: sessions}
 blocks:
   tester: {type: program, run: "true", every: 1h}
 """
@@ -173,7 +173,7 @@ def test_a_session_s_turn_counted_once_not_as_the_run_and_again_as_the_session(t
 
 
 def test_a_model_with_no_relations_reads_an_item_s_work_log_as_its_own_history(tmp_path):
-    (tmp_path / "ergostat.yaml").write_text("name: w\nprojections:\n  task:\n    query: key.startswith('task/')\n")
+    (tmp_path / "ergostat.yaml").write_text("name: w\nmaterializations:\n  task:\n    query: key.startswith('task/')\n")
     p = Project(mdl.load(tmp_path))
     p.events.add("task.created", item="task/1", source="intake", at=NOW - 60, data={"title": "one"})
     got = answer(Live(p), p, "all | item $item | items | with runs | with sessions | events | as log", {"item": "task/1"},

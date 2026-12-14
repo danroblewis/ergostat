@@ -25,7 +25,7 @@ MAIN = """
 name: soak
 include:
   - parts/*.yaml
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -47,7 +47,7 @@ stocks:
   doing:
     unit: jobs
     sensor:
-      projection: job
+      materialization: job
       state: doing
       every: 0.5s
 goals:

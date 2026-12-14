@@ -1,6 +1,6 @@
-"""The ``associations`` step (story 9): the projections a select step leaves as entities, an association a row, with
+"""The ``associations`` step (story 9): the materializations a select step leaves as entities, an association a row, with
 its role, cardinality, the multiplicity at each end, its source, declared or inferred, and its links; ``as table`` and
-``as graph`` (S5: a node a projection, an edge an association), read from the model and the item index's kept counts,
+``as graph`` (S5: a node a materialization, an edge an association), read from the model and the item index's kept counts,
 never the record."""
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from ergostat.web.server import Live
 from tests import iris_model as iris
 
 NOW = time.time()
-TABLE = "all | where kind = projection | drop where internal | associations | as table"
-GRAPH = "all | where kind = projection | drop where internal | associations | as graph"
+TABLE = "all | where kind = materialization | drop where internal | associations | as table"
+GRAPH = "all | where kind = materialization | drop where internal | associations | as graph"
 
 
 def ask(p, text, values=None):
@@ -53,32 +53,32 @@ def test_a_row_an_association_with_its_ends_counted(lab):
         "part of", "N:1", "field run.experiment", "0..*", "1")
 
 
-def test_one_projection_keeps_its_associations_either_way_the_far_end_a_stub(lab):
-    got = rows(ask(lab, "all | projection flower | associations | as table"))
+def test_one_materialization_keeps_its_associations_either_way_the_far_end_a_stub(lab):
+    got = rows(ask(lab, "all | materialization flower | associations | as table"))
     assert [(r["from"], r["to"]) for r in got] == [("run", "flower")]
-    got = rows(ask(lab, "all | projection experiment | associations | as table"))
+    got = rows(ask(lab, "all | materialization experiment | associations | as table"))
     assert [r["relation"] for r in got] == ["experiment"]
 
 
-def test_as_graph_a_node_a_projection_an_edge_an_association(lab):
+def test_as_graph_a_node_a_materialization_an_edge_an_association(lab):
     g = ask(lab, GRAPH)
     assert not g.get("error"), g
-    assert sorted(g["nodes"]["id"]) == ["projection.experiment", "projection.flower", "projection.run"]
+    assert sorted(g["nodes"]["id"]) == ["materialization.experiment", "materialization.flower", "materialization.run"]
     fields = {f["name"]: f["values"] for f in g["nodes"]["fields"]}
     at = {i: n for n, i in enumerate(g["nodes"]["id"])}
-    assert fields["says"][at["projection.flower"]] == "6 items, no states"
-    assert fields["says"][at["projection.run"]] == "3 items, 1 open"
-    assert fields["key"][at["projection.run"]] == "run"
+    assert fields["says"][at["materialization.flower"]] == "6 items, no states"
+    assert fields["says"][at["materialization.run"]] == "3 items, 1 open"
+    assert fields["key"][at["materialization.run"]] == "run"
     e = {f["name"]: f["values"] for f in g["edges"]["fields"]}
     i = e["relation"].index("flowers")
     assert (e["role"][i], e["cardinality"][i], e["from end"][i], e["to end"][i]) == ("evaluates", "N:M", "0..*", "1..*")
-    assert g["edges"]["source"][i] == "projection.run" and g["edges"]["target"][i] == "projection.flower"
+    assert g["edges"]["source"][i] == "materialization.run" and g["edges"]["target"][i] == "materialization.flower"
     assert any("3 kinds of thing, 2 associations" in x for x in g.get("said", []))
 
 
 def test_an_inferred_association_and_a_written_cardinality_before_any_link(tmp_path):
-    text = iris.MODEL.replace("{projection: experiment, inverse: runs, role: part of}",
-                              "{projection: experiment, inverse: runs, role: part of, cardinality: N:1, inferred: true}")
+    text = iris.MODEL.replace("{materialization: experiment, inverse: runs, role: part of}",
+                              "{materialization: experiment, inverse: runs, role: part of, cardinality: N:1, inferred: true}")
     iris.write(tmp_path, text)
     p = Project(mdl.load(tmp_path))
     got = {r["relation"]: r for r in rows(ask(p, TABLE))}
@@ -109,8 +109,8 @@ def test_subsystems_one_level_in_grouped_deeper_folded():
     assert _scope("all", "chat/incidents/pager") == ("chat", "chat/incidents")
 
 
-def test_a_line_s_click_lists_the_from_projection_with_each_item_s_links_counted(lab):
-    q = "all | projection run | items | show id, state, $with | sort id | as table"
+def test_a_line_s_click_lists_the_from_materialization_with_each_item_s_links_counted(lab):
+    q = "all | materialization run | items | show id, state, $with | sort id | as table"
     got = rows(ask(lab, q, {"with": "flowers"}))
     assert [(r["id"], r["flowers"]) for r in got] == [("r-00", 4), ("r-01", 4), ("r-02", 3)]
     assert list(rows(ask(lab, q, {"with": ""}))[0]) == ["id", "state"]      # (none chosen: no column)

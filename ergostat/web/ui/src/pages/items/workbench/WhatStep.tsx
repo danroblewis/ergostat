@@ -23,7 +23,7 @@ export function KeyFields({ draft, editable, onChange }: { draft: Draft; editabl
   }, [picking]);
   return (
     <div className="wb-keyfields" ref={box} onKeyDown={(e) => { if (e.key === "Escape") setPicking(false); }}>
-      <ul className="wb-keypills" aria-label="The projection's key">
+      <ul className="wb-keypills" aria-label="The materialization's key">
         {key.length === 0 && <li className="muted small">None: each event is its own item&apos;s (its <code>key</code>).</li>}
         {key.map((f) => (
           <li key={f} className="set-chip wb-keypill">

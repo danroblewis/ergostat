@@ -1,7 +1,7 @@
-import { itemPath, projectionsOfId, segs } from "./routes";
+import { itemPath, materializationsOfId, segs } from "./routes";
 import { href, resolve, type RouteTable } from "./systemRoutes";
 
-/* The page's addresses, built in one place: every link to an item, a projection, an agent, a goal, a dashboard or the
+/* The page's addresses, built in one place: every link to an item, a materialization, an agent, a goal, a dashboard or the
    diagram, each at its canonical address (lib/systemRoutes.ts href, over GET /api/route-table: the top-most scope that
    contains it, read from where it is defined). Until the table is here, a link is the old address, which the page
    leads to the same place (Resolve.tsx). */
@@ -17,17 +17,17 @@ export const routeTable = () => table;
 const enc = encodeURIComponent;
 const withQ = (to: string, q = "") => (q ? `${to}${to.includes("?") ? "&" : "?"}${q}` : to);
 
-/** An item's page: its projection's address (/PROJECTION/REST in the scope that holds it), else /item/ID (one on a
- *  remote, one no projection of this model's matches, or one several match and none is named: listed there). */
-export function itemHref(id: string, remote?: string, projection?: string | null): string {
+/** An item's page: its materialization's address (/MATERIALIZATION/REST in the scope that holds it), else /item/ID (one on a
+ *  remote, one no materialization of this model's matches, or one several match and none is named: listed there). */
+export function itemHref(id: string, remote?: string, materialization?: string | null): string {
   if (remote) return `/item/${segs(id)}?remote=${enc(remote)}`;
-  if (!table) return itemPath(id, projection) || `/item/${segs(id)}`;
-  const ks = projection ? [projection] : projectionsOfId(id).map((k) => k.name);
-  return (ks.length === 1 && href(table, { kind: "item", id, projection: ks[0] })) || `/item/${segs(id)}`;
+  if (!table) return itemPath(id, materialization) || `/item/${segs(id)}`;
+  const ks = materialization ? [materialization] : materializationsOfId(id).map((k) => k.name);
+  return (ks.length === 1 && href(table, { kind: "item", id, materialization: ks[0] })) || `/item/${segs(id)}`;
 }
-/** A projection's list: /PROJECTION in the scope that holds it (given `scope`, the top-most on that scope's chain). */
-export const projectionHref = (name: string, q = "", scope?: string | null) =>
-  withQ((table && href(table, { kind: "projection", name }, scope)) || `/${enc(name)}`, q);
+/** A materialization's list: /MATERIALIZATION in the scope that holds it (given `scope`, the top-most on that scope's chain). */
+export const materializationHref = (name: string, q = "", scope?: string | null) =>
+  withQ((table && href(table, { kind: "materialization", name }, scope)) || `/${enc(name)}`, q);
 export const agentHref = (name: string, scope?: string | null) =>
   (table && href(table, { kind: "agent", name }, scope)) || `/agents/${enc(name)}`;
 export const goalHref = (name: string, scope?: string | null) =>
@@ -41,10 +41,10 @@ export const scopeHref = (system: string | null | undefined, name = "overview", 
 /** A system's events: its Query page on the events source, drawn as a log, narrowed (`q`: match=, item=, about=...). */
 export const eventsHref = (q = "", system = "") => scopeHref(system, "query", `source=events${q ? `&${q.replace(/^[?&]/, "")}` : ""}`);
 
-type DiagramAt = { view?: "dynamics" | "blocks" | "process"; system?: string; item?: string; projection?: string; around?: string; projections?: string };
+type DiagramAt = { view?: "dynamics" | "blocks" | "process"; system?: string; item?: string; materialization?: string; around?: string; materializations?: string };
 
 /** The diagram, drawn the way asked: a system's Diagrams (its own address), in a view, or only what an item or a
- *  projection passed through (the Process view: only these projections, `projections`). */
+ *  materialization passed through (the Process view: only these materializations, `materializations`). */
 export function diagramHref(at: DiagramAt = {}) {
   const q = new URLSearchParams();
   const known = !at.system || (table && at.system in table.scopes);
@@ -62,8 +62,8 @@ export function diagramOf(address: string): Required<DiagramAt> {
   const system = q.get("system") || (at && at.kind === "dashboard" ? at.scope : "") || "";
   return {
     view: v === "blocks" || v === "process" ? v : "dynamics",
-    system, item: q.get("item") || "", projection: q.get("projection") || "", around: q.get("around") || "",
-    projections: q.get("projections") || "",
+    system, item: q.get("item") || "", materialization: q.get("materialization") || "", around: q.get("around") || "",
+    materializations: q.get("materializations") || "",
   };
 }
 

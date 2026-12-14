@@ -1,7 +1,7 @@
 """What a model query asks of the other three sources (docs/bible/proposals/model-query.md section 2, 5.6): the PromQL,
 SQL and event queries it writes, each kept in ``compiled`` (shown read-only, never edited), asked within the request's
-budget. SQL binds every word it uses as a parameter and reads the stable views by ``projection = :projection`` (a
-projection's own view is never named: ``ergostat.*`` projections have none); events are asked through the record's own
+budget. SQL binds every word it uses as a parameter and reads the stable views by ``materialization = :materialization`` (a
+materialization's own view is never named: ``ergostat.*`` materializations have none); events are asked through the record's own
 index (eventquery.py), never a scan; PromQL is asked of VictoriaMetrics as every panel's is. Nothing here reads the
 record whole, so what a query costs does not grow with the record."""
 
@@ -52,7 +52,7 @@ class Asker:
         if self._map is None:
             from ..web.server import drawn
             self._map = drawn(self.live, self.p, self.snap, self.until if self.past else None, "process",
-                              system=self.start, process={"projections": None, "by": None, "paths": None})
+                              system=self.start, process={"materializations": None, "by": None, "paths": None})
         return self._map
 
     def seconds(self) -> float:
@@ -163,7 +163,7 @@ class Asker:
 
 
     def history(self, item: str, terms: list[str], n: int, offset: int) -> dict | None:
-        """One item's history a page at a time (spec/items.history): the events its projection folds into it, from its
+        """One item's history a page at a time (spec/items.history): the events its materialization folds into it, from its
         start to the window's end, those the events-language ``terms`` hold for, newest first past ``offset``, each
         with what it made of it; never the record's other events. None when it cannot be asked (a term the events
         language holds only against the index: unexplained())."""
@@ -216,7 +216,7 @@ class Asker:
             self.note(f"{what}: {item}'s fold could not be read ({type(e).__name__}: {e})")
             return None
 
-    def buckets(self, item: str, projection: str | None, n: int) -> dict | None:
+    def buckets(self, item: str, materialization: str | None, n: int) -> dict | None:
         """One item's own events (not its transcript's lines) per round time bucket over its whole life, by kind
         (spec/itemstats.item_events: that item's fold's events, never the record's); None when it cannot be read."""
         self._kept("events", f"key == {text(item)}")
@@ -224,7 +224,7 @@ class Asker:
             return None
         from ..spec.itemstats import item_events
         try:
-            return item_events(self.p.events, self.spec, item, projection, until=self.until if self.past else None, n=n)
+            return item_events(self.p.events, self.spec, item, materialization, until=self.until if self.past else None, n=n)
         except Exception as e:
             self.note(f"buckets: {item}'s events could not be read ({type(e).__name__}: {e})")
             return None

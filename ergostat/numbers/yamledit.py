@@ -208,7 +208,7 @@ def placed(edit: Edit) -> Edit:
 
 def _at_a_boundary(h: Hunk, ls: list[str]) -> Hunk:
     """A new top-level section put in where the file now has a section's body (lines were written above it since:
-    a projection healed, an entry added) moved to the file's end, never into the middle of another section. An
+    a materialization healed, an entry added) moved to the file's end, never into the middle of another section. An
     insertion with no section of its own, or one replacing lines (each checked as it is applied), is left as it is."""
     first = next((x for x in h.new if x.strip()), "")
     i = h.line - 1

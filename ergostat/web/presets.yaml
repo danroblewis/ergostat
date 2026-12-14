@@ -2,29 +2,29 @@
 # a component (panel:), the query it is drawn from, in SQL or PromQL text over the views (datasources/_itemviews.py),
 # and the component's options (draw:). A model query (model:) wherever one says it; SQL where it cannot, and why: says why. A panel names one as its query (query: {preset: NAME}: the page's words it takes read from the page)
 # and may override any option; the editor copies one into a panel, never linked (D5). params: the page's words it is
-# asked with (query/parse.py PARAMS), bound as SQL parameters (:projection), never written into the text. A query of
+# asked with (query/parse.py PARAMS), bound as SQL parameters (:materialization), never written into the text. A query of
 # several parts gives each an id (a table's rows and its caption's head).
 #
 # Each preset is checked against the answer of the endpoint it replaced (tests/test_panel_presets.py), and is bounded
-# by what the projection holds now (its newest objects), never by the record.
+# by what the materialization holds now (its newest objects), never by the record.
 
-projection-schema:
-  about: What a projection's objects are, field by field, its key first; each field's declared type and values, how
+materialization-schema:
+  about: What a materialization's objects are, field by field, its key first; each field's declared type and values, how
     many distinct values it takes, its share of nulls and how they spread (over its newest 2,000 objects).
   why: its rows (each field's spread over its newest 2,000 objects, its arity, its share of nulls) in SQL; the model query's as schema reads every object's fields; its head (key, id, objects) is a model query
   panel: table
-  params: [projection]
+  params: [materialization]
   title: Its schema
   query:
     - id: rows
       sql: |
-        with recent as (select id, state from item_list where projection = :projection order by last desc limit 2000),
+        with recent as (select id, state from item_list where materialization = :materialization order by last desc limit 2000),
         objs as (select count(*) as n from recent),
         f as (select x.field, x.value, typeof(x.value) as t from recent r join item_fields x on x.id = r.id
-              where x.projection = :projection
+              where x.materialization = :materialization
               union all select 'state', r.state, typeof(r.state) from recent r
-              where exists (select 1 from model_states s where s.projection = :projection)),
-        names as (select field from model_fields where projection = :projection union select field from f),
+              where exists (select 1 from model_states s where s.materialization = :materialization)),
+        names as (select field from model_fields where materialization = :materialization union select field from f),
         st as (select n.field, count(f.value) as filled, count(distinct f.value) as arity,
                       sum(f.t in ('integer', 'real')) as numeric,
                       min(case when f.t in ('integer', 'real') then f.value end) as lo,
@@ -48,10 +48,10 @@ projection-schema:
                round(1.0 * st.filled / nullif(objs.n, 0), 3) as filled,
                round(1.0 - 1.0 * st.filled / nullif(objs.n, 0), 3) as nulls
         from st join hist h using (field) cross join objs
-        left join model_fields m on m.projection = :projection and m.field = st.field
+        left join model_fields m on m.materialization = :materialization and m.field = st.field
         order by coalesce(m.is_key, 0) desc, st.field = 'state' desc, m.field is null, st.field
     - id: head
-      model: all | projections | where name = $projection | show key fields, id pattern, description, objects | as table
+      model: all | materializations | where name = $materialization | show key fields, id pattern, description, objects | as table
   draw:
     caption: "{objects} objects, id {id pattern}"
     key: key fields
@@ -66,23 +66,23 @@ projection-schema:
     emphasis: is_key
     empty: Nothing is folded into its objects yet.
 
-projection-stays:
-  about: How long a projection's items stay in each state they left, the median solid and the 90th percentile lighter
+materialization-stays:
+  about: How long a materialization's items stay in each state they left, the median solid and the 90th percentile lighter
     (over the moves of its newest 2,000 items).
   why: over the moves of its newest 2,000 items, with the longest stay and the number of stays; the model query's states give each state's median and 90th percentile over every stay in the window, and no longest
   panel: bars
-  params: [projection]
+  params: [materialization]
   title: Time in each state
   note: over the moves of its newest 2,000 items
   query:
     sql: |
-      with recent as (select id from item_list where projection = :projection order by last desc limit 2000),
+      with recent as (select id from item_list where materialization = :materialization order by last desc limit 2000),
       moved as (select t.to_state as state, t.at, lead(t.at) over (partition by t.id order by t.at) as next
-                from recent r join transitions t on t.id = r.id where t.projection = :projection),
+                from recent r join transitions t on t.id = r.id where t.materialization = :materialization),
       stays as (select state, next - at as took from moved where next is not null and state is not null)
       select s.state, percentile(s.took, 50) as p50, percentile(s.took, 90) as p90, max(s.took) as longest,
              count(*) as stays
-      from stays s left join model_states m on m.projection = :projection and m.state = s.state
+      from stays s left join model_states m on m.materialization = :materialization and m.state = s.state
       group by s.state order by coalesce(min(m.ord), 1e9), s.state
   draw:
     category: state
@@ -92,39 +92,39 @@ projection-stays:
     hover: "{state}: median {p50}, 90th percentile {p90}, longest {longest}, over {stays} stays"
     empty: No item has left a state yet.
 
-projection-events:
-  about: A projection's events per minute over the window, stacked by its type of event (the kind of event that took
+materialization-events:
+  about: A materialization's events per minute over the window, stacked by its type of event (the kind of event that took
     each, as its events say).
   panel: time-chart
-  params: [projection]
+  params: [materialization]
   title: Events per minute, by type of event
   query:
-    model: all | projection $projection | events | rate per minute by time, kind | as time-chart
+    model: all | materialization $materialization | events | rate per minute by time, kind | as time-chart
   draw:
     style: bars
     stack: stacked
     legend: below
 
-projection-arrivals:
-  about: How many of a projection's items arrived and how many finished in each bucket of the window, side by side.
+materialization-arrivals:
+  about: How many of a materialization's items arrived and how many finished in each bucket of the window, side by side.
   panel: time-chart
-  params: [projection]
+  params: [materialization]
   title: Arrived and finished
   query:
     model: >-
-      all | projection $projection | moved | sum arrived, sum finished by time
+      all | materialization $materialization | moved | sum arrived, sum finished by time
       | say time = "{time}", arrived = "{sum arrived}", finished = "{sum finished}" | as time-chart
   draw:
     style: bars
     legend: below
 
-projection-definition:
-  about: A projection's definition, as the model reads it (its query, key, fields and kinds of event), in YAML.
+materialization-definition:
+  about: A materialization's definition, as the model reads it (its query, key, fields and kinds of event), in YAML.
   panel: document
-  params: [projection]
+  params: [materialization]
   title: Its definition
   query:
-    model: all | projection $projection | definition | as document
+    model: all | materialization $materialization | definition | as document
   draw: {format: yaml, column: text, fold: As the model defines it}
 
 item-relations:

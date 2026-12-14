@@ -7,7 +7,7 @@ from __future__ import annotations
 import textwrap
 
 MODEL = """
-projections:
+materializations:
   experiment:
     query: type.startswith('experiment.')
     key: experiment
@@ -54,8 +54,8 @@ projections:
         accuracy: data.accuracy
         state: set('finished')
     relations:
-      experiment: {projection: experiment, inverse: runs, role: part of}
-      flowers: {projection: flower, inverse: runs, role: evaluates, cardinality: N:M, from: run.predicted, facts: [predicted]}
+      experiment: {materialization: experiment, inverse: runs, role: part of}
+      flowers: {materialization: flower, inverse: runs, role: evaluates, cardinality: N:M, from: run.predicted, facts: [predicted]}
   flower:
     query: type == 'flower.measured' or type == 'run.predicted'
     key: flower

@@ -23,15 +23,15 @@ def story1_world(dest: Path) -> World:
     now = time.time()
     p = story1.build(dest / "chirp", now, held=True)
     values = {"system": "chirp", "item": story1.worked_task(p), "session": story1.WORKED, "agent": "drafter",
-              "goal": "tasks-running-held", "projection": "task"}
+              "goal": "tasks-running-held", "materialization": "task"}
     w = World("story1", p, Live(p), now, now - 960, now + 5, values)     # (the run started 900 s ago: none on the edge)
     from .adapter import run
     runs = run("all | goal tasks-running-held | runs | as table", w, written=True)["rows"]
     w.values["run"] = max(runs, key=lambda r: r[2])[0]          # (the latest run: its id is the record's own)
-    for projection in ("ergostat.unexplained", "ergostat.model-change", "ergostat.run"):   # (an item page of each: its first)
-        got = run(f"all | projection {projection} | items | sort id | first 1 | as table", w, written=True)["rows"]
+    for materialization in ("ergostat.unexplained", "ergostat.model-change", "ergostat.run"):   # (an item page of each: its first)
+        got = run(f"all | materialization {materialization} | items | sort id | first 1 | as table", w, written=True)["rows"]
         if got:
-            w.values[f"item:{projection}"] = got[0][0]
+            w.values[f"item:{materialization}"] = got[0][0]
     return w
 
 

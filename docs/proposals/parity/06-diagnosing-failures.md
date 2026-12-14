@@ -117,7 +117,7 @@ leased: the worker's dequeue, its valve), `acked` (leased out to done), `expired
 leases past their deadline), `nacked` (leased back to ready on a failed run), `dead-lettered` (leased to the DLQ
 once attempts reach the most allowed), `redriven` (DLQ to ready), `discarded` (out of the DLQ). The lease,
 deadline and attempt count are fields folded on the work item (`attempts: sum`, `lease_until: max`, the
-evidence of each attempt `append`), so "done", "leased" and "dead" are the kind's projection of its fields, not
+evidence of each attempt `append`), so "done", "leased" and "dead" are the kind's materialization of its fields, not
 tasks. Renewal is any event caused by the worker's run (its transcript lines count): no new protocol.
 
 Ladder: everything up to the DLQ is the rule rung (a small program shipped with the part). Diagnosis is a

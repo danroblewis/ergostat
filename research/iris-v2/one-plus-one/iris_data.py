@@ -1,9 +1,9 @@
 """What every program here shares: the classifier, run forward only, and reading the dataset out of ergostat.
 
-The dataset is not in this file. It is the `flower` projection's items, each one flower added by ingest.py from a
+The dataset is not in this file. It is the `flower` materialization's items, each one flower added by ingest.py from a
 CSV dropped in incoming/: its measurements (cm), its species and its split (train or test). A program that needs
 the flowers reads them with flowers(), which asks the running engine ($ERGOSTAT_READ: milliseconds, and every event
-recorded before the run began), else the command line ($ERGOSTAT_CMD item --projection flower --json).
+recorded before the run began), else the command line ($ERGOSTAT_CMD item --materialization flower --json).
 
 The classifier: a softmax over the 3 species, from 15 weights (for each species, one weight per standardised
 measurement and a bias). Nothing in this folder differentiates it: it is trained
@@ -58,16 +58,16 @@ def fitness(w, fl):
     return loss / max(len(fl), 1), wrong
 
 
-def items(projection: str, state: str | None = None) -> list[dict]:
-    """Every item of a projection (optionally in one state), as ergostat has folded them: [{id, state, fields}]."""
+def items(materialization: str, state: str | None = None) -> list[dict]:
+    """Every item of a materialization (optionally in one state), as ergostat has folded them: [{id, state, fields}]."""
     if os.environ.get("ERGOSTAT_READ"):                # the engine's fast read path: milliseconds, every match
-        cmd = shlex.split(os.environ["ERGOSTAT_READ"]) + ["items", "--projection", projection, "--all"]
+        cmd = shlex.split(os.environ["ERGOSTAT_READ"]) + ["items", "--materialization", materialization, "--all"]
         if state:
             cmd += ["--state", state]
         got = json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
         return got if isinstance(got, list) else got.get("items", [])
     cmd = shlex.split(os.environ.get("ERGOSTAT_CMD", "ergostat"))
-    cmd += ["item", "--projection", projection, "--json", "-n", "1000000", "--since", "100y"]
+    cmd += ["item", "--materialization", materialization, "--json", "-n", "1000000", "--since", "100y"]
     if state:
         cmd += ["--state", state]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout

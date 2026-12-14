@@ -96,7 +96,7 @@ Breaks seen to fail (lesson 9):
 - No queues read from the fields: the page test (the default's queries differ).
 - The fields' queue cut to its first state: the queues test.
 
-Tried and not kept: the fold with a transcript's events re-folds the status's tables (projections.py), most of its
+Tried and not kept: the fold with a transcript's events re-folds the status's tables (materializations.py), most of its
 first catch-up. Making it read the plain fold's took that from 12 s to 0.7 s in-process. On the shipped server it moved
 neither the first load (the test passed without it, the day's status 2.24 s) nor the server's start (10.8 s against
 11.7 s), so it was taken out, to build only what the measurement asks.
@@ -118,7 +118,7 @@ time:
 - `tests/test_dashboard_layout.py`: 26 passed, with test_dashboard_page in one run.
 - `tests/test_data_source_panels.py`, `tests/test_promql_editor.py`, `tests/test_dashboards_doc.py`: 44 passed.
 - `tests/test_query_engine.py`, `tests/test_query_fixes.py`: 71 passed.
-- `tests/test_index_projections.py`, `tests/test_item_index.py`: passed, while the reverted change was in place; the
+- `tests/test_index_materializations.py`, `tests/test_item_index.py`: passed, while the reverted change was in place; the
   files are unchanged since.
 
 `uv run ruff check ergostat tests scripts` is clean. main has not moved since the branch's last merge of it

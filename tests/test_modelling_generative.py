@@ -1,6 +1,6 @@
 """modelling_naive_bayes and modelling_lda (numbers/projgen): modelling2 with a generative model of the events each kind
 of object produces, learned by folding. Their settings load; neither sits beside another modelling template; a stream
-becomes a written projection and its events are learned, each scored before it is learned; the key search is spared
+becomes a written materialization and its events are learned, each scored before it is learned; the key search is spared
 for a family the model explains; naive Bayes learns and unlearns exactly by the fold's sign and quarantines the
 implausible; discriminant analysis climbs its rungs only while the simpler one misses; both are deterministic given
 the seed."""

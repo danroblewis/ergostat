@@ -20,8 +20,8 @@ from ergostat.web.server import Live
 from .test_query_drafter import prompts, scripted
 from .test_series import MODEL
 
-GOOD = "select id, events from item_list where projection = 'pr'"
-COUNT = "select count(*) as n from item_list where projection = 'pr'"
+GOOD = "select id, events from item_list where materialization = 'pr'"
+COUNT = "select count(*) as n from item_list where materialization = 'pr'"
 
 
 def project(tmp_path, ai: bool = True, pages: str | None = "ask", more: str = "") -> Project:
@@ -51,7 +51,7 @@ def test_the_template_declares_the_loop_and_its_blocks(tmp_path):
     from ergostat.claims.record import rung_of
     assert [rung_of(spec, b) for b in ("page-rule", "page-finder", "page-adapter", "page-drafter")] == \
         ["rule", "program", "narrow-ai", "ai"]
-    assert pd.PROJECTION in spec.items
+    assert pd.MATERIALIZATION in spec.items
     off = project(tmp_path / "off", pages=None).model.spec
     assert "page-drafter" not in off.blocks and "pages-proposed" not in off.stocks and "query-drafter" in off.blocks
 
@@ -64,7 +64,7 @@ def test_a_question_is_drafted_into_panels_each_tested_and_a_failing_one_dropped
                        {"title": "Each pr's events", "source": "sql", "query": GOOD, "kind": "distribution",
                         "note": "how spread their events are"}, bad)
     f = scripted(tmp_path, monkeypatch, [
-        {"try": {"source": "model", "query": "all | projection pr | states | as table"}},
+        {"try": {"source": "model", "query": "all | materialization pr | states | as table"}},
         dashboard({"title": "How many prs are open", "source": "sql", "query": COUNT, "kind": "stat"},
                   {"title": "Each pr's events", "source": "sql", "query": "select nonsense", "kind": "table"}, bad),
         second, second])
@@ -88,7 +88,7 @@ def test_a_question_is_drafted_into_panels_each_tested_and_a_failing_one_dropped
     assert got["session"].startswith("session/page-drafter-")
     assert modeller_spend.spent(p) == pytest.approx(0.05)
     q = its.one(p.events, p.model.spec, got["of"])
-    assert q.kind == pd.PROJECTION and q.state == "drafted"
+    assert q.kind == pd.MATERIALIZATION and q.state == "drafted"
     assert q.fields["question"] == "how are my prs doing" and q.fields["place"] == "new" and q.fields["rung"] == "ai"
     assert q.fields["drafts"] == 1 and q.fields["cost_usd"] == pytest.approx(0.05)
 
@@ -289,7 +289,7 @@ def test_nothing_that_passes_is_a_failed_draft_said_and_recorded(tmp_path, monke
         pd.answer(Live(p), p, {"investigate": "pr/1"})
 
 
-PLAN = {"plan": {"problem": "Which items of the projection pr are open, and how long they have been.",
+PLAN = {"plan": {"problem": "Which items of the materialization pr are open, and how long they have been.",
                  "glance": ["How many prs are open now", "Which ones, the oldest first", "Each one's events"],
                  "panels": ["How many prs are open: a stat", "Which prs: a table"]}}
 OTHER = {"plan": {"problem": "The prs opened over time.", "glance": ["The count"], "panels": ["How many: a stat"]}}
@@ -303,17 +303,17 @@ def test_the_ai_rung_plans_first_the_plan_is_recorded_and_regenerate_makes_a_new
     f = scripted(tmp_path, monkeypatch, [PLAN, TWO, CONFIRM, OTHER, TWO, CONFIRM])
     live = Live(p)
     got = pd.answer(live, p, {"question": "I keep losing track of the prs people opened; what is stuck?",
-                              "place": "projection:pr", "bind": {"projection": "pr"}})
+                              "place": "materialization:pr", "bind": {"materialization": "pr"}})
     assert got["ok"] and got["plan"] == PLAN["plan"] and got["turns"] == 3
     said = prompts(f)
     assert '{"plan": {"problem"' in said[0] and "the answer first" in said[0]      # (briefed to plan first)
-    assert "It is asked on the list of the projection `pr`'s items" in said[0]
+    assert "It is asked on the list of the materialization `pr`'s items" in said[0]
     assert "The page as it is now" not in said[0] and "The plan drafted before" not in said[0]
     assert "Your plan is noted" in said[1]
     (drafted,) = [e["data"] for e in p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")]
     assert drafted["plan"] == PLAN["plan"] and drafted["from_page"] == 0
     # Regenerate: told the plan before, it makes a new one, recorded with the new draft
-    again = pd.answer(live, p, {"question": got["question"], "of": got["of"], "after": "ai", "place": "projection:pr"})
+    again = pd.answer(live, p, {"question": got["question"], "of": got["of"], "after": "ai", "place": "materialization:pr"})
     assert again["plan"] == OTHER["plan"]
     assert "The plan drafted before" in prompts(f)[3] and "how long they have been" in prompts(f)[3]
     plans = [e["data"]["plan"] for e in p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")]
@@ -331,19 +331,19 @@ def test_start_from_this_page_passes_its_panels_and_a_query_s_hint_otherwise_onl
     p = project(tmp_path)
     f = scripted(tmp_path, monkeypatch, [PLAN, TWO])
     live = Live(p)
-    got = pd.answer(live, p, {"question": "make it say which are stuck", "place": "projection:pr",
-                              "bind": {"projection": "pr"}, "start": PAGE + [{"panel": "row", "title": "A row"}]})
+    got = pd.answer(live, p, {"question": "make it say which are stuck", "place": "materialization:pr",
+                              "bind": {"materialization": "pr"}, "start": PAGE + [{"panel": "row", "title": "A row"}]})
     brief = prompts(f)[0]
     assert got["ok"] and got["from_page"] == 2 and "## The page as it is now: start from it" in brief
     assert '"title": "Which prs"' in brief and '"kind": "table"' in brief and GOOD in brief and '"title": "A row"' not in brief
     assert p.events.query(n=None, item=got["of"], type="ergostat.question.drafted")[0]["data"]["from_page"] == 2
     # unchecked: none of the page's panels, only its place and words
     n = len(prompts(f))
-    got = pd.answer(live, p, {"question": "make it say which are stuck again", "place": "projection:pr",
-                              "bind": {"projection": "pr"}})
+    got = pd.answer(live, p, {"question": "make it say which are stuck again", "place": "materialization:pr",
+                              "bind": {"materialization": "pr"}})
     brief = prompts(f)[n]
     assert got["from_page"] == 0 and "The page as it is now" not in brief and "Which prs" not in brief
-    assert "The page's `$projection` is `pr`" in brief and "projection `pr`'s items" in brief
+    assert "The page's `$materialization` is `pr`" in brief and "materialization `pr`'s items" in brief
     # the Query page's Make a dashboard of this: its query a hint
     n = len(prompts(f))
     got = pd.answer(live, p, {"question": "a page about this", "place": "new", "hint": {"source": "sql", "query": COUNT}})
@@ -365,18 +365,18 @@ def test_each_draft_is_caused_by_the_run_that_drafted_it_and_its_session_too(tmp
     got = pd.answer(live, p, {"question": "how many prs"})
     run = p.events.query(n=None, item="page-drafter", type="agent.started")[-1]["id"]
     by = {e["type"]: e.get("causedby") for e in p.events.query(n=None, item=got["of"])}
-    assert by[f"{pd.PROJECTION}.drafted"] == run and by[f"{pd.PROJECTION}.asked"] is None
+    assert by[f"{pd.MATERIALIZATION}.drafted"] == run and by[f"{pd.MATERIALIZATION}.asked"] is None
     assert {e["item"] for e in p.events.caused_by(run)} >= {got["of"], got["session"], "page-drafter"}
     pd.post(live, "page/kept", json.dumps({"of": got["of"], "level": "new", "rung": "ai",
                                            "panels": got["panels"]}).encode(), 3600)
-    kept = p.events.query(n=None, item=got["of"], type=f"{pd.PROJECTION}.kept")
+    kept = p.events.query(n=None, item=got["of"], type=f"{pd.MATERIALIZATION}.kept")
     assert kept and kept[-1].get("causedby") is None           # (the owner's Save: no run's)
     # the program rung: its offer caused by its own run
     keep(p, live, "which prs are open", "dashboard:prs", PAGE, level="new")
     found = pd.answer(live, p, {"question": "which prs are open now?", "place": "dashboard:prs"})
     assert found["rung"] == "program"
     fr = p.events.query(n=None, item="page-finder", type="agent.started")[-1]["id"]
-    assert [e["type"] for e in p.events.caused_by(fr) if e["item"] == found["of"]] == [f"{pd.PROJECTION}.drafted"]
+    assert [e["type"] for e in p.events.caused_by(fr) if e["item"] == found["of"]] == [f"{pd.MATERIALIZATION}.drafted"]
 
 
 def test_an_event_recorded_inside_a_run_is_caused_by_it_by_any_path(tmp_path, monkeypatch):

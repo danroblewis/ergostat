@@ -2,7 +2,7 @@ import { apiGet, apiSend, isPublic } from "../api";
 import type { Band, Remembered } from "./description";
 
 /* The last layout each page was seen in, kept on the server for every viewer (ergostat/layoutmemory.py): an object of
-   the built-in projection ergostat.layout, one a page (its key a path pattern: "/", "/goals", "/goal/*"), the latest
+   the built-in materialization ergostat.layout, one a page (its key a path pattern: "/", "/goals", "/goal/*"), the latest
    placement for each band. The server writes an event only when the placement changed. */
 
 export type LayoutMemory = { wide?: Remembered | null; medium?: Remembered | null; narrow?: Remembered | null };

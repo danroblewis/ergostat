@@ -26,4 +26,4 @@ def test_each_crossing_newest_first_with_how_far_it_was_off(loop):  # noqa: F811
 def test_a_goal_that_did_not_cross_has_none_and_rows_are_not_a_goal(loop):  # noqa: F811
     assert rows(ask(loop, "all | goal inbox-short | crossings | as table")) == []
     with pytest.raises(Exception):
-        ask(loop, "all | projection ergostat.goal | items | crossings | as table")
+        ask(loop, "all | materialization ergostat.goal | items | crossings | as table")

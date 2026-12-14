@@ -6,7 +6,7 @@ A turn is given, in this order:
 1. **the owner's messages** routed to it (first: the owner's words come before the work's), each to be answered;
 2. **the Inbox's answers** to the questions it asked since its last turn;
 3. **its goals**, as the run's input has them (held, value, state);
-4. **the items it is responsible for**: those of its projection in its states, each with what happened to it since
+4. **the items it is responsible for**: those of its materialization in its states, each with what happened to it since
    the last turn, how many turns it has stayed unhandled, and what the resident said of it last (waiting on whom);
 5. **what else happened** that woke it (events not about those items).
 
@@ -127,8 +127,8 @@ def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = Non
                 answers=answers_since(p, home(b), seq, block=shared) if seq else [],
                 goals=dict(ctx.get("goals") or {}))
     mine: set[str] = set()
-    if r.projection:
-        _, _, got = its.in_states(p.events, spec, r.projection, list(r.states) or None, items=True)
+    if r.materialization:
+        _, _, got = its.in_states(p.events, spec, r.materialization, list(r.states) or None, items=True)
         got = sorted(got, key=lambda i: (i.entered or 0, i.id))
         out.more = max(0, len(got) - MOST_ITEMS)
         for it in got[:MOST_ITEMS]:
@@ -165,9 +165,9 @@ def members_of(p, spec, b, it, seq: int) -> list[dict]:
     r = b.resident
     if not r.with_:
         return []
-    k = spec.items.get(r.projection)
+    k = spec.items.get(r.materialization)
     got = its.related(p.events, spec, it, k) or {}
-    known = relations_of(spec, r.projection)
+    known = relations_of(spec, r.materialization)
     out = []
     for name in r.with_:
         way = (known.get(name) or ("out",))[0]
@@ -350,9 +350,9 @@ def queue(p, b, now: float | None = None) -> list[dict]:
                      "text": f"{a.get('verdict')}" + (f": {a['note']}" if a.get("note") else ""),
                      "from": a.get("by"), "id": a.get("ask"), "priority": "owner"})
     r = b.resident
-    if r.projection:
+    if r.materialization:
         from ..spec import items as its
-        _, _, got = its.in_states(p.events, p.model.spec, r.projection, list(r.states) or None, items=True)
+        _, _, got = its.in_states(p.events, p.model.spec, r.materialization, list(r.states) or None, items=True)
         unhandled = before.get("unhandled") if isinstance(before.get("unhandled"), dict) else {}
         for it in got[:MOST_ITEMS]:
             evs = p.events.query(n=MOST_NEW, item=it.id, after_seq=seq) if seq else []

@@ -55,12 +55,12 @@ pytestmark = pytest.mark.skipif(_WHY is not None, reason=_WHY or "")
 
 MODEL = """\
 name: repair-demo
-projections:
+materializations:
   issue: {{query: "key.startswith('issue/')", fields: {{state: {{values: [open, closed]}}}}, events: {{seen: {{when: "type == 'issue.seen'", '...': data, state: "'open'"}}, closed: {{when: "type == 'issue.closed'", '...': data, state: "'closed'"}}, other: {{when: true, '...': data}}}}}}
 stocks:
-  open-issues: {{unit: issues, cumulative: true, sensor: {{projection: issue, state: open, every: 1h}}}}
+  open-issues: {{unit: issues, cumulative: true, sensor: {{materialization: issue, state: open, every: 1h}}}}
 flows:
-  issues-found: {{to: open-issues, sensor: {{projection: issue, entering: open, over: 10m}}}}
+  issues-found: {{to: open-issues, sensor: {{materialization: issue, entering: open, over: 10m}}}}
 blocks:
   collector:
     type: program

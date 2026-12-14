@@ -34,7 +34,7 @@ def _ix(p):
 
 
 def _counted(ix) -> dict:
-    return {(x["projection"], x["relation"]): x for x in ix.association_counts()}
+    return {(x["materialization"], x["relation"]): x for x in ix.association_counts()}
 
 
 def _by_hand(ix) -> dict:
@@ -67,11 +67,11 @@ def test_an_event_naming_a_run_and_a_flower_links_them_with_its_facts(lab):
 def test_each_association_s_counts_are_kept_as_it_folds(lab):
     ix = _ix(lab)
     c = _counted(ix)
-    assert c[("run", "flowers")] == {"projection": "run", "relation": "flowers", "links": 11, "from linked": 3,
+    assert c[("run", "flowers")] == {"materialization": "run", "relation": "flowers", "links": 11, "from linked": 3,
                                      "to linked": 4, "from most": 4, "to most": 3}
     assert c[("run", "experiment")]["links"] == 3 and c[("run", "experiment")]["to linked"] == 1
-    assert {r: {k: v for k, v in x.items() if k not in ("projection", "relation")} for (_, r), x in c.items()} == _by_hand(ix)
-    got = rows(lab, "select projection, relation, links, from_linked, to_linked, from_most, to_most "
+    assert {r: {k: v for k, v in x.items() if k not in ("materialization", "relation")} for (_, r), x in c.items()} == _by_hand(ix)
+    got = rows(lab, "select materialization, relation, links, from_linked, to_linked, from_most, to_most "
                     "from association_counts order by relation")
     assert got == [["run", "experiment", 3, 3, 1, 1, 3], ["run", "flowers", 11, 3, 4, 4, 3]]
 
@@ -85,10 +85,10 @@ def test_counts_follow_links_added_moved_and_repeated(lab):
     ix = _ix(lab)
     c = _counted(ix)
     assert c[("run", "flowers")]["links"] == 12 and c[("run", "flowers")]["to most"] == 3   # (a repeat: one link)
-    assert c[("run", "experiment")] == {"projection": "run", "relation": "experiment", "links": 4,
+    assert c[("run", "experiment")] == {"materialization": "run", "relation": "experiment", "links": 4,
                                              "from linked": 4, "to linked": 2, "from most": 1, "to most": 3}
     assert rows(lab, "select facts from item_links where id = 'r-00' and target = 'f-000'") == [['{"predicted": "virginica"}']]
-    assert {r: {k: v for k, v in x.items() if k not in ("projection", "relation")} for (_, r), x in c.items()} == _by_hand(ix)
+    assert {r: {k: v for k, v in x.items() if k not in ("materialization", "relation")} for (_, r), x in c.items()} == _by_hand(ix)
 
 
 def test_counts_survive_items_taken_out_and_a_rebuild(lab):
@@ -111,8 +111,8 @@ def test_the_new_relation_keys_are_checked(tmp_path):
     assert any("cardinality" in x for x in problems(tmp_path, bad))
     bad = iris.MODEL.replace("role: evaluates", "role: 42")
     assert any("role" in x for x in problems(tmp_path, bad))
-    bad = iris.MODEL.replace("{projection: experiment, inverse: runs, role: part of}",
-                             "{projection: experiment, inverse: runs, facts: [x]}")
+    bad = iris.MODEL.replace("{materialization: experiment, inverse: runs, role: part of}",
+                             "{materialization: experiment, inverse: runs, facts: [x]}")
     assert any("facts" in x for x in problems(tmp_path, bad))
     assert problems(tmp_path, iris.MODEL) == []
     iris.write(tmp_path)

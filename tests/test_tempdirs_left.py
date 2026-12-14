@@ -1,4 +1,4 @@
-"""Ergostat leaves none of its temporary folders behind (ergostat/tempdirs.py): a judge's trial, a projection's draft,
+"""Ergostat leaves none of its temporary folders behind (ergostat/tempdirs.py): a judge's trial, a materialization's draft,
 a drafted program, a parity session's empty folder each remove theirs when done; what is left by a process killed
 before its cleanup is swept a day later."""
 
@@ -23,9 +23,9 @@ def isolated(tmp_path, monkeypatch):
     return d
 
 
-def test_a_projection_draft_s_record_is_removed_when_the_process_ends(tmp_path, monkeypatch):
+def test_a_materialization_draft_s_record_is_removed_when_the_process_ends(tmp_path, monkeypatch):
     from ergostat.spec import trying
-    from tests.test_projection_try import GADGET, project
+    from tests.test_materialization_try import GADGET, project
     d = isolated(tmp_path, monkeypatch)
     p = project(tmp_path)
     r = trying.run(p, "gadget", GADGET)

@@ -1,4 +1,4 @@
-"""The modelling_genetic template's programs (docs/MODELLING_GENETIC.md): modelling2's (SPEC §12e2) projections inferred
+"""The modelling_genetic template's programs (docs/MODELLING_GENETIC.md): modelling2's (SPEC §12e2) materializations inferred
 from the raw event record by programs alone, with one difference: the candidates are not validated one at a time, but
 chosen as a whole structure by a genetic algorithm (numbers/projinfer_genetic/ga.py) whose population's diversity a
 second loop holds. Its state is its own (``<state>/modelling_genetic/infer.db``), never modelling2's.

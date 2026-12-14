@@ -5,7 +5,7 @@
 > [docs/proposals/claude-code-watch.md](../../proposals/claude-code-watch.md) section 4; the user story is
 > [story 15](../../stories/15-which-session-holds-my-ticket.md). By the Bible's 4.4, step 1: what was tried for each new
 > box, and why none needs a new component or a new shape. The new code is model-query readings, columns and one step
-> (the Bible's 5.1a: ordinary reviewed code) and two relations on the built-in `session` projection. Revised after two
+> (the Bible's 5.1a: ordinary reviewed code) and two relations on the built-in `session` materialization. Revised after two
 > reviews (section 5).
 
 ## 1. What the page must show
@@ -87,7 +87,7 @@ committed. Two boxes moved, because the agent page holds at most 24 panels (`che
 sessions are the existing *Its AI sessions* table (C1), extended with key, holds, context and last turn; *who worked on
 what, when* (C5) is a panel of the model's own dashboard (examples/resident-desk's *Desk*), not of the agent page. The
 session page's *What it holds* reads `field holds` (every session's page has it, and a `follow` of a relation the
-projection lacks is refused). Screenshots at 1280 wide, light and dark: the stand-in run and the live run of
+materialization lacks is refused). Screenshots at 1280 wide, light and dark: the stand-in run and the live run of
 examples/resident-desk.
 
 After an independent check, the same day, still configuration only: the session page's send box (C18) reads the

@@ -4,7 +4,7 @@ context, know what the long session knew?
 A **case** is a question only the long session could answer (what was decided and why, what the owner means by a
 phrase, what was rejected, a preference, the state of something at a point), or a small **task** it did, with the
 ground truth in the owner's words and the line it came from. A **variant** is a starting context: plain text (a
-file), from any projection; ``contexts.py`` has the built-ins. For each variant and case, a fresh session (``claude
+file), from any materialization; ``contexts.py`` has the built-ins. For each variant and case, a fresh session (``claude
 -p``, no tools unless the case names read-only ones, no settings, CLAUDE.md or memory of its own) is given the context
 as its system prompt (so every case of a variant reads it from the cache) and the case as its message. A judge, a
 separate session, is given the ground truth, the rubric and the answer, and says correct, partly, wrong or

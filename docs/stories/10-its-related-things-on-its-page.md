@@ -17,7 +17,7 @@ claude code session, but it's on a page for an item that is only related to clau
 **Done when:** an item's page shows its associations in four ways, none a new component or shape: a roll-up (an
 ordinary panel over `follow REL`), the Related section (story 9's build), a row repeated once per related item with
 `$item` bound to it and a panel borrowed from the related kind's own page (`from:`), and a time chart with a series a
-related item. By default a projection's item page repeats, per association, the related kind's main panel, folded,
+related item. By default a materialization's item page repeats, per association, the related kind's main panel, folded,
 newest 3 and "N more". An association with no items says so in words; a folded copy asks nothing until opened.
 
 | # | I do | I expect to see | The question it answers |
@@ -42,7 +42,7 @@ newest 3 and "N more". An association with no items says so in words; a folded c
      a copy on an item page keeps the page's `$item`). Inside a copy, `$item` is the related item.
    - `most: N` (3 unless said, at most 24): copies drawn, and under the last a line, "2 more sessions · all 5 →",
      when the answer had more (today the cut at 24 is silent).
-   - `from: PROJECTION/ID` on a panel: the panel whose `id:` is ID on that projection's item page (its `show:`, else
+   - `from: MATERIALIZATION/ID` on a panel: the panel whose `id:` is ID on that materialization's item page (its `show:`, else
      the design's page for it: `session` for sessions), by reference, defined once there. It binds `$item` as that
      page does, so it is drawn unchanged in a copy. Panels in the model's YAML take `id:` (the designs' JSON already
      do).
@@ -53,7 +53,7 @@ newest 3 and "N more". An association with no items says so in words; a folded c
 4. **One series per related item** on a time chart: S1 with a series per item, drawn by C3, each line ink and
    labelled at its end.
 
-**The default.** A projection's default item page, for each association whose far projection names a main panel
+**The default.** A materialization's default item page, for each association whose far materialization names a main panel
 (`main: ID` on its `show:`; the built-in session: `transcript`), draws a row repeated by that association, folded,
 newest 3, that panel borrowed. Mockup 1 is that default; the YAML under it is what it amounts to.
 
@@ -63,7 +63,7 @@ For modelling agents (`ergostat help stories 10`). What the repeats and roll-ups
 them possible (docs/MODELLING-WELL.md section 3, *What caused what*; docs/proposals/associations.md):
 
 - **Links, not copies** (story 9): a session names its flag by the flag's key in a field declared a relation
-  (`relations: {flag: {projection: flag, inverse: sessions}}`), so `follow sessions` reaches it from the flag.
+  (`relations: {flag: {materialization: flag, inverse: sessions}}`), so `follow sessions` reaches it from the flag.
 - **An event naming several things names each by its own field** (`run.predicted {run, flower, predicted}`), so the
   link is folded (the proposal's step 4) and a flower can `follow runs`.
 - **A number over time is a field set by an event** (`run.scored {run, accuracy}` each 30 predictions), so `numbers`
@@ -107,7 +107,7 @@ ergostat  System checkout v   Overview  Diagrams  Query  Inbox  Goals  Agents   
 Every copy is folded until opened (the viewer opened s-61c0; the fold is remembered in their browser, as a row's is).
 
 ```yaml
-projections:
+materializations:
   flag:
     dashboards:
       show:
@@ -125,7 +125,7 @@ projections:
 
 | Box | Component | Query | Options | Exists? |
 |---|---|---|---|---|
-| A head | C8 Document (story 7's `head`) | `all \| item $item \| items \| show id, projection, state, ... \| as document` | as built | yes |
+| A head | C8 Document (story 7's `head`) | `all \| item $item \| items \| show id, materialization, state, ... \| as document` | as built | yes |
 | B Related | C1 Table, `group` | `all \| item $item \| items \| associations \| as table` | story 9's: `association` the group, `item` (`link to item`), `said`, `state`, `cost_usd` | story 9's build (**G1**) |
 | C a copy's heading | a row (5.5) | its title, a template of the repeat's columns | `repeat: {by, bind: item, most: 3}`, `collapsed: true` | rows yes; `bind`, `most` **G2** |
 | D in a copy | C18 Transcript, borrowed | `from: session/transcript`: `all \| sessions \| where id = $item \| events \| as log` | the session page's own (`controls`, `live`) | C18 yes; `from:` **G3** |
@@ -193,11 +193,11 @@ No box needs SQL, PromQL or the events language, and none a new component or sha
 PanelBox.tsx `useCopies`): `bind` rebinds one page word to each copy's row; `most` cuts and draws "N more · all M →"
 under the last copy; a row's `empty:` words; a folded copy's panels not asked. Declared for the editor.
 
-**G3, `from: PROJECTION/ID`** on a panel, and `id:` on a model's panels. Checked at load: a missing projection or id
+**G3, `from: MATERIALIZATION/ID`** on a panel, and `id:` on a model's panels. Checked at load: a missing materialization or id
 is an error at its line, and a borrowed panel's words must be ones the copy binds.
 
-**G4, a projection's main panel**: `main: ID` on its `show:`; the default item page's repeated rows, one per
-association whose far projection names one.
+**G4, a materialization's main panel**: `main: ID` on its `show:`; the default item page's repeated rows, one per
+association whose far materialization names one.
 
 **G5, `numbers` over several items**: a series per item and field, named by the item (today `_own_series` keys by
 field alone, so twelve runs' accuracy would be one line).
@@ -212,13 +212,13 @@ story 8's `said`, story 9's associations.
 
 ## Questions for the owner
 
-1. **Which associations the default repeats.** Only those whose far projection names a main panel (sessions: the
+1. **Which associations the default repeats.** Only those whose far materialization names a main panel (sessions: the
    transcript), or every association, a copy drawing the related item's head where it has none? Recommended: only
    those with a main panel; the rest are already in Related.
 2. **Folded or open.** Every copy folded (as above), or the newest open? Recommended: all folded; the heading says
    the session, and a folded copy costs nothing.
 3. **How many.** Newest 3 and "2 more", or 5, or as many as fit? Recommended: 3 by default, `most:` up to 24.
-4. **Where "all 5 →" goes.** The related projection's list narrowed to this item's links (`/session?with=flag`,
+4. **Where "all 5 →" goes.** The related materialization's list narrowed to this item's links (`/session?with=flag`,
    story 9's question 4), or the Query page with the repeat's query? Recommended: the list, as story 9.
 5. **Naming a borrowed panel.** `from: session/transcript`, by the panel's `id:` on that page, or by its title
    (`from: session/Transcript`)? Recommended: the id; titles are reworded.

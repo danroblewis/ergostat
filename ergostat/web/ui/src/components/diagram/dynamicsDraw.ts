@@ -3,7 +3,7 @@
    no React: each turns the answer into the graph drawn.
      loops        the feedback loops marked, each ↻ with its tag and its name muted (all, or names, tags or goals)
      subscript    an SD array, {flow, by: source}: one pipe a source, from the flow's rate by source in the answer
-     pending      a dashed frame, with words, for each projection that counts no stock or flow yet
+     pending      a dashed frame, with words, for each materialization that counts no stock or flow yet
      levels-only  the stocks and their levels alone (Level 1), each named without its chain's prefix
      per          every rate in one time unit (min, h or day), the number and /UNIT alone: the stocks say the material
      spark        level: each stock's level over the window drawn under it, stepped, with its range and value now
@@ -125,12 +125,12 @@ export function levelsOnly(g: any): any {
   return { ...g, nodes, edges, causalLoops: [] };
 }
 
-/** Each projection with no chain yet, as a frame to draw: one of the model's, or one still being drafted (an
+/** Each materialization with no chain yet, as a frame to draw: one of the model's, or one still being drafted (an
  *  ergostat.unexplained item, its name a link to it). */
 export function withPending(g: any): any {
   const ps: any[] = g.pending || [];
   if (!ps.length) return g;
-  return { ...g, nodes: [...g.nodes, ...ps.map((p) => ({ id: `pending:${p.projection}`, kind: "pending", label: p.projection,
+  return { ...g, nodes: [...g.nodes, ...ps.map((p) => ({ id: `pending:${p.materialization}`, kind: "pending", label: p.materialization,
     says: p.says, source: p.source, item: p.item, systems: p.system ? [p.system] : [] }))] };
 }
 

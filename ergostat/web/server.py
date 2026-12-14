@@ -40,7 +40,7 @@ KEPT_MOST = 256                      # the answers kept (Live.keep): the least r
 SNAP_FRESH = 1.5                     # a live snapshot is made again when it is older than this (Live.moment) ...
 SNAP_STALE = 30.0                    # ... and, while one request makes it, the others take the last up to this old
 # every path but the server's own (/api, /static, /remote: spec/dashboards.py RESERVED) is the page, whose routes the
-# model names: its dashboards, its projections and their items, then ergostat's own pages (web/ui/src/lib/routes.ts, SPEC §4f)
+# model names: its dashboards, its materializations and their items, then ergostat's own pages (web/ui/src/lib/routes.ts, SPEC §4f)
 UNCOUNTED = ("ergostat.unexplained",)   # built-ins whose objects only a stock that lists them makes (modelling's events
 #                                     loop, with ai: true): none, the nav bar's count is none, never a 0 read as "all done"
 NOT_PAGES = ("/favicon.ico", "/robots.txt")   # what browsers and crawlers ask for by themselves: never the page
@@ -86,7 +86,7 @@ def _agent_place(p, spec, b, at: float) -> dict:
             n = len(taken_by(p.events, spec, x, at))
         except Exception:                                # said as not known on the page
             n = None
-        out["working"] = {"n": n, "projection": x.kind, "set": x.params()}
+        out["working"] = {"n": n, "materialization": x.kind, "set": x.params()}
     return out
 
 
@@ -394,7 +394,7 @@ def _set_alone(p, spec, q, one, at: float) -> dict:
     n, offset = max(1, min(int(one("n") or its.LISTED), its.LISTED)), int(one("offset") or 0)
     got = item_sets.select(p.events, spec, want, until=at, n=n, offset=offset)
     k = spec.items[want.kind]
-    return {**_as_listed({**got, "projections": [{"name": k.name, "show": k.show}]}, None, 0, bool(one("shown"))), "projections": []}
+    return {**_as_listed({**got, "materializations": [{"name": k.name, "show": k.show}]}, None, 0, bool(one("shown"))), "materializations": []}
 
 
 def _tail(path, n: int) -> list[str]:
@@ -418,32 +418,32 @@ def _lease_of(fields: dict) -> dict:
 
 def _as_listed(got: dict, needle: str | None, per_kind: int, shown: bool, hide: str | None = None) -> dict:
     """The Items page's list: only the items matching its search (``q``, in the id or any field), the
-    newest ``per_projection`` of each projection (how many matched is ``matched``), and with ``shown`` each item's
+    newest ``per_materialization`` of each materialization (how many matched is ``matched``), and with ``shown`` each item's
     fields cut to its kind's columns. A kind whose items carry large fields (the model's changes)
     otherwise made every refresh of the list hundreds of KB, most of it never shown. The systems in
     ``hide`` (comma-separated: the page's collapsed groups) send no items, only their kinds' counts."""
     from ..actions.record import ACTION, who
-    items = [{**i, "fields": {**i["fields"], **who(i["fields"], i.get("state"))}} if i.get("projection") == ACTION else i for i in got["items"]]
+    items = [{**i, "fields": {**i["fields"], **who(i["fields"], i.get("state"))}} if i.get("materialization") == ACTION else i for i in got["items"]]
     if hide:
         gone = set(hide.split(","))
         items = [i for i in items if i.get("system") not in gone]
     if needle:                                       # a kind's name (or plain title) matched keeps all of its items
         low = needle.strip().lower()
-        named = {k["name"] for k in got["projections"] if low in f"{k['name']} {k.get('title') or ''}".lower()}
+        named = {k["name"] for k in got["materializations"] if low in f"{k['name']} {k.get('title') or ''}".lower()}
         text = lambda i: i["id"] + " " + json.dumps(i["fields"], separators=(",", ":"), ensure_ascii=False, default=str)   # noqa: E731
-        items = [i for i in items if i.get("projection") in named or low in text(i).lower()]
+        items = [i for i in items if i.get("materialization") in named or low in text(i).lower()]
     matched: dict[str, int] = {}
     kept = []
     for i in items:
-        k = i.get("projection") or ""
+        k = i.get("materialization") or ""
         matched[k] = matched.get(k, 0) + 1
         if not per_kind or matched[k] <= per_kind:
             kept.append(i)
     if shown:                                        # (a waiting inbox item: all of it, its card's words)
         from ..spec.ir import INBOX
-        show = {k["name"]: set(k["show"]) for k in got["projections"]}
-        kept = [i if i.get("projection") == INBOX and i.get("state") == "waiting" else
-                {**i, "fields": {**{f: v for f, v in i["fields"].items() if f in show.get(i.get("projection") or "", ())},
+        show = {k["name"]: set(k["show"]) for k in got["materializations"]}
+        kept = [i if i.get("materialization") == INBOX and i.get("state") == "waiting" else
+                {**i, "fields": {**{f: v for f, v in i["fields"].items() if f in show.get(i.get("materialization") or "", ())},
                                  **_lease_of(i["fields"])}} for i in kept]
     return {**got, "items": kept, "matched": matched, "listed": len(got["items"])}
 
@@ -460,9 +460,9 @@ def _unfinished(p, spec, got: dict, kind: str | None, until: float, n: int, offs
     ``hidden`` (its count in each state left out), and its items paged by the index in its other states, never
     cut first and filtered after. The counts stay whole."""
     from ..spec import items as its
-    hid = {k["name"]: its.hidden_states(k) for k in got["projections"]}
-    kinds = _with_hidden(got["projections"])
-    got = {**got, "projections": kinds, "total": got["total"] - sum(sum(k["hidden"].values()) for k in kinds
+    hid = {k["name"]: its.hidden_states(k) for k in got["materializations"]}
+    kinds = _with_hidden(got["materializations"])
+    got = {**got, "materializations": kinds, "total": got["total"] - sum(sum(k["hidden"].values()) for k in kinds
                                                              if not kind or k["name"] == kind)}
     if not any(k["hidden"] for k in kinds if not kind or k["name"] == kind):
         return got
@@ -474,10 +474,10 @@ def _unfinished(p, spec, got: dict, kind: str | None, until: float, n: int, offs
         return {**got, "items": page(kind, vis(k), n, offset)}
     if pk:                                            # each kind's newest: those hiding something asked again (not folded)
         again = {k["name"] for k in kinds if k["hidden"] and k.get("system") not in folded}
-        items = [i for i in got["items"] if not any(k["hidden"] and k["name"] == i.get("projection") for k in kinds)]
+        items = [i for i in got["items"] if not any(k["hidden"] and k["name"] == i.get("materialization") for k in kinds)]
         return {**got, "items": items + [i for k in kinds if k["name"] in again for i in page(k["name"], vis(k), pk, 0)]}
     each = [i for k in kinds for i in page(k["name"], vis(k) if k["hidden"] else None, offset + n, 0)]
-    each += page("", None, offset + n, 0) if got.get("unprojected") else []                  # the items of no kind
+    each += page("", None, offset + n, 0) if got.get("unmaterialized") else []                  # the items of no kind
     return {**got, "items": sorted(each, key=lambda i: -i["last"])[offset:offset + n]}
 
 
@@ -558,7 +558,7 @@ def _kind_now(p, spec, kind: str, snap: dict) -> dict | None:
     if fp is None:
         return None
     page = its.listing(p.events, spec, kind=kind, state="\0", until=snap["at"], n=1)     # counted by the index
-    fp["now"] = next((k["counts"] for k in page["projections"] if k["name"] == kind), {})
+    fp["now"] = next((k["counts"] for k in page["materializations"] if k["name"] == kind), {})
     f = its.finishes(p.events, spec, kind)
     states = [s["state"] for s in fp["definition"]["states"]]
     queue = finish_of(spec, kind, set())["queue"]                       # (where it waits: not read from the record)
@@ -578,7 +578,7 @@ def _kind_now(p, spec, kind: str, snap: dict) -> dict | None:
 
 def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
     """The parts the Dynamics and Blocks views draw alone for ``item=`` (what it passed through, as of the moment) or
-    ``projection=`` (what it touches): ``graph.touched``, with ``about`` for the page's chip; no parts when nothing counts it."""
+    ``materialization=`` (what it touches): ``graph.touched``, with ``about`` for the page's chip; no parts when nothing counts it."""
     from types import SimpleNamespace
 
     from ..spec import items as its
@@ -586,7 +586,7 @@ def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
     d = None
     if item:
         d = its.detail(p.events, spec, item, until=snap["at"], history=0) if spec is not None else None
-        kind = (d or {}).get("projection")
+        kind = (d or {}).get("materialization")
         fp = kind_footprint(spec, kind or "")
         steps = item_path(spec, SimpleNamespace(kind=kind, moves=d["moves"], fields=d["fields"])) if d and fp else []
         got = graph.touched(fp or {"counted_in": [], "taken_by": []}, steps)
@@ -594,10 +594,10 @@ def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
     else:
         fp = kind_footprint(spec, kind)
         got = graph.touched(fp or {"counted_in": [], "taken_by": []})
-        says = f"what projection {kind} touches" if fp else f"no projection {kind} in the model"
+        says = f"what materialization {kind} touches" if fp else f"no materialization {kind} in the model"
     if (d or fp) and not got["parts"]:
         says += ": not counted anywhere in the model"
-    return {**got, "about": {"item": item, "projection": kind, "says": says}}
+    return {**got, "about": {"item": item, "materialization": kind, "says": says}}
 
 
 def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str | None = None, parts: set[str] | None = None,
@@ -606,11 +606,11 @@ def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str |
     """One of the three drawings of the model, of the parts chosen: ``GET /api/graph``'s, and a model query's ``as
     dynamics``, ``as control`` and ``as process`` (modelquery/shapes.py), drawn by the same code. ``parts``: the flat
     model's parts drawn (None: every one); ``whole``: the whole system, folded by its systems from ``system`` (its
-    focus); ``sub``: what an item passed through or a projection touches (``_subset``), its marks drawn; ``want``: the
+    focus); ``sub``: what an item passed through or a materialization touches (``_subset``), its marks drawn; ``want``: the
     systems open (None: the default); ``hide``: the systems left out; ``block_parts``: the model's parts
     (``kind.name``) whose goals' loops the Blocks view draws, each whole; ``only``: a model query's narrowed
     selection the Blocks view draws, those parts alone (blockdiagram.only_kept); ``process``: the Process view's
-    ``projections``, ``by`` and ``paths``."""
+    ``materializations``, ``by`` and ``paths``."""
     m = p.model
     from ..runner import running_pid
     att = st.attention(snap, bool(running_pid(p)) and snap["live"], m)
@@ -618,7 +618,7 @@ def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str |
         process = process or {}
         # read again every 5s at most (on a long record it takes a second); a past moment's, kept
         key = ("process", snap["window"], snap["at"] if at is not None else int(time.time() // 5), live.mtime,
-               system, process.get("projections"), process.get("by"), process.get("paths"))
+               system, process.get("materializations"), process.get("by"), process.get("paths"))
         got = live.cached(key)
         if got is None:
             got = _process(p, m, snap, {k: [v] for k, v in process.items() if v is not None}, system)
@@ -681,17 +681,17 @@ def _estimates(p, m, snap: dict, whatif: str | None) -> dict | None:
 
 
 def _process(p, m, snap: dict, q: dict, system: str | None) -> dict:
-    """The Process view (``process.py``): the projections asked for (``projections``, joined by commas), else the system's;
+    """The Process view (``process.py``): the materializations asked for (``materializations``, joined by commas), else the system's;
     ``by`` states or events; ``paths``, the frequency filter, a percentage."""
     from .. import process as pm
     spec = getattr(m, "spec", None)
     if spec is None or not getattr(spec, "items", None):
-        return {"kind": "process", "by": "states", "paths": 0, "projections": [], "nodes": [], "edges": [], "events": 0,
+        return {"kind": "process", "by": "states", "paths": 0, "materializations": [], "nodes": [], "edges": [], "events": 0,
                 "since": snap["at"] - snap["window"], "until": snap["at"], "capped": {}, "hidden": {"nodes": 0, "edges": 0},
                 "total": {"nodes": 0, "edges": 0}, "offered": [], "default": []}
     one = lambda k: (q.get(k) or [None])[0]       # noqa: E731
     offered = pm.view_kinds(spec, system) if spec.systems else pm.kinds_of(spec, system)   # (the system's view)
-    asked = [k for k in (one("projections") or "").split(",") if k in spec.items]
+    asked = [k for k in (one("materializations") or "").split(",") if k in spec.items]
     try:
         share = max(0.0, min(100.0, float(one("paths") or 0))) / 100
     except ValueError:
@@ -707,19 +707,19 @@ def _process(p, m, snap: dict, q: dict, system: str | None) -> dict:
     got["default"] = offered
     if got.get("by") == "states":                  # each state's node: how many are in it now, as Items counts them
         from ..spec.items import listing
-        now = {k["name"]: k["counts"] for k in listing(p.events, spec, state="\0", until=snap["at"], n=1)["projections"]}
-        states = {k["name"]: k["states"] for k in got["projections"] if k.get("by") == "states" and not k.get("remote")}
+        now = {k["name"]: k["counts"] for k in listing(p.events, spec, state="\0", until=snap["at"], n=1)["materializations"]}
+        states = {k["name"]: k["states"] for k in got["materializations"] if k.get("by") == "states" and not k.get("remote")}
         for x in got["nodes"]:          # (a state field with no values declared: each state the record has)
-            st = states.get(x["projection"])
+            st = states.get(x["materialization"])
             if x["kind"] == "activity" and st is not None and (x["activity"] in st or not st):
-                x["now"] = now.get(x["projection"], {}).get(x["activity"], 0)
+                x["now"] = now.get(x["materialization"], {}).get(x["activity"], 0)
     return got
 
 
 def _own_times(spec, evs: list[dict]) -> list[dict]:
-    """Each event a projection reads by the event's own time (its ``time:``, say ``data.time``) with that time beside
+    """Each event a materialization reads by the event's own time (its ``time:``, say ``data.time``) with that time beside
     the recorded one (``own``), when they differ: the Events page's *own time* column. A page of events (at most
-    ``EVENTS_MOST``), each tried against the projections that declare a time."""
+    ``EVENTS_MOST``), each tried against the materializations that declare a time."""
     from ..spec.handlers import own_time
     timed = [k for k in (getattr(spec, "items", None) or {}).values() if getattr(k, "own_time", None) is not None]
     if not timed:
@@ -959,14 +959,14 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return proposed_graph(live, p, q, one("proposal"), lambda m2: _answer_with(live, path, q, m2))
     parts = path.strip("/").split("/")
     head, name = parts[0], unquote(parts[1]) if len(parts) > 1 else None
-    if head == "events" and name == "shape" and len(parts) == 2:   # the stream's shape (SPEC §5a, Trying a projection)
-        from .projection_api import shape
+    if head == "events" and name == "shape" and len(parts) == 2:   # the stream's shape (SPEC §5a, Trying a materialization)
+        from .materialization_api import shape
         from ..spec.trying import TryError
         try:
             return shape(p, one)
         except TryError as e:
             raise BadSet(str(e)) from e
-    if one("draft") and head in ("items", "projections", "items-flow") and project is None:   # a draft's items, as tried
+    if one("draft") and head in ("items", "materializations", "items-flow") and project is None:   # a draft's items, as tried
         from ..spec.trying import scratch
         dp = scratch(p, one("draft"))
         if dp is None:
@@ -974,7 +974,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         at0 = float(one("at")) if one("at") and one("at").replace(".", "", 1).isdigit() else None
         return _answer(live, path, {k: v for k, v in q.items() if k != "draft"}, dp,
                        pinned=pinned or live.snapshot(p, _window(q), at0))
-    if head == "proposal-draft":                  # a drafted projection a change proposes, for the workbench (SPEC §12e)
+    if head == "proposal-draft":                  # a drafted materialization a change proposes, for the workbench (SPEC §12e)
         from ..numbers import proposals as pr
         x = pr.stored(p).get(str(one("id") or "").removeprefix("ergostat.model-change/"))
         drafted = (x or {}).get("drafted") or {}
@@ -1012,26 +1012,26 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         from ..datasources._itemviews import stage_metrics
         return {"text": stage_metrics(p)}
     if head == "routes":                           # what the page's addresses name (SPEC §4f): the model's dashboards,
-        from . import dashboard_api                # its projections with the globs their ids match, in order (the first
-        from ..spec.dashboards import BUILTIN, plain   # that matches an id is its projection), and ergostat's own pages
+        from . import dashboard_api                # its materializations with the globs their ids match, in order (the first
+        from ..spec.dashboards import BUILTIN, plain   # that matches an id is its materialization), and ergostat's own pages
         from ..spec.item_systems import TITLES      # (a built-in's plain title: the nav bar's ergostat menu)
         spec = getattr(m, "spec", None)
         return {"dashboards": dashboard_api.listing(p), "reserved": list(RESERVED), "builtin": list(BUILTIN),
                 "design": getattr(spec, "page_design", "") or "",       # the project's page-design: (none: current)
                 "pages": {k: plain(d) for k, d in (getattr(spec, "pages", None) or {}).items()},   # its own pages:,
                 #                                         each drawn over the design's (lib/designs designPage)
-                "items": {k: {key: plain(d) for key, d in ds.items()}   # one item's own page, by projection
+                "items": {k: {key: plain(d) for key, d in ds.items()}   # one item's own page, by materialization
                           for k, ds in (getattr(spec, "item_pages", None) or {}).items()},   # then key (/P/KEY)
                 "kinds": {k: {kind: plain(d) for kind, d in ds.items()}   # every item of a kind's page, by
-                          for k, ds in (getattr(spec, "kind_pages", None) or {}).items()},   # projection then kind
-                "projections": [{"name": k.name, "id": k.id, "declared": getattr(k, "where", None) is not None,
+                          for k, ds in (getattr(spec, "kind_pages", None) or {}).items()},   # materialization then kind
+                "materializations": [{"name": k.name, "id": k.id, "declared": getattr(k, "where", None) is not None,
                                  "group": k.group, "system": k.system or "",
                                  **({"title": TITLES[k.name]} if k.name in TITLES else {})}
                           for k in (spec.items.values() if spec else [])]}      # declared: the model's, not ergostat's own
-    if head == "projection-counts":                # the nav bar's: how many objects each of ergostat's own projections
+    if head == "materialization-counts":                # the nav bar's: how many objects each of ergostat's own materializations
         from ..spec import items as its            # has now, from the item index (never the record, never a snapshot)
         spec = getattr(m, "spec", None)                    # none (null): nothing in the model makes its objects, so
-        made = {(s.items or {}).get("projection") for s in (spec.stocks.values() if spec else [])}   # 0 would read as
+        made = {(s.items or {}).get("materialization") for s in (spec.stocks.values() if spec else [])}   # 0 would read as
         return {n: (its.in_states(p.events, spec, n)[0]          # "all done" (modelling's drafting off, ai: false)
                     if n not in UNCOUNTED or n in made else None)
                 for n in (spec.items if spec else {}) if n.startswith("ergostat.")}
@@ -1069,7 +1069,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             at = float(one("at"))
         except ValueError:
             at = None
-    if head == "items" and name is None and one("alone") and one("projection") and "search" not in q:
+    if head == "items" and name is None and one("alone") and one("materialization") and "search" not in q:
         return _set_alone(p, getattr(m, "spec", None), q, one, time.time() if at is None else at)
     if head == "items-overview":                  # the Items page's overview: from the item index, with no snapshot
         from .items_overview import overview
@@ -1149,9 +1149,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         view = one("view")
         if view in ("process", "wiring"):
             return drawn(live, p, snap, at, "process", system=system,
-                         process={k: one(k) for k in ("projections", "by", "paths")})
-        sub = _subset(p, getattr(m, "spec", None), snap, one("item"), one("projection")) \
-            if one("item") or one("projection") else None   # what an item passed through, or what a projection touches
+                         process={k: one(k) for k in ("materializations", "by", "paths")})
+        sub = _subset(p, getattr(m, "spec", None), snap, one("item"), one("materialization")) \
+            if one("item") or one("materialization") else None   # what an item passed through, or what a materialization touches
         whole = not around and sub is None
         parts = None
         if not whole and view != "blocks":
@@ -1292,7 +1292,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 for n, a in snap["agents"].items()}
     if head == "daemons":                         # the long-lived runners (SPEC §9.7), as the engine last saw them
         return snap.get("daemons", {})
-    if head == "projections":                     # what a projection touches (SPEC §5a, *What a kind touches*); None: 404
+    if head == "materializations":                     # what a materialization touches (SPEC §5a, *What a kind touches*); None: 404
         got = _kind_now(p, getattr(m, "spec", None), name, snap) if name and len(parts) == 2 else None
         if got is not None and project is None:          # its body as written: what the page's Definition editor loads
             from ..spec.trying import definition_text
@@ -1314,7 +1314,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             raise remote_items.RemoteRefused(400, "a remote item's id is one path segment")
         if name is not None:
             return remote_items.detail(spec, one("remote"), name)
-        return remote_items.listing(spec, one("remote"), one("projection"), one("state"), one("n") or 100, one("offset") or 0)
+        return remote_items.listing(spec, one("remote"), one("materialization"), one("state"), one("n") or 100, one("offset") or 0)
     if head == "events":
         if name:                                  # one event, by id
             return p.events.get(name)
@@ -1363,13 +1363,13 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         if name and one("log"):                 # its history, a page: newest first, from offset; or those after a seq
             after = one("after")
             return its.log(p.events, spec, name, until=snap["at"], n=int(one("log")), offset=int(one("offset") or 0),
-                           after=int(after) if after else None, kind=one("projection"))
+                           after=int(after) if after else None, kind=one("materialization"))
         if name:
             hist = one("history")                 # FIELD[,FIELD...], or all, or none at all: the counts always
             last = one("last")                    # (SPEC §5a, History); last=N: each field's latest N changes alone
             d = its.detail(p.events, spec, name, until=snap["at"],
                            history=int(last) if last else None if hist else its.HISTORY_SHOWN,
-                           kind=one("projection"))          # (an id several projections see: one's item; else the first)
+                           kind=one("materialization"))          # (an id several materializations see: one's item; else the first)
             if d:
                 if hist != "all":
                     asked = [f for f in (hist or "").split(",") if f]
@@ -1387,11 +1387,11 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                 from types import SimpleNamespace
 
                 from ..spec.footprint import item_path
-                d["path"] = item_path(spec, SimpleNamespace(kind=d["projection"], moves=d["moves"], fields=d["fields"]))
-            if d and d.get("projection_of") and spec and d["projection_of"]["name"] in spec.items:   # its endings, as the process map counts them
+                d["path"] = item_path(spec, SimpleNamespace(kind=d["materialization"], moves=d["moves"], fields=d["fields"]))
+            if d and d.get("materialization_of") and spec and d["materialization_of"]["name"] in spec.items:   # its endings, as the process map counts them
                 from ..process import _done
-                ends = _done(spec, p.events, spec.items[d["projection_of"]["name"]])
-                d["projection_of"]["final"] = [s for s in d["projection_of"]["states"] if s in ends]
+                ends = _done(spec, p.events, spec.items[d["materialization_of"]["name"]])
+                d["materialization_of"]["final"] = [s for s in d["materialization_of"]["states"] if s in ends]
             if d and one("record") != "all":          # its events whole are its history's (log=N): only those its
                 d = _item_record(d)                       # refused cite, and each move says the event that made it
             if d and len(d["moves"]) > its.MOVES_SHOWN:      # its latest moves (what its band draws), how many it made
@@ -1405,53 +1405,53 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             if one("at"):
                 raise BadSet("search: answers as of now; leave out at")
             if item_sets.asked(q) or one("alone"):           # never a filter silently dropped
-                raise BadSet("search: narrows by projection and one state only; leave out where, moved, through, followed, "
+                raise BadSet("search: narrows by materialization and one state only; leave out where, moved, through, followed, "
                              "caused, alone and a list of states")
-            got = its.listing(p.events, spec, kind=one("projection"), state=one("state"), n=n, offset=offset,
+            got = its.listing(p.events, spec, kind=one("materialization"), state=one("state"), n=n, offset=offset,
                               search=one("search"))
             return _as_listed(got, None, 0, bool(one("shown")))
-        want = item_sets.parse(q, snap["at"]) if one("projection") and (one("state") or one("alone") or item_sets.asked(q)) else None
+        want = item_sets.parse(q, snap["at"]) if one("materialization") and (one("state") or one("alone") or item_sets.asked(q)) else None
         if want is not None and item_sets.asked(q):   # a set the listing does not serve (SPEC §5a)
             got = item_sets.select(p.events, spec, want, until=snap["at"], n=n, offset=offset)
             page = its.listing(p.events, spec, kind=want.kind, state="\0", until=snap["at"], n=1)   # its kinds and counts
-            return _as_listed({**page, **got}, one("q"), int(one("per_projection") or 0), bool(one("shown")), one("hide"))
+            return _as_listed({**page, **got}, one("q"), int(one("per_materialization") or 0), bool(one("shown")), one("hide"))
         fin = one("finished") or "hide"
         if fin not in ("hide", "waits", "show"):
             raise BadSet(f"finished={fin}: hide, waits or show")
         hide = fin != "show" and not one("state") and not one("q") and spec is not None   # never a searched or chosen state
-        paged = bool(one("projection")) and one("projection") in its.kinds_of(spec)   # a projection's page (SPEC §5a): searched, sorted
+        paged = bool(one("materialization")) and one("materialization") in its.kinds_of(spec)   # a materialization's page (SPEC §5a): searched, sorted
         if paged:
             from ..spec.item_systems import kind_systems
-            frame = its.listing(p.events, spec, kind=one("projection"), state="\0", until=snap["at"], n=1)
+            frame = its.listing(p.events, spec, kind=one("materialization"), state="\0", until=snap["at"], n=1)
             vis = None
             if hide:                                  # its page in its other states, paged by the index
-                frame = {**frame, "projections": _with_hidden(frame["projections"])}
-                k = next((k for k in frame["projections"] if k["name"] == one("projection")), None)
+                frame = {**frame, "materializations": _with_hidden(frame["materializations"])}
+                k = next((k for k in frame["materializations"] if k["name"] == one("materialization")), None)
                 if k and k["hidden"]:
                     vis = [s for s in dict.fromkeys([*k["states"], *k["counts"]]) if s not in its.hidden_states(k)]
-            page = its.kind_page(p.events, spec, one("projection"), one("state"), snap["at"], n, max(0, offset),
+            page = its.kind_page(p.events, spec, one("materialization"), one("state"), snap["at"], n, max(0, offset),
                                  (one("q") or "").strip() or None, one("sort") or None, states=vis)
             got = {**frame, **page, "items": [its._listed(i, its.kinds_of(spec), kind_systems(spec)) for i in page["items"]]}
         else:
-            got = its.listing(p.events, spec, kind=one("projection"), state=one("state"), until=snap["at"], n=n, offset=offset)
-        pk = int(one("per_projection") or 0)
-        if pk and not one("projection") and not one("state") and spec is not None:   # each kind's newest, however busy the rest
+            got = its.listing(p.events, spec, kind=one("materialization"), state=one("state"), until=snap["at"], n=n, offset=offset)
+        pk = int(one("per_materialization") or 0)
+        if pk and not one("materialization") and not one("state") and spec is not None:   # each kind's newest, however busy the rest
             have = {}
             for i in got["items"]:
-                have[i.get("projection")] = have.get(i.get("projection"), 0) + 1
-            for k in got["projections"]:
+                have[i.get("materialization")] = have.get(i.get("materialization"), 0) + 1
+            for k in got["materializations"]:
                 if have.get(k["name"], 0) < min(pk, sum(k["counts"].values())):
                     more = its.listing(p.events, spec, kind=k["name"], until=snap["at"], n=pk)["items"]
-                    got["items"] = [i for i in got["items"] if i.get("projection") != k["name"]] + more
+                    got["items"] = [i for i in got["items"] if i.get("materialization") != k["name"]] + more
         if hide and not paged:
-            got = _unfinished(p, spec, got, one("projection"), snap["at"], n, offset, pk, set((one("hide") or "").split(",")))
+            got = _unfinished(p, spec, got, one("materialization"), snap["at"], n, offset, pk, set((one("hide") or "").split(",")))
         if want is not None:
             got["set"] = {"says": want.says(), "params": want.params()}
-        out = _as_listed(got, None if paged else one("q"), 0 if paged else int(one("per_projection") or 0), bool(one("shown")),
+        out = _as_listed(got, None if paged else one("q"), 0 if paged else int(one("per_materialization") or 0), bool(one("shown")),
                          one("hide"))
         if one("q") and not paged:                    # a finished match is listed, and counted apart (a kind's: its finished)
-            hid = {k["name"]: set(its.hidden_states(k)) for k in out["projections"]}
-            out["finished_matched"] = {k: n_ for k in hid if (n_ := sum(i.get("projection") == k and i.get("state") in hid[k]
+            hid = {k["name"]: set(its.hidden_states(k)) for k in out["materializations"]}
+            out["finished_matched"] = {k: n_ for k in hid if (n_ := sum(i.get("materialization") == k and i.get("state") in hid[k]
                                                                       for i in out["items"]))}
         if getattr(spec, "remotes", None):            # each remote's own section, asked by the page on its own
             out["remotes"] = [{"name": k, "url": r["url"]} for k, r in spec.remotes.items()]
@@ -1531,7 +1531,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         from ..numbers.yields import parse as group_ask
         from ..remote import items as remote_items
         from .eta_api import current
-        ids, kinds = list(dict.fromkeys(q.get("item") or [])), [k for k in (one("projections") or "").split(",") if k]
+        ids, kinds = list(dict.fromkeys(q.get("item") or [])), [k for k in (one("materializations") or "").split(",") if k]
         try:                                          # a group's counts asked (SPEC §5a, Group counts)
             ask = group_ask({k: one(k) for k in ("group", "by", "at_least", "confidence") if k in q})
         except ValueError as e:
@@ -1549,10 +1549,10 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         from ..spec.grouptally import progress
         if abs(time.time() - snap["at"]) >= 5:
             raise BadSet("items-groups: answers as the record is now (never at=)")
-        return progress(p.events, getattr(m, "spec", None), one("projection") or "", one("by") or "", snap["at"],
+        return progress(p.events, getattr(m, "spec", None), one("materialization") or "", one("by") or "", snap["at"],
                         snap["at"] - snap["window"], one("points") or 60)
     if head == "items-flow":
-        return series.items_flow(p, snap, one("projection") or "", int(one("points") or series.POINTS))
+        return series.items_flow(p, snap, one("materialization") or "", int(one("points") or series.POINTS))
     if head == "runs":                            # every block's runs (ergostat.run), bounded: a system's Overview
         from ..spec import itemstats
         since, until = series.span(p, snap)
@@ -1606,7 +1606,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
                            inferred_of(getattr(m, "spec", None), "flow" if kind == "disturbance" else kind, pname))
         if kind == "stock":
             out["now"] = snap["stocks"].get(pname)
-            if getattr(m, "spec", None) is not None:           # a projection's items, or read from outside (SPEC §6)
+            if getattr(m, "spec", None) is not None:           # a materialization's items, or read from outside (SPEC §6)
                 from ..sensing import measured_from
                 out["measured_from"] = measured_from(m.spec, pname)
             if pname in getattr(getattr(m, "spec", None), "auxiliaries", {}):
@@ -1886,14 +1886,14 @@ def handler(project):
                 elif u.path == "/api/ladder/assist":   # an Inbox entry of a role in assist opened: its candidate asked
                     from ..assist import post as assist
                     code, data = assist(live, body)
-                elif u.path in ("/api/projections/try", "/api/projections/save", "/api/projections/review",
-                                "/api/projections/fold", "/api/events/query", "/api/events/kinds"):   # the projection workbench (SPEC §5a)
-                    from .projection_api import BODY_MOST
-                    from .projection_api import post as projection
+                elif u.path in ("/api/materializations/try", "/api/materializations/save", "/api/materializations/review",
+                                "/api/materializations/fold", "/api/events/query", "/api/events/kinds"):   # the materialization workbench (SPEC §5a)
+                    from .materialization_api import BODY_MOST
+                    from .materialization_api import post as materialization
                     if n > len(body):
                         body += self.rfile.read(min(n, BODY_MOST) - len(body))
                     code, data = (413, {"error": "a try's body is at most 8 MB"}) if n > BODY_MOST else \
-                        projection(live, u.path.removeprefix("/api/"), body, _window(q))
+                        materialization(live, u.path.removeprefix("/api/"), body, _window(q))
                 else:
                     code, data = post(live, u.path.removeprefix("/api/"), _window(q), q)
             except Exception as e:                      # a broken request never takes the page down

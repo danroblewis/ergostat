@@ -14,7 +14,7 @@ uses:
   modelling:
     use: modelling_passive_aggressive
     with:
-      accept: all                 # write each projection the judge passes, at once
+      accept: all                 # write each materialization the judge passes, at once
       # aggressiveness: 0.1       # C, the cap on each step
       # mistakes: 0.15            # the classifier's error on its kept verdicts that is enough (goal classifier-good)
       # seed: 0
@@ -68,7 +68,7 @@ twentieth of the way along it.
 
 | Iris (`iris_passive_aggressive`) | here |
 |---|---|
-| a flower | a candidate projection (22 features) |
+| a flower | a candidate materialization (22 features) |
 | its species | the validator's verdict: ergostat's own expensive check, never an answer key |
 | 15 weights, `w_y += tau x` | 23 weights (22 and a bias), `w += tau y x`, kept in modelling2's store |
 | margin, hinge loss, `tau = min(C, loss / 2|x|^2)` | the same for two classes: `tau = min(C, loss / |x|^2)` |
@@ -81,5 +81,5 @@ As modelling_perceptron: the inference, writer, judge and healer are modelling2'
 order and its spared checks differ, and the classifier's loop is added. With `explore: 1` it is modelling2 with a
 different order.
 
-The bench method is `research/projection-inference/bench/methods_passive_aggressive.py` (`run`, with `budget_s`,
+The bench method is `research/materialization-inference/bench/methods_passive_aggressive.py` (`run`, with `budget_s`,
 `seed`, `C`, and an anytime `curve(seconds, evaluations, best)`).

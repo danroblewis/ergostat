@@ -12,14 +12,14 @@ fails we can start bisecting, and that logic can live in the ergostat model inst
 
 Revision 1 stayed abstract: asks, an integrator, a registry. This revision models the factory's **mechanics**: tests,
 suite runs, retries, flakes, quarantine, commits, merge eligibility, builds, bisection, verification, batches and test
-selection, each as projections, states, relations, stocks, flows, goals, blocks with their rungs, and valves that are
+selection, each as materializations, states, relations, stocks, flows, goals, blocks with their rungs, and valves that are
 small programs with their size in lines. What revision 1 got right (the ask as the unit, WIP limits, the duplicate
 registry, test-edit agreement, the integrator) is kept in §15, wired to these mechanics.
 
 **How to read the YAML.** Every key is SPEC's as of today unless marked `# proposed`. Each was checked by reading
 docs/SPEC.md (the section is named where it matters), not yet by `ergostat check`. In prose, **(today)** and
 **(proposed)** say the same. The bisection mechanics are [cicd-control-model.md](cicd-control-model.md)'s (`bisect:`,
-§2 there); this document wires them to the factory's own projections and does not repeat them.
+§2 there); this document wires them to the factory's own materializations and does not repeat them.
 
 Read with: [cicd-control-model.md](cicd-control-model.md), [docs/FACTORY.md](../FACTORY.md),
 [resident-agents.md](resident-agents.md), [supervisor.md](supervisor.md), [learning-systems.md](learning-systems.md)
@@ -31,7 +31,7 @@ flake-*.md).
 ## In one page
 
 - **Tests are items; a suite run is a valve that moves thousands of them at once.** Every test case is an item of the
-  projection `test` (never-run, passed, failed, retrying, flaky, quarantined, fixed, skipped, removed). A suite run
+  materialization `test` (never-run, passed, failed, retrying, flaky, quarantined, fixed, skipped, removed). A suite run
   writes JUnit XML (pytest's built-in `--junitxml`; jest-junit; most runners have one), and a 110-line ingest turns it
   into a few events, each folded into many test items by today's `each()` key (SPEC §5a, *The key*). Stocks count tests
   in states: failing, retrying, flaky, quarantined. No stock is about one test.
@@ -89,7 +89,7 @@ CI/CD proposal's §1 reads each mechanism as a control part. The factory-specifi
 | Old mechanism (where) | What it is in control terms | Here | § |
 |---|---|---|---|
 | A red run's named tests rerun alone twice; 1 to 3 that pass are excused as flakes (`queue.excusable()`, `excused()`) | a noise filter: a measurement repeated before it is believed | the retry rule and the `test` fold | 4 |
-| `flakes.py`: one writer of a flake's state under a lock; fixed after `flake_fixed_after` green runs naming it PASSED | a debounced state machine kept in a program | the `test` projection's computed state; no program, no lock (the fold is the one writer) | 2, 4 |
+| `flakes.py`: one writer of a flake's state under a lock; fixed after `flake_fixed_after` green runs naming it PASSED | a debounced state machine kept in a program | the `test` materialization's computed state; no program, no lock (the fold is the one writer) | 2, 4 |
 | `tests/quarantine.txt`, added and released by hand; `held.py` counts it | a list kept in a file, a stock read by a script | `quarantined` is a state; rules add and release; the stock counts items | 4 |
 | `guarantees-flakes.yaml`, `guarantees-quarantine.yaml`: goals declared, "unserved until wired" | goals with no actuator | the same goals, served by the retry, quarantine and fixer loops | 4 |
 | `queue.picks()`, `stack()`: approved gaps in rank order, dry-merged, stacks whole and bottom-up | a dispatcher with a feasibility check and precedence | `takes:` with `unblocked: true` over the `stacked_on` relation (`starts_at`), the merge valve's dry merge | 5 |
@@ -154,7 +154,7 @@ runner whose ids differ gets a small id rule in the ingest's options, never a co
 ### 2.2 The ingest valve: `junit_ingest.py` (about 110 lines)
 
 It reads one JUnit file and prints events. It decides nothing: which outcome a case had is the XML's; what that means
-for the test is the projection's fold.
+for the test is the materialization's fold.
 
 - **One `suite.finished` event about the run** (`suite-run/N`): the outcome (`passed`, `failed`, or `unknown` when the
   file is missing, unreadable or holds a collection error), the counts, the minutes, the first 50 failed ids, how many
@@ -162,7 +162,7 @@ for the test is the projection's fold.
   first-parent position (`tip`, `tip_seq`: `git rev-list --count --first-parent`), which verification reads (§5.1).
 - **`suite.cases` events, about the run, in chunks of 500 cases**: `ids` (the cases' test ids) and `r`, a map from id
   to `{n: name, o: outcome, d: seconds, m: message (300 characters), s: signature, f: file}`; plus the run's `kind`,
-  `commit`, `tree`, `mode`, `attempt` and `failed` (its total), so the test projection's rules can read them (§2.4); on a
+  `commit`, `tree`, `mode`, `attempt` and `failed` (its total), so the test materialization's rules can read them (§2.4); on a
   retry of a commit's own tree, `passed_after_fail`, the ids that failed at attempt 0 and pass now.
 - **The failure signature** is the exception's type and the deepest frame in the repository's own files, normalised
   (line numbers and addresses dropped), hashed to 12 characters. Two tests failing with one signature are probably one
@@ -170,7 +170,7 @@ for the test is the projection's fold.
 - **Delta mode** (the default once stage 1 has measured it, §14). A passing test that was passing is not written: the
   ingest reads the tests not in `passed` with one `$ERGOSTAT_READ` call (a few hundred at most) and writes every case
   whose outcome differs from the test's `last_outcome`, every failure, and every case of a test in a watched state
-  (failed, retrying, flaky, quarantined, never-run). A full run that no longer has a test the projection holds says
+  (failed, retrying, flaky, quarantined, never-run). A full run that no longer has a test the materialization holds says
   `test.gone` for it (deleted or renamed). This is a filter on what to say, the way a send-on-delta sensor is; the
   fold still decides every state.
 
@@ -199,11 +199,11 @@ What is **not** possible, and not needed: `takes:` is one run per item (SPEC §9
 The suite run is the leased item; the tests are moved by the events its run prints. That is the right shape anyway:
 the run is the unit of work, and a test is a thing the work observes.
 
-### 2.4 The `test` projection
+### 2.4 The `test` materialization
 
 ```yaml
 # today, every key (SPEC §5a: fields, computed fields, kinds of event, each(), every(), item, id, final; §7b param)
-projections:
+materializations:
   test:
     query: type in ['suite.cases', 'commit.landed', 'test.quarantined', 'test.released', 'test.gone', 'probe.flaky', 'test.expectation-changed', 'test.expectation-agreed']
     key: test
@@ -247,8 +247,8 @@ projections:
           'flaky'       if last_flip_at != None and (fix_at == None or last_flip_at > fix_at) else
           'passed'
     relations:
-      run:    {projection: suite-run, cardinality: N:1}
-      covers: {projection: source-file, cardinality: N:M, inverse: covered_by}   # §8; filled by coverage-map
+      run:    {materialization: suite-run, cardinality: N:1}
+      covers: {materialization: source-file, cardinality: N:M, inverse: covered_by}   # §8; filled by coverage-map
     final: [removed]
     events:
       main-case:                                  # a run on main's tip (full, or a retry of one)
@@ -299,7 +299,7 @@ projections:
 Notes on what was checked and what is uncertain:
 
 - Every construct is SPEC's: a computed `state` with `values:` and `from:` (its moves are counted like an event-written
-  state's); computed booleans read `param[...]` (the hyphen form for projection expressions, §7b); `each()` and
+  state's); computed booleans read `param[...]` (the hyphen form for materialization expressions, §7b); `each()` and
   `every()` in the key; `id`, `item`, `current` and `time` in values; a plain value folded by its field's rule (`flips:
   1` with `fold: add`).
 - **`touched` checks the commit's files against the test's own file.** That is the cheap fix signal: a commit that
@@ -348,23 +348,23 @@ items exist only once coverage is mapped (§8).
 ### 2.7 Stocks and flows of tests
 
 ```yaml
-# today (SPEC §5, §6: projection sensors, measure, from, entering, leaving; §7a)
+# today (SPEC §5, §6: materialization sensors, measure, from, entering, leaving; §7a)
 stocks:
-  tests-failing:     {unit: tests, sensor: {projection: test, state: failed},      description: tests failing on main after their retries}
-  tests-retrying:    {unit: tests, sensor: {projection: test, state: retrying},    description: the retry backlog: failed once, retry queued}
-  tests-flaky:       {unit: tests, sensor: {projection: test, state: flaky}}
-  tests-quarantined: {unit: tests, sensor: {projection: test, state: quarantined}}
-  quarantine-age:    {unit: hours, sensor: {projection: test, state: quarantined, measure: oldest}}
-  tests-never-run:   {unit: tests, sensor: {projection: test, state: never-run}}
+  tests-failing:     {unit: tests, sensor: {materialization: test, state: failed},      description: tests failing on main after their retries}
+  tests-retrying:    {unit: tests, sensor: {materialization: test, state: retrying},    description: the retry backlog: failed once, retry queued}
+  tests-flaky:       {unit: tests, sensor: {materialization: test, state: flaky}}
+  tests-quarantined: {unit: tests, sensor: {materialization: test, state: quarantined}}
+  quarantine-age:    {unit: hours, sensor: {materialization: test, state: quarantined, measure: oldest}}
+  tests-never-run:   {unit: tests, sensor: {materialization: test, state: never-run}}
 
 flows:
-  tests-broke:       {to: tests-retrying,    sensor: {projection: test, entering: retrying, over: 1d}}
-  tests-believed:    {from: tests-retrying, to: tests-failing, sensor: {projection: test, entering: failed, from: retrying, over: 1d}}
-  tests-flaked:      {from: tests-retrying, to: tests-flaky,   sensor: {projection: test, entering: flaky, from: retrying, over: 1d}}
-  tests-quarantined-in: {from: tests-flaky, to: tests-quarantined, sensor: {projection: test, entering: quarantined, over: 1d}}
-  tests-fixed:       {from: tests-failing,  sensor: {projection: test, entering: fixed, from: failed, over: 1d}}
-  flakes-fixed:      {from: tests-flaky,    sensor: {projection: test, entering: fixed, from: flaky, over: 1d}}
-  tests-released:    {from: tests-quarantined, sensor: {projection: test, entering: fixed, from: quarantined, over: 1d}}
+  tests-broke:       {to: tests-retrying,    sensor: {materialization: test, entering: retrying, over: 1d}}
+  tests-believed:    {from: tests-retrying, to: tests-failing, sensor: {materialization: test, entering: failed, from: retrying, over: 1d}}
+  tests-flaked:      {from: tests-retrying, to: tests-flaky,   sensor: {materialization: test, entering: flaky, from: retrying, over: 1d}}
+  tests-quarantined-in: {from: tests-flaky, to: tests-quarantined, sensor: {materialization: test, entering: quarantined, over: 1d}}
+  tests-fixed:       {from: tests-failing,  sensor: {materialization: test, entering: fixed, from: failed, over: 1d}}
+  flakes-fixed:      {from: tests-flaky,    sensor: {materialization: test, entering: fixed, from: flaky, over: 1d}}
+  tests-released:    {from: tests-quarantined, sensor: {materialization: test, entering: fixed, from: quarantined, over: 1d}}
 ```
 
 That is a chain, material all the way (MODELLING-WELL, *Material links*): a test leaves `passed`, waits in
@@ -373,11 +373,11 @@ counts many tests; `per: item` on `quarantine-age` holds each quarantined test b
 
 ## 3. The suite run: a block whose result is a valve
 
-### 3.1 The `suite-run` projection
+### 3.1 The `suite-run` materialization
 
 ```yaml
-# today (SPEC §5a, §9.5: a projection taken by a block gains leased and dead)
-projections:
+# today (SPEC §5a, §9.5: a materialization taken by a block gains leased and dead)
+materializations:
   suite-run:
     query: key.startswith('suite-run/')
     description: one run of a suite (or a subset of it) on one tree
@@ -399,7 +399,7 @@ projections:
       green:   boolean       # passed with nothing left failing after its retries: the batch-size loop reads it
       flaked:  {type: boolean, from: "flipped != None and flipped > 0"}   # flake-rate reads it (§4.3)
     relations:
-      commit: {projection: commit, cardinality: N:1}
+      commit: {materialization: commit, cardinality: N:1}
     moves-from:
       retry: [failed, unknown]          # only a settled run is queued again
     events:
@@ -421,7 +421,7 @@ blocks:
   run-tests:
     type: program
     agent: factory-programs
-    takes: {projection: suite-run, at: queued, to: [passed, failed, unknown]}
+    takes: {materialization: suite-run, at: queued, to: [passed, failed, unknown]}
     pool: 1                                   # one suite at a time on this machine (CLAUDE.md)
     runs-on: suites                           # the compute pool: the container, under the watchdog
     timeout: 45m
@@ -601,13 +601,13 @@ blocks:
   quarantine:
     type: emit
     agent: factory-rules
-    takes: {projection: test, at: flaky, to: [quarantined], where: {chronic: true}}
+    takes: {materialization: test, at: flaky, to: [quarantined], where: {chronic: true}}
     emit: {event: test.quarantined, data: {test: key, signature: data.signature, why: "'flipped ' + str(data.flips_since_fix) + ' times since its last fix attempt'"}}
     out: flow.tests-quarantined-in
   release:
     type: emit
     agent: factory-rules
-    takes: {projection: test, at: quarantined, to: [fixed], where: {fix_ready: true}}
+    takes: {materialization: test, at: quarantined, to: [fixed], where: {fix_ready: true}}
     emit: {event: test.released, data: {test: key, fix: data.fix_commit}}
     out: flow.tests-released
   ask-fix:                         # revision 1's named exception: a fix change made from a test, never an ask
@@ -652,16 +652,16 @@ there is the CI/CD proposal's G6 (S). Until then it is a parameter the owner or 
 
 ## 5. Commits as items, and merge eligibility in the model
 
-### 5.1 The `commit` projection
+### 5.1 The `commit` materialization
 
-A commit is the unit that lands. The CI/CD proposal's `change` (one first-parent commit on main) is this projection
+A commit is the unit that lands. The CI/CD proposal's `change` (one first-parent commit on main) is this materialization
 from the moment it merges; before that it is a builder's commit on its branch. Revision 1's `change` (§15) is the
 work a builder was given, built as one or more commits.
 
 ```yaml
 # today, except where marked (SPEC §5a: key, computed fields reading relations, every(), relations with starts_at,
 # emit:, final; messages: done:)
-projections:
+materializations:
   commit:
     query: type in ['commit.pushed', 'commit.built', 'commit.build-failed', 'commit.selected', 'commit.tested', 'commit.mergeable', 'commit.conflicted', 'commit.merged', 'commit.landed', 'suite.finished', 'bisect.blamed', 'commit.reverted', 'commit.sent-back', 'commit.expectations']
     key: sha
@@ -701,9 +701,9 @@ projections:
           'stacked on ' + stacked_on.key + ', which is ' + stacked_on.state if blocker == 'stack' else
           'its selected run has not finished'
     relations:
-      change:       {projection: change, cardinality: N:1}
-      stacked_on:   {projection: commit, cardinality: N:1, precedence: true, starts_at: [merged], inverse: stacked_under}
-      selected_run: {projection: suite-run, cardinality: N:1}
+      change:       {materialization: change, cardinality: N:1}
+      stacked_on:   {materialization: commit, cardinality: N:1, precedence: true, starts_at: [merged], inverse: stacked_under}
+      selected_run: {materialization: suite-run, cardinality: N:1}
     final: [reverted]
     emit:
       judged: caught != None                # publishes commit.judged once: the selection loop steps on it (§8)
@@ -760,13 +760,13 @@ blocks:
   mergeable:
     type: emit
     agent: factory-rules
-    takes: {projection: commit, at: tested, to: [mergeable], where: {blocker: none}}
+    takes: {materialization: commit, at: tested, to: [mergeable], where: {blocker: none}}
     emit: {event: commit.mergeable, data: {sha: key}}
     out: flow.commits-mergeable
   send-back:
     type: emit
     agent: factory-rules
-    takes: {projection: commit, at: tested, to: [sent-back], where: {blocker: [tests, conflict]}}
+    takes: {materialization: commit, at: tested, to: [sent-back], where: {blocker: [tests, conflict]}}
     emit:
       event: commit.sent-back
       data: {sha: key, why: data.why_not, change: data.change, run: data.selected_run}
@@ -774,7 +774,7 @@ blocks:
   merge:
     type: program
     agent: factory-programs
-    takes: {projection: commit, at: mergeable, to: [merged, tested], unblocked: true, order: seq}
+    takes: {materialization: commit, at: mergeable, to: [merged, tested], unblocked: true, order: seq}
     pool: 1                                       # one writer of main at a time (with revert: §13, L8)
     goal: {name: tests-green, when: met}          # merges only while main is green after retries (the old main_red())
     actions: [push-main]
@@ -790,17 +790,17 @@ actions:
     args: {sha: the commit to publish as main}
 
 stocks:
-  commits-waiting:   {unit: commits, sensor: {projection: commit, state: [tested, mergeable]}}
-  commit-wait-hours: {unit: hours, sensor: {projection: commit, state: [tested, mergeable], measure: oldest}}
-  commits-unverified: {unit: commits, sensor: {projection: commit, state: merged}}
-  unverified-hours:  {unit: hours, sensor: {projection: commit, state: merged, measure: oldest}}
-  culprits-open:     {unit: commits, sensor: {projection: commit, state: culprit}}
+  commits-waiting:   {unit: commits, sensor: {materialization: commit, state: [tested, mergeable]}}
+  commit-wait-hours: {unit: hours, sensor: {materialization: commit, state: [tested, mergeable], measure: oldest}}
+  commits-unverified: {unit: commits, sensor: {materialization: commit, state: merged}}
+  unverified-hours:  {unit: hours, sensor: {materialization: commit, state: merged, measure: oldest}}
+  culprits-open:     {unit: commits, sensor: {materialization: commit, state: culprit}}
 
 flows:
-  commits-mergeable: {from: commits-waiting, sensor: {projection: commit, entering: mergeable, over: 1d}}
-  commits-sent-back: {from: commits-waiting, sensor: {projection: commit, entering: sent-back, from: tested, over: 1d}}
-  commits-merged:    {to: commits-unverified, sensor: {projection: commit, entering: merged, over: 1d}}
-  commits-verified:  {from: commits-unverified, sensor: {projection: commit, entering: verified, over: 1d}}
+  commits-mergeable: {from: commits-waiting, sensor: {materialization: commit, entering: mergeable, over: 1d}}
+  commits-sent-back: {from: commits-waiting, sensor: {materialization: commit, entering: sent-back, from: tested, over: 1d}}
+  commits-merged:    {to: commits-unverified, sensor: {materialization: commit, entering: merged, over: 1d}}
+  commits-verified:  {from: commits-unverified, sensor: {materialization: commit, entering: verified, over: 1d}}
 
 goals:
   merges-flow:
@@ -822,9 +822,9 @@ its base has), the interlock (`goal: {name: tests-green, when: met}`), one write
 dry merge (`git merge-tree`), a fast-forward, and asks the push action; a conflict it reports as a fact
 (`commit.conflicted`), and the rule `send-back` decides what follows.
 
-**The change goes back with its commit.** The `change` projection (revision 1, §15) folds `commit.sent-back` by its
+**The change goes back with its commit.** The `change` materialization (revision 1, §15) folds `commit.sent-back` by its
 `data.change` into `change.sent-back`: the change returns to `building` with the commit's `why_not` as its reason, and
-the builder that takes it next sees the failed tests' messages in its brief (§10.1). One event, two projections, no
+the builder that takes it next sees the failed tests' messages in its brief (§10.1). One event, two materializations, no
 program between them.
 
 **Why a gate, not the `freeze` operating state.** A declared operating state caps the pool of every block that takes
@@ -841,10 +841,10 @@ at all. So "is this red real?" is answered once, by the retry loop, and eligibil
 The owner asked for "a control loop that modifies projections to determine which commits can be merged". In these
 terms it is two things, both in the model:
 
-1. **The inner loop writes the projection**: the rules move commit items between `tested`, `mergeable` and `sent-back`
+1. **The inner loop writes the materialization**: the rules move commit items between `tested`, `mergeable` and `sent-back`
    from what their relations say, at each look, and the merge valve moves them to `merged`. Nothing outside the model
    holds a commit's eligibility.
-2. **The outer loops change what the projection's rule requires**: how wide the selected run is (§8, `selection-breadth`,
+2. **The outer loops change what the materialization's rule requires**: how wide the selected run is (§8, `selection-breadth`,
    stepped by `adapt:`), how big a verification batch is (§7), whether merging is allowed at all (the gate on
    `tests-green`). Changing the blocker's own expression is a model change: the Supervisor's, on the change path (§10.3).
 
@@ -862,7 +862,7 @@ goals:
     stall: {by: 1, within: 2h}           # a red that bisection and reverts are not shrinking reads stuck
     bisect:                              # proposed
       suspects:
-        projection: commit
+        materialization: commit
         state: [merged]                  # merged and not verified
         order: seq
         good: verified                   # the newest verified commit is the good end
@@ -879,7 +879,7 @@ goals:
       culprit: {to: culprit}
 ```
 
-What it adds (CI/CD §2.3): the projections `tests-green-bisection` (one item a search: `lo`, `hi`, the suspects, the
+What it adds (CI/CD §2.3): the materializations `tests-green-bisection` (one item a search: `lo`, `hi`, the suspects, the
 rounds, the culprits, the why; states open, probing, found, base-red, undecided, cleared, abandoned) and
 `tests-green-probe` (one item a probe: its tree's upto, its check ids, its result), the stocks of suspects and probes
 queued, and the built-in `bisect` block (a rule). It is drawn as CI/CD §2.5 says: a supervisory search beside the loop,
@@ -893,12 +893,12 @@ bisect); here it is the shape of the chain.
 ### 6.2 The probe valve
 
 ```yaml
-# today, except the projection it takes (made by the proposed bisect section)
+# today, except the materialization it takes (made by the proposed bisect section)
 blocks:
   probe:
     type: program
     agent: factory-programs
-    takes: {projection: tests-green-probe, at: queued, to: [passed, failed, unknown]}
+    takes: {materialization: tests-green-probe, at: queued, to: [passed, failed, unknown]}
     pool: 2                              # two probes at once, under the suites pool's own limit
     runs-on: suites
     faults: {healthy: goal.machine-quiet}
@@ -907,7 +907,7 @@ blocks:
 ```
 
 A probe's JUnit is ingested with `kind: probe` and `tree: <the probe's tree>`, so it moves no test's state (§1: test
-states describe main); its disagreement between repeats is said as `probe.flaky`, which the `test` projection folds as
+states describe main); its disagreement between repeats is said as `probe.flaky`, which the `test` materialization folds as
 a flip.
 
 ### 6.3 Revert, with dependents, and verify again
@@ -918,7 +918,7 @@ blocks:
   revert:
     type: program
     agent: factory-programs
-    takes: {projection: commit, at: culprit, to: [reverted]}
+    takes: {materialization: commit, at: culprit, to: [reverted]}
     pool: 1
     actions: [push-main]
     run: python3 dev/v2/valves/revert.py          # git revert with a Reverted-by: bisection trailer; ask push-main
@@ -926,7 +926,7 @@ blocks:
   revert-stacked:                                 # the commits stacked on a reverted one, one level a pass
     type: program
     agent: factory-programs
-    takes: {projection: commit, at: [merged, mergeable, tested, testing, built, pushed], to: [reverted, sent-back], where: {base_reverted: true}}
+    takes: {materialization: commit, at: [merged, mergeable, tested, testing, built, pushed], to: [reverted, sent-back], where: {base_reverted: true}}
     pool: 1
     actions: [push-main]
     run: python3 dev/v2/valves/revert.py --stacked   # merged ones reverted on main; unmerged ones only sent back
@@ -945,13 +945,13 @@ blocks:
       data: {why: "'culprit of ' + data.search + ': ' + str(data.failing)", evidence: data.search, commit: data.sha}
 
 flows:
-  commits-reverted: {from: commits-unverified, sensor: {projection: commit, entering: reverted, over: 1d}}
+  commits-reverted: {from: commits-unverified, sensor: {materialization: commit, entering: reverted, over: 1d}}
 auxiliaries:
   escapes-14d:
     unit: commits
     description: verified commits later reverted (a break the full suite did not catch), over 14 days
     exogenous: true
-    sensor: {projection: commit, entering: reverted, from: verified, over: 14d}
+    sensor: {materialization: commit, entering: reverted, from: verified, over: 14d}
 ```
 
 - `revert` and `revert-stacked` both write main; `pool: 1` is per block, so a lock shared with `merge` is the CI/CD
@@ -976,10 +976,10 @@ verified ref `refs/heads/verified` is written by a five-line valve as a copy, fo
 ```yaml
 # today, except lines-unverified (CI/CD G3: measure: sum)
 stocks:
-  lines-unverified: {unit: lines, sensor: {projection: commit, state: merged, measure: sum, field: lines}}   # proposed (G3)
+  lines-unverified: {unit: lines, sensor: {materialization: commit, state: merged, measure: sum, field: lines}}   # proposed (G3)
 
-projections:
-  verify-run:                           # a second projection over the same events: only the full runs on main
+materializations:
+  verify-run:                           # a second materialization over the same events: only the full runs on main
     query: "type == 'suite.finished' and data.kind == 'full' and data.tree == 'main'"
     fields:
       outcome: {values: [passed, failed, unknown]}
@@ -1069,7 +1069,7 @@ blocks:
   select:
     type: program
     agent: factory-programs
-    takes: {projection: commit, at: built, to: [testing]}
+    takes: {materialization: commit, at: built, to: [testing]}
     run: python3 dev/v2/valves/select_tests.py --breadth ${selection-breadth}
     out: flow.commits-selected
   test-gap:                                       # an escape past verification asks for the missing test (§6.3)
@@ -1092,7 +1092,7 @@ goals:
       gain: 20                           # 0.05 under 0.95: one level wider; a clean run of 50: one narrower
       limits: [0, 3]
       resolution: 1
-      each: commit.judged                # published by the commit projection's emit: once per commit verified or blamed
+      each: commit.judged                # published by the commit materialization's emit: once per commit verified or blamed
 ```
 
 `select_tests.py` (about 45 lines) reads the commit's files and the breadth, reads the tests through `covered_by` and
@@ -1127,7 +1127,7 @@ an image or a binary; the shape is the same.
 
 ```yaml
 # today (SPEC §5a, §9.3 emit with when:, has(); §9.5 takes, faults; §9.3 on: with after: and backoff:)
-projections:
+materializations:
   build:
     query: key.startswith('build/')
     fields:
@@ -1140,7 +1140,7 @@ blocks:
   build:
     type: program
     agent: factory-programs
-    takes: {projection: commit, at: pushed, to: [built]}
+    takes: {materialization: commit, at: pushed, to: [built]}
     runs-on: builds
     faults: {healthy: goal.machine-quiet}
     timeout: 15m
@@ -1224,7 +1224,7 @@ blocks:
     prompt: prompts/builder.md
     context: builder
     takes:
-      projection: change
+      materialization: change
       at: building
       to: [ready, blocked]
       areas: {touches: touches, holding: [building, ready], map: {code: {paths: ["ergostat/*", "tests/*", "docs/*", "dev/*"], owner: lane}}}
@@ -1251,17 +1251,17 @@ The rules decide every case they can. What is left, and the integrator's valves 
 | **A build failure matching no pattern twice** | sent back as code | infrastructure or code; propose a pattern | `send-back`, or a model change through the Supervisor |
 
 ```yaml
-# today, except resident items over several projections (proposed, revision 1 §10)
+# today, except resident items over several materializations (proposed, revision 1 §10)
 blocks:
   integrator:
     type: ai
     agent: integrator-ai
     prompt: prompts/integrator.md
     resident:
-      items: {projection: commit, states: [culprit]}
-      # proposed: [{projection: commit, states: [culprit]}, {projection: tests-green-bisection, states: [undecided, base-red]},
-      #            {projection: expectation, states: [changed]}, {projection: solution, states: [contested]},
-      #            {projection: change, states: [blocked]}]
+      items: {materialization: commit, states: [culprit]}
+      # proposed: [{materialization: commit, states: [culprit]}, {materialization: tests-green-bisection, states: [undecided, base-red]},
+      #            {materialization: expectation, states: [changed]}, {materialization: solution, states: [contested]},
+      #            {materialization: change, states: [blocked]}]
       handoff: 150000
       gap: 15s
       turns-an-hour: 30
@@ -1307,11 +1307,11 @@ page*). None is designed here. The stories to write, and the model queries their
 
 | Story (to write) | Answers | Model queries |
 |---|---|---|
-| **Tests now** | what is failing on main, what is flaky, what is quarantined, and since when | `all \| projection test \| items \| where state in (failed, retrying) \| show suite, message, signature, commit, failures \| sort -failures \| as table`; the same `where state = flaky \| show flips, flake_kind, last_flip_at, file \| sort -flips`; `where state = quarantined \| show flips, last_flip_at, fix_commit \| as table` (the quarantine list); `all \| projection test \| states \| show items \| as series` (the stocks over time) |
+| **Tests now** | what is failing on main, what is flaky, what is quarantined, and since when | `all \| materialization test \| items \| where state in (failed, retrying) \| show suite, message, signature, commit, failures \| sort -failures \| as table`; the same `where state = flaky \| show flips, flake_kind, last_flip_at, file \| sort -flips`; `where state = quarantined \| show flips, last_flip_at, fix_commit \| as table` (the quarantine list); `all \| materialization test \| states \| show items \| as series` (the stocks over time) |
 | **A test** | its lifecycle, every run that moved it, why it is in its state | its item page (story 07: lifecycle, makers, neighbours) and `all \| item $item \| items \| lineage \| show field, value, set by, run, when` (each field's `set in`, opening the run's trace) |
-| **Retries** | how many runs needed retries, how many flipped, what they cost | `all \| projection suite-run \| items \| where attempt > 0 \| show kind, commit, attempt, mode, failed, flipped, minutes \| sort -last \| as table`; `goal flake-rate \| as control` |
-| **Commits** | what is waiting to merge and why not | `all \| projection commit \| items \| where state in (testing, tested, mergeable) \| show title, blocker, why_not, selected_run, stacked_on \| as table`; a commit's `lineage` for its `set in` |
-| **Main** | verified point, unverified batch, red or green, the bisection under way | `all \| goal tests-green \| as control`; `all \| projection tests-green-bisection \| items \| where state in (open, probing) \| show lo, hi, rounds, probes, why`; its probes `\| follow ... \| as spans`, one bar a probe, grouped by round (CI/CD §2.5's staircase) |
+| **Retries** | how many runs needed retries, how many flipped, what they cost | `all \| materialization suite-run \| items \| where attempt > 0 \| show kind, commit, attempt, mode, failed, flipped, minutes \| sort -last \| as table`; `goal flake-rate \| as control` |
+| **Commits** | what is waiting to merge and why not | `all \| materialization commit \| items \| where state in (testing, tested, mergeable) \| show title, blocker, why_not, selected_run, stacked_on \| as table`; a commit's `lineage` for its `set in` |
+| **Main** | verified point, unverified batch, red or green, the bisection under way | `all \| goal tests-green \| as control`; `all \| materialization tests-green-bisection \| items \| where state in (open, probing) \| show lo, hi, rounds, probes, why`; its probes `\| follow ... \| as spans`, one bar a probe, grouped by round (CI/CD §2.5's staircase) |
 | **The factory's loops** | every loop above, met, correcting or stuck, and where each stuck one stops | `all \| where kind = goal \| show state, how far, stuck at, who acts \| as table`; `all \| as control` (the Blocks diagram: each loop's row, with its controller's rung) |
 | **Evidence for a manager** | per week: commits merged, culprits, escapes past verification, flake rate, quarantine size, retry minutes, selection catches, cost per change | model queries on the goals' parts over the week; one dashboard |
 
@@ -1348,7 +1348,7 @@ to 2 only) come on top (§15): about 830 in all. Every one is a valve or a senso
 
 | Decision | Where | Rung |
 |---|---|---|
-| Is this test failing, flaky, fixed, quarantined? | the `test` projection's computed state | rule (the fold) |
+| Is this test failing, flaky, fixed, quarantined? | the `test` materialization's computed state | rule (the fold) |
 | Retry? How many times, how soon, alone or not? | `retry` (`on:` with `after:`, `backoff:`, `when:`), `retries-most` | rule |
 | Is a whole red run the machine? | `infra-failed-most`, in the `main-case` and `suite-run` folds | rule |
 | Quarantine, release | `quarantine`, `release` (`takes: where:` on computed fields) | rule |
@@ -1385,10 +1385,10 @@ S is a day or less, M a few days, L a week or more.
 | L7 | Bisect | the `bisect:` goal type and block | L | CI/CD's G7; prototyped as an owner's goal type with a 60-line narrowing program |
 | L8 | Merge, revert | one writer of main across blocks | S to M | CI/CD's G5; meanwhile git's own fast-forward refusal and a nack |
 | L9 | Selection | coverage as a relation at scale | M | hundreds of thousands of links; maybe per module (§8.2). Measure first |
-| L10 | Verify | `measure: sum, field:` on a projection sensor | S | CI/CD's G3; commits counted meanwhile |
+| L10 | Verify | `measure: sum, field:` on a materialization sensor | S | CI/CD's G3; commits counted meanwhile |
 | L11 | Verify | **nothing**: an emit rule started by a goal's miss queues the run | none | (a goal-gated program would need an `any` inside an `all`; §7 says why the miss is the better form) |
 | L12 | Builds | a list-valued parameter (the infrastructure patterns, the browser paths), readable in `when:` | S | written twice meanwhile (§9) |
-| L13 | Integrator | a resident's `items:` over several projections | S | revision 1's |
+| L13 | Integrator | a resident's `items:` over several materializations | S | revision 1's |
 | L14 | The owner's view | none new: item pages, lineage, traces, `as control`, `as spans` exist | none | pages need stories and mockups (§11) |
 | L15 | Flakes over a window | a per-item count over the last N days (folds have no clock) | none needed | `flips_since_fix`, reset by a touching commit, stands in; a window would need a scheduled re-fold or a sensor per item, neither justified |
 
@@ -1401,7 +1401,7 @@ Not lacking, said because it was asked: **"batch transitions of many items by on
 
 **What.** In `dev/v2/` beside the old factory (FACTORY.md's place), in its own `ERGOSTAT_HOME`, on a copy:
 
-1. `junit_ingest.py` and the `test` and `suite-run` projections, the test stocks and flows (§2.7), the goals
+1. `junit_ingest.py` and the `test` and `suite-run` materializations, the test stocks and flows (§2.7), the goals
    `retries-settle`, `flakes-few`, `flake-rate`, `quarantine-small`, `quarantine-young`, `tests-green` **without**
    its `bisect:` section, and the rules `retry`, `quarantine`, `release`. **No valve**: `run-tests` is not declared.
 2. A capture wrapper the owner's workflow already passes through: today's suite command gains `--junitxml=FILE`
@@ -1454,7 +1454,7 @@ the baseline for stage 2.
 | Stage | What | Tested by | Hard part |
 |---|---|---|---|
 | **2. The retry valve, live** (days) | `run-tests` declared, `pool: 1`, in the container, taking only retries (the stage's only queued runs are the retry rule's: the person's own suite runs stay theirs) | the stage-1 measures against stage 1's would-have-retried list, over a week: flips found, minutes spent, hand reruns avoided | load: a retry under the same load that made it fail flips for the wrong reason; `machine-quiet` as the fault |
-| **3. Commits as items, read-only** (days) | `gitlog.py`, `ready.py`, the `commit` projection with `blocker` and `why_not`, beside the coordinator's practice; nothing merges through it | `why_not` against what the coordinator did, commit by commit; a truth file of 30 commits labelled by hand (merged when, why held) | identity across rebases (L5): today's agents rebase and push to main straight, with no trailer |
+| **3. Commits as items, read-only** (days) | `gitlog.py`, `ready.py`, the `commit` materialization with `blocker` and `why_not`, beside the coordinator's practice; nothing merges through it | `why_not` against what the coordinator did, commit by commit; a truth file of 30 commits labelled by hand (merged when, why held) | identity across rebases (L5): today's agents rebase and push to main straight, with no trailer |
 | **4. Bisection on a simulated history, then on this repo's past** | CI/CD's stage 1 (`bisect:` as an owner's goal type, on `ci-sim`) wired to `commit` and `tests-green`; then replayed over last month's history with probes in the container | CI/CD's planted cases; then its culprits against the hand reverts in the history | the history moving under a search; probes heavy on this machine |
 | **5. Merge and verify, handed over** (two weeks) | `select` (breadth 3 first: the full suite before merge, as today), `merge`, the verify rules, `revert`, `push-main`; then breadth 1 | main's red hours, merges per day, escapes past verification, against stages 3 and 4 | the first real revert on GitHub main (open question 3) |
 | **6. Selection and the cascades** | `coverage_map.py`; `selection-catches`' and `verify-runs-green`' `adapt:` switched from shown to acting | catch share held; verify runs green; suite minutes per merged commit falling | coverage's cost (L9) |
@@ -1466,7 +1466,7 @@ the baseline for stage 2.
   quarantine's own reasons say "fails under load"). Retrying under the same load measures the load. The retry's 30 s
   wait, `machine-quiet` as the fault, and `flake_kind` help; none of them separates a slow machine from a racy test.
   The integrator's case "a flake the rules cannot place" is where that judgement lands.
-- **Three projections, one truth.** A test's state, a run's state and a commit's state are folded from the same
+- **Three materializations, one truth.** A test's state, a run's state and a commit's state are folded from the same
   events by different rules. A bug in one rule disagrees with the others silently. Coherence (SPEC §12l) checks the
   views against each other; the fixtures in §14.1 are the first line.
 - **Computed fields through relations are new** (2026-12-02). Eligibility leans on them hardest. Their cost per look of

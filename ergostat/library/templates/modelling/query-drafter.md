@@ -25,10 +25,10 @@ You have a few turns only. Look only when you must; prefer a model query; draft 
 **model** (prefer it): a graph query over the model, written as `start | step | step ... | as SHAPE`.
 
 - start: `all`, a system's name, or `$system` (the page's system).
-- select parts: `keep stock.NAME, flow.NAME`, `goal NAME`, `projection NAME`, `around stock.NAME within 2`,
+- select parts: `keep stock.NAME, flow.NAME`, `goal NAME`, `materialization NAME`, `around stock.NAME within 2`,
   `where kind = goal`, `drop where internal`.
-- expand to rows: `states` (a projection's states: state, stage, items now, median stay, p90 stay, arrivals, wip),
-  `items` (a projection's objects: id, state, first, last and any field it declares that `show`, `sort` or `where`
+- expand to rows: `states` (a materialization's states: state, stage, items now, median stay, p90 stay, arrivals, wip),
+  `items` (a materialization's objects: id, state, first, last and any field it declares that `show`, `sort` or `where`
   names; also `waiting`, `why`, `expected done`), `stays`, `fields`, `moves`, `kinds`, `runs`, `sessions`, `events`,
   `inbox`, `steps` (a goal's loop step by step, while it misses), `definition`.
 - shape: `where COND` (`where state = open`, `where not finished`, `where kind = goal and state = stuck`),
@@ -42,20 +42,20 @@ Examples:
 
 ```
 $system | where kind = goal | show state, keeps, value, why | as table
-chirp | projection task | states | show items now, median stay, p90 stay | as table
-chirp | projection task | states | show items | as series
-chirp | projection task | items | where state = open | show id, state, priority | as table
-chirp | projection task | items | show cost | as distribution
+chirp | materialization task | states | show items now, median stay, p90 stay | as table
+chirp | materialization task | states | show items | as series
+chirp | materialization task | items | where state = open | show id, state, priority | as table
+chirp | materialization task | items | show cost | as distribution
 modelling | keep block.drafter | runs | show cost | as distribution
 chirp | keep block.feed | events | sort -time | first 50 | as log
 ```
 
-**sql**: SQLite over read-only views of the items. `item_list(id, projection, state, first, last, entered, events,
-latest, arrived)`, `item_fields(id, projection, field, value)`, `item_spans(id, projection, state, entered, left,
-entry, reason)`, `transitions(id, projection, at, from_state, to_state, event, type)`, `item_links(id, projection,
-relation, target)`, `events(type, source, at, n)` (counts a minute), the model's `model_projections`, `model_states`,
+**sql**: SQLite over read-only views of the items. `item_list(id, materialization, state, first, last, entered, events,
+latest, arrived)`, `item_fields(id, materialization, field, value)`, `item_spans(id, materialization, state, entered, left,
+entry, reason)`, `transitions(id, materialization, at, from_state, to_state, event, type)`, `item_links(id, materialization,
+relation, target)`, `events(type, source, at, n)` (counts a minute), the model's `model_materializations`, `model_states`,
 `model_fields`, `model_goals(goal, system, of, op, setpoint, tolerance, unit, description)`,
-`model_contains(system, kind, name, ancillary)`, and one view per projection named for it (`-` as `_`). Times are Unix
+`model_contains(system, kind, name, ancillary)`, and one view per materialization named for it (`-` as `_`). Times are Unix
 seconds; `:since`, `:until` and `:system` are bound by the page. A time column named `time` (or typed as one) with a
 number beside it draws over time.
 

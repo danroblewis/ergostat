@@ -1,5 +1,5 @@
 """Drafts come typed, and the owner may overrule the reviewer (SPEC §12e, *Unexplained events*): a field with no type
-gets, in ``projection try`` and ``review``, the narrowest type its folded values all fit, and a judge's note saying so
+gets, in ``materialization try`` and ``review``, the narrowest type its folded values all fit, and a judge's note saying so
 (never one the reviewer reads); a group held after the reviewer turned its drafts away offers, when its latest draft
 passed the judge, to accept that draft as written: the owner's change, written through the path any accepted change
 takes; and the held group's inbox entry is fields (a title, why it waits, the findings whole, links, labelled buttons),
@@ -18,7 +18,7 @@ from ergostat.numbers import reviewer as rv
 from ergostat.numbers import unexplained as ux
 from ergostat.spec import trying
 from ergostat.spec.fields import narrowest
-from tests.test_projection_review import judged_draft
+from tests.test_materialization_review import judged_draft
 from tests.test_unexplained_events import DEPLOY, MODEL, emit, project
 
 UNTYPED = DEPLOY.replace("  service: text\n", "  service: text\n  seconds:\n").replace(
@@ -92,9 +92,9 @@ def test_a_held_group_whose_draft_the_judge_passed_offers_accept(tmp_path, monke
     (e,) = [e for e in en.entries(p, p.model.spec) if e["kind"] == "request"]
     assert e["verbs"] == ["accept", "approve", "deny"]
     assert [b["label"] for b in e["buttons"]] == ["Accept deploy", "Try again", "Ignore"]
-    assert e["title"] == "deployer: 3 deploy.finished events no projection takes" and e["summary"] == e["title"]
+    assert e["title"] == "deployer: 3 deploy.finished events no materialization takes" and e["summary"] == e["title"]
     assert e["waits"] == r["why"] and e["details"][0]["says"] == says and [d["by"] for d in e["details"]][:4] == ["reviewer"] * 3 + ["judge"]
-    assert e["links"][0] == {"label": "Open deploy in the workbench", "projection": "deploy",
+    assert e["links"][0] == {"label": "Open deploy in the workbench", "materialization": "deploy",
                              "link": f"/?workbench=deploy&proposal={x['id']}"}
     from ergostat.cli import main
     capsys.readouterr()
@@ -107,7 +107,7 @@ def test_a_held_group_whose_draft_the_judge_passed_offers_accept(tmp_path, monke
 def test_accepting_writes_the_draft_as_the_owners_change(tmp_path, monkeypatch):
     p, x, r, _ = held(tmp_path, monkeypatch)
     got = an.answer(p, p.model.spec, f"request/{r['id']}", "accept")
-    assert got["said"].startswith("accepted: projection deploy written as drafted")
+    assert got["said"].startswith("accepted: materialization deploy written as drafted")
     assert "deploy" in p.model.spec.items
     (y,) = [y for y in pr.stored(p).values() if y.get("overrules") == x["id"]]
     assert y["state"] == "accepted" and y["made_by"] == "owner" and y["by"] == "owner"
@@ -118,7 +118,7 @@ def test_accepting_writes_the_draft_as_the_owners_change(tmp_path, monkeypatch):
 
 
 def test_no_accept_when_the_latest_draft_failed_the_judge(tmp_path, monkeypatch):
-    from tests.test_projection_review import ZONE
+    from tests.test_materialization_review import ZONE
     p, x = judged_draft(tmp_path, monkeypatch, ZONE)
     assert x["state"] == "failed"
     ux.sync(p)
@@ -129,7 +129,7 @@ def test_no_accept_when_the_latest_draft_failed_the_judge(tmp_path, monkeypatch)
     assert r["state"] == "held"
     (e,) = [e for e in en.entries(p, p.model.spec) if e["kind"] == "request"]
     assert "accept" not in e["verbs"] and e["verbs"] == ["approve", "deny"]
-    assert e["links"][0]["projection"] == "deploy"                   # still opened in the workbench
+    assert e["links"][0]["materialization"] == "deploy"                   # still opened in the workbench
     try:
         an.answer(p, p.model.spec, e["id"], "accept")
         raise AssertionError("accepted")

@@ -42,19 +42,19 @@ from . import findingobjects as fo
 from . import proposals as pr
 from . import version as ver
 
-RULE = {"no-unit", "projection-not-chained", "chain-without-goal", "projection-top-level"}   # the rule tier's (else ai)
-RULE_OWN = {"projection-not-chained", "chain-without-goal"}   # the rule tier's alone: never handed to the ai tier
+RULE = {"no-unit", "materialization-not-chained", "chain-without-goal", "materialization-top-level"}   # the rule tier's (else ai)
+RULE_OWN = {"materialization-not-chained", "chain-without-goal"}   # the rule tier's alone: never handed to the ai tier
 ON_DRAFTED = {"arrival-not-modelled"}   # a coherence mismatch on a chain modelling drafted: the rule tier's alone too
 AGAIN_AFTER = 6 * 3600.0       # a rule-tier request held for more record (a chain, its goals) is looked at again after this
-# coherence notes raised as requests: the rule tier drafts the chain (chaindraft.py); raised only for a projection a goal
-# reads (coherence.goal_read), so a chain follows a goal, never every projection (docs/proposals/associations.md 5)
-TAKEN_NOTES = {"projection-not-chained"}
+# coherence notes raised as requests: the rule tier drafts the chain (chaindraft.py); raised only for a materialization a goal
+# reads (coherence.goal_read), so a chain follows a goal, never every materialization (docs/proposals/associations.md 5)
+TAKEN_NOTES = {"materialization-not-chained"}
 OWNER = {"queue-goal-tolerance": "a goal's setpoint and tolerance are what decides: the owner's to change",
          "process-not-identified": "a loop's process is the owner's to declare or take out"}   # held for the owner at once
 NOT_MODELLING = {              # said by check, but no change to the model answers it: the owner's
     "no-modelling-loop", "template-stand-in", "template-library", "yaml-1.1", "where-typed", "deprecated-name",
     "used-twice", "not-exercised",
-    "projections-alike",       # two projections that may be one: a redesign's judgement, never a tier's change
+    "materializations-alike",       # two materializations that may be one: a redesign's judgement, never a tier's change
     "schedule-removed",        # a goal: with every: is also a meant pace (SPEC §9.1): only its author can say which
     "sessions-unrelated",      # which item a session worked on is in its events or the owner's head, never guessed
     "agent-unrelated-blocks",  # where an agent goes is the owner's design (spec/placement.py), never a tier's change
@@ -76,7 +76,7 @@ ENDED = ("refused", "failed", "rejected", "dismissed", "inconclusive")
 DISMISSAL = ("note", "dismissed_by", "dismissed", "part", "approved_by")   # cleared when it is raised again
 TAKEN_UP = {"check", "craft", "coherence", "fit", "systems"}   # the sources the tiers take up (gather's): never a redesign's
 CHAIN = "chain"                # a chain modelling drafted, written with no goal yet: the rule tier suggests them
-SYSTEMS = "systems"            # a projection at the top level beside others: the rule tier groups them (systemdraft.py)
+SYSTEMS = "systems"            # a materialization at the top level beside others: the rule tier groups them (systemdraft.py)
 TIERS = {"rule", "ai"}
 DRAFTED = ("modelling", "draft")                    # the drafter's run: it takes up the events' requests (unexplained.py)
 
@@ -88,7 +88,7 @@ def rule_own(r: dict) -> bool:
 
 
 def _drafted(spec: Spec, about: str) -> bool:
-    """Whether the part is a stock a model change wrote (``inferred:``) in a chain of a projection's states."""
+    """Whether the part is a stock a model change wrote (``inferred:``) in a chain of a materialization's states."""
     kind, _, name = str(about or "").partition(".")
     st = spec.stocks.get(name) if kind == "stock" else None
     if st is None or not getattr(st, "inferred", None):
@@ -184,14 +184,14 @@ def gather(p, spec: Spec, coherence: bool = True, extremes: bool = True, problem
                                **({"facts": f["facts"]} if f.get("facts") else {})})
     # (no goals are suggested on a chain of their own accord any more: a goal comes first, then the chain it needs, so
     #  chain-without-goal is raised by nothing; docs/proposals/associations.md section 5)
-    from . import systemdraft as sd                 # a projection at the top level beside others: grouped into systems
+    from . import systemdraft as sd                 # a materialization at the top level beside others: grouped into systems
     ks = sd.mine(spec)
     for k in sd.top_level(spec):
-        x = rid(SYSTEMS, sd.CODE, f"projections.{k}")
-        out[x] = {"id": x, "source": SYSTEMS, "code": sd.CODE, "about": f"projections.{k}", "level": "note",
+        x = rid(SYSTEMS, sd.CODE, f"materializations.{k}")
+        out[x] = {"id": x, "source": SYSTEMS, "code": sd.CODE, "about": f"materializations.{k}", "level": "note",
                   "where": _where(getattr(spec.items[k], "where", None)), "tier": "rule",
-                  "says": f"projection {k} is defined at the top level, beside {len(ks) - 1} other projection"
-                          f"{'s' * (len(ks) != 2)} of the model's: it belongs in a system, with the projections it is "
+                  "says": f"materialization {k} is defined at the top level, beside {len(ks) - 1} other materialization"
+                          f"{'s' * (len(ks) != 2)} of the model's: it belongs in a system, with the materializations it is "
                           f"linked to (a relation, a key they share, the same collector), or alone, named for its items"}
     return list(out.values())
 
@@ -200,9 +200,9 @@ def stored(p) -> dict[str, dict]:
     """Every request in the record, folded: ``{id: {state, ...fields, moved}}``; ``moved`` is the seq of its last move
     (an event that put it in another state, or any reopening: an approval reopens a held request, and a tier that read
     it open before it was held must not write over that), which a tier compares under the lock to know nobody moved it
-    since it read it. Read from the item index's table (``projections.stored``), caught up as it is read."""
-    from ..spec import projections
-    return projections.stored(p, "request")
+    since it read it. Read from the item index's table (``materializations.stored``), caught up as it is read."""
+    from ..spec import materializations
+    return materializations.stored(p, "request")
 
 
 def event(p, x: str, what: str, data: dict | None = None, source: str = "ergostat") -> dict:
@@ -434,20 +434,20 @@ def acceptable(p, r: dict) -> dict | None:
 def accept_draft(p, spec: Spec, x: str, by: str = "owner") -> str:
     """The owner overrules the reviewer: the latest draft of a held events request, the judge's checks passed, accepted
     as written. Proposed again by the owner (its YAML as drafted, citing the same requests, ``overrules`` the change
-    turned away) and accepted through ``proposals.accept``, as any accepted change is (a projection with no chain is
+    turned away) and accepted through ``proposals.accept``, as any accepted change is (a materialization with no chain is
     found by check next, and the rule tier drafts its chain); the request is then answered."""
     r = stored(p).get(x)
     if r is None or r["state"] != "held":
         raise RequestError(f"request {x} is not held (it is {r and r['state']})")
     d = acceptable(p, r)
     if d is None:
-        raise RequestError(f"request {x} has no drafted projection the judge passed to accept: --approve to try "
+        raise RequestError(f"request {x} has no drafted materialization the judge passed to accept: --approve to try "
                            f"again, or --deny --note WHY")
     from . import improve as im
     from . import unexplained as ux
     name = d["name"]
     raw = ux.proposal_of(p, spec, {"name": name, "yaml": d["drafted"][name], "requests": d["requests"] or [x],
-                                   "title": d["title"], "says": f"the owner accepts the drafted projection {name} as "
+                                   "title": d["title"], "says": f"the owner accepts the drafted materialization {name} as "
                                    f"written, overruling the reviewer ({d['said']})"})
     got = im.submit(p, by, raw, overrules=d["id"])
     if got["status"] != "proposed":
@@ -460,8 +460,8 @@ def accept_draft(p, spec: Spec, x: str, by: str = "owner") -> str:
     with locked(p):
         if (stored(p).get(x) or {}).get("state") == "held":
             event(p, x, "answered", {"answered": time.time(), "approved_by": by, "change": got["id"],
-                                     "why": f"the owner accepted the drafted projection {name} as written"}, source=by)
-    return f"accepted: projection {name} written as drafted ({pr.item_of(got['id'])})"
+                                     "why": f"the owner accepted the drafted materialization {name} as written"}, source=by)
+    return f"accepted: materialization {name} written as drafted ({pr.item_of(got['id'])})"
 
 
 def waiting(p, states=("open",)) -> list[dict]:

@@ -2,7 +2,7 @@
 kept as the tests' oracle: each folds the record itself, as ``actions.record.stored``, ``messages.record.stored``,
 ``reports.record.stored``, ``numbers.proposals.changes``, ``numbers.requests.stored``, ``inbox.interventions
 .requests_now`` and ``inbox.entries.asks`` did; ``query`` is ``events.query``. ``old(monkeypatch)`` puts them back in
-place of ``projections.stored``, ``query`` and ``asks``, so a whole status answer can be made by the old code."""
+place of ``materializations.stored``, ``query`` and ``asks``, so a whole status answer can be made by the old code."""
 
 from __future__ import annotations
 
@@ -133,7 +133,7 @@ def asks(p, block: str, person: bool, since=None, until=None) -> list[dict]:
 
 
 def stored(p, fam: str, since=None, until=None, states=None) -> dict:
-    """``projections.stored`` as the modules read it before (``states``: as the callers filtered it)."""
+    """``materializations.stored`` as the modules read it before (``states``: as the callers filtered it)."""
     if fam == "action":
         got = actions(p, since, until)
         return got if states is None else {k: a for k, a in got.items() if a["state"] in states}
@@ -171,16 +171,16 @@ def old(monkeypatch) -> None:
     families, marks and asks; each agent's and loop's newest events, the window's tallies and openings
     (``events.runs``, ``opened``, ``times``); an action's work item folded from the record (``items.one``); and every
     item changed since a moment folded again from the record (no ``Index.still``)."""
-    from ergostat.spec import itemindex, projections
-    monkeypatch.setattr(projections, "stored", stored)
-    monkeypatch.setattr(projections, "query", query)
-    monkeypatch.setattr(projections, "asks", asks)
-    monkeypatch.setattr(projections, "latest", latest)
-    monkeypatch.setattr(projections, "runs", lambda p, items, since, until: {i: p.events.runs(i, since, until)
+    from ergostat.spec import itemindex, materializations
+    monkeypatch.setattr(materializations, "stored", stored)
+    monkeypatch.setattr(materializations, "query", query)
+    monkeypatch.setattr(materializations, "asks", asks)
+    monkeypatch.setattr(materializations, "latest", latest)
+    monkeypatch.setattr(materializations, "runs", lambda p, items, since, until: {i: p.events.runs(i, since, until)
                                                                              for i in items})
-    monkeypatch.setattr(projections, "opened", lambda p, valves, since, until: {v: p.events.opened(v, since, until)
+    monkeypatch.setattr(materializations, "opened", lambda p, valves, since, until: {v: p.events.opened(v, since, until)
                                                                                  for v in valves})
-    monkeypatch.setattr(projections, "openings", openings)
-    monkeypatch.setattr(projections, "opened_amounts", opened_amounts)
+    monkeypatch.setattr(materializations, "openings", openings)
+    monkeypatch.setattr(materializations, "opened_amounts", opened_amounts)
     monkeypatch.setattr(its, "current", current)
     monkeypatch.setattr(itemindex.Index, "still", lambda self, ids, keys, at: set())

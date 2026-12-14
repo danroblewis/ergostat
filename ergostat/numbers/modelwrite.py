@@ -8,7 +8,7 @@ back as it was, at once, the change is refused saying which error (``Refused``),
 (``ergostat.fault/model-write``) naming the change and the error; the next write that goes through clears it.
 
 Before a byte is written, the change is dry-run on the whole model in memory (``dryrun.py``: compiled, checked, every
-dependent of a projection still resolving): refused there, nothing is touched. The read-back after is the second check.
+dependent of a materialization still resolving): refused there, nothing is touched. The read-back after is the second check.
 
 An error is the same error before and after when its code, what it is about and its words are, wherever it is written
 (an edit moves lines: ``ergostat.yaml:12`` and ``ergostat.yaml:14`` are one place moved). A model that had errors

@@ -1,4 +1,4 @@
-# modelling_knn: projections inferred, each event's kind said by its nearest neighbours
+# modelling_knn: materializations inferred, each event's kind said by its nearest neighbours
 
 `modelling_knn` is modelling2 ([MODELLING2.md](MODELLING2.md)) with one step done another way: which **kinds of
 event** each family (a source and a type) holds is said by k-nearest neighbours, as the iris model `~/chirp/iris_knn`
@@ -13,7 +13,7 @@ uses:
   modelling:
     use: modelling_knn
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It is used instead of `modelling` or `modelling2`, never beside them (`check` refuses: `two-modellings`). It takes
@@ -30,12 +30,12 @@ modelling2's settings (`accept`, `fitness`, `coverage`, `backfill`, `ignore-even
 | `seed` | 0 | the seed of every order that matters; the same seed, the same steps |
 
 Then `ergostat check`, and restart. Its state is its own (`<state>/modelling_knn/infer.db`): switching from modelling2
-starts afresh, and the projections modelling2 wrote stay in your model.
+starts afresh, and the materializations modelling2 wrote stay in your model.
 
 ## What you will see
 
 - Everything modelling2 shows: `/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`, `/ergostat.unexplained`, the
-  Inbox, the projections written into your `ergostat.yaml` marked `# inferred:`.
+  Inbox, the materializations written into your `ergostat.yaml` marked `# inferred:`.
 - **`/ergostat.prototype`**: the model as objects. Each stored example (`stored`; `absorbed` when condensing found the
   rest get it right) with its family and kind, and each example Wilson editing took out (`edited`), with why ("4 of
   its 5 nearest examples are of another kind"): the residual, to review.
@@ -86,5 +86,5 @@ from what was validated. A family the learner has not seen is seen at first sigh
 
 ## Going back
 
-Change `use: modelling_knn` back to `use: modelling2` (or `modelling`). The projections it wrote stay. Its state is
+Change `use: modelling_knn` back to `use: modelling2` (or `modelling`). The materializations it wrote stay. Its state is
 left in `<state>/modelling_knn/`; delete that folder to start afresh.

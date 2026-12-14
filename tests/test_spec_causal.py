@@ -404,7 +404,7 @@ def test_a_built_in_block_reading_an_error_keeps_its_own_law(tmp_path):
 
 
 AFFECTS = """
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -413,7 +413,7 @@ projections:
       done: {when: type == 'ticket.done', state: set('done')}
 stocks:
   open:
-    sensor: {projection: ticket, state: new, every: 30s}
+    sensor: {materialization: ticket, state: new, every: 30s}
 flows:
   reports:
     to: open

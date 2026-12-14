@@ -1,26 +1,26 @@
 """The moves of the joint structure search (docs/proposals/joint-structure-search.md section 7), each a ``Change``:
-what it is (``kind``), its size (``part``, ``loop`` or ``structure``), the layer it changes (``projections``, whose
+what it is (``kind``), its size (``part``, ``loop`` or ``structure``), the layer it changes (``materializations``, whose
 change the layers above are built on again, or ``dynamics``, a change of the built structure), what it touches (two
 changes touching one thing are not made together: a population's crossover), and how it is applied.
 
-**Part edits**: re-key a projection, split or merge projections by key evidence, add a projection (a kind of object
+**Part edits**: re-key a materialization, split or merge materializations by key evidence, add a materialization (a kind of object
 its keys show), merge two states; remove a stock, add a stock (a sum of a field its objects carry), remove a flow, add
 or remove a law's driver, gate a law (the form that takes as much as is there, or only while a stock is empty), a
 flow's time scale. **Whole loops**: add, remove, flip, re-lag, and replace (one compound move: "B supersedes A", the
 system with B instead of A). **Structure**: nest a loop under another as a cascade (the outer's decision its
-setpoint), un-nest; aggregate a per-object projection (one state an object) into counts; re-root (a projection's events
-keyed by another object, its old key's projection kept or not).
+setpoint), un-nest; aggregate a per-object materialization (one state an object) into counts; re-root (a materialization's events
+keyed by another object, its old key's materialization kept or not).
 
-**Never changed** (the owner's rules): the owner's declared structure (a declared projection, and the stocks and flows
+**Never changed** (the owner's rules): the owner's declared structure (a declared materialization, and the stocks and flows
 of it); a dormant stock, its flows and loops, and a flow the held-out record never moves (``numbers/exercised.py``:
-never a removal); a key the key of another projection (a key is one projection's: the same field set on other kinds
-of event is allowed). An event stays in at least one projection when it was in one."""
+never a removal); a key the key of another materialization (a key is one materialization's: the same field set on other kinds
+of event is allowed). An event stays in at least one materialization when it was in one."""
 
 from __future__ import annotations
 
 from .. import laws
 from .. import loops as lps
-from . import projections as pj
+from . import materializations as pj
 
 
 class Change:
@@ -54,7 +54,7 @@ class Change:
     def apply(self, m: dict, ctx) -> bool | None:          # a dynamics change: m in place; False: no longer applies
         raise NotImplementedError
 
-    def apply_projections(self, projs: list[dict], ctx) -> list[dict] | None:
+    def apply_materializations(self, projs: list[dict], ctx) -> list[dict] | None:
         raise NotImplementedError
 
     def __repr__(self) -> str:
@@ -70,14 +70,14 @@ def _short(v) -> str:
 
 
 def declared_part(m: dict, ctx, stock: str | None = None, flow: str | None = None) -> bool:
-    """A stock or flow of a projection the owner declared (never changed by the search)."""
+    """A stock or flow of a materialization the owner declared (never changed by the search)."""
     if not ctx.declared:
         return False
     if stock is not None:
         x = m["stocks"].get(stock) or {}
-        return (x.get("of") or {}).get("projection") in ctx.declared
+        return (x.get("of") or {}).get("materialization") in ctx.declared
     x = m["flows"].get(flow) or {}
-    return x.get("projection") in ctx.declared
+    return x.get("materialization") in ctx.declared
 
 
 def exempt_stock(m: dict, s: str, ctx) -> bool:
@@ -93,7 +93,7 @@ def exempt_flow(m: dict, f: str, ctx) -> bool:
     return x["from"] in dorm or x["to"] in dorm or not ctx.scorer.exercised(x)
 
 
-# ---------------------------------------------------------------- projections
+# ---------------------------------------------------------------- materializations
 
 
 def _named(projs: list[dict], name: str) -> dict | None:
@@ -101,7 +101,7 @@ def _named(projs: list[dict], name: str) -> dict | None:
 
 
 def _key_free(projs: list[dict], spec: dict, ctx, but: str | None = None) -> bool:
-    """The owner's rule: a key (a field on a kind of event) is the key of at most one projection."""
+    """The owner's rule: a key (a field on a kind of event) is the key of at most one materialization."""
     mine = set(spec["key"].items())
     for p in projs:
         if p["name"] == but or p["name"] == spec["name"]:
@@ -111,18 +111,18 @@ def _key_free(projs: list[dict], spec: dict, ctx, but: str | None = None) -> boo
     return True
 
 
-class AddProjection(Change):
-    """A kind of object its keys show (fields grouped by their values' overlap), as a projection beside the others."""
-    layer, kind, size = "projections", "add a projection", "part"
+class AddMaterialization(Change):
+    """A kind of object its keys show (fields grouped by their values' overlap), as a materialization beside the others."""
+    layer, kind, size = "materializations", "add a materialization", "part"
     cost = "additive"
 
     def touches(self):
-        return {f"projection:{self.kw['spec']['name']}"} | {f"key:{f}:{p}" for f, p in self.kw["spec"]["key"].items()}
+        return {f"materialization:{self.kw['spec']['name']}"} | {f"key:{f}:{p}" for f, p in self.kw["spec"]["key"].items()}
 
     def keys(self):
         return list(self.kw["spec"]["key"].items())
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         spec = self.kw["spec"]
         if _named(projs, spec["name"]) or not _key_free(projs, spec, ctx):
             return None
@@ -130,18 +130,18 @@ class AddProjection(Change):
 
 
 class Rekey(Change):
-    """A projection's events keyed by another object (re-root, when the projection is the one the model is about:
+    """A materialization's events keyed by another object (re-root, when the materialization is the one the model is about:
     requests to customers): the spec replaces it (``keep``: the old one kept beside it)."""
-    layer, kind, size = "projections", "re-key a projection", "structure"
+    layer, kind, size = "materializations", "re-key a materialization", "structure"
     cost = "rekey"
 
     def touches(self):
-        return {f"projection:{self.kw['target']}"}
+        return {f"materialization:{self.kw['target']}"}
 
     def keys(self):
         return list(self.kw["spec"]["key"].items())
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         old = _named(projs, self.kw["target"])
         spec = self.kw["spec"]
         if old is None or old.get("declared") or not _key_free(projs, spec, ctx, but=old["name"]):
@@ -149,16 +149,16 @@ class Rekey(Change):
         return [p for p in projs if p["name"] != old["name"]] + [dict(spec)]
 
 
-class SplitProjection(Change):
-    """A projection whose families' objects never meet (key evidence: their key values do not overlap) cut into one
-    projection a group of families."""
-    layer, kind, size = "projections", "split a projection", "part"
+class SplitMaterialization(Change):
+    """A materialization whose families' objects never meet (key evidence: their key values do not overlap) cut into one
+    materialization a group of families."""
+    layer, kind, size = "materializations", "split a materialization", "part"
     cost = "split"
 
     def touches(self):
-        return {f"projection:{self.kw['target']}"}
+        return {f"materialization:{self.kw['target']}"}
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         old = _named(projs, self.kw["target"])
         if old is None or old.get("declared"):
             return None
@@ -173,15 +173,15 @@ class SplitProjection(Change):
         return out
 
 
-class MergeProjections(Change):
-    """Two projections whose objects are one another's (their keys' values overlap) as one."""
-    layer, kind, size = "projections", "merge projections", "part"
+class MergeMaterializations(Change):
+    """Two materializations whose objects are one another's (their keys' values overlap) as one."""
+    layer, kind, size = "materializations", "merge materializations", "part"
     cost = "merge"
 
     def touches(self):
-        return {f"projection:{self.kw['a']}", f"projection:{self.kw['b']}"}
+        return {f"materialization:{self.kw['a']}", f"materialization:{self.kw['b']}"}
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         a, b = _named(projs, self.kw["a"]), _named(projs, self.kw["b"])
         if a is None or b is None or a.get("declared") or b.get("declared"):
             return None
@@ -194,14 +194,14 @@ class MergeProjections(Change):
 
 
 class MergeStates(Change):
-    """Two states of a projection as one (an object's two states that only differ by an attribute)."""
-    layer, kind, size = "projections", "merge two states", "part"
+    """Two states of a materialization as one (an object's two states that only differ by an attribute)."""
+    layer, kind, size = "materializations", "merge two states", "part"
     cost = "merge"
 
     def touches(self):
-        return {f"projection:{self.kw['target']}"}
+        return {f"materialization:{self.kw['target']}"}
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         p = _named(projs, self.kw["target"])
         if p is None or p.get("declared"):
             return None
@@ -215,15 +215,15 @@ class MergeStates(Change):
 
 
 class Aggregate(Change):
-    """A per-object projection (each state one object's: a discrete-event model) as counts: its states its kinds of
+    """A per-object materialization (each state one object's: a discrete-event model) as counts: its states its kinds of
     event, every object counted in the state its last event put it in."""
-    layer, kind, size = "projections", "aggregate per object", "structure"
+    layer, kind, size = "materializations", "aggregate per object", "structure"
     cost = "merge"
 
     def touches(self):
-        return {f"projection:{self.kw['target']}"}
+        return {f"materialization:{self.kw['target']}"}
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         p = _named(projs, self.kw["target"])
         if p is None or p.get("declared"):
             return None
@@ -234,15 +234,15 @@ class Aggregate(Change):
         return [spec if x is p else x for x in projs]
 
 
-class DropProjection(Change):
-    """A projection the search may take out (never the owner's, never one whose events no other projection holds)."""
-    layer, kind, size = "projections", "remove a projection", "part"
+class DropMaterialization(Change):
+    """A materialization the search may take out (never the owner's, never one whose events no other materialization holds)."""
+    layer, kind, size = "materializations", "remove a materialization", "part"
     cost = "delete"
 
     def touches(self):
-        return {f"projection:{self.kw['target']}"}
+        return {f"materialization:{self.kw['target']}"}
 
-    def apply_projections(self, projs, ctx):
+    def apply_materializations(self, projs, ctx):
         p = _named(projs, self.kw["target"])
         if p is None or p.get("declared"):
             return None
@@ -251,7 +251,7 @@ class DropProjection(Change):
         for x in rest:
             held |= set(pj.members(x, ctx.ev))
         if any(e not in held for e in pj.members(p, ctx.ev)):
-            return None                     # (an event stays in at least one projection)
+            return None                     # (an event stays in at least one materialization)
         return rest
 
 
@@ -343,19 +343,19 @@ class RemoveFlow(Change):
 
 
 class AddSumStock(Change):
-    """A stock that is a sum of a field its objects carry (units on open orders), over its projection's live states,
+    """A stock that is a sum of a field its objects carry (units on open orders), over its materialization's live states,
     with its flows in and out (from and to the cloud)."""
     kind, size = "add a stock (a sum)", "part"
     cost = "additive"
 
     def touches(self):
-        return {f"stock:q:{self.kw['projection']}:{self.kw['path']}"}
+        return {f"stock:q:{self.kw['materialization']}:{self.kw['path']}"}
 
     def apply(self, m, ctx):
         from ..record import Series
         rec = m["record"]
-        p = next((p for p in rec.projections if p["name"] == self.kw["projection"]), None)
-        name = f"q:{self.kw['projection']}:{self.kw['path']}"
+        p = next((p for p in rec.materializations if p["name"] == self.kw["materialization"]), None)
+        name = f"q:{self.kw['materialization']}:{self.kw['path']}"
         if p is None or name in m["stocks"] or not p.get("live"):
             return False
         path = self.kw["path"]
@@ -380,7 +380,7 @@ class AddSumStock(Change):
         for t, v, _ in outs:
             se.add(t, -v)
         m["stocks"][name] = {"kind": "quantity", "series": se, "unit": path, "inferred": True,
-                             "of": {"projection": p["name"], "states": list(p["live"]), "sum": path}}
+                             "of": {"materialization": p["name"], "states": list(p["live"]), "sum": path}}
         for tag, xs, a, b in (("in", ins, None, name), ("out", outs, name, None)):
             if xs:
                 fams: dict = {}
@@ -631,7 +631,7 @@ LOOP_FIELDS = ("name", "decides", "sensor", "sensor_lag", "sign", "valves", "set
 
 class PinLoops(Change):
     """The loops a search's changes made (the last change of its result): each controller whose loops the accepted
-    changes altered (added, replaced, re-lagged, nested, removed, or found anew on a projection the search made) gets
+    changes altered (added, replaced, re-lagged, nested, removed, or found anew on a materialization the search made) gets
     the loops the search judged, so the model realised over the whole record has them, not what stage 1 would infer
     again; every other controller keeps what stage 1 infers there, on all of the training record (the search learns
     on less of it). Each pinned loop is kept where its sensor and valves are in the structure, oriented again on the
@@ -684,4 +684,4 @@ class PinLoops(Change):
 
 DYNAMICS = (RemoveStock, RemoveFlow, AddSumStock, Driver, Gate, Window, AddLoop, RemoveLoop, ReplaceLoop, FlipLoop,
             LagLoop, Nest, Unnest, PinLoops)
-PROJECTIONS = (AddProjection, Rekey, SplitProjection, MergeProjections, MergeStates, Aggregate, DropProjection)
+MATERIALIZATIONS = (AddMaterialization, Rekey, SplitMaterialization, MergeMaterializations, MergeStates, Aggregate, DropMaterialization)

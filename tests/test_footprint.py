@@ -1,4 +1,4 @@
-"""What a kind and an item touch (SPEC §5a, *What a kind touches*): ``spec/footprint.py``, ``/api/projections/K`` and an
+"""What a kind and an item touch (SPEC §5a, *What a kind touches*): ``spec/footprint.py``, ``/api/materializations/K`` and an
 item's ``path``."""
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def _done_ticket(p: Project, id: str = "ticket/1") -> None:
 
 UNCOUNTED = """
     name: t
-    projections:
+    materializations:
       ticket:
         query: key.startswith('ticket/')
         fields:
@@ -73,7 +73,7 @@ UNCOUNTED = """
             values: [open, closed]
     stocks:
       todo:
-        sensor: {projection: ticket, state: todo, every: 3s}
+        sensor: {materialization: ticket, state: todo, every: 3s}
     flows:
       done:
         from: todo
@@ -81,7 +81,7 @@ UNCOUNTED = """
       w:
         type: program
         run: "true"
-        takes: {projection: ticket, at: todo, to: [done], where: {priority: high}}
+        takes: {materialization: ticket, at: todo, to: [done], where: {priority: high}}
         out: flow.done
 """
 
@@ -91,7 +91,7 @@ def test_a_kind_nothing_counts_is_empty_and_says_why_and_a_where_takes_only_some
     spec = p.model.spec
     fp = kind_footprint(spec, "note")
     assert fp["counted_in"] == [] and fp["taken_by"] == [] and fp["goals"] == [] and fp["loops"] == []
-    assert "no sensor counts items of projection note" in fp["why"] and fp["uncounted"] == ["open", "closed"]
+    assert "no sensor counts items of materialization note" in fp["why"] and fp["uncounted"] == ["open", "closed"]
     [t] = kind_footprint(spec, "ticket")["taken_by"]
     assert t["only_some"] and t["says"] == "takes only the items whose priority is high"
     assert sorted(kind_footprint(spec, "ticket")["uncounted"]) == ["dead", "done", "leased"]
@@ -107,7 +107,7 @@ def test_an_undeclared_kinds_finished_states_are_the_listings_inferred_from_the_
     p = _project(tmp_path, text=UNCOUNTED)
     assert not any(s["finished"] for s in kind_footprint(p.model.spec, "note")["definition"]["states"])
     p.events.add("note.made", item="note/1", at=1000.0)
-    fp = api(Live(p), "projections/note", {})
+    fp = api(Live(p), "materializations/note", {})
     f = its.finishes(p.events, p.model.spec, "note")
     assert fp["definition"]["finished_by"] == f["finished_from"] == "inferred"
     assert [s["state"] for s in fp["definition"]["states"] if s["finished"]] == f["finished"] == ["closed"]

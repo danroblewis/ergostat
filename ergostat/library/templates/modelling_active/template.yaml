@@ -1,7 +1,7 @@
 template: modelling_active
 once: true
 internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
-description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, with active learning deciding where the expensive checks go - every new event predicted by each candidate before it is learned (a live held-out error), statistics kept as folds, and the key search and validation spent on the most uncertain first, under a budget a step; implausible outliers quarantined; at rest when nothing is uncertain. Use it instead of modelling or modelling2, not beside them.
+description: Materializations inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, with active learning deciding where the expensive checks go - every new event predicted by each candidate before it is learned (a live held-out error), statistics kept as folds, and the key search and validation spent on the most uncertain first, under a budget a step; implausible outliers quarantined; at rest when nothing is uncertain. Use it instead of modelling or modelling2, not beside them.
 reading: |
   System dynamics: what the record holds that the model does not yet read, as stocks of doubt, each drained by a
   program on the program rung (no AI). Learning is a fold: each new event is read once (a cursor over the record; the
@@ -15,7 +15,7 @@ reading: |
   probability of their decision being wrong is over uncertainty (never checked: certainly uncertain), with fresh
   evidence; the verifier validates the budget most uncertain each step (modelling2's validator: the oracle is the
   data, held out in time), and their answers become their decisions. unexplained-share is the residual: the share of
-  the events read no projection takes; while it is over coverage the candidate finder drafts and checks. The
+  the events read no materialization takes; while it is over coverage the candidate finder drafts and checks. The
   validated are proposed through the judge and written as accept allows (marked inferred); the drift checker heals
   the written ones as modelling2's does. prequential-error is the candidates' held-out error, measured, never
   trained on.
@@ -30,7 +30,7 @@ example: |
     modelling:
       use: modelling_active
       with:
-        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        accept: all                   # write each materialization the judge passes (else it waits for you in the Inbox)
         # budget: 4                   # the most uncertain candidates checked a step
         # uncertainty: 0.2            # the doubt (chance a decision is wrong) worth a check
         # quarantine: 0.01            # an unseen shape this improbable in its family is held back
@@ -51,13 +51,13 @@ params:
     default: 3
     min: 0
     max: 100
-    description: windows (each the judge's hold-out) a change that modifies, splits, merges, re-keys or deletes a projection folds the live events in shadow, beside the projections as they are, each simulated, before it may be written
+    description: windows (each the judge's hold-out) a change that modifies, splits, merges, re-keys or deletes a materialization folds the live events in shadow, beside the materializations as they are, each simulated, before it may be written
   shadow-additive:
     type: integer
     default: 0
     min: 0
     max: 100
-    description: windows in shadow for an additive change (a new projection, a repair that keeps all the old one read); none by default, as the judge judged it on the events it takes
+    description: windows in shadow for an additive change (a new materialization, a repair that keeps all the old one read); none by default, as the judge judged it on the events it takes
   verify-windows:
     type: integer
     default: 3
@@ -66,13 +66,13 @@ params:
     description: windows of record after a change was written before it is verified (replayed beside the model with it undone); a regressed one is reverted by policy under accept all when everything it touched was inferred, else its undoing waits in the Inbox
   accept:
     type: any
-    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox), auto (what modelling_active drafted), or all (every change the judge passes, written at once, by policy)'
+    description: 'who writes a materialization the judge passed: owner (the default: it waits for you in the Inbox), auto (what modelling_active drafted), or all (every change the judge passes, written at once, by policy)'
   fitness:
     type: number
     default: 0.95
     min: 0.5
     max: 1
-    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) to be validated
+    description: the least share of a candidate's sampled events its drafted materialization must take with a key (and with no violation) to be validated
   coverage:
     type: number
     default: 0.05
@@ -120,16 +120,16 @@ params:
 stocks:
   changes-in-shadow:
     unit: changes
-    description: changes to the structure the judge passed, folding live events beside the projections as they are, window by window, before they may be written
+    description: changes to the structure the judge passed, folding live events beside the materializations as they are, window by window, before they may be written
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: shadow
       every: ${every}
   changes-ready:
     unit: changes
     description: changes simulated in shadow and dry-run on the whole model, waiting to be written (the judge writes them within the churn budget)
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: [simulated, ready]
       every: ${every}
   changes-written:
@@ -137,7 +137,7 @@ stocks:
     cumulative: true
     description: changes to the structure written through the pipeline (then verified), a running total
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: [written, verified]
       every: ${every}
   changes-reverted:
@@ -145,7 +145,7 @@ stocks:
     cumulative: true
     description: written changes that regressed and were reverted by policy, a running total
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       state: reverted
       every: ${every}
   fields-waiting:
@@ -175,32 +175,32 @@ stocks:
       every: ${every}
   candidates-validated:
     unit: candidates
-    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    description: candidate materializations validated, waiting to be written (with the judge, or for you)
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       state: validated
       every: ${every}
   candidates-written:
     unit: candidates
     cumulative: true
-    description: candidate projections written into the model (inferred), a running total
+    description: candidate materializations written into the model (inferred), a running total
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       state: written
       every: ${every}
   unexplained-events:
     unit: events
-    description: the residual - events read that no projection takes
+    description: the residual - events read that no materialization takes
     items:
-      projection: ergostat.unexplained
+      materialization: ergostat.unexplained
       state: [unexplained, judging, reviewing, sent-back, waiting, held]
     sensor:
       run: ${lib} modelling_active unexplained --backfill ${backfill}
       every: 1m
-      description: the record's new events read for what no projection takes
+      description: the record's new events read for what no materialization takes
   violations:
     unit: violations
-    description: violations the written projections have on the newest sampled events
+    description: violations the written materializations have on the newest sampled events
     sensor:
       run: ${lib} modelling_active violations
       every: 1m
@@ -214,7 +214,7 @@ auxiliaries:
       every: 1m
   unexplained-share:
     unit: "1"
-    description: the share of the events read that no projection takes
+    description: the share of the events read that no materialization takes
     driven-by: [+stock.unexplained-events]
     sensor:
       run: ${lib} modelling_active coverage
@@ -231,7 +231,7 @@ flows:
     to: changes-in-shadow
     description: changes the judge passed going into shadow
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: shadow
       over: 10m
   changes-simulated:
@@ -240,14 +240,14 @@ flows:
     function: simulate
     description: changes through their windows in shadow, none failed, and through the dry run
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: ready
       over: 10m
   changes-turned-down:
     from: changes-in-shadow
-    description: changes failed in shadow (a window simulated worse than the projections as they are)
+    description: changes failed in shadow (a window simulated worse than the materializations as they are)
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: failed
       over: 10m
   changes-landed:
@@ -256,7 +256,7 @@ flows:
     function: write
     description: ready changes written by the judge within the churn budget
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: written
       over: 10m
   changes-undone:
@@ -265,7 +265,7 @@ flows:
     function: check
     description: written changes verified regressed and reverted by policy
     sensor:
-      projection: ergostat.pipeline-change
+      materialization: ergostat.pipeline-change
       entering: reverted
       over: 10m
   events-held:
@@ -310,31 +310,31 @@ flows:
     to: candidates-validated
     description: candidates the verifier validated
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: validated
       over: 10m
-  projections-written:
+  materializations-written:
     from: candidates-validated
     to: candidates-written
     function: write
     description: validated candidates written into the model through the judge
     sensor:
-      projection: ergostat.candidate
+      materialization: ergostat.candidate
       entering: written
       over: 10m
   unexplained-arrived:
     to: unexplained-events
-    description: events arriving that no projection takes (the stock's rises)
+    description: events arriving that no materialization takes (the stock's rises)
     sensor: {changes: rises, over: 10m, every: 1m}
   events-taken:
     from: unexplained-events
     function: write
-    description: unexplained events a written projection takes as it is written
+    description: unexplained events a written materialization takes as it is written
     driven-by:
       - +stock.unexplained-events
-      - {cause: +flow.projections-written, instant: true}
+      - {cause: +flow.materializations-written, instant: true}
     sensor:
-      projection: ergostat.model-change
+      materialization: ergostat.model-change
       entering: accepted
       sum: explained
       over: 10m
@@ -345,7 +345,7 @@ flows:
   drift-mended:
     from: violations
     function: check
-    description: violations gone as drifting projections are healed or drafted again (the stock's falls)
+    description: violations gone as drifting materializations are healed or drafted again (the stock's falls)
     driven-by: +stock.violations
     sensor: {changes: falls, over: 10m, every: 1m}
 goals:
@@ -386,12 +386,12 @@ goals:
     stock: violations
     hold: "<= 0"
     tolerance: 0
-    description: the written projections hold on the newest events
+    description: the written materializations hold on the newest events
 blocks:
   change-pipeline:
     type: program
     function: simulate
-    description: the change pipeline - each change the judge passed folded in shadow beside the projections as they are, window by window, simulated (one window worse fails it), then dry-run on the whole model (refused, never written) to ready; the judge writes a ready one within the churn budget; each written one verified later, a regressed one reverted by policy (accept all, inferred) or its undoing put in the Inbox
+    description: the change pipeline - each change the judge passed folded in shadow beside the materializations as they are, window by window, simulated (one window worse fails it), then dry-run on the whole model (refused, never written) to ready; the judge writes a ready one within the churn budget; each written one verified later, a regressed one reverted by policy (accept all, inferred) or its undoing put in the Inbox
     goal: changes-through
     run: ${lib} modelling_active changes
     every: 1m
@@ -441,17 +441,17 @@ blocks:
   candidate-writer:
     type: program
     function: propose
-    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    description: proposes each validated candidate as a change to the materializations citing the unexplained events it takes; the judge decides and writes
     goal: candidates-placed
     run: ${lib} modelling_active write
     every: ${every}
     timeout: 5m
     in: +stock.candidates-validated
-    out: flow.projections-written
+    out: flow.materializations-written
   drift-checker:
     type: program
     function: check
-    description: the healer (modelling2's) - holds the written projections against the newest sampled events and proposes the cheapest repair through the judge
+    description: the healer (modelling2's) - holds the written materializations against the newest sampled events and proposes the cheapest repair through the judge
     goal: no-drift
     run: ${lib} modelling_active drift --fitness ${fitness}
     every: 1m

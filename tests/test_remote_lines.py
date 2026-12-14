@@ -1,4 +1,4 @@
-"""Lines in the process map between our items and a remote's (SPEC §4c, §5a): a relation names a remote's projection,
+"""Lines in the process map between our items and a remote's (SPEC §4c, §5a): a relation names a remote's materialization,
 the remote says where each named item was last (``at=``), and the line is drawn from our item's last step to that
 step; never gating, never dropped (each link drawn or counted ``unlinked`` by its reason), never ordered by time."""
 
@@ -24,7 +24,7 @@ from ergostat.web.server import Live
 from tests.test_remote import LOCAL, REMOTE, served_into, write
 
 REMOTE_ITEMS = REMOTE + """
-projections:
+materializations:
   incident:
     query: key.startswith('incident/')
     fields:
@@ -49,7 +49,7 @@ projections:
 """
 
 TICKET = """
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -164,11 +164,11 @@ def test_a_relation_may_name_a_remotes_kind(tmp_path, monkeypatch):
 
 
 def test_a_kind_the_remote_no_longer_serves_is_a_finding_and_draws_no_line(tmp_path, monkeypatch):
-    w = World(tmp_path, monkeypatch, remote=REMOTE)                    # served, and as cached: no projection incident
+    w = World(tmp_path, monkeypatch, remote=REMOTE)                    # served, and as cached: no materialization incident
     _, problems = sp.read(w.dir / "ergostat.yaml", extremes=False)
     assert not [p for p in problems if p.level == "error"], problems
     found = [p for p in problems if p.code == "remote-reference-unresolved"]
-    assert len(found) == 1 and "has no projection incident" in found[0].message and "(version " in found[0].message
+    assert len(found) == 1 and "has no materialization incident" in found[0].message and "(version " in found[0].message
     assert w.spec.items["ticket"].relations["blocked_by"].remote == "incidents"
     now = time.time()
     a_ticket_at_doing_naming(w, now)
@@ -230,8 +230,8 @@ def test_an_activity_not_in_the_remotes_drawn_map_is_unlinked(tmp_path, monkeypa
     (lambda b: {k: v for k, v in b.items() if k != "at"}, "not-answered"),
     (lambda b: {**b, "at": [["incident/7", "fixing"]]}, "not-answered"),
     (lambda b: {**b, "at": {}}, "not-answered"),
-    (lambda b: {**b, "at": {"incident/7": {"projection": "incident", "activity": 5}}}, "not-answered"),
-    (lambda b: {**b, "at": {"incident/7": {"projection": "other", "activity": "fixing"}}}, "other-projection"),
+    (lambda b: {**b, "at": {"incident/7": {"materialization": "incident", "activity": 5}}}, "not-answered"),
+    (lambda b: {**b, "at": {"incident/7": {"materialization": "other", "activity": "fixing"}}}, "other-materialization"),
 ])
 def test_a_reply_that_leaves_out_an_id_or_is_malformed_is_unlinked_not_dropped(tmp_path, monkeypatch, reply, reason):
     w = World(tmp_path, monkeypatch)
@@ -330,7 +330,7 @@ def test_the_byte_cap_applies_before_the_count_and_the_remote_server_takes_such_
         server.shutdown()
         server.server_close()
     assert code == 200, why
-    assert body["at"] == {taken[0]: {"projection": "incident", "activity": "fixing"}}
+    assert body["at"] == {taken[0]: {"materialization": "incident", "activity": "fixing"}}
 
 
 def test_the_remote_refuses_more_than_200_ids(tmp_path):
@@ -343,7 +343,7 @@ def test_the_remote_refuses_more_than_200_ids(tmp_path):
     code, body = remote_api.answer(live, "v1/process", {"at": many})
     assert code == 400 and "200" in body["error"]
     code, body = remote_api.answer(live, "v1/process", {"at": many[:200] + many[:5], "since": [str(now - 1000)]})
-    assert code == 200 and body["at"] == {"incident/7": {"projection": "incident", "activity": "open"}}
+    assert code == 200 and body["at"] == {"incident/7": {"materialization": "incident", "activity": "open"}}
     assert "remote_links" not in body
 
 

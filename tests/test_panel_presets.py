@@ -23,7 +23,7 @@ from ergostat.web.server import Live, api
 T = 1_795_400_400.0
 MODEL = """
 name: pp
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -81,8 +81,8 @@ def old(p, path: str, **q) -> dict:
     return api(Live(p), path, {k: [str(v)] for k, v in {"since": 3600, "at": T + 3600, **q}.items()})
 
 
-def test_the_schema_says_what_projection_fields_said(p):
-    got = asked(p, "projection-schema", projection="ticket")
+def test_the_schema_says_what_materialization_fields_said(p):
+    got = asked(p, "materialization-schema", materialization="ticket")
     rows = {r["field"]: r for r in got["rows"]}
     was = {f["field"]: f for f in itemstats.fields(p, p.model.spec, "ticket")["fields"]}   # (its endpoint is gone)
     assert set(rows) == set(was)                                              # every field, declared or held
@@ -100,9 +100,9 @@ def test_the_schema_says_what_projection_fields_said(p):
 
 
 def test_time_in_each_state_says_what_the_record_says(p):
-    """(Its endpoint, /api/projection-stays, is gone: checked against the stays the record holds.)"""
-    got = {r["state"]: r for r in asked(p, "projection-stays", projection="ticket")["0"]}
-    assert list(got) == ["open", "doing"]                                     # in the projection's order; done never left
+    """(Its endpoint, /api/materialization-stays, is gone: checked against the stays the record holds.)"""
+    got = {r["state"]: r for r in asked(p, "materialization-stays", materialization="ticket")["0"]}
+    assert list(got) == ["open", "doing"]                                     # in the materialization's order; done never left
     for s, y in got.items():
         xs = sorted(b - a for a, b in _stays(s))
         assert y["stays"] == len(xs) and y["longest"] == pytest.approx(max(xs))
@@ -121,8 +121,8 @@ def _stays(state: str) -> list[tuple[float, float]]:
 
 
 def test_events_by_type_say_what_the_record_says(p):
-    """(Its endpoint, /api/projection-events, is gone: checked against the events written.)"""
-    [r] = asked(p, "projection-events", projection="ticket").values()
+    """(Its endpoint, /api/materialization-events, is gone: checked against the events written.)"""
+    [r] = asked(p, "materialization-events", materialization="ticket").values()
     per = {s["name"]: sum(v or 0 for v in s["values"]) * r["step"] / 60 for s in r["series"]}
     counts = {"opened": len(TICKETS), "started": sum(s is not None for _, _, s, _ in TICKETS),
               "done": sum(d is not None for _, _, _, d in TICKETS)}
@@ -130,9 +130,9 @@ def test_events_by_type_say_what_the_record_says(p):
 
 
 def test_arrivals_and_finishes_say_what_items_flow_said(p):
-    [r] = asked(p, "projection-arrivals", projection="ticket").values()
+    [r] = asked(p, "materialization-arrivals", materialization="ticket").values()
     got = {s["name"]: sum(v or 0 for v in s["values"]) for s in r["series"]}
-    was = old(p, "items-flow", projection="ticket", points=60)
+    was = old(p, "items-flow", materialization="ticket", points=60)
     assert got == {"arrived": sum(was["arrived"]), "finished": sum(was["done"])}
 
 
@@ -180,9 +180,9 @@ def test_every_preset_is_well_formed():
         assert all(not hasattr(q, "error") for q in got), (name, got)
     with pytest.raises(BadPreset, match="is not a preset"):
         expand({"preset": "nope"})
-    with pytest.raises(BadPreset, match="asked with projection"):
-        expand({"preset": "projection-stays", "item": "x"})
-    [q] = charted([{"id": "a", "preset": "projection-stays", "projection": "$projection"}])
+    with pytest.raises(BadPreset, match="asked with materialization"):
+        expand({"preset": "materialization-stays", "item": "x"})
+    [q] = charted([{"id": "a", "preset": "materialization-stays", "materialization": "$materialization"}])
     assert q["id"] == "a" and q["params"] == {} and q["source"] == "sql"     # (a word no address gave: null)
 
 

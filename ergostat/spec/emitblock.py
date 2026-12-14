@@ -7,7 +7,7 @@ and ``old_forms`` / ``migrate`` rewrite it (``ergostat check --migrate-queries -
 blocks:
   re-evaluate:
     type: emit
-    takes: {projection: model, at: changed, to: [evaluating]}
+    takes: {materialization: model, at: changed, to: [evaluating]}
     emit:
       event: model.re-evaluate          # the type it says
       item: key                         # optional: the item it is about (an expression); default below

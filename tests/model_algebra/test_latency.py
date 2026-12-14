@@ -21,7 +21,7 @@ from .adapter import Refused, Unsupported, is_current, run
 SECTIONS = [
     ("structure", "all | as table", 50),
     ("parts", "all | first 50 | as table", 200),
-    ("items", "all | projection task | items | first 20 | as table", 200),
+    ("items", "all | materialization task | items | first 20 | as table", 200),
     ("runs", "all | runs | first 20 | as table", 200),
     ("dynamics", "all | as dynamics", 500),
     ("control", "all | as control", 500),

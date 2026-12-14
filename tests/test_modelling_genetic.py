@@ -1,7 +1,7 @@
 """modelling_genetic (docs/MODELLING_GENETIC.md): modelling2's inference, its candidates chosen as whole structures by a
 genetic algorithm whose population's diversity a second loop holds. Its settings load; it never sits beside modelling2;
 the algorithm is seeded (the same seed, the same generations); the controller steps the mutation size only outside its
-band; a duplicate counts once; and a stream of events becomes a projection written under accept: all."""
+band; a duplicate counts once; and a stream of events becomes a materialization written under accept: all."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def table(dup: bool = False) -> dict:
         ev = list(range(i * 100, i * 100 + 50))
         t[ga.tkey(g, "full")] = {"net": 10.0 + i, "events": ev, "keys": ev[:10], "hard": True}
         t[ga.tkey(g, "nostate")] = {"net": 5.0, "events": ev, "keys": ev[:10], "hard": True}
-    if dup:                                     # b takes a's events with a's keys: one projection twice
+    if dup:                                     # b takes a's events with a's keys: one materialization twice
         t[ga.tkey("b", "full")] = {**t[ga.tkey("a", "full")], "net": 30.0}
     return t
 
@@ -135,7 +135,7 @@ def orders(p: Project, n: int = 40) -> None:
                          data={"order_id": oid, "customer": cust, "status": s, "total": round(10 + i * 1.5, 2)})
 
 
-def test_a_stream_becomes_a_written_projection_under_accept_all(tmp_path, monkeypatch, capsys):
+def test_a_stream_becomes_a_written_materialization_under_accept_all(tmp_path, monkeypatch, capsys):
     p = project(tmp_path)
     orders(p, 40)
     monkeypatch.chdir(tmp_path)

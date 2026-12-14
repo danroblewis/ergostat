@@ -1,4 +1,4 @@
-"""modelling_oneplusone (docs/MODELLING_ONEPLUSONE.md): modelling2's plumbing, its projections improved by a (1+1)
+"""modelling_oneplusone (docs/MODELLING_ONEPLUSONE.md): modelling2's plumbing, its materializations improved by a (1+1)
 evolution strategy whose step size is held by Rechenberg's 1/5 success rule."""
 
 from __future__ import annotations
@@ -128,7 +128,7 @@ def test_a_kind_keyed_by_a_unique_or_constant_field_is_blunt():
         assert sc.total(g(p))["blunt"] > good["blunt"] + 0.1, p
 
 
-def test_the_parent_is_drafted_as_a_projection_that_compiles(tmp_path):
+def test_the_parent_is_drafted_as_a_materialization_that_compiles(tmp_path):
     from ergostat.spec import trying
     evs = orders(60, t0=1_000_000.0)
     s, ctx = _seeded(evs)

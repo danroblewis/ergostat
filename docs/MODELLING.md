@@ -17,8 +17,8 @@ The format is `docs/SPEC.md`; the five structure checks below are what `ergostat
 |---|---|---|
 | A rate driven by another rate (`driven-by: +flow.x` on a flow) | a **stock** between them: the cause accumulates, and the effect follows what accumulated | `rate-driven-by-rate` |
 | A stock that only fills (inflows, no outflow) | its **outflow**: what is in it leaves somehow | `stock-without-outflow` |
-| A stock per state of a projection, each filled by nothing and drained to a cloud | the **chain**: a flow from each state's stock to the next | `outflow-not-chained`, `state-stock-without-inflow`, `state-stocks-disconnected`, `loops-not-connected` |
-| The same projection arriving from several clouds, into different states | **one arrival** into the projection's first state, and flows from stock to stock after it | `projection-enters-many-times` |
+| A stock per state of a materialization, each filled by nothing and drained to a cloud | the **chain**: a flow from each state's stock to the next | `outflow-not-chained`, `state-stock-without-inflow`, `state-stocks-disconnected`, `loops-not-connected` |
+| The same materialization arriving from several clouds, into different states | **one arrival** into the materialization's first state, and flows from stock to stock after it | `materialization-enters-many-times` |
 | Many inflows from clouds for the model's stocks | a **boundary** decided on purpose: what is really outside | `many-cloud-inflows` |
 | An outflow that would keep running with its stock empty | the **stock** among the outflow's causes | `outflow-ignores-stock` |
 | A decision that reacts to the true value the moment it changes | a **perceived** value: a stock that catches up with the true one, as people do | (not mechanical: read the decisions) |
@@ -49,7 +49,7 @@ what `examples/the-job` does with unreviewed ramps:
 stocks:
   unreviewed-ramps-live:
     unit: ramps
-    sensor: {projection: ramp, state: went-ahead}
+    sensor: {materialization: ramp, state: went-ahead}
 flows:
   ramps-went-ahead:                     # was: alerts-fired driven-by +flow.ramps-went-ahead
     from: ramps-briefed
@@ -68,7 +68,7 @@ flows:
 Measure the new stock honestly: if its items have no state for it, give them one (here the world
 says when a ramp that went ahead broke or proved fine: `ramp.broke`, `ramp.proved-fine`). When what
 you need to count is in the items' fields rather than their states, check how those fields fold:
-each event's data replaces a field unless the projection's handlers say otherwise (`incidents: add(data.incidents)`,
+each event's data replaces a field unless the materialization's handlers say otherwise (`incidents: add(data.incidents)`,
 `{comments: append}`, `{log: {append: 20}}` for the last 20, `{review_hours: mean}` and `count`, `variance`,
 `stdev`, `rms`; SPEC §5a), and `ergostat item ID --history FIELD` shows every change and the
 event that made it, so a count built on a field that was overwritten when it should have been
@@ -124,7 +124,7 @@ stocks:
 
 ## 2a. A stock per state, each draining to a cloud: a missing chain
 
-**Symptom.** A workflow's projection has states in order (requested, researched, approved, ramping, applied), and
+**Symptom.** A workflow's materialization has states in order (requested, researched, approved, ramping, applied), and
 each state has a stock counting its items. But each step is written as an outflow from its state's stock to a
 cloud, and nothing fills the next state's stock. The stock-and-flow diagram shows a row of separate stocks, each
 filled by nothing; the block diagram shows a loop per step, none sharing a stock with the next.
@@ -141,39 +141,39 @@ next, measured as the items entering the next state, completions out of the last
 flows:
   arriving:                       # into the first state, from outside
     to: ff-requested
-    sensor: {projection: ff-ticket, entering: requested}
+    sensor: {materialization: ff-ticket, entering: requested}
   researched:                     # was: from ff-requested to a cloud
     from: ff-requested
     to: ff-researched
-    sensor: {projection: ff-ticket, entering: researched}
+    sensor: {materialization: ff-ticket, entering: researched}
   # ... one per move ...
   applied:                        # completions leave at the end
     from: ff-ramping
-    sensor: {projection: ff-ticket, entering: applied}
+    sensor: {materialization: ff-ticket, entering: applied}
 ```
 
-`ergostat check` reads the projection's states, the blocks that take its items, the flows' sensors and the moves in the
+`ergostat check` reads the materialization's states, the blocks that take its items, the flows' sensors and the moves in the
 record, and says each missing link with its fix (`outflow-not-chained`: `to:` the next stock;
 `state-stock-without-inflow`; `move-without-flow`), then the pieces (`state-stocks-disconnected`) and the loops that
 share no stock (`loops-not-connected`). The improver proposes the whole chain as one change, for you to accept.
 
 **Source.** Sterman ch. 6 (stock and flow networks: conservation) and ch. 12 (aging chains).
 
-## 2b. The same projection arriving from several clouds: the boundary crossed twice
+## 2b. The same materialization arriving from several clouds: the boundary crossed twice
 
-**Symptom.** Two flows or more come from clouds and count the items of one projection, into different states: `filed`
+**Symptom.** Two flows or more come from clouds and count the items of one materialization, into different states: `filed`
 (`entering: open`) into the backlog, and `started` (`entering: doing`) into the work in progress. The stocks of the
-projection look fed from outside, each on its own, and relate only through information links.
+materialization look fed from outside, each on its own, and relate only through information links.
 
 **Reason.** A cloud is the system's boundary: what comes from it is taken as given. An item crosses the boundary
 once, when it arrives; after that it moves between the model's own stocks. Arriving again in a later state means
 one of two things: the model counts the same items twice (once as they arrive, again as they reach the later
 state), or it draws their move between its own stocks as an arrival, and the chain is missing.
 
-**Fix.** Keep the arrival into the projection's first state, and re-point each other inflow `from:` the stock of the state
+**Fix.** Keep the arrival into the materialization's first state, and re-point each other inflow `from:` the stock of the state
 its items come from (taken out, when that is the stock it fills; through a state with no stock, give that state its
-stock). `ergostat check` says which (`projection-enters-many-times`), from the moves in the record when there is one, else
-the projection's state order, and the improver proposes the rewiring. It is right to arrive in more than one state only
+stock). `ergostat check` says which (`materialization-enters-many-times`), from the moves in the record when there is one, else
+the materialization's state order, and the improver proposes the rewiring. It is right to arrive in more than one state only
 when items really do (tickets reopened in the outside system, arriving already in `doing`): the record shows it,
 items whose first event puts them there, and `check` then says it as a note, not a fault. Many inflows from clouds
 for the model's stocks (`many-cloud-inflows`) is the same question asked of the whole model: draw its boundary chart
@@ -391,10 +391,10 @@ record (SPEC §12l), once the model has run:
   declared for work that something else did, is a model of the control system that is not the one
   running.
 
-Each projection has a score, its agreements over its comparisons; each mismatch its file and line, its fix,
+Each materialization has a score, its agreements over its comparisons; each mismatch its file and line, its fix,
 and the `check` finding it is the same as. Too little record says how much more it needs. Fix the
 model where the record is right; fix the blocks (their events, what they declare) where the model is
-right; and run again until every projection agrees.
+right; and run again until every materialization agrees.
 
 ## Reading the fit: the model against the record
 
@@ -508,7 +508,7 @@ counting noise; their readings are observations, with measurement error and lag;
 unmeasured stock between two measured ones is tried as one more state. It finds a flow between two stocks the model
 lacks, a stock nobody measures, a stock's outside flow moving with a free series, a persistent drift. Read each as
 evidence, not truth: it is inferred from correlation over a window, inside closed loops, by a search that prices
-structure by BIC; two structures that fit alike are both possible. So each is an item (the built-in projection `ergostat.discovery`)
+structure by BIC; two structures that fit alike are both possible. So each is an item (the built-in materialization `ergostat.discovery`)
 with its evidence (the log-likelihood it adds, its rate, the searches that found it), a hint for the improver, who
 checks it against the code and cites it (`discovery:ID`) in a proposal the judge replays like any other. A `driven-by` the equation leaves out is drawn with its sign and flagged
 **size-unknown**: its size is not known.
@@ -650,33 +650,33 @@ other word is an error `check` says. The same holds for `redesign:` and `review:
 
 - **`pages: ask`**: a page is drafted only when you ask (Draft with AI, Investigate with AI, a `!!make` line).
 - **`pages: auto`** (or `all`): that, and the page designer (the block `page-designer`, every 10 minutes) also drafts
-  unasked: a page where there is none (a projection's list and item pages, an Inbox entry kind's page, a goal's page,
+  unasked: a page where there is none (a materialization's list and item pages, an Inbox entry kind's page, a goal's page,
   once each); each new Inbox entry and each goal turning stuck investigated at once, so its panels are there when you
   open it; and a page for a question asked again at one place (your questions asked alike there, or a query an agent
   ran in two recorded sessions). Each goes down the ladder as an asked one does, and is recorded as asked by the page
   designer, never by you. At most `pages-daily` (10) drafts a day, and only while more than a fifth of `ai-daily` is
   left; when it is tight they are skipped and counted, never queued. Under `accept: all` a drafted page is written at
-  the level that fits (the page of every item of its projection, of every entry of its kind, a new page for a
+  the level that fits (the page of every item of its materialization, of every entry of its kind, a new page for a
   question), recorded by policy, and the page's Revert takes it back; otherwise it waits as a proposal in the Inbox.
   A page you saved by hand is never replaced unasked: it is proposed, or under `all` the draft is saved beside it as a
   new page. An investigation is shown on its page when you open it, and saved only by your Save.
 
-**Projections grouped into systems.** A model drafted from its events soon has many projections, and each one defined
-at the top level is a request (`projection-top-level`) once there are two. A system's size is its stocks: each
-projection fans out into 3 or 4 (counted once its chain is drafted), so a leaf system holds one or two projections, about
-10 stocks. The rule tier finds the families of projections that belong together (a relation one declares to the other,
+**Materializations grouped into systems.** A model drafted from its events soon has many materializations, and each one defined
+at the top level is a request (`materialization-top-level`) once there are two. A system's size is its stocks: each
+materialization fans out into 3 or 4 (counted once its chain is drafted), so a leaf system holds one or two materializations, about
+10 stocks. The rule tier finds the families of materializations that belong together (a relation one declares to the other,
 a key field they share by value such as an instance's and its volume's `instance_id`, the same collector in their
 queries). A family that fits is one system, named for its items; a larger one is a parent system (named for the
-collector its projections come from, `k8s`) with a subsystem for each leaf, the strongest links kept together, no
-projection left out. The system a projection's chain made is reused; a projection already in a system is never moved.
+collector its materializations come from, `k8s`) with a subsystem for each leaf, the strongest links kept together, no
+materialization left out. The system a materialization's chain made is reused; a materialization already in a system is never moved.
 Each family is one change: the systems' entries with descriptions of what each holds and why, `within:` the parent,
-each projection's `system:`, and the parts about them at the top level moved with them. The judge passes it when, at
+each materialization's `system:`, and the parts about them at the top level moved with them. The judge passes it when, at
 each level, its systems hold more links than cross them and the model's dynamics are unchanged part for part;
-`accept: all` (or `{structure: auto}`) writes it. When only a collector ties a projection to a family too big for one
+`accept: all` (or `{structure: auto}`) writes it. When only a collector ties a materialization to a family too big for one
 system, which subsystem it belongs in is the AI tier's to say (with `ai: true`), held to the same checks. Two
-projections that seem one (the same key, states and fields) are a note for the redesigner, never merged by modelling.
-A projection the drafter drafts is placed in a system as it is drafted. Moving a projection moves its pages to
-`/SYSTEM/NAME`; its old address still opens it (`docs/SPEC.md` §12e, *Projections grouped into systems*).
+materializations that seem one (the same key, states and fields) are a note for the redesigner, never merged by modelling.
+A materialization the drafter drafts is placed in a system as it is drafted. Moving a materialization moves its pages to
+`/SYSTEM/NAME`; its old address still opens it (`docs/SPEC.md` §12e, *Materializations grouped into systems*).
 
 The whole loop, the model's error as a stock, the goal on it, the improver and the judge, is one line in any model:
 `uses: {modelling: {use: modelling}}` (the template `modelling`; `with: {accept: {parameter: auto}}` for the policy
@@ -686,8 +686,8 @@ above; `docs/ADDING.md` gives the rest).
 
 1. Run `ergostat check`; answer every structure finding, by a change or by a word with a reason.
 2. For each stock: what fills it, what drains it, and does the drain depend on what is there?
-   For each projection with a stock per state: is it one chain, arrivals in at the start and completions out at the end?
-   Does each projection come in from a cloud once, into its first state, and is everything else from a cloud really outside?
+   For each materialization with a stock per state: is it one chain, arrivals in at the start and completions out at the end?
+   Does each materialization come in from a cloud once, into its first state, and is everything else from a cloud really outside?
 3. For each `driven-by` on a flow: does the effect come at once? If not, where does the cause
    wait (the stock), and what ends its wait (the flows out of it)?
 4. For each link: is it signed, and do its units convert?
@@ -701,7 +701,7 @@ above; `docs/ADDING.md` gives the rest).
 10. Give the numbers you are unsure of a `range`, and read the fan before you act on a simulation.
 11. For each part the record has not exercised (`not-exercised`): keep it with its reason, and plan
     the step test or disturbance that would exercise it, rather than removing it.
-12. Once it has run: does every projection's coherence read `N of N agree`? Each mismatch is the record,
+12. Once it has run: does every materialization's coherence read `N of N agree`? Each mismatch is the record,
     the structure or the blocks disagreeing; decide which is wrong, and fix that one.
 
 ## Sources

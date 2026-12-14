@@ -44,7 +44,7 @@ solve for missing variables." Invariant 14: our work is the inputs and a few gen
    *value* (how much now), *trend* (how it changed), *distribution* (how spread), *state* (which are off), *structure*
    (what connects to what), *sequence* (what happened, in order), *comparison* (which is more). Derived from the slice
    by general rules over the model's kinds of part (a goal has a value and a setpoint → value, trend, state; a
-   projection has states → distribution over states, flow between them; a loop → structure plus its controlled
+   materialization has states → distribution over states, flow between them; a loop → structure plus its controlled
    variable's trend), never per page.
 3. **The query vocabulary.** For each question, the model-query steps that can answer it from the base query (`| by
    DIM`, `| as series`, `| where state != holding`, `| changes`, `| as control`, ...): a small grammar of templates,

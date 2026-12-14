@@ -40,9 +40,9 @@ that loop is not drawn can only say "nothing acts for it" or "it cannot close". 
 - **Something acts for it**: a block naming the goal (`goal:`) whose `out:` names the flow its work moves (*Steps are
   actuators, each with `out:`*), so its loop closes and its steps (sensor, controller, valve) can each say where it
   stops (failed, never ran, capped, nothing produced, waiting for you).
-- **Its stock counts a projection's items** (`sensor: {projection: P, state: S}`), so part 4 lists the items holding
+- **Its stock counts a materialization's items** (`sensor: {materialization: P, state: S}`), so part 4 lists the items holding
   the goal off (`items | where counted`); a stock measured from outside has no items to look closer at.
-- **The blocks on the loop take the items they work** (`takes: {projection: P, at: S, to: [...]}`), so each run names
+- **The blocks on the loop take the items they work** (`takes: {materialization: P, at: S, to: [...]}`), so each run names
   the item it took (`ergostat.run`'s relation `item`) and an item's runs, logs and an AI block's transcripts are found
   (nothing to declare for the sessions: a run names its own).
 
@@ -50,7 +50,7 @@ that loop is not drawn can only say "nothing acts for it" or "it cannot close". 
 
 Two pages, one layout; each is configuration only.
 
-- **An Inbox entry's page** is the item page of the projection `ergostat.inbox` (a design's `items:
+- **An Inbox entry's page** is the item page of the materialization `ergostat.inbox` (a design's `items:
   {ergostat.inbox: ...}`, binding `$item`), at `/ergostat.inbox/KIND/KEY`. The Inbox list (its `decisions` panel)
   links each entry's title to it. The goal the entry is about is found by the model query's new select step
   `about $item` (gap 1).
@@ -58,8 +58,8 @@ Two pages, one layout; each is configuration only.
   and history after them, folded in a row ("More about this goal"). Its queries say `goal $goal` where the entry's
   say `about $item`.
 
-An entry about no goal (a modelling request about a projection, a breaker on a block) has no part 1: the panel is
-`quiet`, and parts 2 to 4 are of the parts it names (`about $item` selects them: a block's loops, a projection's
+An entry about no goal (a modelling request about a materialization, a breaker on a block) has no part 1: the panel is
+`quiet`, and parts 2 to 4 are of the parts it names (`about $item` selects them: a block's loops, a materialization's
 items).
 
 ## Mockup (1280 wide): an Inbox entry about a goal
@@ -213,7 +213,7 @@ says how it is kept without reading the record.
    today but for one run. *Kept:* the run's object names its log file (its `log` field), and only that file is
    read, by name. It is never read from the record.
 8. **`items` after a goal says which its stock counts:** a column `counted`, true for an item in the states (and
-   the `where`) its goal's stock counts now, so H lists the items holding the goal off and not the projection's
+   the `where`) its goal's stock counts now, so H lists the items holding the goal off and not the materialization's
    every item. *Kept:* compiled SQL over `item_list`'s `state`, with the stock's states bound (as the stock's own
    sensor counts them), and paged by the source.
 

@@ -15,8 +15,8 @@ from ergostat.spec import read
 
 from .test_dashboards import MODEL
 
-OLD = "all | where kind = projection and name = ticket | items | as table"
-NEW = "all | projection ticket | items | as table"           # (today's parser reads it, so the note can be shown)
+OLD = "all | where kind = materialization and name = ticket | items | as table"
+NEW = "all | materialization ticket | items | as table"           # (today's parser reads it, so the note can be shown)
 PANEL = "{panel: time-chart, query: {model: \"all | keep stock.queue, flow.closed | as series\"}, size: m}"
 
 
@@ -55,7 +55,7 @@ def test_a_deprecated_spelling_is_a_note_with_its_rewrite_not_an_error(tmp_path,
 
 
 def test_no_note_until_the_engine_speaks_the_new_words(tmp_path, monkeypatch):
-    """An older parser reads ``projection ticket | items``, but a rewrite is never suggested before the new engine:
+    """An older parser reads ``materialization ticket | items``, but a rewrite is never suggested before the new engine:
     ``goal $goal | show e`` parsed there too, and read the whole loop."""
     assert mg.new_engine()                       # (the installed one does: parse.ALGEBRA)
     monkeypatch.setattr(mg, "new_engine", lambda: False)

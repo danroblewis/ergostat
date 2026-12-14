@@ -1,9 +1,9 @@
-"""What a projection's objects look like, read for its pages' panels (SPEC §4f, §5a): each field's distribution across
+"""What a materialization's objects look like, read for its pages' panels (SPEC §4f, §5a): each field's distribution across
 its objects (the model query's ``as schema``: its ``holds`` and ``not its type``), an item's events per time bucket by
 kind (the model query's ``item I | items | buckets``), how long its items stay in each state (``stays``: what ``compare`` places an item
 against), and how one item compares with its peers (the model query's ``item I | items | compare`` and ``placed``; the
-projection-fields and item-compare kinds that read these are deleted). (A projection's events per bucket and its time in each state are the presets
-``projection-stays`` now: SQL over the index's views; ``projection-events`` a model query.)
+materialization-fields and item-compare kinds that read these are deleted). (A materialization's events per bucket and its time in each state are the presets
+``materialization-stays`` now: SQL over the index's views; ``materialization-events`` a model query.)
 
 Every answer is bounded, whatever the record holds: the fields are read from the item index's table of folded objects,
 the newest ``SAMPLE`` of them when there are more (and the answer says so); the stays from the index's moves of the
@@ -70,7 +70,7 @@ def _buckets(kinds: list[str], per: dict[str, dict[int, int]], start: float, siz
 def item_events(events, spec, id: str, kind: str | None = None, until: float | None = None, n: int = 30) -> dict | None:
     """An item's own events (not its transcript's lines) per round time bucket from its first to its last (``n`` at
     most), by kind of event: ``{start, size, kinds, counts, total}``; None when nothing is recorded about it."""
-    k = its.projection(spec, id, kind)
+    k = its.materialization(spec, id, kind)
     if kind is not None and k is None:
         return None
     evs = [e for e in its.events_for(events, k, id, until, spec=spec) if not e["type"].startswith("claude.") and e["type"] != its.SNAPSHOT]
@@ -86,7 +86,7 @@ def item_events(events, spec, id: str, kind: str | None = None, until: float | N
         b = min(m - 1, int((e["time"] - start) // size))
         per.setdefault(name, {})[b] = per.setdefault(name, {}).get(b, 0) + 1
     kinds = sorted(per, key=lambda x: (-sum(per[x].values()), x))
-    return {"id": id, "projection": k.name if k else None, **_buckets(kinds, per, start, size, m), "total": len(evs)}
+    return {"id": id, "materialization": k.name if k else None, **_buckets(kinds, per, start, size, m), "total": len(evs)}
 
 
 # ---- fields
@@ -140,11 +140,11 @@ def _fields(p, spec, k) -> dict:
         if lists:
             c = Counter(lists)
             r["lengths"] = [[x, n] for x, n in c.most_common(KEYS)]
-    return {"projection": k.name, "objects": total, "sampled": len(items), "fields": rows, "values": values}
+    return {"materialization": k.name, "objects": total, "sampled": len(items), "fields": rows, "values": values}
 
 
 def fields(p, spec, kind: str) -> dict | None:
-    """Each field of the projection (its declared ones first: type, values, fold, description, key or computed) and
+    """Each field of the materialization (its declared ones first: type, values, fold, description, key or computed) and
     what its folded objects hold: how many have it, and its distribution (``workbench.distributions``: a number's
     histogram with its median, a time's earliest and latest, a text's commonest values, true and false, a map's
     commonest keys, a list's lengths). Over the newest ``SAMPLE`` objects (``sampled`` of ``objects``)."""
@@ -190,11 +190,11 @@ def _stays(p, spec, k, until: float | None) -> dict:
         xs = sorted(got[s])
         rows.append({"state": s, "count": len(xs), "p50": _pct(xs, 0.5), "p90": _pct(xs, 0.9), "max": xs[-1],
                      "mean": sum(xs) / len(xs)})
-    return {"projection": k.name, "states": rows, "finished_states": done, "items": read, "most": STAYS}
+    return {"materialization": k.name, "states": rows, "finished_states": done, "items": read, "most": STAYS}
 
 
 def stays(p, spec, kind: str, until: float | None = None) -> dict | None:
-    """How long the projection's items stayed in each state they left: per state, how many stays, the median (p50), the
+    """How long the materialization's items stayed in each state they left: per state, how many stays, the median (p50), the
     90th percentile, the longest and the mean, over the moves of its newest ``STAYS`` items (``until``: as of then)."""
     k = its.kinds_of(spec).get(kind)
     if k is None:
@@ -232,10 +232,10 @@ def _placed(f: str, v, peers: list, row: dict) -> dict | None:
 
 
 def compare(p, spec, id: str, kind: str | None = None, now: float | None = None) -> dict | None:
-    """How item ``id`` compares with its projection's other items: its time in each state it has been in (the last so
-    far, when it is still there) beside the projection's p50 and p90 there (``stays``), and each of its fields whose
+    """How item ``id`` compares with its materialization's other items: its time in each state it has been in (the last so
+    far, when it is still there) beside the materialization's p50 and p90 there (``stays``), and each of its fields whose
     place among its peers says something (``_placed``), over the same objects as ``fields``. None: nothing about it."""
-    k = its.projection(spec, id, kind)
+    k = its.materialization(spec, id, kind)
     if k is None:
         return None
     ix = _index(p, spec, k)
@@ -284,7 +284,7 @@ def compare(p, spec, id: str, kind: str | None = None, now: float | None = None)
         x = _placed(f, v, fs["values"].get(f, []), r)
         if x is not None:
             placed.append(x)
-    return {"id": id, "projection": k.name, "state": it.state, "states": rows, "fields": placed,
+    return {"id": id, "materialization": k.name, "state": it.state, "states": rows, "fields": placed,
             "objects": fs["objects"], "sampled": fs["sampled"], "stays_items": st.get("items")}
 # ---- runs (ergostat.run): how its blocks' runs went
 
@@ -338,7 +338,7 @@ def _runs(p, spec, k, since: float, until: float, n: int) -> dict:
                                                     "histogram": _hist(xs)} if xs else None,
                      "cost_usd": round(b["cost"], 6) if b["costed"] else None})
     order = sorted(outcomes, key=lambda o: (OUTCOMES.index(o) if o in OUTCOMES else len(OUTCOMES), o))
-    return {"projection": k.name, "objects": total, "sampled": len(items), "since": since, "until": until,
+    return {"materialization": k.name, "objects": total, "sampled": len(items), "since": since, "until": until,
             "size": size, "times": [start + i * size for i in range(m)],
             "outcomes": {o: outcomes[o] for o in order}, "blocks": rows}
 

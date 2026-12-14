@@ -47,17 +47,17 @@ The owner answered §5's questions; phases 1 to 3 are built on these, phase 4 wa
      A goal named that is not inside the system is a finding. Until the owner says yes, a parent depends on a child's
      goal only through a crossing: a goal of the parent's own on the child's exposed part (`stock: sessions-running`)
      is the way to say it today.
-5. **Whether modelling drafts a chain `within:` the projection's system** (§5's question 4) is the other builder's,
-   who is making modelling nest projections into systems. The views here work at any depth either way.
+5. **Whether modelling drafts a chain `within:` the materialization's system** (§5's question 4) is the other builder's,
+   who is making modelling nest materializations into systems. The views here work at any depth either way.
 
 ## 1. The problem
 
 Your top level holds your own parts, `modelling` (ergostat's own, a `once` template) and `sessions` (a chain modelling
-drafted from the `session` projection). Every page at the top level is dominated by the two subsystems. Three things
+drafted from the `session` materialization). Every page at the top level is dominated by the two subsystems. Three things
 cause this.
 
 **"This system" means two different things.** The hiding rule you designed on 2026-11-26
-(`docs/roadmap/systems-and-projections.md`) exists and works: `ergostat/spec/scope.py` says a system contains what it
+(`docs/roadmap/systems-and-materializations.md`) exists and works: `ergostat/spec/scope.py` says a system contains what it
 defines, plus whatever an edge carries across its boundary, and "what stays inside a subsystem is not in its parent".
 On `examples/aws-sim` the top level contains 13 things and none of `modelling`'s 103. But only some panels use it
 (`all | where ... scope = $system`: the stock and flow charts, runs, the Agents page). Most start with `$system | ...`,
@@ -77,8 +77,8 @@ goal of `modelling` and `sessions` is a row on your Overview.
 **The diagrams open the wrong box.** `fold.default_open` (`fold.py:53-71`) opens a subsystem that is "alone at its
 level", because "a box with nothing beside it says nothing". It counts only sibling systems: `modelling` is not
 counted (a `once` template), so `sessions` is alone and starts open, although your top level has parts of its own
-beside it. Blocks uses the same rule (`blockdiagram.py:1367`). The Process view picks projections by a third notion
-of a system (`process.kinds_of`, from `spec/item_systems.py`), so at the top level it draws every projection,
+beside it. Blocks uses the same rule (`blockdiagram.py:1367`). The Process view picks materializations by a third notion
+of a system (`process.kinds_of`, from `spec/item_systems.py`), so at the top level it draws every materialization,
 `modelling`'s included.
 
 The rest of the leaks, from the audit, in `ergostat/web/ui/src/lib/designs/current.json`:
@@ -86,9 +86,9 @@ The rest of the leaks, from the audit, in `ergostat/web/ui/src/lib/designs/curre
 | Panel (line) | Query today | Leaks a subsystem's inside |
 |---|---|---|
 | Overview goals (29), Goals page goals (817), Diagrams goals (599) | `$system \| where kind = goal` | yes, every goal at every depth |
-| Overview projections (199) | `$system \| ... \| drop where name = session` | yes; the `session` line is a hand patch |
+| Overview materializations (199) | `$system \| ... \| drop where name = session` | yes; the `session` line is a hand patch |
 | Overview Dynamics (285), Blocks (296) | `$system \| drop where internal \| as ...` | `sessions` opened; `modelling` dropped by a special flag |
-| Overview Process (307) | `$system \| as process` | yes, every projection |
+| Overview Process (307) | `$system \| as process` | yes, every materialization |
 | Diagrams page (538), loops (560) | `$system \| as ...` | `sessions` opened, every loop listed |
 | Goals page attention (730) | `$system \| attention` | everything at the top level |
 
@@ -159,7 +159,7 @@ direct subsystem**. That is the meaning of "this system" on every surface, at ev
 recurses all the way down.
 
 **A system with nothing of its own is transparent.** When S defines no stock, flow, auxiliary, goal or block of its
-own (collectors, agents, projections and ancillary parts do not count) and has one child that is not a `once`
+own (collectors, agents, materializations and ancillary parts do not count) and has one child that is not a `once`
 template's, a box would say nothing, so view(S) is view(that child), recursively. This is `default_open`'s reason,
 made the view's rule rather than only the diagram's. Story 1 needs it: its goals are in `tasks`, within `chirp`,
 and `chirp` and the top level define nothing, so `/` and `/chirp` are both about `tasks`, as today.
@@ -201,7 +201,7 @@ is enough. The child's author writes it; the parent's author overrides it by dec
 |---|---|---|
 | Dynamics | a closed module: name, ports (what crosses, as ghosts at its edge), and its first three `show:` measures each with value and sparkline (the lost SPEC.md:914-930 behaviour, rebuilt in React); its outline the rolled-up state | Sterman's sector, Stella's module |
 | Blocks | a closed-loop block: r (its setpoints) in, y (what its goals hold) out, its outline the rolled-up state, and τ, how fast it answers, from its goals' readings (marked inferred). A parent's block that sets a child goal's setpoint is drawn as the cascade it is | Seborg's cascade; blocks-levels.md §5 |
-| Process | the child's projections as one step, named for the system, with the items in it now | a sub-process box |
+| Process | the child's materializations as one step, named for the system, with the items in it now | a sub-process box |
 | Tables | one row per child: name, state (rolled up), the stuck goals named, its `show:` measures | a dashboard's drill-down row |
 
 Every box and row says what it hides, as Sterman's boundary chart does: "inside: 6 stocks, 4 goals, 2 subsystems".
@@ -242,9 +242,9 @@ your top level, by 3.1, not by a special flag: the `internal` drop on the Overvi
 (question 3). On `modelling`'s own address its view is its pipeline, drawn in full, by the same rule.
 
 `sessions` is a drafted chain at the top level. At the top level it is one closed box with its goals' state and its
-measures; at `/sessions` it is drawn open. The hand patch `drop where name = session` on the Overview's projections
-goes. If the `session` projection itself is defined at the top level, it stays a top-level row, honestly: it is
-yours. Whether drafted chains should be placed `within:` the system their projection is in is question 4.
+measures; at `/sessions` it is drawn open. The hand patch `drop where name = session` on the Overview's materializations
+goes. If the `session` materialization itself is defined at the top level, it stays a top-level row, honestly: it is
+yours. Whether drafted chains should be placed `within:` the system their materialization is in is question 4.
 
 ## 4. The plan
 
@@ -266,7 +266,7 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
   column (today `show system` there is an error).
 - **The goal tables** (`current.json` 29, 599, 817): undo eaedce1d9's widening: `$system | where kind = goal and
   scope = $system | ...`, the system's own goals and those an edge brings into it (decision 4: no `or state = stuck`).
-- **The projections table** (199): `all | where kind = projection and scope = $system | drop where internal | where
+- **The materializations table** (199): `all | where kind = materialization and scope = $system | drop where internal | where
   objects | ...`; the `session` patch removed.
 - **Docs:** SPEC.md:2174 and model-query.md:151 say what the start does today (every depth); corrected again in phase 2.
 - **Tests**, each seen failing on main first: in `tests/test_spec_systems.py`, a top level with its own stock and goal,
@@ -286,11 +286,11 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
   is stuck and a link), `inside` (the boundary line's counts) and `measures` (its `show:`), in `modelquery/rows.py`.
 - **The surfaces that pick their own parts** follow it: Blocks rows (`control.loop_rows`,
   `modelquery/control.py:235-243`) and Process (`process.kinds_of`, `process.py:56-69`, and `web/server.py:_process`:
-  a child's projections as one step).
+  a child's materializations as one step).
 - **Every query that starts with a system**, not only the ones listed in §1: in `current.json`, the goal tables become
   `$system | where kind in (goal, system) | ...` (a row a child); costs (100-147) `all | where in $system | costs`
-  (costs add up); ergostat's own projections (209), which are in no system, `all | where kind = projection and name in
-  (...)`; budgets (131) and the Diagrams projections (638) checked. The same pass over the designs `v1`-`v5.json`
+  (costs add up); ergostat's own materializations (209), which are in no system, `all | where kind = materialization and name in
+  (...)`; budgets (131) and the Diagrams materializations (638) checked. The same pass over the designs `v1`-`v5.json`
   (1 to 10 goal queries each), so none changes meaning unseen.
 - **Owners' dashboards:** `check` notes, once, each owner panel that starts with a system and filters nothing by
   `scope`, giving the `all | where in NAME` form that keeps today's answer.
@@ -298,7 +298,7 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
   "draws everything"), model-query.md:151 and §5.5.
 - **Tests:** for every example and every system, the start's parts equal `explain --contains` for it (through
   transparent systems) plus its direct children, computed in the test; phase 1's tests pass with the new queries;
-  Process at the top level of the aws-sim copy has no `modelling` projection and `sessions` as one step; the Blocks
+  Process at the top level of the aws-sim copy has no `modelling` materialization and `sessions` as one step; the Blocks
   rows at the top level are its own and crossing goals; every built story's named tests pass.
 
 ### Phase 3: the box says how its system is doing (about two days)
@@ -320,8 +320,8 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
   table under them (`$system | where kind = system | show name, goals inside, inside`), quiet when there is none. A
   `system` part reads `goals inside`, `stuck`, `state`, `inside` and `shows`. `costs` was left as it was (it already
   counts a system with everything inside it), and a `budget` is in every system above the blocks it covers. The Process
-  view draws the view's projections; a child's projections **as one step** was not built (a child's projections are
-  not drawn at its parent's level at all). On the aws-sim copy the built-in `session` projection is ergostat's own, in
+  view draws the view's materializations; a child's materializations **as one step** was not built (a child's materializations are
+  not drawn at its parent's level at all). On the aws-sim copy the built-in `session` materialization is ergostat's own, in
   no system's view until a part uses it, so the top level's map no longer draws it.
 - **Phase 3:** the measures come with the box in the graph answer (no request of the page's own) and grow the box; the
   Dynamics view no longer moves them to the panel only. The outline is heavy only for a goal inside that the view
@@ -362,8 +362,8 @@ docs/DESIGNING-PAGES.md: seen live, screenshotted at 1280 wide in light and dark
 3. **Should `modelling` be a closed box on your top-level Overview diagrams** (its fit's state visible), instead of
    dropped by its `internal` flag, and may its `show:` put measures on it (SPEC today keeps upkeep's off)? Recommended:
    yes to the box, one dashed box drawn last, from phase 3; its measures only when the model writes its `show:`.
-4. **Should modelling draft a chain `within:` the system its projection is defined in**, rather than at the top level?
-   Recommended: yes when the projection is in a system; at the top level, as now, when it is not.
+4. **Should modelling draft a chain `within:` the system its materialization is defined in**, rather than at the top level?
+   Recommended: yes when the materialization is in a system; at the top level, as now, when it is not.
 5. **Should a goal stuck below show as a row in every ancestor's goal table, or only on its box and in attention?**
    Recommended: as a row, marked with its system. The goal table is where you look first, and the algedonic rule is
    the price of hiding anything at all.

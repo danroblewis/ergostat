@@ -1,6 +1,6 @@
 """A system's Overview, its own panels (SPEC §4f, *A system's Overview*): the runs panel's answer (GET /api/runs:
 started per bucket by outcome, each block's durations and cost, bounded by the item index's runs), the chart split
-into stocks and flows (`parts:`), the compact diagram (`compact:`), each projection card's moves, and a goal with no
+into stocks and flows (`parts:`), the compact diagram (`compact:`), each materialization card's moves, and a goal with no
 reading yet is not on the attention list (not measurable yet is not a problem)."""
 
 import time
@@ -19,7 +19,7 @@ MODEL = """\
 systems:
   desk:
     description: the desk
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -73,15 +73,15 @@ def test_runs_counts_each_blocks_runs_by_outcome_with_durations_and_cost(runs):
 def test_the_runs_endpoint_and_its_panel_kind(runs):
     p, _ = runs
     got = server._answer(server.Live(p), "runs", {"points": ["12"]}, p)
-    assert got["projection"] == "ergostat.run" and {b["block"] for b in got["blocks"]} == {"fixer", "improver"}
+    assert got["materialization"] == "ergostat.run" and {b["block"] for b in got["blocks"]} == {"fixer", "improver"}
     assert "runs" not in dashboard_api.PATHS and "glance" not in dashboard_api.PATHS     # (round 6: a table and a time chart)
     assert "chart" not in KINDS and {"compact"} <= KINDS["diagram"] and "glance" not in KINDS
 
 
-def test_each_projection_card_carries_its_moves(runs):
+def test_each_materialization_card_carries_its_moves(runs):
     p, _ = runs
     got = server._answer(server.Live(p), "items-overview", {}, p)
-    k = next(x for x in got["projections"] if x["name"] == "ticket")
+    k = next(x for x in got["materializations"] if x["name"] == "ticket")
     assert {(m["from"], m["to"]): m["n"] for m in k["moves"]} == {(None, "open"): 3, ("open", "done"): 1}
 
 

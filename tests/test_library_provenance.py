@@ -86,18 +86,18 @@ def test_owner_command_whole_slot_allowed(tmp_path):
 
 def test_owner_command_through_builtin_allowed(tmp_path):
     # collect's default poll (1m) and its 30s count: the gate allows them (trusted words), bounds.py's floor does not
-    path = write(tmp_path, {"cmd": CMD}, {"l": L(body=COLLECT.format(more=", projection: tickets"))})
+    path = write(tmp_path, {"cmd": CMD}, {"l": L(body=COLLECT.format(more=", materialization: tickets"))})
     run = next(iter(gate_allows(path).flows["u-c-arriving"].sensors.values())).run
-    assert run.startswith(LIB + " collect ") and f"--command '{CMD}'" in run and "--projection tickets " in run, run
+    assert run.startswith(LIB + " collect ") and f"--command '{CMD}'" in run and "--materialization tickets " in run, run
     # with the owner's poll and the arrivals into the library's own stock (no 30s count), it compiles whole
-    body = "stocks:\n  s: {unit: items}\n" + COLLECT.format(more=", projection: tickets, into: u-s, poll: '${p}'")
+    body = "stocks:\n  s: {unit: items}\n" + COLLECT.format(more=", materialization: tickets, into: u-s, poll: '${p}'")
     path = write(tmp_path, {"cmd": CMD, "p": "10m"}, {"l": L("{cmd: {type: command}, p: {type: duration}}", body)})
     run = next(iter(compiles(path).flows["u-c-arriving"].sensors.values())).run
-    assert f"--command '{CMD}'" in run and "--projection tickets " in run, run
+    assert f"--command '{CMD}'" in run and "--materialization tickets " in run, run
 
 
 def test_library_every_refused(tmp_path):
-    path = write(tmp_path, {"cmd": CMD}, {"l": L(body=COLLECT.format(more=", projection: tickets, poll: 1m"))})
+    path = write(tmp_path, {"cmd": CMD}, {"l": L(body=COLLECT.format(more=", materialization: tickets, poll: 1m"))})
     assert "flows.u-c-arriving.sensor.every" in refused_once(path)
 
 
@@ -146,16 +146,16 @@ def test_command_mark_lost_through_non_command_param(tmp_path):
 
 
 def test_nested_library_literal_sandboxed(tmp_path):
-    l2 = "template: l2\nprojections:\n  k:\n    query: key.startswith('k/')\nuses:\n  c:\n    use: collect\n    with: {command: ./fetch.sh}\n"
+    l2 = "template: l2\nmaterializations:\n  k:\n    query: key.startswith('k/')\nuses:\n  c:\n    use: collect\n    with: {command: ./fetch.sh}\n"
     path = write(tmp_path, {"cmd": CMD}, {"l": L(body="stocks:\n  s: {unit: u}\nuses:\n  in:\n    use: l2\n"), "l2": l2})
     assert "./fetch.sh" in sandboxed(path, "u-in-c-arriving").run
 
 
 @pytest.mark.parametrize("own", ["params:\n  x: {type: name}\nstocks:\n  s: {unit: u}\nflows:\n  f:\n    to: s\n"
                                  "    sensor: {run: 'sh -c ${x:quote}'}\n",
-                                 "params:\n  projection: {type: name}\nblocks:\n  b: {type: program, run: '${lib} each --projection ${projection}'}\n"])
+                                 "params:\n  materialization: {type: name}\nblocks:\n  b: {type: program, run: '${lib} each --materialization ${materialization}'}\n"])
 def test_library_value_into_owner_folder_template_run_refused(tmp_path, own):
-    name = "x" if "x:" in own else "projection"
+    name = "x" if "x:" in own else "materialization"
     body = f"uses:\n  o:\n    use: of\n    with: {{{name}: tickets}}\n"
     path = write(tmp_path, {"cmd": CMD}, {"l": L(body=body)}, {"of": "template: of\n" + own})
     if "sensor" in own:                         # a sensor's: sandboxed
@@ -287,11 +287,11 @@ def test_builtin_run_slots_take_narrow_values_only_as_arguments(tmp_path):
                         t.name, slot, m.group(0))
     assert seen > 40
     fixture = tmp_path / "fx.yaml"
-    fixture.write_text("template: fx\nparams:\n  projection: {type: name}\n  title: {type: string}\nblocks:\n"
-                       "  a: {type: program, run: 'sh -c ${projection}'}\n  b: {type: program, run: '${lib} x --run ${projection}'}\n"
+    fixture.write_text("template: fx\nparams:\n  materialization: {type: name}\n  title: {type: string}\nblocks:\n"
+                       "  a: {type: program, run: 'sh -c ${materialization}'}\n  b: {type: program, run: '${lib} x --run ${materialization}'}\n"
                        "  c: {type: program, run: '${lib} report --title ${title:quote}'}\n")
     found = checked(tp.read(fixture, False, "owner"))
-    assert [(s, r) for s, r, _ in found] == [("sh -c ${projection}", "${projection}"), ("${lib} x --run ${projection}", "${projection}"),
+    assert [(s, r) for s, r, _ in found] == [("sh -c ${materialization}", "${materialization}"), ("${lib} x --run ${materialization}", "${materialization}"),
                                              ("${lib} report --title ${title:quote}", "${title:quote}")], found
 
 
@@ -343,7 +343,7 @@ def test_every_lib_flag_classified(monkeypatch):
     sources = "".join(p.read_text() for p in (ROOT / "ergostat/library/run").glob("*.py"))
     assert len(got) == sources.count("argparse.ArgumentParser(")         # every parser reached
     assert unclassified(got) == [] and not trust.LIB_DATA_FLAGS & trust.LIB_EXEC_FLAGS
-    assert {"--run", "--render", "--command"} <= trust.LIB_EXEC_FLAGS and {"--projection", "--every"} <= trust.LIB_DATA_FLAGS
+    assert {"--run", "--render", "--command"} <= trust.LIB_EXEC_FLAGS and {"--materialization", "--every"} <= trust.LIB_DATA_FLAGS
     assert unclassified(options(monkeypatch, "--zzz-extra")) == [f"{p} --zzz-extra" for p in sorted(got)]
 
 

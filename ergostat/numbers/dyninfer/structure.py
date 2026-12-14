@@ -1,12 +1,12 @@
-"""Stocks and flows from the projections and the readings (layer 2 of the joint structure search's layered baseline,
+"""Stocks and flows from the materializations and the readings (layer 2 of the joint structure search's layered baseline,
 docs/proposals/joint-structure-search.md, stage 1).
 
-**Count stocks** (``counts``): each state of a projection that objects leave is a stock (its objects in that state); a
+**Count stocks** (``counts``): each state of a materialization that objects leave is a stock (its objects in that state); a
 state no object leaves in the training record is a *sink*, the cloud (done, shipped, terminated: work that has left the
 system), never a stock. Each transition between states is a flow; one from no state (an object first seen) or into a
 sink has its end in the cloud. Built from the transitions, the stocks conserve by construction.
 
-**Readings** (``readings``): every number of a family no stateful projection takes (a gauge, a controller's decision
+**Readings** (``readings``): every number of a family no stateful materialization takes (a gauge, a controller's decision
 record) is a sampled series. One that tracks a count stock (r ``TRACK_R`` or more, a slope near 1, at the delay that
 fits best: a reading delivered late) is that stock's reading: a loop may sense the stock through it (owner's decision
 7, 2026-12-03). One that tracks none is either a gauge of a quantity, or nothing the model has (a decoy, an input).
@@ -17,7 +17,7 @@ fits best: a reading delivered late) is that stock's reading: a loop may sense t
   by a few signed sums of other events' fields (``+1`` or ``-1`` each: a unit is a unit), at least one a quantity: the
   stock is those sums run forward from the reading's level (units received in, shipped and adjusted out), its flows
   those terms, and what the reading says beyond them the residual (invariant 7: measured, never dropped);
-- *carried by objects* (``carried``): a numeric attribute of a projection's objects (the same value on their events,
+- *carried by objects* (``carried``): a numeric attribute of a materialization's objects (the same value on their events,
   varying between objects) summed over the objects in its live states (units on open purchase orders), kept when its
   units pass on into another quantity stock (its outflow's events and field are that stock's inflow: the flow between
   them, one cloud fewer).
@@ -59,14 +59,14 @@ def fam_name(f: tuple) -> str:
 
 
 def counts(rec: Record) -> tuple[dict, dict]:
-    """The count stocks and flows of the stateful projections."""
+    """The count stocks and flows of the stateful materializations."""
     stocks: dict = {}
     flows: dict = {}
-    for p in rec.projections:
+    for p in rec.materializations:
         name = p["name"]
         moves = []                    # (t, from, to, eid)
         orig = p.get("orig") or {}
-        came: dict = {}               # eid of a move -> the projection's own states it was between (a phase's)
+        came: dict = {}               # eid of a move -> the materialization's own states it was between (a phase's)
         for xs in p["objects"].values():
             prev = prev0 = None
             for t, s, eid in xs:
@@ -86,7 +86,7 @@ def counts(rec: Record) -> tuple[dict, dict]:
                 first[b] = first.get(b, 0) + 1
         for s in live:
             stocks[_slug(name, s)] = {"kind": "count", "series": Series(),
-                                      "of": {"projection": name, "states": list((p.get("phases") or {}).get(s) or [s])},
+                                      "of": {"materialization": name, "states": list((p.get("phases") or {}).get(s) or [s])},
                                       "unit": name, "inferred": True}
         for t, a, b, eid in moves:
             sa = _slug(name, a) if a is not None and a not in sinks else None
@@ -99,12 +99,12 @@ def counts(rec: Record) -> tuple[dict, dict]:
                 stocks[sb]["series"].add(t, +1)
             fn = _slug(name, f"{a or '(new)'}->{b}")
             f = flows.setdefault(fn, {"kind": "count", "from": sa, "to": sb, "times": [], "qty": None, "fams": {},
-                                      "eids": [], "projection": name, "into": b,
+                                      "eids": [], "materialization": name, "into": b,
                                       "sink": b if b in sinks else None, "inferred": True})
             f["times"].append(t)
             f["eids"].append(eid)
             if eid in came and (a in (p.get("phases") or {}) or b in (p.get("phases") or {})):
-                # (a move into or out of a phase: the projection's own states it was between, which a sensor reads)
+                # (a move into or out of a phase: the materialization's own states it was between, which a sensor reads)
                 ab = f.setdefault("own", {})
                 ab[came[eid]] = ab.get(came[eid], 0) + 1
             fam = rec.fam[eid]
@@ -172,7 +172,7 @@ def _tracks(rec: Record, r: dict, se, memo: dict | None) -> list[tuple]:
     """How a reading tracks one stock's level at each delay (``readings``): ``(r, delay, slope)`` of each delay whose
     correlation is the best of this stock's so far and above 0, in the order tried (the only ones that can be a
     reading's best). ``memo`` (one record's events and cut, ``Record.memo``): kept by the reading, the stock's level
-    whole (``fingerprint``) and the record's clock, so a build of other projections reads a stock it shares with
+    whole (``fingerprint``) and the record's clock, so a build of other materializations reads a stock it shares with
     another build once."""
     fp = fingerprint(rec, se, memo) if memo is not None else None
     rf = fingerprint(rec, r["held"], memo) if fp is not None else None
@@ -201,7 +201,7 @@ def _tracks(rec: Record, r: dict, se, memo: dict | None) -> list[tuple]:
 
 
 def readings(rec: Record, stocks: dict) -> dict:
-    """Every non-constant number of the families no stateful projection takes, as a sampled series, and the count stock
+    """Every non-constant number of the families no stateful materialization takes, as a sampled series, and the count stock
     each tracks (with its delay), if any: a series of ``LEAST_SERIES`` samples or more, read as a stock's from
     ``LEAST_READINGS``."""
     out: dict = {}
@@ -230,18 +230,18 @@ def readings(rec: Record, stocks: dict) -> dict:
 
 
 def _summed(r: dict, stocks: dict, better: float = 0.5) -> None:
-    """A reading that tracks a stock may be a gauge of it and a stock beside it of the same projection (agents working:
+    """A reading that tracks a stock may be a gauge of it and a stock beside it of the same materialization (agents working:
     on and called): the sum is what it reads (``r["sum"]``) when it takes ``better`` of the error the stock alone leaves
     (1 - r) away, one for one. The stock alone stays ``r["stock"]``, what a loop may sense through it."""
     x = stocks.get(r["stock"])
     if x is None or x["kind"] != "count":
         return
-    p = x["of"]["projection"]
+    p = x["of"]["materialization"]
     d = r["delay"] or 0.0
     lv = [x["series"].at(t - d) for t in r["times"]]
     best = (r["r"] + better * (1.0 - r["r"]), None)
     for o, y in stocks.items():
-        if o == r["stock"] or y["kind"] != "count" or y["of"].get("projection") != p:
+        if o == r["stock"] or y["kind"] != "count" or y["of"].get("materialization") != p:
             continue
         both = [a + y["series"].at(t - d) for a, t in zip(lv, r["times"])]
         c = stats.corr(r["values"], both)
@@ -364,7 +364,7 @@ def _drift(chosen: list, cand: list, ts: list[float], vs: list[float], least: fl
 def gauged(rec: Record, reads: dict, taken: set, memo: dict | None = None) -> dict:
     """Quantity stocks read off gauges no count stock explains: ``{name: stock}``, each with its signed terms.
     ``memo`` (the search's, one record: the same events, families and cut): each family's terms, and each reading's
-    selection by the candidates it had, kept across builds; a build of other projections reads the same gauges against
+    selection by the candidates it had, kept across builds; a build of other materializations reads the same gauges against
     the same sums, so only what a move changes is selected again (aws-sim: two thirds of a build's time)."""
     out: dict = {}
     order = sorted((r for r in reads.values() if r["stock"] is None and r["n"] >= LEAST_READINGS
@@ -436,7 +436,7 @@ def gauged(rec: Record, reads: dict, taken: set, memo: dict | None = None) -> di
 
 
 def attributes(rec: Record, p: dict) -> list[str]:
-    """The numeric attributes of a projection's objects: the same value on the events of an object that carry it
+    """The numeric attributes of a materialization's objects: the same value on the events of an object that carry it
     (``ATTRIBUTE`` of its objects with two such events or more), varying between objects (``SPREAD``)."""
     seen: dict = {}
     for xs in p["objects"].values():
@@ -472,7 +472,7 @@ def carried(rec: Record, stocks: dict, flows: dict, quantities: dict) -> tuple[d
         for x, sg in q["terms"]:
             if x.path is not None:
                 inflow_terms[(x.fam, x.path, sg)] = qn
-    for p in rec.projections:
+    for p in rec.materializations:
         if not p["live"]:
             continue
         for path in attributes(rec, p):
@@ -509,7 +509,7 @@ def carried(rec: Record, stocks: dict, flows: dict, quantities: dict) -> tuple[d
             for t, v, _ in outs:
                 se.add(t, -v)
             new_s[name] = {"kind": "quantity", "series": se, "unit": path, "inferred": True,
-                           "of": {"projection": p["name"], "states": list(p["live"]), "sum": path}}
+                           "of": {"materialization": p["name"], "states": list(p["live"]), "sum": path}}
             new_f[_slug(name, "in")] = {"kind": "quantity", "from": None, "to": name, "times": [t for t, _, _ in ins],
                                         "qty": [v for _, v, _ in ins], "fams": _fams(rec, ins),
                                         "eids": [e for _, _, e in ins], "inferred": True}
@@ -581,10 +581,10 @@ def auxiliaries(stocks: dict, flows: dict, reads: dict, rec: Record, least: floa
         r = next((r for r in reads.values() if r["stock"] == name), None)
         if r is None:
             continue
-        carried_by = {x["of"].get("projection") for x in stocks.values() if x["kind"] == "quantity" and x["of"].get("sum")}
-        # a projection whose units are summed is in units: its count stocks are not a gauge's terms beside it
+        carried_by = {x["of"].get("materialization") for x in stocks.values() if x["kind"] == "quantity" and x["of"].get("sum")}
+        # a materialization whose units are summed is in units: its count stocks are not a gauge's terms beside it
         others = [n for n in stocks if n != name and n not in gauges[k + 1:]
-                  and not (stocks[n]["kind"] == "count" and stocks[n]["of"].get("projection") in carried_by)]
+                  and not (stocks[n]["kind"] == "count" and stocks[n]["of"].get("materialization") in carried_by)]
         if not others:
             continue
         ts = r["times"]

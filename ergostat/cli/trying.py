@@ -1,5 +1,5 @@
-"""``ergostat projection try|review FILE.yaml`` and ``ergostat events shape|query|kinds`` (SPEC §5a, *Trying a
-projection* and *The workbench*): a projection tried on the record (or on events given) before it is written, said in a
+"""``ergostat materialization try|review FILE.yaml`` and ``ergostat events shape|query|kinds`` (SPEC §5a, *Trying a
+materialization* and *The workbench*): a materialization tried on the record (or on events given) before it is written, said in a
 few lines; a draft reviewed as the workbench reviews it (its residual, unmapped paths, distributions, lifecycles, one
 object's timeline); the stream's shape, the paths into its events, so the events themselves need not be read; the
 indexed query's counts and samples; and the kinds of event a query's result holds, suggested. The same engines as the
@@ -15,9 +15,9 @@ from .common import open_project, out_json
 
 
 def register(sub, common) -> None:
-    pj = sub.add_parser("projection", parents=[common], help="Try a projection before it is written: ergostat "
-                        "projection try FILE.yaml", description="ergostat projection try FILE.yaml: the projection "
-                        "in FILE (its body, or projections: {NAME: ...}) compiled with the model and folded over the "
+    pj = sub.add_parser("materialization", parents=[common], help="Try a materialization before it is written: ergostat "
+                        "materialization try FILE.yaml", description="ergostat materialization try FILE.yaml: the materialization "
+                        "in FILE (its body, or materializations: {NAME: ...}) compiled with the model and folded over the "
                         "record (or --events), in memory: what it matched, what it could not key, what changed "
                         "nothing, what it refused, its items, fields and states, duplicates, and against --expected. "
                         "It reads the whole record unless --since/--at say otherwise, and says how many events a "
@@ -25,7 +25,7 @@ def register(sub, common) -> None:
     pj.add_argument("what", choices=["try", "review"], help="try: the try's report; review: the workbench's review "
                     "(the residual, unmapped paths, each field's distribution, lifecycles, --item KEY's timeline)")
     pj.add_argument("file", metavar="FILE.yaml")
-    pj.add_argument("--name", help="the projection's name (a body alone: default the file's name)")
+    pj.add_argument("--name", help="the materialization's name (a body alone: default the file's name)")
     pj.add_argument("--events", metavar="FILE.jsonl", help="fold these events (one JSON a line: recorded events or "
                                                             "event lines) instead of the record")
     pj.add_argument("--expected", metavar="FILE.json", help="what each item should be: {KEY: {field: value}}")
@@ -42,7 +42,7 @@ def register(sub, common) -> None:
                                                    "\"fields.type == 't3.micro' and state != 'terminated'\"")
     pj.add_argument("--list-limit", type=int, metavar="N", help="review: the most objects --state/--where lists "
                                                                 "(default 200)")
-    pj.set_defaults(fn=cmd_projection)
+    pj.set_defaults(fn=cmd_materialization)
     ev = sub.add_parser("events", parents=[common], help="The stream: ergostat events shape [--type GLOB] | query "
                         "QUERY | kinds QUERY", description="ergostat events shape: each path into the events' JSON "
                         "(data.detail.state), its types, how often it is there, how many values it takes and a few of "
@@ -67,11 +67,11 @@ def register(sub, common) -> None:
 
 
 def _since(args):
-    from ..web.projection_api import moment
+    from ..web.materialization_api import moment
     return moment(getattr(args, "since", None))
 
 
-def cmd_projection(args) -> int:
+def cmd_materialization(args) -> int:
     from ..spec import trying
     f = Path(args.file)
     try:
@@ -112,7 +112,7 @@ def _review(p, args, text, evs, expected) -> int:
     from ..eventquery import QueryError
     from ..spec import trying, workbench
     if getattr(p.model, "spec", None) is None:
-        print("the model is an ergostat.toml: projections are declared in ergostat.yaml", file=sys.stderr)
+        print("the model is an ergostat.toml: materializations are declared in ergostat.yaml", file=sys.stderr)
         return 2
     got, _ = trying.body_of(args.name, text)
     ask = {"name": got or Path(args.file).stem, "yaml": text, "since": _since(args), "item": args.item,
@@ -235,10 +235,10 @@ def review_text(r: dict, width: int | None = None) -> str:
     def cut(line: str, most: int) -> str:
         return line[:max(most, width)] if width else line
     if not r.get("ok"):
-        return "\n".join([f"projection {r['projection']}: does not check"] +
+        return "\n".join([f"materialization {r['materialization']}: does not check"] +
                          [f"  {'line ' + str(e['line']) + ': ' if e.get('line') else ''}{e['message']}" for e in r["errors"]])
     rd, o = r["read"], r["objects"]
-    out = [f"projection {r['projection']}: {_n(rd['events'])} events read ({rd.get('source', '')}"
+    out = [f"materialization {r['materialization']}: {_n(rd['events'])} events read ({rd.get('source', '')}"
            f"{', capped' if rd.get('capped') else ''}), {r['took_s']}s",
            *([f"  window     {rd['window']['says']}"] if rd.get("window") else []),
            f"  objects    {_n(o['count']):>8}  key {' / '.join(o['key'])}; {_n(o['one_event'])} with one event"

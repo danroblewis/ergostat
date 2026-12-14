@@ -29,7 +29,7 @@ blocks:
   verify:
     type: program
     run: python3 ledger/verify.py
-    takes: {projection: comment, at: applied, to: verified}
+    takes: {materialization: comment, at: applied, to: verified}
     waits:
       on: [doc.revised]            # events that may bring the evidence: offer the item again when one arrives
       most: 14d                    # then it is stuck, saying what it waited for
@@ -49,7 +49,7 @@ blocks:
 
 ## Alternatives
 
-- **A sweep (`every:`) over the whole projection.** It works, as the pilot showed, but it is a timer, it re-reads
+- **A sweep (`every:`) over the whole materialization.** It works, as the pilot showed, but it is a timer, it re-reads
   everything, and it hides per-item tries.
 - **Gate `takes:` on a `where:` that needs the evidence** (`where: revision_published`). That works only when the
   evidence is a field of the same item. Here it is a different document's revision.
@@ -58,7 +58,7 @@ blocks:
 ## What it would make worse
 
 - An item can now wait forever if `most:` is unset. Make `most:` required, or default it, say 7d.
-- Another state-like status (`waiting`) beside the projection's own states. It must not be confused with them: it is
+- Another state-like status (`waiting`) beside the materialization's own states. It must not be confused with them: it is
   a lease outcome, shown under the item's state, never as one.
 - A program that always says "not yet" hides a broken check. The count of waits per item, and the `most:` stuck
   status, expose it.

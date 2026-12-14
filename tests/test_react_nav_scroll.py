@@ -1,4 +1,4 @@
-"""The owner (2026-12-01): with many projections the nav bar's tabs ran off the right of the page. They scroll
+"""The owner (2026-12-01): with many materializations the nav bar's tabs ran off the right of the page. They scroll
 sideways in their own row instead, and a menu or the +'s words among them is never clipped by it."""
 
 from __future__ import annotations
@@ -12,12 +12,12 @@ from tests.test_react_pages import WAIT, browser, opened  # noqa: F401  (browser
 pytestmark = pytest.mark.skipif(not web.server.STATIC.joinpath("app", "index.html").is_file(),
                                 reason="the React page is not built")
 
-NAMES = [f"projection-number-{n}" for n in range(24)]
+NAMES = [f"materialization-number-{n}" for n in range(24)]
 
 
 @pytest.fixture
 def site(tmp_path):
-    (tmp_path / "ergostat.yaml").write_text("name: chirp\nprojections:\n" + "".join(
+    (tmp_path / "ergostat.yaml").write_text("name: chirp\nmaterializations:\n" + "".join(
         f"  {n}:\n    query: key.startswith('{n}/')\n    fields:\n      state: {{values: [a, b]}}\n"
         f"    events:\n      moved:\n        when: true\n        state: data.state\n" for n in NAMES))
     server, url = web.serve(Project(mdl.load(tmp_path)), 0)
@@ -28,7 +28,7 @@ def site(tmp_path):
         server.server_close()
 
 
-def test_many_projections_scroll_in_the_nav_bar_never_the_page(browser, site):
+def test_many_materializations_scroll_in_the_nav_bar_never_the_page(browser, site):
     pg = opened(browser, site + "/")
     pg.set_viewport_size({"width": 1280, "height": 800})
     pg.wait_for_selector("#nav a", timeout=WAIT)

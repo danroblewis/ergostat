@@ -7,8 +7,8 @@ command it stands for, answered as that command's ``--json`` answers.
 - ``act``: ``{"name", "args", "key", "wait", "env"}``: ``ergostat act``, the run's ``ERGOSTAT_ACTIONS`` from ``env``;
   a call that has to wait for an answer is parked (``server.py``);
 - ``lease``: ``{"how": "renew" | "nack", "why", "after", "count", "env"}``: ``ergostat lease --renew`` / ``--nack``;
-- ``item``: ``{"id", "projection"}``: ``ergostat item ID --json``;
-- ``items``: ``{"projection", "state", "offset"}``: ``ergostat item --projection K --state S --json`` (each optional), so a daemon
+- ``item``: ``{"id", "materialization"}``: ``ergostat item ID --json``;
+- ``items``: ``{"materialization", "state", "offset"}``: ``ergostat item --materialization K --state S --json`` (each optional), so a daemon
   reads the items without starting a process: a page of them from ``offset``, and ``total``, how many match;
 - both take ``after`` (an event id or a seq) and ``wait`` (seconds, default 10, at most 30): answered once the record
   holds that event (``spec/readafter.py``), refused (exit 3) when it is not recorded within the wait;
@@ -73,7 +73,7 @@ def item(eng, req: dict) -> dict:
     from ..spec import items as its
     waited(eng, req)
     d = its.detail(eng.p.events, eng.spec, str(req.get("id") or ""), history=its.HISTORY_SHOWN,
-                   kind=req.get("projection") or None)
+                   kind=req.get("materialization") or None)
     if d is None:
         raise Refused(f"no item {req.get('id')!r}")
     return {"item": d}
@@ -82,7 +82,7 @@ def item(eng, req: dict) -> dict:
 def items(eng, req: dict) -> dict:
     from ..spec import items as its
     waited(eng, req)
-    return its.listing(eng.p.events, eng.spec, kind=req.get("projection") or None, state=req.get("state") or None,
+    return its.listing(eng.p.events, eng.spec, kind=req.get("materialization") or None, state=req.get("state") or None,
                        offset=max(0, int(req.get("offset") or 0)))
 
 

@@ -16,7 +16,7 @@ from ergostat.store import Project
 
 BASE = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -28,7 +28,7 @@ projections:
         state: set('open')
 stocks:
   backlog:
-    sensor: {projection: ticket, state: open, every: 1m}
+    sensor: {materialization: ticket, state: open, every: 1m}
   disk:
     sensor: {run: echo 1, every: 1m}
 flows:
@@ -396,7 +396,7 @@ clean:
 """, tmp_path) / "ergostat.yaml")
     assert trigger_words(spec, spec.blocks["draft"]) == (
         "when stock backlog has risen by 10 since its last run began, and at most 10 minutes apart while it moves "
-        "at all; backlog is counted from events (projection ticket), so it is seen as they are recorded")
+        "at all; backlog is counted from events (materialization ticket), so it is seen as they are recorded")
     assert "2 minutes after each build.failed event" in trigger_words(spec, spec.blocks["retry"])
     assert "doubled for the same item again, at most 10 minutes" in trigger_words(spec, spec.blocks["retry"])
     w = trigger_words(spec, spec.blocks["clean"])

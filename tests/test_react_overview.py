@@ -1,7 +1,7 @@
 """A system's Overview, a summary of it (SPEC §4f, *A system's Overview*): its goals first; nothing of the attention list
 (what waits is the Inbox's count, faults and housekeeping the Goals page's); the system at a glance, each tile a link;
 its three diagrams small and drawn; its stocks as steps and its flows as rates, each its own chart; its runs; its
-projections, each card titled by the projection with its graph of states inline.
+materializations, each card titled by the materialization with its graph of states inline.
 
     uv run --with playwright==1.63.0 python -m pytest -q tests/test_react_overview.py
 """
@@ -49,7 +49,7 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     assert first == "page-query", first                                # the page's query first (a hard rule)
     assert "goals" in ids and "ai-off" in ids, ids
     kinds = pg.locator("#main .panel").evaluate_all("els => els.map(e => [...e.classList].find(c => c.startsWith('panel-kind-') || c === 'panel-form-diagram'))")
-    for gone in ("What needs attention", "Nothing waits for you", "Model housekeeping", "Suggestions", "In projections"):
+    for gone in ("What needs attention", "Nothing waits for you", "Model housekeeping", "Suggestions", "In materializations"):
         assert pg.get_by_text(gone).count() == 0, gone
     assert pg.locator("[data-panel='attention'], #may-do").count() == 0
     # at a glance (a stat of model queries, grouped): its work, each tile a link to its list with its states as a bar;
@@ -93,16 +93,16 @@ def test_the_overview_is_a_summary_goals_first_and_no_attention_list(browser, ov
     assert pg.locator("[data-panel='flows'] .tc-pane[data-kind='level']").count() == 0
     # the runs: by outcome over time, each block's row
     pg.locator("[data-panel='runs-blocks'] a", has_text="worker").first.wait_for(timeout=WAIT)
-    # the projections: a row each (a repeated row of the model query's), its readings, its graph of states, its
+    # the materializations: a row each (a repeated row of the model query's), its readings, its graph of states, its
     # stages over the window
-    counts = pg.locator("[data-panel='counts:projection.ticket']")
+    counts = pg.locator("[data-panel='counts:materialization.ticket']")
     counts.locator("a[href='/ticket']").first.wait_for(timeout=WAIT)
     assert "unfinished" in counts.inner_text() and "out, an hour" in counts.inner_text()
-    graph = pg.locator("[data-panel='moves:projection.ticket'] .state-graph")
+    graph = pg.locator("[data-panel='moves:materialization.ticket'] .state-graph")
     graph.wait_for(timeout=WAIT)
     chips = set(graph.locator("[data-state]").evaluate_all("els => els.map(e => e.dataset.state)"))
     assert {"opened", "working", "done"} <= chips, chips
-    pg.locator("[data-panel='stages:projection.ticket'] .time-chart").wait_for(timeout=WAIT)
+    pg.locator("[data-panel='stages:materialization.ticket'] .time-chart").wait_for(timeout=WAIT)
     assert settled(pg) == []
     pg.close()
 
@@ -164,15 +164,15 @@ def test_the_goals_say_what_they_keep_in_words(browser, overview):  # noqa: F811
     pg.close()
 
 
-def test_a_projections_graph_stays_within_its_panel_and_its_chart_says_what_it_plots(browser, overview):  # noqa: F811
+def test_a_materializations_graph_stays_within_its_panel_and_its_chart_says_what_it_plots(browser, overview):  # noqa: F811
     pg = opened(browser, overview + "/overview")
     unfold_more(pg)                                    # (on the page, or folded by the solver)
-    panel = pg.locator("[data-panel='moves:projection.ticket']")
+    panel = pg.locator("[data-panel='moves:materialization.ticket']")
     panel.locator(".state-graph [data-state]").first.wait_for(timeout=WAIT)
     box = panel.bounding_box()
     g = panel.locator(".sg-scroll").bounding_box()
     assert g["x"] >= box["x"] - 1 and g["x"] + g["width"] <= box["x"] + box["width"] + 1, (g, box)
     # its stages over the window, each named in the legend by its grey
-    stages = pg.locator("[data-panel='stages:projection.ticket']")
+    stages = pg.locator("[data-panel='stages:materialization.ticket']")
     stages.locator(".tc-legend li").first.wait_for(timeout=WAIT)
     pg.close()

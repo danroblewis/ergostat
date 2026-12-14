@@ -56,7 +56,7 @@ def review_of(x: dict) -> dict | None:
 
 
 def reviewed(spec: Spec, x: dict) -> bool:
-    """A change of a kind the reviewer reads: not a grouping of projections into systems (systemdraft.py), which moves
+    """A change of a kind the reviewer reads: not a grouping of materializations into systems (systemdraft.py), which moves
     no equation, flow or sensor and is judged on what it groups alone."""
     return x.get("kind") in kinds(spec) and not x.get("grouping")
 
@@ -107,41 +107,41 @@ def author(spec: Spec, x: dict) -> str | None:
     return None if by in (None, "ergostat", "owner") or (b is not None and b.type not in ("ai", "person")) else by
 
 
-DYNAMICS, PROJECTIONS, CHAIN = "<!-- dynamics", "<!-- projections", "<!-- chain"
-WELL_PROJECTIONS = "**Reviewing a change to the projections**"
+DYNAMICS, MATERIALIZATIONS, CHAIN = "<!-- dynamics", "<!-- materializations", "<!-- chain"
+WELL_MATERIALIZATIONS = "**Reviewing a change to the materializations**"
 
 
-def projections_only(p, spec: Spec, x: dict) -> list[str]:
-    """The projections a change adds or alters, when that is all it changes (no stock, flow, link, parameter, goal,
-    block or sensor): reviewed by the projection checklist, not the stocks-and-flows one. Empty otherwise."""
+def materializations_only(p, spec: Spec, x: dict) -> list[str]:
+    """The materializations a change adds or alters, when that is all it changes (no stock, flow, link, parameter, goal,
+    block or sensor): reviewed by the materialization checklist, not the stocks-and-flows one. Empty otherwise."""
     from . import trial as tr
     from . import unexplained as ux
     from . import version as ver
     if x.get("redesign"):
         return []
-    if x.get("explains") and x.get("projections_changed"):      # the drafter's (unexplained.proposal_of): only those
-        return list(x["projections_changed"])
+    if x.get("explains") and x.get("materializations_changed"):      # the drafter's (unexplained.proposal_of): only those
+        return list(x["materializations_changed"])
     try:
         after = tr.spec_after(p, tr.edits_of(x))
     except Exception:
         return []
-    names = ux.changed_projections(spec, after)
+    names = ux.changed_materializations(spec, after)
     if not names or ver.version(spec) != ver.version(after) or ver.control(spec) != ver.control(after) \
             or ver.changed_sensors(spec, after):
         return []
     return names
 
 
-def guide(projections: bool, chain: bool = False) -> str:
-    """reviewer.md's head, and the part for the change's kind: a change to the projections alone, a chain drafted from a
-    projection's record (the rule tier's: ``chaindraft.py``), or any other."""
+def guide(materializations: bool, chain: bool = False) -> str:
+    """reviewer.md's head, and the part for the change's kind: a change to the materializations alone, a chain drafted from a
+    materialization's record (the rule tier's: ``chaindraft.py``), or any other."""
     text = GUIDE.read_text(encoding="utf-8")
-    a, b, c = text.find(DYNAMICS), text.find(PROJECTIONS), text.find(CHAIN)
+    a, b, c = text.find(DYNAMICS), text.find(MATERIALIZATIONS), text.find(CHAIN)
     if a < 0 or b < 0:
         return text
     c = c if c > b else len(text)
     head = text[:a].rstrip()
-    part = text[c:] if chain and c < len(text) else text[b:c] if projections else text[a:b]
+    part = text[c:] if chain and c < len(text) else text[b:c] if materializations else text[a:b]
     return head + "\n\n" + part.split("\n", 1)[1].strip()
 
 
@@ -149,7 +149,7 @@ def chain_evidence(x: dict) -> list[str]:
     """What a drafted chain rests on, as prompt lines: the record's moves, the stays in each state, the levels, how each
     flow is measured, and the judge's readings."""
     ch = x.get("chain") or {}
-    out = [f"projection {ch.get('projection')}: states {', '.join(ch.get('states') or [])}; where its items leave: "
+    out = [f"materialization {ch.get('materialization')}: states {', '.join(ch.get('states') or [])}; where its items leave: "
            f"{', '.join(ch.get('ends') or []) or 'none'} (finished: {ch.get('finished_from')})", "",
            "The moves in the record (from, to, how many; from null: arrivals):", "",
            *(f"- {a or 'outside'} -> {b}: {n}" for a, b, n in ch.get("moves") or []), "",
@@ -167,22 +167,22 @@ def chain_evidence(x: dict) -> list[str]:
     return out
 
 
-def checklists(projections: bool) -> str:
-    """MODELLING-WELL's review checklists: for a change to the projections alone, its projection checklist; for any
+def checklists(materializations: bool) -> str:
+    """MODELLING-WELL's review checklists: for a change to the materializations alone, its materialization checklist; for any
     other, the rest of them."""
     from .. import helpdocs
     from . import redesigner as rdr
     well = rdr._sections(helpdocs.read("modelling-well") or "", ("5. Review checklists",))
-    at = well.find(WELL_PROJECTIONS)
+    at = well.find(WELL_MATERIALIZATIONS)
     if at < 0:
-        return "" if projections else well
-    end = well.find("\n**", at + len(WELL_PROJECTIONS))
+        return "" if materializations else well
+    end = well.find("\n**", at + len(WELL_MATERIALIZATIONS))
     end = len(well) if end < 0 else end
-    return well[at:end].strip() if projections else (well[:at] + well[end:]).strip()
+    return well[at:end].strip() if materializations else (well[:at] + well[end:]).strip()
 
 
 def evidence(x: dict, names: list[str]) -> list[str]:
-    """The judge's review of each projection the change adds or alters (its numbers, its fields' coverage, its states,
+    """The judge's review of each materialization the change adds or alters (its numbers, its fields' coverage, its states,
     its mechanical findings), as prompt lines."""
     ev = (x.get("verdict") or {}).get("evidence") or {}
     out = []
@@ -191,7 +191,7 @@ def evidence(x: dict, names: list[str]) -> list[str]:
     def theirs(gs) -> list:                         # a note is its author's to answer, never a reason to send it back
         return [g for g in gs or [] if g.get("level") != "note"]
     for n in names:
-        got = (ev.get("projections") or {}).get(n) or {}
+        got = (ev.get("materializations") or {}).get(n) or {}
         if got.get("after"):
             after = {**got["after"], "findings": theirs(got["after"].get("findings"))}
             out += [f"### {n}", "", "```json", json.dumps(after, ensure_ascii=False, default=str)[:6000], "```"]
@@ -200,14 +200,14 @@ def evidence(x: dict, names: list[str]) -> list[str]:
                                                                 if not isinstance(v, (dict, list))}))
     if theirs(ev.get("findings")):
         out += ["", "The judge's findings (mechanical, from the numbers above):", ""]
-        out += [f"- {g.get('projection')}: {g.get('level')} {g.get('check')}: {g.get('says')}"
+        out += [f"- {g.get('materialization')}: {g.get('level')} {g.get('check')}: {g.get('says')}"
                 for g in theirs(ev["findings"])]
     return out or ["(the judge's review of it is not recorded)"]
 
 
 def prompt(p, spec: Spec, x: dict) -> str:
     from . import modeller as md
-    names = [] if x.get("chain") else projections_only(p, spec, x)
+    names = [] if x.get("chain") else materializations_only(p, spec, x)
     change = {k: x.get(k) for k in ("title", "kind", "made_by", "parts", "reasons", "confidence", "summary", "system",
                                     "predicted", "findings") if x.get(k)}
     change["judged"] = (x.get("verdict") or {}).get("why")
@@ -224,7 +224,7 @@ def prompt(p, spec: Spec, x: dict) -> str:
         lines += ["## Its review (the judge's, over the record)", "", *evidence(x, names), ""]
         for n in names:
             if body := (x.get("drafted") or {}).get(n):
-                lines += [f"## The projection {n} as drafted", "", "```yaml", str(body)[:8000], "```", ""]
+                lines += [f"## The materialization {n} as drafted", "", "```yaml", str(body)[:8000], "```", ""]
     lines += ["## The model near it", ""]
     for ref in md.neighbourhood(spec, list(x.get("parts") or []))[:25]:
         if t := md._text_of(spec, ref):
@@ -297,7 +297,7 @@ def _record(p, spec: Spec, x: dict, got: dict, by: str, cost: float, now: float 
 
 
 def asked(p, by: str, parts, system: str | None = None, explains=None) -> dict:
-    """What a new proposal by ``by`` on these parts (a redesign: of this system; a drafted projection: for these event
+    """What a new proposal by ``by`` on these parts (a redesign: of this system; a drafted materialization: for these event
     requests, ``explains``) carries, when the reviewer sent back one of its own on them that no later proposal has
     answered: ``{"revising", "review_round", "review_asked"}``, else nothing."""
     now = time.time()

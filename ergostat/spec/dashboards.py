@@ -32,32 +32,32 @@ DESIGNS = ("current",)
 REMOVED_DESIGNS = ("v1", "v2", "v3", "v4", "v5")
 BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
-# written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
-# dashboard named as a projection is that projection's page and binds ``$projection`` too. Every dashboard binds
+# written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /MATERIALIZATION/ID, /MATERIALIZATION). A
+# dashboard named as a materialization is that materialization's page and binds ``$materialization`` too. Every dashboard binds
 # ``$system``: the system whose address it is drawn at ("" the top level: everything)
-PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",), "projection": ("projection",)}   # (a goal's and an
+PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",), "materialization": ("materialization",)}   # (a goal's and an
 #                                                      agent's page are its object's item page: $item, ergostat.goal/NAME)
-# a projection's own dashboards (``projections: P: dashboards:``), each drawn where the projection is: ``list`` at /P,
+# a materialization's own dashboards (``materializations: P: dashboards:``), each drawn where the materialization is: ``list`` at /P,
 # ``show`` for each of its items at /P/REST → the address's words its panels may write ``$WORD`` for
-PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
-# one item's own page (``projections: P: dashboards: items: KEY:``, a built-in projection's under ``pages: P: items:``),
+MATERIALIZATION_DASHBOARDS = {"list": ("materialization",), "show": ("item", "materialization")}
+# one item's own page (``materializations: P: dashboards: items: KEY:``, a built-in materialization's under ``pages: P: items:``),
 # drawn for that item alone over everything else the item's page is drawn from → the words its panels may write
-ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "item"),   # else ("item", "projection")
+ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "item"),   # else ("item", "materialization")
               # a run's or an episode's page, its trace (story 14): its block ($agent, from its key) and the goal its
               # block serves ($goal, its trace's effect.goal when it has one)
-              "ergostat.run": ("agent", "goal", "item", "projection"),
-              "ergostat.episode": ("agent", "goal", "item", "projection")}
+              "ergostat.run": ("agent", "goal", "item", "materialization"),
+              "ergostat.episode": ("agent", "goal", "item", "materialization")}
 # the project's own default pages (``pages:``, the main file only): one per page of ergostat's (the page's lib/pages.ts
 # `PageName`), drawn in every system over the chosen design's, under any dashboard the model names for one system or
-# one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
+# one materialization → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
 PART_KINDS = ("gap", "stock", "flow", "process", "sum", "valve", "controller", "sensor", "sampler")
 PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox": (),
-              "agent": ("agent", "item"), "goal": ("goal", "item"), "projection": ("projection",), "item": ("item",),
+              "agent": ("agent", "item"), "goal": ("goal", "item"), "materialization": ("materialization",), "item": ("item",),
               "session": ("item",),
               # a part's detail, what a click on a part of a diagram opens (owner, 2026-12-05): a default dashboard per
               # kind of part, its panels reading $slice, the part and what is next to it (blockdiagram.py part_pages)
               **{f"part-{k}": () for k in PART_KINDS}}
-OWN_KEYS = {"title", "description", "window", "panels", "variables", "density"}   # a projection's own: drawn at its addresses, so
+OWN_KEYS = {"title", "description", "window", "panels", "variables", "density"}   # a materialization's own: drawn at its addresses, so
 #                                                  no nav or page
 PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "none_is_answer", "on", "axis", "repeat", "live",
               "says", "views", "why"}   # fit: as tall
@@ -79,8 +79,8 @@ NEEDS_AGENTS: dict[str, str] = {}      # (round 6: an agent's page is panels of 
 # ---- the items group's kinds of panel: none since round 6 (each a component of a model query)
 KINDS.update({
 })
-# (what a projection's objects hold, projection-fields, and one item among its peers, item-compare: deleted in round
-#  6, a table of the model query's `projection P | as schema` and bars of `item I | items | compare`; one item's
+# (what a materialization's objects hold, materialization-fields, and one item among its peers, item-compare: deleted in round
+#  6, a table of the model query's `materialization P | as schema` and bars of `item I | items | compare`; one item's
 #  summary, why and fields, item-summary, item-why and item-fields: deleted in round 6, documents of `item I | items`'s
 #  readings and of `item I | items | fields`: none is left)
 NEEDS_ITEMS: dict[str, str] = {}
@@ -112,7 +112,7 @@ CHECKS_OVERVIEW = {"diagram": {"compact": _flag}}
 
 # (the record's events: a log of the event query since round 7, its filter kept in the page's address, and an item's AI
 #  sessions a transcript of the model query's item I | sessions: the events kind, deleted; the process map's
-#  projections: a table of their readings drawn, read since and capped: the diagram-projections kind, deleted)
+#  materializations: a table of their readings drawn, read since and capped: the diagram-materializations kind, deleted)
 
 
 def _bad_query(text: str, variables: tuple = ()) -> str | None:
@@ -142,7 +142,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "link opening the panel ID of the row's page beside this page, a dialog (the row still "
                             "goes to its page); off: a column of the "
                             "row, where it is true the cell said in red (its words say what stopped); formats text, "
-                            "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent, "
+                            "number, duration, time, ago, share, bar, histogram, list, link (to item, materialization, agent, "
                             "goal or system, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
                             "value says (– when not given, \"\" nothing); lines: a list cell a value a line, not "
                             "separated by dots; sparkline (a series cell: {range: [LO, HI] two muted "
@@ -157,7 +157,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                           "first, each heading folding its rows when clicked"),
         "totals": ("list", "with group: the columns summed in each heading (none: no totals)"),
         "folded": ("flag", "with group: each heading folded at first, saying how many rows it holds; a click opens it (a "
-                           "count by the group's columns: an agent's What it made, by projection)"),
+                           "count by the group's columns: an agent's What it made, by materialization)"),
         "group_head": ("text", "with group: a heading's words, filled from its first row: {column}s (none: COLUMN: "
                                "VALUE)"),
         "join": ("text", "the column a cell's from: query is matched on (a series named by its value)"),
@@ -190,7 +190,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "href": ("text", "the column of each tile's link"), "empty": ("text", "the words when there are no rows"),
         "of": ("text", "a line under each tile, filled from its row: {column} or {column|FORMAT} (number, duration, ago, "
                        "time, clock, share), or a list of them, the first whose values the row holds"),
-        "to": ("text", "what href's column names, its link built as a table's link is: item, projection, agent, goal, "
+        "to": ("text", "what href's column names, its link built as a table's link is: item, materialization, agent, goal, "
                        "path (an address ergostat wrote) or dashboard (a dashboard's name at the page's system); none: "
                        "the column is the address"),
         "group": ("text", "a column: the tiles under a heading for each of its values, in the order first met (a "
@@ -204,7 +204,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                         "'of CAP' under it; over it, the bar full and 'over its cap' said"),
         "spark": ("text", "a sparkline under each tile's number, in ink: a column of a series cell (a model query's show "
                           "R over window, or a list of numbers); values over time: true, each series' own over the window"),
-        "segments": ("text", "a column of {state, n, finished} lists (a projection's by state): a thin bar under the "
+        "segments": ("text", "a column of {state, n, finished} lists (a materialization's by state): a thin bar under the "
                              "number, a part a state as wide as its count, a finished state lighter, each hovered with its "
                              "count"),
     },
@@ -309,7 +309,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "name": ("text", "a head's name: a column, or {column}s (source: {source} · {type}); none: the column name"),
         "trail": ("flag", "a head's link up one level (Up to modelling)"),
         "heading": ("number", "fields only: a heading of its own, without breadcrumbs, at this level (1 to 3: 1 the "
-                              "page's): its name, its kind word and its other fields beside it (a projection's head)"),
+                              "page's): its name, its kind word and its other fields beside it (a materialization's head)"),
         "columns": ("data", "fields only, with crumbs or heading: the fields said beside the name, in order, each as a "
                             "table's column is ({name, title, format, to, text}; title \"\": no label): a link, a code, "
                             "words filled from the row; the name's own column draws the name"),
@@ -331,7 +331,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "match=, about=, item=, machine=, from=, to=, window=1), so a link opens the same view; "
                             "what the address names none of is the panel's own"),
         "read": ("flag", "the line saying how its query was read: how many events match and how many are shown, from "
-                         "the index or the newest scanned, cut at the most it reads, those a projection now takes left "
+                         "the index or the newest scanned, cut at the most it reads, those a materialization now takes left "
                          "out, how long it took"),
         "changes": ("flag", "each event with the move and the field changes it made (an item's history: its query a "
                             "model query of one item's events)"),
@@ -495,13 +495,13 @@ DRAW_DIAGRAM: dict[str, tuple[str, str]] = {
     "hide_unreached": ("flag", "states no item has entered are left out, and named under the map"),
     "grid": ("number", "the column grid, px (152: a 104 px box and a 48 px gap), shared by a page's diagrams"),
     "value_stream": ("data", "a value-stream map: {steps: [{name, states, queue, who}] (none: the steps the model "
-                             "declares for the projection, its owner's step the owner's), suppliers: [{name, into, who, "
+                             "declares for the materialization, its owner's step the owner's), suppliers: [{name, into, who, "
                              "says}], owner: {states, after, before} or true, queues, bottleneck, ladder (or {label: "
                              "TEXT}, a rung's words from its item's {field}s), sources, written (each true or {name, "
                              "says})}: each step's data box (who fills it and its rung, in work, done, cycle p50), "
                              "queue triangles with the count and the oldest wait, a second supplier, the owner's step, "
                              "the bottleneck, the Sources box before the steps (the collectors: their events, a minute) "
-                             "and the Projections box after them (each written: its objects, the events it took), and "
+                             "and the Materializations box after them (each written: its objects, the events it took), and "
                              "the full lead-time ladder under the steps (every step reached, waits up and work down; "
                              "an open item's steps ahead dashed)"),
     "exceptions": ("data", "which moves off a row's main path are drawn, each with its words (43 pending → "
@@ -546,7 +546,7 @@ DRAW["diagram"] = {
                           "(a collector's block, a block's run), each labelled NAME[source: VALUE] with its rate, read "
                           "by the model query itself (the flow's rate by source); the array's label always says its "
                           "field"),
-    "pending": ("flag", "Dynamics: a dashed frame, with words, for each projection that counts no stock or flow yet "
+    "pending": ("flag", "Dynamics: a dashed frame, with words, for each materialization that counts no stock or flow yet "
                         "(never drawn as failing)"),
     "levels-only": ("flag", "Dynamics: the stocks and their levels alone (Level 1): no valves, flow names or rates, no "
                             "information links; a stock named without its chain's prefix (its full name on hover)"),
@@ -574,7 +574,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "diagram": {"values": DIAGRAM_DRAW["values"], "notes": DIAGRAM_DRAW["notes"], "per": DIAGRAM_DRAW["per"], "times": TIMES,
                 "spark": DIAGRAM_DRAW["spark"]},
     "stat": {"format": ("number", "duration", "share", "ago"),
-             "to": ("item", "projection", "agent", "goal", "path", "dashboard")},
+             "to": ("item", "materialization", "agent", "goal", "path", "dashboard")},
     "bars": {"format": ("number", "duration", "share")},
     "document": {"format": ("markdown", "yaml", "json", "code", "log-tail", "fields")},
     "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"), "notes": ("shown", "hidden"),
@@ -594,7 +594,7 @@ DRAW_VIEWS: dict[str, tuple[str, ...]] = {
     "dynamics": ("layout", "loops", "subscript", "pending", "levels-only", "per-row", "per", "spark", "legend"),
     "process": (*DRAW_DIAGRAM, "legend")}
 LAYOUTS = {"blocks": ("row", "system"), "dynamics": ("chain", "snake")}
-# (each component's query: KIND_OPTIONS below; its words, like projection: $projection, are inside it)
+# (each component's query: KIND_OPTIONS below; its words, like materialization: $materialization, are inside it)
 
 NEEDS = {"diagram": "query",
          **{k: "query" for k in COMPONENTS}}
@@ -607,37 +607,37 @@ LISTS |= {"views"}
 CHOICES: dict[str, tuple] = {**CHOICES_VIEWS}   # a parameter whose every word is one of these
 
 # ---- the kinds deleted (2026-11-29: docs/roadmap/panels-consolidation.md, its inventory), each drawn now by a Design
-# Bible component and its query: KIND → (the word it is about: projection, item or goal; the panel to write, {P} that
+# Bible component and its query: KIND → (the word it is about: materialization, item or goal; the panel to write, {P} that
 # word as the panel says it, {B} where a model query is sent it). A dashboard that still names one is a model error
 # that says this panel (no shim).
 CYCLE_TIME_SQL = (      # (a dot an item that first finished in the window: when, and how long since it arrived)
-    "with fs as (select state from model_states where projection = :projection and finished = 1), f as (select id, "
-    "min(entered) as at from item_spans where projection = :projection and state in (select state from fs) and entered "
+    "with fs as (select state from model_states where materialization = :materialization and finished = 1), f as (select id, "
+    "min(entered) as at from item_spans where materialization = :materialization and state in (select state from fs) and entered "
     "> :since and entered <= :until group by id) select f.at as time, f.at - (select min(s.entered) from item_spans s "
-    "where s.projection = :projection and s.id = f.id) as took from f where not exists (select 1 from item_spans e "
-    "where e.projection = :projection and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) "
+    "where s.materialization = :materialization and s.id = f.id) as took from f where not exists (select 1 from item_spans e "
+    "where e.materialization = :materialization and e.id = f.id and e.state in (select state from fs) and e.entered <= :since) "
     "order by time")
 DELETED: dict[str, tuple[str | None, str]] = {
-    "items": ("projection", '{panel: table, query: {model: "all | projection {P} | items | where state = STATE | as '
+    "items": ("materialization", '{panel: table, query: {model: "all | materialization {P} | items | where state = STATE | as '
                             'table"{B}}} (a filter on its moves: {sql: ...} over transitions)'),
     "scope": ("goal", '{panel: time-chart, query: {model: "all | goal {P} | show r, y, e, u | as series"{B}}, draw: '
                       '{mode: response}}'),
-    "items-graph": ("projection", '{panel: table, query: {sql: "select id, relation, target from item_links where '
-                                  'projection = :projection", projection: {P}}} (it was never drawn; no component '
+    "items-graph": ("materialization", '{panel: table, query: {sql: "select id, relation, target from item_links where '
+                                  'materialization = :materialization", materialization: {P}}} (it was never drawn; no component '
                                   'draws items as a graph yet)'),
-    "timeline": ("projection", '{panel: spans, query: {sql: "select id as lane, state as label, entered as start, '
-                               '`left` as end from item_spans where projection = :projection and coalesce(`left`, '
-                               ':until) >= :since", projection: {P}}, draw: {lane: lane, label: label, start: start, '
+    "timeline": ("materialization", '{panel: spans, query: {sql: "select id as lane, state as label, entered as start, '
+                               '`left` as end from item_spans where materialization = :materialization and coalesce(`left`, '
+                               ':until) >= :since", materialization: {P}}, draw: {lane: lane, label: label, start: start, '
                                'end: end}}'),
-    "projection-definition": ("projection", "{panel: document, query: {preset: projection-definition, projection: "
+    "materialization-definition": ("materialization", "{panel: document, query: {preset: materialization-definition, materialization: "
                                             "{P}}}"),
-    "projection-events": ("projection", "{panel: time-chart, query: {preset: projection-events, projection: {P}}}"),
-    "projection-arrivals": ("projection", "{panel: time-chart, query: {preset: projection-arrivals, projection: {P}}}"),
-    "projection-stays": ("projection", "{panel: bars, query: {preset: projection-stays, projection: {P}}}"),
-    "projection-states-over-time": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states '
+    "materialization-events": ("materialization", "{panel: time-chart, query: {preset: materialization-events, materialization: {P}}}"),
+    "materialization-arrivals": ("materialization", "{panel: time-chart, query: {preset: materialization-arrivals, materialization: {P}}}"),
+    "materialization-stays": ("materialization", "{panel: bars, query: {preset: materialization-stays, materialization: {P}}}"),
+    "materialization-states-over-time": ("materialization", '{panel: time-chart, query: {model: "all | materialization {P} | states '
                                                   '| where not finished | show items | as series"{B}}, draw: {style: '
                                                   'stacked}}'),
-    "projection-states": ("projection", '{panel: graph, query: {model: "all | projection {P} | moves | as graph"{B}}, '
+    "materialization-states": ("materialization", '{panel: graph, query: {model: "all | materialization {P} | moves | as graph"{B}}, '
                                         'draw: {select: {set: state}}} (with variables: {state: {values: none}} on its '
                                         'dashboard: a state chosen filters what reads $state; without select, a state '
                                         'leads to its list)'),
@@ -721,13 +721,13 @@ DELETED: dict[str, tuple[str | None, str]] = {
                             'r, value]}, views: [blocks]}'),
     # (round 4: stat's group, hide_zero, count, cap and segments)
     "glance": (None, '{panel: stat, title: At a glance, query: [{id: work, group: Its work, model: "$system | where kind '
-                     '= projection | drop where internal | where objects | show name, by state, objects, open | as '
-                     'table"}, {id: runs, group: Health, model: "all | where kind = projection and name = ergostat.run | '
-                     'show name, open, arrived | as table"}], draw: {label: name, href: name, to: projection, of: '
+                     '= materialization | drop where internal | where objects | show name, by state, objects, open | as '
+                     'table"}, {id: runs, group: Health, model: "all | where kind = materialization and name = ergostat.run | '
+                     'show name, open, arrived | as table"}], draw: {label: name, href: name, to: materialization, of: '
                      '["unfinished of {objects}", "runs in the window, {open} running now"], segments: by state, '
                      'hide_zero: true}} (and its health counted: {panel: stat, query: [{id: alarms, name: alarms raised, '
                      'href: goals, model: "all | where kind = block and alarm | as table"}, {id: faults, name: faults, '
-                     'href: goals, model: "all | projection ergostat.fault | items | where state = open | as table"}], '
+                     'href: goals, model: "all | materialization ergostat.fault | items | where state = open | as table"}], '
                      'draw: {count: true, hide_zero: true}}; the Overview of today\'s pages has both whole)'),
     # (round 4: a log's page)
     "item-history": ("item", '{panel: log, query: {model: "all | item {P} | items | events | where not type ~ '
@@ -765,10 +765,10 @@ DELETED: dict[str, tuple[str | None, str]] = {
     # (round 6: one item's summary, why and fields as documents of its row's readings and of its own fields: notes
     # and evidence as link pairs, a nested map as rows, a built-in's bookkeeping folded apart)
     "item-summary": ("item", '{panel: document, title: Summary, query: {model: "all | item {P} | items | show notes, '
-                             'belongs to, projection, state, entered, expected done, expected by, expected why, events, '
+                             'belongs to, materialization, state, entered, expected done, expected by, expected why, events, '
                              'first, latest, last, on the diagrams, examples | as document"{B}}, draw: {format: fields, '
                              'layout: row, columns: [{name: notes, title: ""}, {name: belongs to, title: ""}, {name: '
-                             'projection, format: link, to: projection}, {name: state, text: "{state}, entered '
+                             'materialization, format: link, to: materialization}, {name: state, text: "{state}, entered '
                              '{entered|ago}"}, {name: expected done, text: "{expected done|time} (90% by {expected '
                              'by|time})"}, {name: events, format: number}, {name: first, format: ago}, {name: latest, '
                              'text: "{latest}, {last|ago}"}, on the diagrams, examples]}}'),
@@ -778,13 +778,13 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "item-fields": ("item", '{panel: document, title: Fields, query: {model: "all | item {P} | items | fields | as '
                             'document"{B}}, draw: {format: fields, empty: "No fields: its events carry no data."}}'),
     # (round 6: each field's fold, description and from, and what its objects hold in words, in the schema's rows)
-    "projection-fields": ("projection", '{panel: table, title: Its fields, query: {model: "all | projection {P} | as '
+    "materialization-fields": ("materialization", '{panel: table, title: Its fields, query: {model: "all | materialization {P} | as '
                                         'schema"{B}}, draw: {columns: [{name: field, format: code}, type, {name: '
                                         'values, format: list, none: ""}, fold, {name: from, format: code, none: ""}, '
                                         'filled, {name: spread, format: histogram}, holds, {name: not its type, none: '
                                         '""}, {name: description, none: ""}], emphasis: key}}'),
-    # (round 6: an item's name and latest event, its projection's fields shown, a table's sizes and ... columns)
-    "item-list": ("projection", '{panel: table, title: Items, query: {model: "all | projection {P} | items | show '
+    # (round 6: an item's name and latest event, its materialization's fields shown, a table's sizes and ... columns)
+    "item-list": ("materialization", '{panel: table, title: Items, query: {model: "all | materialization {P} | items | show '
                                 'id, name, state, its fields, entered, events, latest, last | as table"{B}}, draw: '
                                 '{columns: [{name: id, title: item, format: link, to: item, text: ["{name}", "{id}"], aside: "{id}"}, '
                                 'state, ..., {name: entered, title: entered its state, format: ago}, events, latest, '
@@ -792,12 +792,12 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                 'true, finished: hide, address: true}} (its state chosen: where state = $state after '
                                 'items, with variables: {state: {values: none}} on its dashboard, set by its graph; '
                                 'finished: show is no finished option)'),
-    # (round 6: C3's durations (unit: s) and a band's label; a projection's median took)
-    "cycle-time": ("projection", '{panel: time-chart, title: Its cycle time, query: [{id: took, sql: "' + CYCLE_TIME_SQL
-                   + '", projection: {P}, unit: s, name: took}, {id: median, model: "all | where kind = projection and '
+    # (round 6: C3's durations (unit: s) and a band's label; a materialization's median took)
+    "cycle-time": ("materialization", '{panel: time-chart, title: Its cycle time, query: [{id: took, sql: "' + CYCLE_TIME_SQL
+                   + '", materialization: {P}, unit: s, name: took}, {id: median, model: "all | where kind = materialization and '
                    'name = {P} | show median took | as table"}], draw: {style: points, steps: 1000, band: {query: '
                    'median, label: median}, empty: "None finished in the window."}, says: {query: {model: "all | where kind = '
-                   'projection and name = {P} | show finished, median took | as table"}, text: ["{finished} finished in '
+                   'materialization and name = {P} | show finished, median took | as table"}, text: ["{finished} finished in '
                    'the window; the median took {median took|duration}"]}}'),
     # (round 6: C8's draw: {text}, a document's own words, no query)
     "note": (None, '{panel: document, draw: {text: "..."}} (its Markdown its draw: text; a document with text asks no '
@@ -810,35 +810,35 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                       '"all | item {P} | items | buckets | as series"{B}}, draw: {stack: stacked, '
                                       'range: series}, says: {text: ["{sum(sum)} events, a bar each {step|duration}"]}, '
                                       'quiet: true}'),
-    # (round 6: a state's stage, a projection's finished in the window and the median they took, a real stack)
-    "states": ("projection", '{panel: time-chart, query: {model: "all | projection {P} | states | show stage, items | '
+    # (round 6: a state's stage, a materialization's finished in the window and the median they took, a real stack)
+    "states": ("materialization", '{panel: time-chart, query: {model: "all | materialization {P} | states | show stage, items | '
                              'as series"}, draw: {style: stacked}, says: {query: {model: "all | where kind = '
-                             'projection and name = {P} | show finished, median took | as table"}, text: '
+                             'materialization and name = {P} | show finished, median took | as table"}, text: '
                              '["{finished} finished in the window, the median took {median took|duration}"]}} (each '
                              'state, not its stage: show items)'),
-    "projection-now": ("projection", '{panel: time-chart, title: Now, query: {model: "all | projection {P} | states | '
+    "materialization-now": ("materialization", '{panel: time-chart, title: Now, query: {model: "all | materialization {P} | states | '
                                      'show stage, items | as series"}, draw: {style: stacked}, says: {query: '
-                                     '{model: "all | where kind = projection and name = {P} | show finished, finished '
+                                     '{model: "all | where kind = materialization and name = {P} | show finished, finished '
                                      'states, median took, process map | as table"}, text: ["{finished} reached '
                                      '{finished states} in the window, the median took {median took|duration} · '
                                      '[process map]({process map})", "None reached {finished states} in the window · '
                                      '[process map]({process map})"]}}'),
-    # (round 6: a projection's title, its not finished and description as readings; a document's heading and columns)
-    "projection-summary": ("projection", '{panel: document, query: {model: "all | where kind = projection and name = '
+    # (round 6: a materialization's title, its not finished and description as readings; a document's heading and columns)
+    "materialization-summary": ("materialization", '{panel: document, query: {model: "all | where kind = materialization and name = '
                                          '{P} | show name, title, id pattern, objects, not finished, system, '
                                          'description | as table"{B}}, draw: {format: fields, heading: 2, name: name, '
-                                         'under: description, columns: [{name: name, format: link, to: projection, '
+                                         'under: description, columns: [{name: name, format: link, to: materialization, '
                                          'text: ["{title}", "{name}"]}, {name: id pattern, title: "", format: code}, '
                                          '{name: objects, title: items, format: number}, {name: not finished, format: '
                                          'number}, {name: system, title: "", format: link, to: system}]}} (heading: 1 '
                                          'when it is the page\'s own head)'),
-    # (round 6: a table repeated by the projections, each its own columns: its fields)
-    "items-by-projection": (None, '{panel: table, query: {model: "all | projection $row | items | show id, name, state, its'
-                                  ' fields, last | as table"}, repeat: {by: {sql: "select distinct projection from '
-                                  'item_list order by projection"}}, draw: {columns: [{name: id, title: item, format: link,'
+    # (round 6: a table repeated by the materializations, each its own columns: its fields)
+    "items-by-materialization": (None, '{panel: table, query: {model: "all | materialization $row | items | show id, name, state, its'
+                                  ' fields, last | as table"}, repeat: {by: {sql: "select distinct materialization from '
+                                  'item_list order by materialization"}}, draw: {columns: [{name: id, title: item, format: link,'
                                   ' to: item, text: ["{name}", "{id}"], aside: "{id}"}, state, ..., {name: last, format: ago}], page: 25, '
-                                  "search: true, finished: hide}} (each projection's own table, titled by its name; its "
-                                  "search that projection's)"),
+                                  "search: true, finished: hide}} (each materialization's own table, titled by its name; its "
+                                  "search that materialization's)"),
     # (round 4: a goal's behaviour from the background's loop analysis, the attention list as rows)
     "goals": (None, '{panel: table, query: {model: "all | where kind = goal and scope = $system | show name, open '
                     'loop, state, why, keeps, value, how far, time off, back in, y over window, allowed lo, allowed hi, '
@@ -852,15 +852,15 @@ DELETED: dict[str, tuple[str | None, str]] = {
                         '"{what}"}, {name: says}, {name: stops at link, title: where it stops, format: link, to: path, '
                         'text: "{stops at}"}, {name: acting}], group: [group], group_head: "{heading}"}} (what waits '
                         'for you: the decisions panel, or this table without where)'),
-    # (round 6: what in the model counts a projection, each with why, the model query's expand step counted)
-    "projection-model": ("projection", '{panel: table, title: In the model, query: {model: "all | projection {P} | '
+    # (round 6: what in the model counts a materialization, each with why, the model query's expand step counted)
+    "materialization-model": ("materialization", '{panel: table, title: In the model, query: {model: "all | materialization {P} | '
                                        'counted | as table"{B}}, size: full, draw: {group: [kind], group_head: "{kind}", '
                                        'columns: [{name: link, title: part, format: link, to: path, text: "{name}"}, '
                                        '{name: why}, {name: state, title: "", none: ""}]}}'),
-    # (round 6: a projection's rate out and whether it is quiet, readings; a row repeated by projection)
-    "projections": (None, '{panel: table, query: {model: "all | where kind = projection and scope = $system | show '
+    # (round 6: a materialization's rate out and whether it is quiet, readings; a row repeated by materialization)
+    "materializations": (None, '{panel: table, query: {model: "all | where kind = materialization and scope = $system | show '
                           'title, not finished, objects, arrivals, finished an hour, quiet | as table"}} (or a row '
-                          'repeated by projection, as the Overview draws them: {row: "{name}", repeat: {by: {model: '
+                          'repeated by materialization, as the Overview draws them: {row: "{name}", repeat: {by: {model: '
                           '"... | show quiet | where not quiet | as table"}}, panels: a document of its readings, a '
                           'graph of all | where id = $row | moves, a stacked time-chart of its states by stage})'),
     # (round 6: what a system's work consumed, each consumer's and each line's, the model query's costs step)
@@ -878,8 +878,8 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "events": (None, '{panel: log, query: {events: "", system: $system}, draw: {fold: true, filter: [query, unexplained, '
                      'scope, remotes, runs], address: true, read: true}} (an item\'s AI sessions: {panel: transcript, '
                      'query: {model: "all | item $item | sessions | events | as log"}})'),
-    # (round 7: what the process map makes of each projection, the readings drawn, read since and capped)
-    "diagram-projections": (None, '{panel: table, views: [process], query: {model: "$system | where kind = projection '
+    # (round 7: what the process map makes of each materialization, the readings drawn, read since and capped)
+    "diagram-materializations": (None, '{panel: table, views: [process], query: {model: "$system | where kind = materialization '
                                   'and drawn | show name, objects, drawn, process map, read since, capped | as '
                                   'table"}}'),
     # (2026-11-30, D9 for the owner's review: the query panel folded into the components, its chart family (form:) the
@@ -890,8 +890,8 @@ DELETED: dict[str, tuple[str | None, str]] = {
 
 
 def instead(kind: str, x: dict) -> str:
-    """The panel a deleted kind's use is written as now, with the panel's own projection, item or goal (else the
-    page's word for it: $projection, $item, $goal)."""
+    """The panel a deleted kind's use is written as now, with the panel's own materialization, item or goal (else the
+    page's word for it: $materialization, $item, $goal)."""
     word, panel = DELETED[kind]
     if kind == "query":                               # (the component its form: draws it with, its queries and options)
         from .query_panel import as_component, flow
@@ -908,8 +908,8 @@ def instead(kind: str, x: dict) -> str:
     if word is None:                                 # (about no one part: the panel as it is)
         return panel
     v = x.get(word)
-    if v is None and word == "projection" and isinstance(x.get("projections"), list) and x["projections"]:
-        v = x["projections"][0]
+    if v is None and word == "materialization" and isinstance(x.get("materializations"), list) and x["materializations"]:
+        v = x["materializations"][0]
     v = v if isinstance(v, str) and v.strip() else f"${word}"
     #                     (a model query's page word is sent beside its text: {B})
     return panel.replace("{P}", v).replace("{B}", f", {word}: {v}" if v.startswith("$") else "")
@@ -935,7 +935,7 @@ ABOUT = {
                 "end, or a row as its fields.",
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
            "narrowing it), runs of alike events folded; a filter bar; an item's history with what each event changed.",
-    "graph": "Nodes and edges a query answers (a projection's states and moves: projection P | moves | as graph), "
+    "graph": "Nodes and edges a query answers (a materialization's states and moves: materialization P | moves | as graph), "
              "laid out in layers, each node's measure in its box and each edge's count on it.",
     "transcript": "An AI session as the conversation it was: what was said as Markdown, each tool call a line that "
                   "opens to its input, a long result cut, thinking folded, each turn's tokens and cost beside it.",
@@ -979,7 +979,7 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "replay": ("flag", "with the model's replay of each over the window"),
     "fan": ("flag", "with the forecast's fan"),
     "parts": ("choice", "its stocks alone, or its flows alone"),
-    "projection": ("name", "the projection ($projection: the page's)"),
+    "materialization": ("name", "the materialization ($materialization: the page's)"),
     "state": ("list", "only items in these states"),
     "n": ("number", "how many rows at most"),
     "goal": ("name", "the goal ($goal: the page's)"),
@@ -1105,7 +1105,7 @@ def names(v) -> list | None:
 
 def check(c, spec, exists) -> None:
     """At compile, once every part is read: each dashboard's keys, caps and references (``exists``: the compiler's
-    own check of a reference, as ``show:``'s), those under ``dashboards:`` and each projection's own; and the
+    own check of a reference, as ``show:``'s), those under ``dashboards:`` and each materialization's own; and the
     project's ``page-design:``, one of DESIGNS."""
     spec.page_design = _page_design(c)
     spec.page_solver = _page_solver(c)
@@ -1129,7 +1129,7 @@ def check(c, spec, exists) -> None:
                   f"/{page}", m.at("page"), "bad-dashboard")
             page = None
         elif page is not None and (not isinstance(page, str) or page not in PAGES):
-            c.err(f"{what}.page: one of {', '.join(PAGES)} (every agent's, goal's, item's or projection's page)", m.at("page"),
+            c.err(f"{what}.page: one of {', '.join(PAGES)} (every agent's, goal's, item's or materialization's page)", m.at("page"),
                   "bad-dashboard")
             page = None
         elif page is not None and nav is not None:
@@ -1137,8 +1137,8 @@ def check(c, spec, exists) -> None:
                   "bad-dashboard")
             nav = None
         binds = PAGES[page] if page in PAGES else ()  # its panels read as that page's, though the page is taken
-        if not binds and name.rsplit(".", 1)[-1] in spec.items:   # named as a projection: its page, its $projection it
-            binds = ("projection",)
+        if not binds and name.rsplit(".", 1)[-1] in spec.items:   # named as a materialization: its page, its $materialization it
+            binds = ("materialization",)
         binds = (*binds, "system")                        # every dashboard: the system it is drawn in
         if page is not None and (other := next((x for x in spec.dashboards.values() if x.page == page), None)):
             c.err(f"{what}.page: the {page} page is drawn by dashboard {other.name} already", m.at("page"),
@@ -1148,16 +1148,16 @@ def check(c, spec, exists) -> None:
         d.system, d.nav, d.page = system, nav, page
         spec.dashboards[name] = d
     system_view_note(c)
-    for name, m in (c.doc.sections.get("projections") or {}).items():
+    for name, m in (c.doc.sections.get("materializations") or {}).items():
         if name not in spec.items or not isinstance(m, dict) or m.get("dashboards") is None:
             continue
         own = m["dashboards"]
-        what = f"projection {name}.dashboards"
+        what = f"materialization {name}.dashboards"
         if not isinstance(own, dict):
             c.err(f"{what}: a map of list: (drawn at /{name}) and show: (each of its items)", m.at("dashboards"),
                   "not-a-map")
             continue
-        c.keys(own, {*PROJECTION_DASHBOARDS, "items", "kinds"}, what)
+        c.keys(own, {*MATERIALIZATION_DASHBOARDS, "items", "kinds"}, what)
         _own(c, spec, exists, name, own, m.at("dashboards"), what)
 
 
@@ -1178,14 +1178,14 @@ def system_view_note(c) -> None:
 
 
 def _own(c, spec, exists, name: str, own, w0, what: str) -> None:
-    """A projection's own pages (its ``dashboards:``, or a built-in's ``pages: P:``): ``list`` and ``show`` (each a
+    """A materialization's own pages (its ``dashboards:``, or a built-in's ``pages: P:``): ``list`` and ``show`` (each a
     dashboard named P.ROLE), ``kinds:`` (the page of every item of a kind) and ``items:`` (one item's own page)."""
     at = lambda k: own.at(k) if isinstance(own, Map) else w0      # noqa: E731
     if own.get("items") is not None:
         _items(c, spec, exists, name, own["items"], at("items"), f"{what}.items")
     if own.get("kinds") is not None:
         _items(c, spec, exists, name, own["kinds"], at("kinds"), f"{what}.kinds", kinds=True)
-    for role, binds in PROJECTION_DASHBOARDS.items():
+    for role, binds in MATERIALIZATION_DASHBOARDS.items():
         x = own.get(role)
         if x is None:
             continue
@@ -1199,7 +1199,7 @@ def _own(c, spec, exists, name: str, own, w0, what: str) -> None:
             continue
         c.keys(x, OWN_KEYS, f"{what}.{role}")
         d = _dashboard(c, spec, exists, full, x, w, f"{what}.{role}", (*binds, "system"))
-        d.system, d.projection, d.role = spec.items[name].system, name, role
+        d.system, d.materialization, d.role = spec.items[name].system, name, role
         spec.dashboards[full] = d
 
 
@@ -1234,7 +1234,7 @@ def _page_design(c) -> str:
 
 
 def _pages(c, spec, exists) -> dict:
-    """``pages:``: the project's own default pages (main file only), each a dashboard written as a projection's own is
+    """``pages:``: the project's own default pages (main file only), each a dashboard written as a materialization's own is
     (no nav or page: it is drawn at that page's own addresses), its panels reading that page's words."""
     v = getattr(c.doc, "pages", None)
     if v is None:
@@ -1246,12 +1246,12 @@ def _pages(c, spec, exists) -> dict:
     out = {}
     for kind, m in v.items():
         w, what = v.at(kind) if isinstance(v, Map) else c.doc.pages_at, f"pages.{kind}"
-        if isinstance(kind, str) and kind.startswith("ergostat.") and kind in spec.items:   # a built-in projection's
+        if isinstance(kind, str) and kind.startswith("ergostat.") and kind in spec.items:   # a built-in materialization's
             if not isinstance(m, dict):                                                   # items' pages
                 c.err(f"{what}: a map with show: (every item's page), kinds: (every item of a kind's, by the kind) "
                       "and items: (each item's own page, by its key)", w, "not-a-map")
                 continue
-            c.keys(m, {*PROJECTION_DASHBOARDS, "items", "kinds"}, what)
+            c.keys(m, {*MATERIALIZATION_DASHBOARDS, "items", "kinds"}, what)
             _own(c, spec, exists, kind, m, w, what)
             continue
         if kind not in PAGE_KINDS:
@@ -1270,8 +1270,8 @@ def item_key(k) -> str:
     return k if isinstance(k, str) else str(k).lower() if isinstance(k, bool) else str(k)
 
 
-def _items(c, spec, exists, projection: str, v, w, what: str, kinds: bool = False) -> None:
-    """``items:``: one item's own page each, by the item's key (``/P/KEY``), checked as the projection's show: is.
+def _items(c, spec, exists, materialization: str, v, w, what: str, kinds: bool = False) -> None:
+    """``items:``: one item's own page each, by the item's key (``/P/KEY``), checked as the materialization's show: is.
     An agent or a goal the model no longer has is a warning (items come and go; the record's are ``check``'s,
     cli/spec_cmds.py ``item_pages_gone``). ``kinds``: ``kinds:``, the page of every item of a kind each, by the kind
     (its items' keys' first part: ``/P/KIND/REST``, an Inbox entry's ``change``), drawn under an item's own."""
@@ -1279,7 +1279,7 @@ def _items(c, spec, exists, projection: str, v, w, what: str, kinds: bool = Fals
         c.err(f"{what}: a map of " + ("the page of every item of a kind, by the kind" if kinds
                                       else "each item's own page, by its key"), w, "not-a-map")
         return
-    binds = (*ITEM_BINDS.get(projection, ("item", "projection")), "system")
+    binds = (*ITEM_BINDS.get(materialization, ("item", "materialization")), "system")
     if kinds:
         for k, m in v.items():
             key, at = item_key(k), v.at(k) if isinstance(v, Map) else w
@@ -1288,11 +1288,11 @@ def _items(c, spec, exists, projection: str, v, w, what: str, kinds: bool = Fals
                       "description, window, variables, panels)", at, "not-a-map")
                 continue
             c.keys(m, OWN_KEYS, f"{what}.{key}")
-            d = _dashboard(c, spec, exists, f"{projection}.kinds.{key}", m, at, f"{what}.{key}", binds)
-            d.system, d.projection, d.role = getattr(spec.items.get(projection), "system", None), projection, "kind"
-            spec.kind_pages.setdefault(projection, {})[key] = d
+            d = _dashboard(c, spec, exists, f"{materialization}.kinds.{key}", m, at, f"{what}.{key}", binds)
+            d.system, d.materialization, d.role = getattr(spec.items.get(materialization), "system", None), materialization, "kind"
+            spec.kind_pages.setdefault(materialization, {})[key] = d
         return
-    held = {"ergostat.agent": spec.agents, "ergostat.goal": spec.goals}.get(projection)
+    held = {"ergostat.agent": spec.agents, "ergostat.goal": spec.goals}.get(materialization)
     for k, m in v.items():
         key = item_key(k)
         at = v.at(k) if isinstance(v, Map) else w
@@ -1300,13 +1300,13 @@ def _items(c, spec, exists, projection: str, v, w, what: str, kinds: bool = Fals
             c.err(f"{what}.{key}: a map of its keys (title, description, window, variables, panels)", at, "not-a-map")
             continue
         c.keys(m, OWN_KEYS, f"{what}.{key}")
-        d = _dashboard(c, spec, exists, f"{projection}.items.{key}", m, at, f"{what}.{key}", binds)
-        d.system, d.projection, d.role = getattr(spec.items.get(projection), "system", None), projection, "item"
-        spec.item_pages.setdefault(projection, {})[key] = d
+        d = _dashboard(c, spec, exists, f"{materialization}.items.{key}", m, at, f"{what}.{key}", binds)
+        d.system, d.materialization, d.role = getattr(spec.items.get(materialization), "system", None), materialization, "item"
+        spec.item_pages.setdefault(materialization, {})[key] = d
         if held is not None and key not in held:
-            c.problems.append(Problem("finding", f"{what}.{key}: the model has no {projection.split('.')[-1]} {key} now: "
+            c.problems.append(Problem("finding", f"{what}.{key}: the model has no {materialization.split('.')[-1]} {key} now: "
                                       "this page is drawn for nobody (take it out, or keep it for when it is back)",
-                                      at, "item-page-gone", f"dashboard.{projection}.items.{key}"))
+                                      at, "item-page-gone", f"dashboard.{materialization}.items.{key}"))
 
 
 def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Dashboard:
@@ -1420,7 +1420,7 @@ _DESIGN_IDS: dict[str, set] | None = None
 
 def design_panel_ids() -> dict[str, set]:
     """The panel ids of each page of one thing in the page designs (web/ui/src/lib/designs: current.json, v1 to v5),
-    by page (agent, goal, item: an item's page and each projection's own item page; session): what a dialog's
+    by page (agent, goal, item: an item's page and each materialization's own item page; session): what a dialog's
     ``beside: ID`` may name. Empty where the designs are not shipped."""
     global _DESIGN_IDS
     if _DESIGN_IDS is None:
@@ -1485,7 +1485,7 @@ def _dialogs(c, m, page: str | None, what: str) -> None:
 
 
 def _page_of(name: str, m, binds: tuple) -> str | None:
-    """The page a dashboard is drawn as (its ``page:``, a system's page by its name, a projection's list or item page by
+    """The page a dashboard is drawn as (its ``page:``, a system's page by its name, a materialization's list or item page by
     the words it binds); None for a dashboard of its own (/d/NAME), whose slice is its system's."""
     page = m.get("page") if isinstance(m, dict) else None
     if isinstance(page, str) and page in PAGE_KINDS:
@@ -1493,7 +1493,7 @@ def _page_of(name: str, m, binds: tuple) -> str | None:
     last = name.rsplit(".", 1)[-1]
     if last in PAGE_KINDS:
         return last
-    return "item" if "item" in binds else "projection" if "projection" in binds else None
+    return "item" if "item" in binds else "materialization" if "materialization" in binds else None
 
 
 def _off_slice(c, d: Dashboard, page: str | None, what: str) -> None:
@@ -1876,7 +1876,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             if v[1:] not in binds or k != v[1:]:
                 c.err(f"{what}.{k}: {v!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else
-                      " (only $system, or in place of the agent, item or projection page its word)"), w,
+                      " (only $system, or in place of the agent, item or materialization page its word)"), w,
                       "bad-dashboard")
                 ok = False
             else:
@@ -1904,7 +1904,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
                 c.err(f"{what}.{k}: true or false", w, "bad-dashboard")
                 ok = False
                 continue
-        elif k in TEXTS or k in ("projection", "goal", "system", "agent"):
+        elif k in TEXTS or k in ("materialization", "goal", "system", "agent"):
             if not isinstance(v, str) or not v:
                 c.err(f"{what}.{k}: text", w, "bad-dashboard")
                 ok = False
@@ -1982,7 +1982,7 @@ def sent(v) -> tuple[list, list]:
 
 
 def _beside(entries: list) -> set:
-    """The page's words written beside a query's entries (``item: $session``, ``projection: tickets``, or under
+    """The page's words written beside a query's entries (``item: $session``, ``materialization: tickets``, or under
     ``params``): given to the query, so its ``:WORD`` is not the page's (``_words_bound`` checks what they name)."""
     out = set()
     for e in entries if isinstance(entries, list) else [entries]:
@@ -1994,7 +1994,7 @@ def _beside(entries: list) -> set:
 
 
 def _words_bound(c, entries: list, what: str, w, binds: tuple, own: tuple = ()) -> bool:
-    """Each query entry's ``$WORD`` (``projection: $projection``) one its page's address gives, or a variable of its
+    """Each query entry's ``$WORD`` (``materialization: $materialization``) one its page's address gives, or a variable of its
     dashboard (``item: $session``) or, in a repeated copy, ``$row``."""
     ok = True
     for e in entries:
@@ -2040,7 +2040,7 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
 
 def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:
     """A model query (``{model: TEXT}``: modelquery/), a diagram's or a component's: its text read, the parts,
-    goals, projections and budgets it names the model's (the flat model, once it is made: ``check``)."""
+    goals, materializations and budgets it names the model's (the flat model, once it is made: ``check``)."""
     if isinstance(v, dict) and (beside := sorted(set(v) & {*ADDRESS_WORDS, "params"})):   # (its $WORDs read them)
         c.err(f"{what}.query.{beside[0]}: a model query takes no words beside it: its text's ${beside[0]} reads the "
               f"page's word {beside[0]} itself; drop {beside[0]}:", w, "bad-dashboard")
@@ -2087,7 +2087,7 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
 
 # the page's words a query's $WORD (a model or an event query) or :WORD (SQL) reads (query/parse.py ADDRESS, as written
 # there: the words a table's own controls bind, field, state, n, offset, q, sort, are not the page's)
-ADDRESS_WORDS = ("system", "projection", "item", "agent", "goal", "session")
+ADDRESS_WORDS = ("system", "materialization", "item", "agent", "goal", "session")
 
 
 LOG_QUERY = {"events", "item", "system", "match", "n"}   # a log's query: the event record's (D3), as GET /api/events
@@ -2282,7 +2282,7 @@ def _graph_words(v: dict) -> str | None:
     return None
 
 
-STAT_TO = ("item", "projection", "agent", "goal", "path", "dashboard")   # what a stat's href column names
+STAT_TO = ("item", "materialization", "agent", "goal", "path", "dashboard")   # what a stat's href column names
 DRAW_MAPS = {"time-chart": ("series", "y", "band", "marks", "u", "exclude"), "document": ("diff",),
              "graph": ("node", "edge")}   # a component's options that are a map
 
@@ -2416,7 +2416,7 @@ def _dynamics_draw(c, v: dict, what: str, w) -> bool:
 
 
 def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = None, binds: tuple | None = None) -> bool:
-    """Queries as sent, each asked as the engine reads it (``query.parse``), the projection each names the model's; a
+    """Queries as sent, each asked as the engine reads it (``query.parse``), the materialization each names the model's; a
     SQL query's ``:WORD`` of the page's words one its page gives (``binds``: its address's words and the dashboard's
     variables), or one it tests ``:WORD is null`` (all or one)."""
     from ..datasources._interpolate import sql_dollar, sql_unbound
@@ -2449,10 +2449,10 @@ def _asked(c, spec, flat: list, wanted: list, what: str, w, v: list | None = Non
                   + f"; or say what none means: :{name} is null or ... = :{name}", w, "bad-dashboard")
             ok = False
     for x in v:
-        k = (x.get("projection") or (x.get("params") or {}).get("projection")) if isinstance(x, dict) else None
+        k = (x.get("materialization") or (x.get("params") or {}).get("materialization")) if isinstance(x, dict) else None
         if k is not None and not str(k).startswith("$") and k not in spec.items:
-            c.err(f"{what}.queries: {k!r} is not a projection" + c.suggest(str(k), spec.items), w, "unknown-ref",
-                  f"projections.{k}")
+            c.err(f"{what}.queries: {k!r} is not a materialization" + c.suggest(str(k), spec.items), w, "unknown-ref",
+                  f"materializations.{k}")
             ok = False
     return ok
 
@@ -2534,21 +2534,21 @@ def _refs(c, spec, exists, k: str, v, params: dict, what: str, w) -> bool:
         for g in [v] if k == "goal" else v:
             if g not in spec.goals:
                 ok = bad(f"{g!r} is not a goal" + c.suggest(g, spec.goals), str(Ref("goal", g)))
-    elif k in ("projection", "projections"):
-        for n in [v] if k == "projection" else v:
+    elif k in ("materialization", "materializations"):
+        for n in [v] if k == "materialization" else v:
             if n not in spec.items:
-                ok = bad(f"{n!r} is not a projection" + c.suggest(n, spec.items), f"projections.{n}")
+                ok = bad(f"{n!r} is not a materialization" + c.suggest(n, spec.items), f"materializations.{n}")
     elif k == "system" and v not in spec.systems and v not in {x.system for t in (spec.stocks, spec.flows, spec.goals,
                                                                                     spec.blocks) for x in t.values()}:
         ok = bad(f"{v!r} is not a system" + c.suggest(v, spec.systems), f"system.{v}")
     elif k == "agent" and v not in spec.blocks:          # the model's agents are its blocks
         ok = bad(f"{v!r} is not an agent" + c.suggest(v, spec.blocks), f"block.{v}")
     elif k == "state":
-        kind = spec.items.get(params.get("projection") or "")
+        kind = spec.items.get(params.get("materialization") or "")
         for s in v:
             if kind is not None and s not in kind.states:
                 ok = bad(f"{kind.name} has no state {s!r} (its states: {', '.join(kind.states) or 'none'})" +
-                         c.suggest(s, kind.states), f"projections.{kind.name}")
+                         c.suggest(s, kind.states), f"materializations.{kind.name}")
     return ok
 
 
@@ -2592,7 +2592,7 @@ def plain_panels(d: Dashboard) -> list:
 def plain(d: Dashboard) -> dict:
     """A dashboard as the API and the snapshot carry it: what was declared, in the declaration's own words."""
     return {"name": d.name, "title": d.title, "description": d.description, "window": d.window, "system": d.system,
-            "nav": d.nav, "page": d.page, "projection": d.projection, "role": d.role, "declared": True,
+            "nav": d.nav, "page": d.page, "materialization": d.materialization, "role": d.role, "declared": True,
             "variables": d.variables, **({"density": d.density} if d.density else {}), "panels": plain_panels(d)}
 
 

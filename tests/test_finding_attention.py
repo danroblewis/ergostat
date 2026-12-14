@@ -12,7 +12,7 @@ from ergostat.store import Project
 
 KIND = """
 name: f
-projections:
+materializations:
   situation:
     query: key.startswith('situation/')
     fields:

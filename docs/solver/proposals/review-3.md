@@ -14,7 +14,7 @@ is worth next to nothing).
 ## Why the facts and rules cannot say it today
 
 `conveys something` asks for any takeaway, and a bare count is one (importance 0.1 since option (c)). On the
-projection page (`/query?q=$system | projection routed-ticket`, review/c5 ledger) the first screen held "parts: 2
+materialization page (`/query?q=$system | materialization routed-ticket`, review/c5 ledger) the first screen held "parts: 2
 rows" (12 wide), "readers: 1 stocks" (6 wide) and four flat-zero sparklines: 79 % of the first screen's area on panels
 whose best drawn takeaway is under 3. Nothing removes them: `no holes` wants the first screen covered and these are
 cheap cover; the importance they add is near zero, but nothing costs their inclusion either. Option (c) fixed their
@@ -27,7 +27,7 @@ existence, identifier})`.
 
 ## Evidence
 
-The captured projection body solved offline (review/tools/resolve.py), before the forecast table's columns fix:
+The captured materialization body solved offline (review/tools/resolve.py), before the forecast table's columns fix:
 
 | | off (today) | on |
 |---|---|---|
@@ -42,6 +42,6 @@ cost chart's 5.0 is "its own held steady at 0" and three more absences). The pag
 
 ## What it could make worse
 
-- A page whose only content is a quiet list (a projection with no activity) shows almost nothing: the empty is said
+- A page whose only content is a quiet list (a materialization with no activity) shows almost nothing: the empty is said
   by the slice line ("none") rather than by panels. The owner may want "all quiet" said once, in one panel.
 - With `no holes` on, a first screen with fewer candidates is harder to fill: the holes' level is loosened sooner.

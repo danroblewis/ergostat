@@ -88,7 +88,7 @@ Every one runs on a rule or a program. The control system: 15 stocks, 33 flows, 
 A **question** has several **hypotheses**, competing answers, ideally exclusive, the unlikely ones included. Each
 **evidence item** rests on an assertion, and so on its sources. Each **cell** rates one evidence item against one
 hypothesis: CC (strongly consistent), C, N (neutral), I (inconsistent), II (strongly inconsistent), or NA. The four
-are separate projections (`question`, `hypothesis`, `evidence`, `cell`), related by their fields.
+are separate materializations (`question`, `hypothesis`, `evidence`, `cell`), related by their fields.
 
 - **Ranking by least inconsistency.** Evidence that fits a hypothesis proves little, since it may fit others too; what
   eliminates is evidence that does not fit. A hypothesis's inconsistency is the sum, over the diagnostic evidence, of
@@ -190,7 +190,7 @@ VictoriaMetrics, with haiku (Claude Code 2.1.333):
 | Run | Drafts | Sessions | Cost | What happened |
 |---|---|---|---|---|
 | 1 | 2 cells | 6 | $0.0078 | each cell drafted three times: a lease bug (below) |
-| 2 | 2 cells | 6 | $0.0073 | the same, with `ach` fixed but not the projection's guard |
+| 2 | 2 cells | 6 | $0.0073 | the same, with `ach` fixed but not the materialization's guard |
 | 3 | 2 cells | 2 | $0.0022 | clean; but the half-weight draft closed the gap, so the trap-season question counted as answered with domoic acid leading, the answer batch two overturns, and the policy would have accepted it |
 | 4 | 2 cells | 2 | $0.0022 | with drafts no longer settling a question: both questions stay open until the researcher rates the cells |
 
@@ -255,14 +255,14 @@ the research session that gathered the corpus (an AI agent with web search, outs
   a run holds the item, so the run's own move was ignored, the item retried until it was a dead letter, and the AI
   billed three times. Easy to get wrong; I got it wrong twice. Something that warns would help (a `check` finding when
   a guard names a state a block takes from).
-- **Programs read the base through the CLI.** Each run calls `ergostat item --projection P --json` for each projection
+- **Programs read the base through the CLI.** Each run calls `ergostat item --materialization P --json` for each materialization
   it needs (about a second a run here); a run of `ach` reads six. Fine at a hundred items; at thousands an index or a
   query a program can ask cheaply would matter. There is no ranked search (BM25 is the example's own), as the
   brainstorm said.
 - **An answer is not re-checked when what it rests on breaks.** An accepted answer whose assertion later fails its
   citation check stays accepted; a rule that reopens it would need the answer's assertions to emit a change, which a
-  projection cannot see across items (`emit:` is per item).
-- **Time-travel on listings.** `ergostat item --at` did not apply to the `--projection --json` listing; the test reads
+  materialization cannot see across items (`emit:` is per item).
+- **Time-travel on listings.** `ergostat item --at` did not apply to the `--materialization --json` listing; the test reads
   the ranking before batch two from the `kb.hypothesis.ranked` events instead.
 - **The Blocks diagram is dense** at 12 loops with one person block serving seven goals; readable by system, not whole.
 - **Who wrote it.** The researcher's events arrive through the collector, so `lineage` says the corpus's fields were

@@ -16,7 +16,7 @@ def page():
     sections = [
         {"key": "goals", "title": "Goals", "kind": "table", "query": GOALS_Q, "section": "candidate"},
         {"key": "items", "title": "Items", "kind": "table", "section": "items",
-         "query": "all | projection instance | items | first 20 | as table"},
+         "query": "all | materialization instance | items | first 20 | as table"},
         {"key": "readings", "title": "Readings", "kind": "time-chart", "section": "readings",
          "query": "$system | as series"},
         {"key": "nothing", "title": "Nothing", "kind": "table", "section": "runs", "query": "$system | runs | as table"},
@@ -71,12 +71,12 @@ def test_settings_are_checked_and_applied():
     assert s["thresholds"]["fill_first"] == Z.THRESHOLDS["fill_first"]
 
 
-def test_the_page_review_runs_on_every_solve_and_flags_an_internal_projection():
+def test_the_page_review_runs_on_every_solve_and_flags_an_internal_materialization():
     from ergostat.layout.review import review
     inst = page()
     for c in inst["candidates"]:
         if c["group"] == "items":
-            c["internal"] = True               # (as layout_solve marks ergostat's own projection, put on the page)
+            c["internal"] = True               # (as layout_solve marks ergostat's own materialization, put on the page)
     res = {"placed": {"items": {"candidate": "items", "form": "whole"}}, "conveyed_first": [], "conflicts": []}
     found = review(inst, res, Z.settings_of(None), {"stuck": ["changes-through"]})
     assert {f["check"] for f in found} >= {"a", "b", "d"}, found
@@ -231,12 +231,12 @@ def test_a_lifted_no_good_rules_out_exactly_the_first_screens_holding_a_larger_c
 
 
 def test_the_engine_faults_are_never_marked_internal_as_upkeep_is():
-    """ergostat's own projections are its upkeep, out of the page's reach; its open faults are a part of its work not
-    being done, counted in the header: in reach, by their projection or by their rows' ids."""
+    """ergostat's own materializations are its upkeep, out of the page's reach; its open faults are a part of its work not
+    being done, counted in the header: in reach, by their materialization or by their rows' ids."""
     from types import SimpleNamespace
     from ergostat.web.layout_solve import mark_internal
-    secs = [{"key": "items:ergostat.question", "query": "q1", "projection": "ergostat.question"},
-            {"key": "items:ergostat.fault", "query": "q2", "projection": "ergostat.fault"},
+    secs = [{"key": "items:ergostat.question", "query": "q1", "materialization": "ergostat.question"},
+            {"key": "items:ergostat.fault", "query": "q2", "materialization": "ergostat.fault"},
             {"key": "x", "query": "q"}]
     ans = {"x": {"columns": ["id", "state"], "rows": [["ergostat.fault/evaluating", "open"]]}}
     mark_internal(SimpleNamespace(items={}), secs, ans)
@@ -313,7 +313,7 @@ def test_the_preferences_page_is_never_worse_than_the_first_satisfying_one_and_n
     sections = [
         {"key": "goals", "title": "Goals", "kind": "table", "query": GOALS_Q, "section": "candidate"},
         {"key": "items", "title": "Items", "kind": "table", "section": "items",
-         "query": "all | projection instance | items | first 20 | as table"},
+         "query": "all | materialization instance | items | first 20 | as table"},
         {"key": "readings", "title": "Readings", "kind": "time-chart", "section": "readings",
          "query": "$system | as series"},
     ]
@@ -384,7 +384,7 @@ def test_the_plans_order_never_decides_the_page():
     sections = [
         {"key": "goals", "title": "Goals", "kind": "table", "query": GOALS_Q, "section": "candidate"},
         {"key": "items", "title": "Items", "kind": "table", "section": "items",
-         "query": "all | projection instance | items | first 20 | as table"},
+         "query": "all | materialization instance | items | first 20 | as table"},
         {"key": "readings", "title": "Readings", "kind": "time-chart", "section": "readings",
          "query": "$system | as series"},
     ]

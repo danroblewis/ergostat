@@ -1,4 +1,4 @@
-"""A table (C1) and the panel editor, as the owner reviewed them (2026-11-29): the projection schema's table is as
+"""A table (C1) and the panel editor, as the owner reviewed them (2026-11-29): the materialization schema's table is as
 wide as its content, each row one line (no column wraps; the widest words cut short with their full text on hover),
 its declared values separated, its distributions a strip of bars at the row's height whose hovered bar says its value
 and count; and the panel editor, opened on a tall page scrolled down, starts inside the window with its head seen."""

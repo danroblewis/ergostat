@@ -8,7 +8,7 @@ import { PanelWidth, useMeasuredWidth } from "./panelSize";
    of 2026-11-22 among them, C13 to C17: kinds/general.tsx FamilyFrame, since the query panel was folded into the
    components, D9). */
 
-/** Words with links in them: `[words](/path)` a link to an address ergostat wrote (a reading's, like a projection's
+/** Words with links in them: `[words](/path)` a link to an address ergostat wrote (a reading's, like a materialization's
  *  `process map`), the rest as written. A template's own words, filled from its answer (lib/says.ts). */
 export function withLinks(text: string): ReactNode {
   const out: ReactNode[] = [];

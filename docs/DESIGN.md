@@ -35,8 +35,8 @@ to a tagged stock (the stock's flows and their valves, the sensors measuring it,
 holding it). The system with no selection is everything.
 
 In the YAML model (SPEC §4a) systems nest (`within:`), and **what a system contains is worked out from the graph**
-(`spec/scope.py`): what is defined in it, and what an edge (a flow, a sensor counting a projection, a goal and its
-loop, a block's reads and writes, a relation between projections) brings in from another system: an edge is in every
+(`spec/scope.py`): what is defined in it, and what an edge (a flow, a sensor counting a materialization, a goal and its
+loop, a block's reads and writes, a relation between materializations) brings in from another system: an edge is in every
 system from its ends up to their lowest common ancestor, and so are its ends, ancillary where they are not defined.
 What stays inside a subsystem is not in its parent; the top level is the default system. `ergostat explain
 --contains` and `GET /api/scope` say it, each ancillary thing with why.
@@ -170,7 +170,7 @@ The control diagram is the product's main view. Conventions:
   (`--frame`, square-cornered) joining L marks at its corners (`--frame-mark`, 13 px arms, 8 px when nested),
   its name in muted type on the top edge with the line broken behind it (one ink: no colour per system), labels
   never stacked. Modelling's hairline is dashed (its corners solid), a cascade's inner loop in Blocks dotted, a
-  remote's projection in Process dashed. A closed system's outline is `--frame-mark` at 1.2 px, so the top level is not
+  remote's materialization in Process dashed. A closed system's outline is `--frame-mark` at 1.2 px, so the top level is not
   ruled by its boxes; with a goal in it off it is full ink at 2 px. A chain of loops in series folds into rows at the pipes that
   join them (one loop per row, upstream first, the joining pipe routed by hand), by itself when it
   would be far wider than the window, or with "Wrap loops into rows" (the toolbar's ⋯ menu, beside "Open
@@ -183,11 +183,11 @@ The control diagram is the product's main view. Conventions:
   less) each view opens fitted to the canvas down to 7.7px text (the Process view's map still at no
   less than 11px), and a drawing still too big is centred on its first part (a system box, else a stock).
 - **The process view** (`process.py`, `process.js`; SPEC §5b) is process mining's process map: a
-  directly-follows graph per projection, from the record in the window (the states items entered, or
-  the event types about them), each projection's map laid out left to right in time order in a frame of its
-  own, how often as line weight, rework marked, and dashed lines where an event on one projection's item
+  directly-follows graph per materialization, from the record in the window (the states items entered, or
+  the event types about them), each materialization's map laid out left to right in time order in a frame of its
+  own, how often as line weight, rework marked, and dashed lines where an event on one materialization's item
   caused one on another's. It replaced the wiring view (machines and what passed between them),
-  which stays on the command line (`ergostat system --wiring`). Its nodes and its projections' frames are put by
+  which stays on the command line (`ergostat system --wiring`). Its nodes and its materializations' frames are put by
   hand as the other views' parts are (below).
 - **A goal's state in the dynamics view** is said on its gap: a goal not holding has the server's word after the gap's
   value (`36 · off by 36`, the one phrase of how far; `no feedback` for an open goal; `stale`, `unknown` muted),
@@ -236,13 +236,13 @@ The control diagram is the product's main view. Conventions:
   system's box and its open outline (or frame) share one. A pin clicked, or "Unpin all parts" (⋯), lets
   the layout place it again. The Blocks view is laid out by its own ELK graph (`blocks.js`); the pins
   are applied to that layout afterwards, as to the Dynamics view's (`places.js`). So is the Process view's
-  (`process.js`): a node (an activity, a start or an end) or the chosen ones, and a projection's frame by its top
-  with its whole map, pinned in its own set (apart from the other two views'), each node from its projection's
-  frame; a line within a projection keeps ELK's way while its two ends moved together (a frame dragged) and that
-  way crosses no node, and is routed by libavoid otherwise, as the dashed lines between projections always are.
-  A pin is kept by the node's name (its projection and activity), not per States or Events: a node drawn in both
+  (`process.js`): a node (an activity, a start or an end) or the chosen ones, and a materialization's frame by its top
+  with its whole map, pinned in its own set (apart from the other two views'), each node from its materialization's
+  frame; a line within a materialization keeps ELK's way while its two ends moved together (a frame dragged) and that
+  way crosses no node, and is routed by libavoid otherwise, as the dashed lines between materializations always are.
+  A pin is kept by the node's name (its materialization and activity), not per States or Events: a node drawn in both
   stays where it was put in both, and the frames too; it holds through the map refreshed in place and laid
-  out again as events come, and whichever projections are drawn.
+  out again as events come, and whichever materializations are drawn.
 - **The caption.** One line under the view switch, the page's only h1 and the diagram's accessible name
   (`aria-labelledby`), names the drawing by its discipline, the model with its purpose (`purpose:`), the
   number of top-level systems, and the verdict as that view counts it: "Stock-and-flow diagram (system
@@ -315,22 +315,22 @@ model's: only `/api` (a project file at `/api/file/PATH`), `/static` and `/remot
 answers every other path with the page, the React app in `ergostat/web/ui` built into `static/app`. Every page is a
 dashboard of a system (cascading control: a system is made of subsystems), and the address says which: it is read one
 segment at a time from the top level (`web/ui/src/lib/systemRoutes.ts`, the same rules as `spec/routes.py`, over `GET
-/api/route-table`; SPEC §4f, *Addresses*), each segment a dashboard, a projection the scope contains, `goals/NAME`,
+/api/route-table`; SPEC §4f, *Addresses*), each segment a dashboard, a materialization the scope contains, `goals/NAME`,
 `agents/NAME` or a subsystem: `/overview` (the top level's), `/factory/intake/overview`, `/factory/qa/note` (a
-projection's list), `/factory/ticket/1` (an item, REST what its id glob's `*` matched), `/factory/board` (a dashboard
+materialization's list), `/factory/ticket/1` (an item, REST what its id glob's `*` matched), `/factory/board` (a dashboard
 written in factory). A deeper address of a thing a higher scope also contains redirects to the top-most; every link is
-written at its canonical address. `/item/ID` is the page of an id no projection, or several, see. Old addresses
-(`/record`, `/diagram?system=S`, `/agent/NAME`, `/PROJECTION` of a projection not at the top level, `/items/PROJECTION`,
+written at its canonical address. `/item/ID` is the page of an id no materialization, or several, see. Old addresses
+(`/record`, `/diagram?system=S`, `/agent/NAME`, `/MATERIALIZATION` of a materialization not at the top level, `/items/MATERIALIZATION`,
 `/d/NAME`, `/loops`) lead to their new ones; `?builtin=1` shows ergostat's own page where the model's replaces it.
 
 The header: top left, the **System** tree (the top level, by the model's name, then each system under the one it is
 within; choosing one goes to its Overview). The nav bar is the address's system's (no other state keeps it): its
 default dashboards (Overview, Diagrams, Goals, Agents, Events), the model's dashboards of that system with `nav:`, the
-hover `+`, a bar, then one entry per projection the system contains (a `group:` makes a menu of its members, labelled
+hover `+`, a bar, then one entry per materialization the system contains (a `group:` makes a menu of its members, labelled
 by the group; ergostat adds no menus of its own). What a system shows and does not define is ancillary there, drawn
 greyer (the `--ancillary` token) with a title saying where it is defined. Each default is ergostat's page, its panels
-scoped by `$system`: an Overview (what needs attention there, its goals, its stocks and flows, its projections), the
-Diagrams of that system, its Goals, its Agents, and its Events (those behind what it contains: its projections' items,
+scoped by `$system`: an Overview (what needs attention there, its goals, its stocks and flows, its materializations), the
+Diagrams of that system, its Goals, its Agents, and its Events (those behind what it contains: its materializations' items,
 its blocks' and agents' own; `GET /api/events?system=`). A dashboard the model writes in a system with one of those
 names replaces it there. The page routes with the History API: a plain click on one of its links draws the page in
 place; a ctrl-, cmd-, shift- or middle-click is the browser's. The page knows one project, the one it serves: there is
@@ -338,7 +338,7 @@ no project list in its header (`ergostat projects` lists them).
 
 Every page that is a dashboard is edited where it is drawn (SPEC §4f, *Editing in place*): Edit in its heading, then
 move, remove, add and set up panels, and Save, which writes the YAML where the dashboard belongs and accepts it in the
-same step (`POST /api/dashboards/save`, `numbers/display.py save`): a projection's list and show under the projection,
+same step (`POST /api/dashboards/save`, `numbers/display.py save`): a materialization's list and show under the materialization,
 in the file it is defined in; a declared dashboard where it is; a system's Overview, Goals, Agents and Events as the
 dashboards `overview`, `goals`, `agents`, `events` of that system, in its file (else the main file, with `system:`);
 an agent's page as the `page: agent` dashboard. Reset to ergostat's takes a saved one out. A `+` shown on hover after
@@ -354,8 +354,8 @@ only when addressed to the server by its own name (the Host header is `127.0.0.1
 sends its own), and a write only from the page's own origin (Origin, Sec-Fetch-Site) carrying the
 token this run of the server wrote into the page it served (`X-Ergostat-Token`), which no other
 page can read. Pages, each system's: Overview, Diagrams (dynamics, blocks and process views; the side panel:
-attention, goals and their control loops, feedback loops or the process map's projections, model changes, legend), Goals, Agents (one list, by rung), Events (with runs hidden by default), and a
-page for each projection (its items, by state), and no more: the Model, Check and Guide pages were removed (owner, 2026-11-25); the model's fit, residuals,
+attention, goals and their control loops, feedback loops or the process map's materializations, model changes, legend), Goals, Agents (one list, by rung), Events (with runs hidden by default), and a
+page for each materialization (its items, by state), and no more: the Model, Check and Guide pages were removed (owner, 2026-11-25); the model's fit, residuals,
 proposals and checks are the command line's (`ergostat fit`, `ergostat residual`, `ergostat proposals`, `ergostat
 accept`, `ergostat check`, `ergostat findings`) and the MCP tools'. When the model file has errors, the header's run
 state says "Model errors" and opens a small note with them. Clicking a part opens what `ergostat <topic> <name>` shows, in the detail panel, which
@@ -380,7 +380,7 @@ loop's y comes out of shows that loop's process identified (K, τ, θ, how sure,
 response and Bode plot, with Accept, or a step test to Approve, or why none is offered yet), and its
 controller's panel the closed loop with it (margins, at the worst the process could be too, its own
 delay, what the linear numbers leave out, step response, Bode) and a SIMC tuning or a detuning (SPEC
-§12c); a block's dead band is drawn before its law as a dead zone; each projection's page draws
+§12c); a block's dead band is drawn before its law as a dead zone; each materialization's page draws
 its cumulative flow and cycle times. Every
 chart in one place shares its cursor and covers the page's window. One control in the header
 holds the window and the moment: its menu sets the window and slides the page to a past moment
@@ -486,7 +486,7 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   real symbols: ≤, ≥, =, ≠, −, ×, and … for an ellipsis. Subscripts are subscripts (K<sub>p</sub>,
   not K_p).
 - **Times.** One formatter (`stamp` in `util.js`): `2026-11-22 04:03:55 PST`, the date, the time and
-  the browser's zone by its short name, on the Record, a goal's Crossings, a projection's page and an item's
+  the browser's zone by its short name, on the Record, a goal's Crossings, a materialization's page and an item's
   page. A field named `*_at`, `raised`, `since` or `started` holding epoch seconds or ISO text is
   shown the same way.
 - **Copy.** No paragraph under a page's title: what a thing is belongs to the Guide. Labels are

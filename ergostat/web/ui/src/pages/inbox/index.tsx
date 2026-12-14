@@ -4,7 +4,7 @@ import { dashboardOf } from "../../lib/designs";
 import { usePage } from "../../state/design";
 
 /* The Inbox (/inbox, /SYSTEM/inbox), a dashboard made in advance (lib/designs: the design chosen, else lib/designs/current.json): the list page of the built-in
-   projection ergostat.inbox, all panels (its summary, the page's heading; its graph of states; its items), each entry
+   materialization ergostat.inbox, all panels (its summary, the page's heading; its graph of states; its items), each entry
    `ergostat inbox` lists a waiting item drawn as its card, answered there (POST /api/inbox/ID/VERB). Faults (a sensor
    failing, a daemon down) are not decisions and are not here. Edited in place, it is saved as the dashboard named
    inbox of that system, drawn here in place of this page. */

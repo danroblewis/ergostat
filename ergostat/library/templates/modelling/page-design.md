@@ -22,7 +22,7 @@ give it.
 - **No anti-patterns**: no second axis, no legend where a direct label fits, no chart of one number, no wall of equal
   panels, no id shown as text, no "task", "group" or "feed" for ergostat's things.
 - **Rows add up**: s + s + s, m + m, l + s, or full. The most important panel top-left.
-- **The page's words** (`$item`, `$goal`, `$projection`, `$system`) wherever a query names the page's thing.
+- **The page's words** (`$item`, `$goal`, `$materialization`, `$system`) wherever a query names the page's thing.
 
 ## Where this comes from
 
@@ -62,7 +62,7 @@ The page succeeds when one look answers it, and they never have to ask again.
 failure cannot be fixed downstream:
 
 1. *The problem*: the page answers a question the owner does not have. Restate their question in ergostat's words
-   (which parts, which projection's items, which readings) before anything else. This is your plan's `problem`.
+   (which parts, which materialization's items, which readings) before anything else. This is your plan's `problem`.
 2. *The data*: the question has no query that answers it. Try your main queries before you draft.
 3. *The encoding*: the answer is there but not seen: on the second screen, in the wrong component, unlabelled, or
    with no comparison.
@@ -139,7 +139,7 @@ ergostat's own pages (if your question needs one, say so in the plan, and answer
 | C8 Document | `document` | fields or text | a page's head; an item's facts | anything with a shape | no |
 | C9 Dynamics diagram | `diagram` (`as dynamics`) | stocks and flows (Sterman, Vensim) | what accumulates and what drives it | | no |
 | C10 Blocks diagram | `diagram` (`as control`) | a goal's loop (Åström and Murray) | what controls what; where a loop stops | | no |
-| C11 Process map | `diagram` (`as process`) | a projection's states and moves | how items move; where they wait | | no |
+| C11 Process map | `diagram` (`as process`) | a materialization's states and moves | how items move; where they wait | | no |
 | C12 Decisions | `decisions` | Inbox entries | what the owner must answer | anything but the Inbox | no |
 | C13 XY | `xy` | two numbers (`as points`, or a table) | does one go with the other | time series (use a time chart) | yes |
 | C14 Frequency | `frequency` | a frequency response | a loop's gain and phase | | no |
@@ -220,8 +220,8 @@ Options worth knowing, by component (give only those you are sure of):
 - **Numbers with their comparison**: against the goal ("12, its goal ≤ 20"), against before ("12, 3 more than an hour
   ago"), against its peers ("4h here; most take 1h"). A stat's `of:` and `says:` say it; a time chart's `band` draws
   the goal; bars' `mark` and `range` put one against its peers.
-- **ergostat's words**: work, item, projection, sensor, controller, valve, disturbance, residual, agent, rung,
-  retired, owner, Supervisor. Never "task" (unless it is a projection's own name), "worker" or "machine". Never invent
+- **ergostat's words**: work, item, materialization, sensor, controller, valve, disturbance, residual, agent, rung,
+  retired, owner, Supervisor. Never "task" (unless it is a materialization's own name), "worker" or "machine". Never invent
   a domain word: never "group" or "feed" (say block, source, or collector, as the model does). Say the field: a lane,
   a filter or a category names its field (`source: X`), never a bare value.
 - **A goal's state is one of four words**: met, correcting, stuck, unmeasured. A stuck goal says where its loop is
@@ -242,7 +242,7 @@ Options worth knowing, by component (give only those you are sure of):
 | A chart of one number | a line of one point, a bar of one bar | a `stat` with its comparison |
 | A wall of equal panels | nothing says what matters; nothing at a glance | the answer first and large; fewer panels; detail last |
 | An id shown as text | `goal.events-explained` is not a name | a `link` column with `text: "{name}"` |
-| "task", "group", "feed", "worker" | not ergostat's words; undefined words are defects | the settled words; the projection's own name |
+| "task", "group", "feed", "worker" | not ergostat's words; undefined words are defects | the settled words; the materialization's own name |
 | Status by colour alone | unreadable without hue; not the textbook | the word (stuck, failed), in a column; weight for emphasis |
 | A 0 drawn for no data | reads as a fact | `empty:` "Not measurable yet: ..." |
 | Stats in a row with no story | numbers without the question they answer | each tile answers part of the first question, or is cut |
@@ -300,19 +300,19 @@ Asked on an item's page: "What has been done on this item, and why isn't it done
 Why so: the owner opened one item to see what was done on it, so the work log is high, full width, one timeline;
 the comparison against its peers (Few's context) comes after; two small charts share a row as small multiples.
 
-### Example 3: a projection's flow (design v3)
+### Example 3: a materialization's flow (design v3)
 
-Asked on a projection's list: "Where do its items wait, and is the flow steady?" From design v3's projection page.
+Asked on a materialization's list: "Where do its items wait, and is the flow steady?" From design v3's materialization page.
 
 ```
 {"dashboard": {"title": "Its flow", "panels": [
- {"title": "Where its items wait longest", "source": "model", "query": "all | projection $projection | states | where not finished | show items now, wip, arrivals, stay, median stay, p90 stay | as table", "kind": "bars", "size": "l", "draw": {"category": "state", "value": "median stay", "range": ["median stay", "p90 stay"], "format": "duration", "columns": ["items now"], "sort": "value-desc"}, "note": "a bar a state not finished: the median stay solid, the 90th lighter; beside it, its items now"},
- {"title": "Not finished now", "source": "model", "query": "all | projection $projection | states | where not finished | show items | as series", "kind": "stat", "size": "s", "says": ["{sum(value)|number} items not finished, in {#rows} states"]},
- {"title": "Its items in each state over time", "source": "model", "query": "all | projection $projection | states | where not finished | show items | as series", "kind": "time-chart", "size": "full", "draw": {"style": "stacked", "legend": "end", "empty": "Not measurable yet: no item in this window."}},
- {"title": "Is the flow into it steady?", "source": "model", "query": "all | projection $projection | where kind = projection | show arrivals | as series", "kind": "time-chart", "size": "full", "draw": {"style": "points", "limits": "xmr"}, "note": "items arriving a minute: the centre line the mean, dashed the natural limits", "says": ["mean {mean|number} items a minute, the most {max|number}"]},
- {"title": "How its items move between states", "source": "model", "query": "all | projection $projection | moves | as graph", "kind": "graph", "size": "full", "draw": {"counts": true}},
- {"title": "Little's law per state", "source": "model", "query": "all | projection $projection | states | where not finished | show items now, wip, arrivals, stay, median stay, p90 stay | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "state"}, {"name": "items now", "format": "number"}, {"name": "wip", "title": "L", "format": "number"}, {"name": "arrivals", "title": "λ an hour", "format": "number"}, {"name": "stay", "title": "W = L ÷ λ", "format": "duration"}, {"name": "median stay", "format": "duration"}, {"name": "p90 stay", "format": "duration"}]}},
- {"title": "Its items, the latest first", "source": "model", "query": "all | projection $projection | items | show id, name, state, entered, events, last | sort -last | first 25 | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "id", "title": "item", "format": "link", "to": "item", "text": "{name}"}, {"name": "state"}, {"name": "entered", "title": "entered its state", "format": "ago"}, {"name": "events", "format": "number"}, {"name": "last", "format": "ago"}]}}]}}
+ {"title": "Where its items wait longest", "source": "model", "query": "all | materialization $materialization | states | where not finished | show items now, wip, arrivals, stay, median stay, p90 stay | as table", "kind": "bars", "size": "l", "draw": {"category": "state", "value": "median stay", "range": ["median stay", "p90 stay"], "format": "duration", "columns": ["items now"], "sort": "value-desc"}, "note": "a bar a state not finished: the median stay solid, the 90th lighter; beside it, its items now"},
+ {"title": "Not finished now", "source": "model", "query": "all | materialization $materialization | states | where not finished | show items | as series", "kind": "stat", "size": "s", "says": ["{sum(value)|number} items not finished, in {#rows} states"]},
+ {"title": "Its items in each state over time", "source": "model", "query": "all | materialization $materialization | states | where not finished | show items | as series", "kind": "time-chart", "size": "full", "draw": {"style": "stacked", "legend": "end", "empty": "Not measurable yet: no item in this window."}},
+ {"title": "Is the flow into it steady?", "source": "model", "query": "all | materialization $materialization | where kind = materialization | show arrivals | as series", "kind": "time-chart", "size": "full", "draw": {"style": "points", "limits": "xmr"}, "note": "items arriving a minute: the centre line the mean, dashed the natural limits", "says": ["mean {mean|number} items a minute, the most {max|number}"]},
+ {"title": "How its items move between states", "source": "model", "query": "all | materialization $materialization | moves | as graph", "kind": "graph", "size": "full", "draw": {"counts": true}},
+ {"title": "Little's law per state", "source": "model", "query": "all | materialization $materialization | states | where not finished | show items now, wip, arrivals, stay, median stay, p90 stay | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "state"}, {"name": "items now", "format": "number"}, {"name": "wip", "title": "L", "format": "number"}, {"name": "arrivals", "title": "λ an hour", "format": "number"}, {"name": "stay", "title": "W = L ÷ λ", "format": "duration"}, {"name": "median stay", "format": "duration"}, {"name": "p90 stay", "format": "duration"}]}},
+ {"title": "Its items, the latest first", "source": "model", "query": "all | materialization $materialization | items | show id, name, state, entered, events, last | sort -last | first 25 | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "id", "title": "item", "format": "link", "to": "item", "text": "{name}"}, {"name": "state"}, {"name": "entered", "title": "entered its state", "format": "ago"}, {"name": "events", "format": "number"}, {"name": "last", "format": "ago"}]}}]}}
 ```
 
 Why so: the answer (where they wait) is a ranking, so sorted bars on one baseline, `l` beside its total (`s`); the
@@ -328,7 +328,7 @@ Asked on a system's Agents page: "Which agents are failing, and what do they cos
  {"title": "Agents whose last run failed", "source": "model", "query": "all | where kind = block and scope = $system and exception = 'last run failed' | show name, rung, exception why, last run | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "name", "title": "agent"}, {"name": "rung", "format": "rung"}, {"name": "exception why", "title": "why"}, {"name": "last run", "format": "ago"}], "empty": "No agent's last run failed."}, "says": ["{#rows} agents' last run failed"]},
  {"title": "What each agent cost in the window", "source": "model", "query": "all | where kind = block and scope = $system | show name, cost in window | as table", "kind": "bars", "size": "m", "draw": {"category": "name", "value": "cost in window", "sort": "value-desc"}},
  {"title": "How often each ran", "source": "model", "query": "all | where kind = block and scope = $system | show name, runs in window | as table", "kind": "bars", "size": "m", "draw": {"category": "name", "value": "runs in window", "sort": "value-desc"}},
- {"title": "Agents in each state over time", "source": "model", "query": "all | projection ergostat.agent | states | where not finished | show items | as series", "kind": "time-chart", "size": "full", "draw": {"style": "stacked", "empty": "No agent in a state not finished, in the window."}},
+ {"title": "Agents in each state over time", "source": "model", "query": "all | materialization ergostat.agent | states | where not finished | show items | as series", "kind": "time-chart", "size": "full", "draw": {"style": "stacked", "empty": "No agent in a state not finished, in the window."}},
  {"title": "Every agent, with its rung", "source": "model", "query": "all | where kind = block and scope = $system | show name, rung, runs in window, last run, cost in window | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "name", "title": "agent"}, {"name": "rung", "format": "rung"}, {"name": "runs in window", "title": "runs", "format": "number"}, {"name": "last run", "format": "ago"}, {"name": "cost in window", "title": "cost", "format": "number"}], "sortable": true}}]}}
 ```
 
@@ -349,8 +349,8 @@ Check the page against each line before you give it; change what fails.
 5. **No anti-patterns** (section 7): no second axis, no legend where a direct label fits, no chart of one number, no
    wall of equal panels, no id shown as text, no 0 for no data.
 6. **The textbook look**: no colour named, lines in ink, status in words.
-7. **The words**: ergostat's terms; never "task" (but a projection's own name), "group", "feed", "worker" or
+7. **The words**: ergostat's terms; never "task" (but a materialization's own name), "group", "feed", "worker" or
    "machine"; a goal's state met, correcting, stuck or unmeasured.
-8. **The page's words**: `$item`, `$goal`, `$projection`, `$system` where a query names the page's thing, never its
+8. **The page's words**: `$item`, `$goal`, `$materialization`, `$system` where a query names the page's thing, never its
    value.
 9. **Rows add up** and the reading order is answer, explanation, detail.

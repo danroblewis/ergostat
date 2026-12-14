@@ -1,4 +1,4 @@
-"""The modelling_oneplusone template's programs (docs/MODELLING_ONEPLUSONE.md): projections inferred from the raw event
+"""The modelling_oneplusone template's programs (docs/MODELLING_ONEPLUSONE.md): materializations inferred from the raw event
 record as modelling2 infers them, then improved by a (1+1) evolution strategy whose step size is held by Rechenberg's
 1/5 success rule (numbers/projinfer_oneplusone). The plumbing is modelling2's (the fold, the profile, the key search,
 the candidates, the validator, the writer, the judge, the healer, the sensors of coverage): every command modelling2

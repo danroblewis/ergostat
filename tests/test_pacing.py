@@ -12,7 +12,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -20,7 +20,7 @@ projections:
         values: [open, done]
 stocks:
   backlog:
-    sensor: {projection: ticket, state: open, every: 1m}
+    sensor: {materialization: ticket, state: open, every: 1m}
   disk:
     sensor: {run: echo 1, every: 1m}
 flows:

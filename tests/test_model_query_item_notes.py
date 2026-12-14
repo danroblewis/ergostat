@@ -1,8 +1,8 @@
 """What an item's page says of it as the model query's readings (the item-fields, item-why and item-summary kinds they
-replaced: deleted): ``item I | items | fields``, its own fields as one row (its projection's shown first, a nested map
+replaced: deleted): ``item I | items | fields``, its own fields as one row (its materialization's shown first, a nested map
 kept whole, an id of another item a link pair to it, how each folds, a built-in's bookkeeping apart); ``why`` and
-``evidence`` (each piece a link pair to what it is about); and the readings said beside it, ``projection``, ``notes``
-(not in the model, seen by several projections, a draft, a group of unexplained events, a finding), ``belongs to`` and
+``evidence`` (each piece a link pair to what it is about); and the readings said beside it, ``materialization``, ``notes``
+(not in the model, seen by several materializations, a draft, a group of unexplained events, a finding), ``belongs to`` and
 ``on the diagrams``, each from its row, its fields and the model, never the record."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ergostat.web.server import Live
 NOW = time.time()
 MODEL = """\
 name: noted
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     finished: [done]
@@ -100,22 +100,22 @@ def test_a_built_ins_unshown_fields_are_its_bookkeeping(noted):
     assert got.rows[0]["group"] == {"source": "deployer"}
 
 
-def test_seen_by_several_projections_and_its_path_on_the_diagrams(noted):
-    r = row(ask(noted, "all | item $item | items | show projection, notes, belongs to, on the diagrams | as document",
+def test_seen_by_several_materializations_and_its_path_on_the_diagrams(noted):
+    r = row(ask(noted, "all | item $item | items | show materialization, notes, belongs to, on the diagrams | as document",
                 "ticket/1"))
-    assert r["projection"] == "ticket" and r["belongs to"] is None and r["on the diagrams"] is None   # (nothing counts it)
+    assert r["materialization"] == "ticket" and r["belongs to"] is None and r["on the diagrams"] is None   # (nothing counts it)
     (seen,) = r["notes"]
-    assert seen[0]["text"].startswith("2 projections see ticket/1")
-    assert {"text": "ticket (shown here)", "to": "/item/ticket/1?projection=ticket"} in seen
+    assert seen[0]["text"].startswith("2 materializations see ticket/1")
+    assert {"text": "ticket (shown here)", "to": "/item/ticket/1?materialization=ticket"} in seen
     assert ask(noted, "all | item $item | items | show notes | as table", "ticket/2")["rows"] == [["ticket/2", None]]
 
 
-def test_an_id_no_projection_reads_has_its_row_saying_so(noted):
-    r = row(ask(noted, "all | item $item | items | show projection, notes, events | as document", "missioner/7"))
-    assert r["projection"] is None and r["events"] is None
+def test_an_id_no_materialization_reads_has_its_row_saying_so(noted):
+    r = row(ask(noted, "all | item $item | items | show materialization, notes, events | as document", "missioner/7"))
+    assert r["materialization"] is None and r["events"] is None
     (note,) = r["notes"]
     words = note[0]["text"]
-    assert words.startswith("Not in the model: no projection matches missioner/7")
+    assert words.startswith("Not in the model: no materialization matches missioner/7")
     assert "missioner: {query: \"key.startswith('missioner/')\"}" in words
     for step in ("spans", "relations", "compare", "numbers"):                       # (nothing folds it: none, no error)
         assert ask(noted, f"all | item $item | items | {step} | as table", "missioner/7")["rows"] == []
@@ -133,7 +133,7 @@ def test_belongs_to_a_group_or_a_finding():
     got = belongs_to({}, "ergostat.modelling-request", {"source": "events", "about": "events:g1",
                                                          "group": {"type": "deploy.finished", "source": "deployer"}})
     assert got == [{"text": "This is the group deploy.finished from deployer:"},
-                   {"text": "ergostat.unexplained/g1", "to": "/item/ergostat.unexplained/g1?projection=ergostat.unexplained"}]
+                   {"text": "ergostat.unexplained/g1", "to": "/item/ergostat.unexplained/g1?materialization=ergostat.unexplained"}]
     got = belongs_to({}, "ergostat.modelling-request", {"source": "check", "code": "no-unit", "about": "goal.x"})
     assert got[1]["text"] == "ergostat.finding/no-unit@goal.x" and "finding no-unit about goal.x" in got[0]["text"]
 

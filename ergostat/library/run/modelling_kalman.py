@@ -1,4 +1,4 @@
-"""The modelling_kalman template's programs (docs/MODELLING_KALMAN.md): projections inferred from the raw event record as
+"""The modelling_kalman template's programs (docs/MODELLING_KALMAN.md): materializations inferred from the raw event record as
 modelling2 infers them (the fold, profiles, keys, drafting, writing and healing are modelling2's, run on this
 template's own store), each candidate decided by a Kalman filter over its structural parameters instead of once
 (``numbers/projinfer_kalman.py``): its estimate updated on every batch of new sampled events, an outlier batch gated
@@ -16,10 +16,10 @@ out, a sustained innovation re-acquired as drift, and it decided only when its u
     modelling_kalman innovation
         the sensor of innovation: the mean normalised innovation squared (NIS a degree) of the newest updates
     modelling_kalman flows-due
-        the sensor of projections-unsearched: written projections with states, new or grown by a quarter since their
+        the sensor of materializations-unsearched: written materializations with states, new or grown by a quarter since their
         states were searched (0 while the structure finder's extra is not installed)
     modelling_kalman flows [--budget S] [--points N] [--most K]
-        stage 2, the flow finder: each due projection's states counted over time, searched by the structure finder
+        stage 2, the flow finder: each due materialization's states counted over time, searched by the structure finder
         (sdlab's kalman_lna, vendored, a program of its own), findings recorded as ergostat.discovery (inferred), and
         each strong, stable flow proposed to the judge (numbers/projflows.py)
 
@@ -156,7 +156,7 @@ def violations(argv: list[str]) -> int:
 
 
 def _measure(p, x: dict, batch: list[dict], flat_of: dict) -> dict | None:
-    """The candidate's projection (its chosen variant) folded over the batch: ``draft.validate`` with the batch's
+    """The candidate's materialization (its chosen variant) folded over the batch: ``draft.validate`` with the batch's
     events it reads as its target, scored on held-out time. None when it does not compile."""
     from ...numbers.projinfer import draft as dr
     from ...spec import trying
@@ -315,7 +315,7 @@ def track_written(p, cfg: dict, path=None) -> dict:
         if state == "rejected":
             x["state"] = "drifting"
             m2.put(p, m2.CANDIDATE, x["item"], "drifting", {"why": f"its settled estimate stopped passing: {why}",
-                                                            "kalman": kf.summary(f), "projection": x["name"]})
+                                                            "kalman": kf.summary(f), "materialization": x["name"]})
             out["drifting"] += 1
     m2.saved(p, path, cands, before)
     with st.opened(p, path) as c:
@@ -367,10 +367,10 @@ def innovation(argv: list[str]) -> int:
     return 0
 
 
-# ---- stage 2: stocks and flows from the inferred projections' states over time (numbers/projflows.py)
+# ---- stage 2: stocks and flows from the inferred materializations' states over time (numbers/projflows.py)
 
 
-FLOWS_GROW = 1.25            # a projection's sampled events grown by a quarter: its states searched again
+FLOWS_GROW = 1.25            # a materialization's sampled events grown by a quarter: its states searched again
 
 
 def _states_due(p, path) -> list[dict]:
@@ -393,7 +393,7 @@ def _states_due(p, path) -> list[dict]:
 
 
 def flows_due(argv: list[str]) -> int:
-    """The sensor of projections-unsearched: none while the structure finder cannot run (its extra not installed)."""
+    """The sensor of materializations-unsearched: none while the structure finder cannot run (its extra not installed)."""
     from ...numbers import discovery as dv
     p = project()
     print(0 if dv.needs_extra() else len(_states_due(p, db(p))))
@@ -401,7 +401,7 @@ def flows_due(argv: list[str]) -> int:
 
 
 def flows_all(p, budget: float, points: int, most: int = 1, path=None, command: list[str] | None = None) -> dict:
-    """Each due projection's states searched (``most`` a run), what is found recorded as ergostat.discovery items
+    """Each due materialization's states searched (``most`` a run), what is found recorded as ergostat.discovery items
     (inferred), and each strong, stable flow proposed to the judge."""
     import os
 
@@ -426,7 +426,7 @@ def flows_all(p, budget: float, points: int, most: int = 1, path=None, command: 
         mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
         try:
             items, *_ = wb.fold_all(kind, mine)
-        except Exception as e:                       # noqa: BLE001 - a projection that cannot fold is said
+        except Exception as e:                       # noqa: BLE001 - a materialization that cannot fold is said
             out["said"].append(f"{x['name']}: it does not fold: {e}")
             continue
         lv = pf.levels(list(items.values()), points)
@@ -443,7 +443,7 @@ def flows_all(p, budget: float, points: int, most: int = 1, path=None, command: 
             continue
         found = dv.findings(answer, info, spec)
         for f in found:
-            f["projection"] = x["name"]
+            f["materialization"] = x["name"]
         moved = dv.record(p, found, info, run, source="flow-finder")
         out["found"] += moved["found"] + moved["still"]
         for it in dv.standing(p, p.model.spec):

@@ -14,7 +14,7 @@ uses:
   modelling:
     use: modelling_random_forest
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes every modelling2 setting (`accept`, `fitness`, `coverage`, `backfill`, `ignore-events`, `every`), and these:
@@ -36,7 +36,7 @@ the two keeps them. The forest is `ens.random_forest`.
 
 ## What you will see
 
-Everything modelling2 shows (the Projections pages for `ergostat.candidate`, `ergostat.key`, `ergostat.field`,
+Everything modelling2 shows (the Materializations pages for `ergostat.candidate`, `ergostat.key`, `ergostat.field`,
 `/ergostat.unexplained`, the Inbox), and on the modelling system's diagrams, besides modelling2's stocks, goals and
 blocks:
 
@@ -97,5 +97,5 @@ On the bench: `methods_random_forest:run` (`budget_s`, `seed`, the same anytime 
 
 ## Going back
 
-Change `use:` back to `modelling2` (and drop the settings above) or `modelling`. The projections it wrote stay in your
+Change `use:` back to `modelling2` (and drop the settings above) or `modelling`. The materializations it wrote stay in your
 model.

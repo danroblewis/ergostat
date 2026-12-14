@@ -13,11 +13,11 @@
         the redesigner: what the owner asked for, one change set for a whole system, made on a scratch copy over a few
         rounds and proposed as one change (redesign.py), within the day's cap; its cost printed as a result line
     modelling events [--json]
-        the unexplained events' sensor: the events no projection takes, kept incrementally and grouped, each group a
+        the unexplained events' sensor: the events no materialization takes, kept incrementally and grouped, each group a
         request (unexplained.py); prints how many are unexplained
     modelling draft --daily D [--model haiku] [--budget 0.5] [--most N]
         the drafter: the open event requests given to one AI session with ergostat's workbench commands; its drafts
-        proposed as changes to the projections (drafter.py), within the AI tier's daily cap
+        proposed as changes to the materializations (drafter.py), within the AI tier's daily cap
     modelling review [--model haiku] [--most N] [--daily 10] [--redesign-daily D]
         the reviewer: each change the judge passed of a reviewed kind, read as a senior modeller would; its verdict
         (pass, revise, reject) recorded on the change (reviewer.py), within the same daily cap
@@ -46,7 +46,7 @@
         (discovery.py: never further back than the window a search reads); prints it
     modelling discover [--points N] [--most N] [--free N] [--budget S] [--search COMMAND ...]
         the structure finder (discovery.py): the stocks' readings and the free series sent to the vendored search
-        (sdlab's kalman_lna, discover/run.py, with ergostat's interpreter and the discover extra), what it finds recorded as items of the projection ergostat.discovery,
+        (sdlab's kalman_lna, discover/run.py, with ergostat's interpreter and the discover extra), what it finds recorded as items of the materialization ergostat.discovery,
         each inferred; --search, last, names another command (a test's stand-in)
 
 Each prints a line for the block's log on standard error, and nothing else on standard output but its readings (and
@@ -123,7 +123,7 @@ def rules(argv: list[str]) -> int:
         return 0
     made, none = ru.propose(p, mine, most=a.most)
     for r, why in none:
-        if r.get("wait"):                                 # a projection whose group's change is waiting: open still
+        if r.get("wait"):                                 # a materialization whose group's change is waiting: open still
             continue
         if rq.rule_own(r):                               # the chain and its goals: the rule tier's, again with more record
             rq.mark(p, r, "held", f"the rule tier has no change for it yet: {why}", tier="rule", held_at=now())
@@ -164,7 +164,7 @@ def ai(argv: list[str]) -> int:
     mine = [r for r in rq.for_ai(p, a.tries) if fails(r) < md.FAILS]
     from ...numbers import systemdraft as sd
     tops = [r for r in mine if r.get("code") == sd.CODE]
-    if tops:                                      # projections the rule could not group surely: one call, the brief
+    if tops:                                      # materializations the rule could not group surely: one call, the brief
         grouped(p, tops[:16], a)                  # and the evidence, its answer held to the rule's checks
         mine = [r for r in mine if r.get("code") != sd.CODE]
         if not mine:
@@ -213,7 +213,7 @@ def ai(argv: list[str]) -> int:
 
 
 def grouped(p, reqs: list[dict], a) -> None:
-    """The AI tier on projections at the top level whose evidence was weak (systemdraft.ask): one call, its systems
+    """The AI tier on materializations at the top level whose evidence was weak (systemdraft.ask): one call, its systems
     checked as the rule's are, each proposed; each request's try and its share of the cost recorded, one it did not
     place held with why (back to it while tries are left, then the owner's)."""
     from ...numbers import modeller as md
@@ -224,7 +224,7 @@ def grouped(p, reqs: list[dict], a) -> None:
                  within=lambda text: sp.held(p, md.unsaid(text, a.model)["usd"], a.daily))
     c = got["cost"]
     if not c.get("calls"):
-        note(f"modeller ({a.model}): no call to group {len(reqs)} projections" + (f"; {c['capped']}" if c.get("capped") else ""))
+        note(f"modeller ({a.model}): no call to group {len(reqs)} materializations" + (f"; {c['capped']}" if c.get("capped") else ""))
         return
     _said(c)
     share = round(c["usd"] / max(len(reqs), 1), 6)
@@ -240,7 +240,7 @@ def grouped(p, reqs: list[dict], a) -> None:
         else:
             rq.mark(p, r, r["state"], tried=tried, cost_usd=cost, error=None)
     n = submitted(p, got["proposals"], "modeller")
-    note(f"modeller ({a.model}): {n} systems proposed for {len(reqs)} projections, {len(cannot)} not placed; "
+    note(f"modeller ({a.model}): {n} systems proposed for {len(reqs)} materializations, {len(cannot)} not placed; "
          f"${c['usd']:.4f}" + (f"; {c['error']}" if c.get("error") else ""))
 
 

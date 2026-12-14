@@ -2,9 +2,9 @@
 context they share, and how many runs at once they ask of it, read from the model alone.
 
 An agent declared under ``agents:`` fills every block that names it (``agent: NAME``). A block that names none is an
-agent of its own. What one of its blocks sees, its **context**, is what it takes, reads and moves: the projection it
+agent of its own. What one of its blocks sees, its **context**, is what it takes, reads and moves: the materialization it
 takes items of (or a resident's), the stocks, flows, auxiliaries and goals it reads and moves (a flow's stocks with it, a
-stock's projection with it), its goal and what that goal holds, and the blocks it commands and is commanded by. Two
+stock's materialization with it), its goal and what that goal holds, and the blocks it commands and is commanded by. Two
 blocks **share context** when those sets meet. ``check``'s craft notes read it:
 
 - ``agent-unrelated-blocks``: an AI agent (``kind: ai`` or ``narrow-ai``, or filling an ``ai`` block) one of whose
@@ -39,7 +39,7 @@ def groups(spec) -> dict[str, list[str]]:
 
 
 def _part(spec, kind: str, name: str) -> set[str]:
-    """A part and what comes with it: a flow's stocks, a stock's projection, a goal's part."""
+    """A part and what comes with it: a flow's stocks, a stock's materialization, a goal's part."""
     out = {f"{kind}.{name}"}
     if kind == "flow":
         f = spec.flows.get(name)
@@ -50,7 +50,7 @@ def _part(spec, kind: str, name: str) -> set[str]:
         st = spec.stocks.get(name) if kind == "stock" else None
         k = (getattr(st, "items", None) or {}).get("kind") if st is not None else None
         if k:
-            out.add(f"projection.{k}")
+            out.add(f"materialization.{k}")
     elif kind == "goal":
         g = spec.goals.get(name)
         if g is not None and g.of is not None:
@@ -59,14 +59,14 @@ def _part(spec, kind: str, name: str) -> set[str]:
 
 
 def context(spec, b) -> set[str]:
-    """What a block sees and moves, as parts (``stock.S``, ``projection.P``, ``block.B``, ...); its own ``block.N`` among
+    """What a block sees and moves, as parts (``stock.S``, ``materialization.P``, ``block.B``, ...); its own ``block.N`` among
     them, so a block and the one it commands meet."""
     out = {f"block.{b.name}"}
     if b.takes is not None:
-        out.add(f"projection.{b.takes.kind}")
+        out.add(f"materialization.{b.takes.kind}")
     res = getattr(b, "resident", None)
-    if res is not None and getattr(res, "projection", None):
-        out.add(f"projection.{res.projection}")
+    if res is not None and getattr(res, "materialization", None):
+        out.add(f"materialization.{res.materialization}")
     refs = list(b.inputs.values()) + [r for rs in b.outputs.values() for r in rs]
     for r in refs:
         if r.kind == "block":

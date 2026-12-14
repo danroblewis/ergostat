@@ -1,6 +1,6 @@
 # modelling_kiefer_wolfowitz: modelling2's structure, relaxed and tuned by finite differences
 
-`modelling_kiefer_wolfowitz` infers the projections the raw event record holds exactly as [modelling2](MODELLING2.md)
+`modelling_kiefer_wolfowitz` infers the materializations the raw event record holds exactly as [modelling2](MODELLING2.md)
 does (programs only, no AI, no money; its fold, profiler, candidates, validator, writer, judge and healer), and adds
 one loop: the inference's *structure* (its thresholds and its discrete choices) is relaxed to real numbers and
 improved by **Kiefer-Wolfowitz stochastic approximation** (1952), as `~/chirp/iris_kiefer_wolfowitz` trains its
@@ -16,7 +16,7 @@ uses:
   modelling:
     use: modelling_kiefer_wolfowitz
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes modelling2's settings but `fitness` (here a weight it tunes, starting at modelling2's 0.95): `accept`,
@@ -35,7 +35,7 @@ It takes modelling2's settings but `fitness` (here a weight it tunes, starting a
 | `margin` | 0.01 | the share of modelling2's loss a structure must be under before it is run instead of modelling2's |
 
 Then `ergostat check`, and restart. Going back: change the `use:` line. Its state is modelling2's
-(`<state>/modelling2/infer.db`) plus `<state>/modelling2/relax-kiefer_wolfowitz.json`; the projections it wrote stay.
+(`<state>/modelling2/infer.db`) plus `<state>/modelling2/relax-kiefer_wolfowitz.json`; the materializations it wrote stay.
 
 ## How it works, in plain words
 
@@ -88,7 +88,7 @@ Everything modelling2 shows, and on the modelling system's diagrams:
 
 ## How it differs from modelling2
 
-The same programs make and write the projections; modelling2 runs them at fixed thresholds and makes each choice by
+The same programs make and write the materializations; modelling2 runs them at fixed thresholds and makes each choice by
 its own rule. This keeps measuring, on the sample, whether other thresholds and choices describe the record in fewer
 bits, and runs the best once it is clearly better. A step costs up to `2p` runs of the search on the bounded sample
 (about half a second each on 3,000 events); only while it has not rested.
@@ -131,7 +131,7 @@ What it says:
   step (fewer when probes repeat a structure) and took 7 to 11 steps in the time; it found 0.050% on `overlap` against
   SPSA's 0.074%, and the same 0.005% on `longlife` in 12 evaluations against SPSA's 9.
 - **The gains are small**: at most 0.25% of the sample's description length, under the templates' 1% `margin`, so on
-  these cases every method writes modelling2's own structure, and its projections score as modelling2's. modelling2's
+  these cases every method writes modelling2's own structure, and its materializations score as modelling2's. modelling2's
   thresholds and choices are near the optimum of this loss on the tuning cases. The one larger gain (SPSA on `shared`,
   the join of a rollout's progress and a run's end left out) scored worse against the answer key when written (event F1
   1.00 -> 0.86: rollouts merged into their runs), which is why the margin is there: a description length shorter by a
@@ -140,7 +140,7 @@ What it says:
 
 ### Bench smoke against modelling2
 
-`methods_spsa.run`, `methods_gradient.run`, `methods_kiefer_wolfowitz.run` (`research/projection-inference/bench`),
+`methods_spsa.run`, `methods_gradient.run`, `methods_kiefer_wolfowitz.run` (`research/materialization-inference/bench`),
 30 s each, against `methods.modelling2`, names, split all, synthetic tuning cases (5,000 events), before the `margin`
 was added (each wrote its best structure, however small its gain):
 
@@ -155,4 +155,4 @@ was added (each wrote its best structure, however small its gain):
 | overlap | gradient | 1.00 | 4/4 | 1.00 | 3/4 | 0 | 15 |
 | overlap | KW | 1.00 | 4/4 | 1.00 | 3/4 | 0 | 27 |
 
-With the margin, none of these gains is written, and each method's projections are modelling2's.
+With the margin, none of these gains is written, and each method's materializations are modelling2's.

@@ -2,8 +2,8 @@
 
 - **clock** (the default, for now): as always. A block a goal gates runs while the goal is missed, at most every
   ``every:``, once per fresh reading.
-- **auto**: the same, and more: while a goal it is gated by is measured by a count from events (a projection sensor,
-  ``sensor: {projection: K, ...}``, read again as the record is written), a move of that count since its last run began
+- **auto**: the same, and more: while a goal it is gated by is measured by a count from events (a materialization sensor,
+  ``sensor: {materialization: K, ...}``, read again as the record is written), a move of that count since its last run began
   lets it run after ``spacing`` (a quarter of its ``every:``, never under ``SPACING``, never over its ``every:``) in
   place of its ``every:``. Its ``every:`` is its heartbeat: nothing changing, it runs exactly as under ``clock``.
 - Never faster after a failure: while its runs end in an error in a row (runguard.py), it is paced by its ``every:``

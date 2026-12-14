@@ -58,7 +58,7 @@ blocks:
     run: echo 1
     every: 1h
     out: flow.in-b
-projections:
+materializations:
   knowledge:
     query: key.startswith('knowledge/')
     fields:

@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 
 READ = ("explain", "check", "findings", "status", "measures", "coherence", "residuals", "fit", "trust", "items", "why",
-        "held_up", "events", "events_query", "events_shape", "events_kinds", "projection_try", "projection_review",
+        "held_up", "events", "events_query", "events_shape", "events_kinds", "materialization_try", "materialization_review",
         "try_change", "inbox", "messages", "templates", "where_drawn", "spec")
 ALL = ("query", "model_file", "changes", *READ)
 DEFAULT = ("query",)           # what every ai session is given unless its block says sees: (modelquery/brief.py)
@@ -30,7 +30,7 @@ CELL = 400                     # characters of one cell
 QUERY = {"name": "query", "description": "Ask the model a question, as the Query page asks it, and read the answer: "
          "source 'model' (the default) takes a model query (`all | where kind = goal | as table`; `all | item $item | "
          "items | lineage` says, per field, the run or event that set it: 'set in'; `all | where kind = block and name "
-         "= B | runs` a block's runs, each with what woke it and what it did); 'sql' a SQL query over the projections' "
+         "= B | runs` a block's runs, each with what woke it and what it did); 'sql' a SQL query over the materializations' "
          "tables; 'promql' a PromQL query; 'events' the events language. since: the window, like 1h (default 1h); "
          "params: the page's words ($item, $goal, $agent ...). Read only.",
          "inputSchema": {"type": "object", "properties": {

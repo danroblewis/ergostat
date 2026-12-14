@@ -6,7 +6,7 @@ trouble understanding which items a message is talking about. I want that ... Th
 to do, and iterate on to get it to be more accurate, which is very difficult to determine if it's accurate or not."*
 
 This is that work: a linker that says, for each text of an AI agent's session (the assistant's words, its thinking,
-the owner's messages), which projection items it refers to, how that was found, and how sure it is; and a bench that
+the owner's messages), which materialization items it refers to, how that was found, and how sure it is; and a bench that
 measures how often it is right, from several sources of truth reported apart. Every link is inferred, never exact
 (invariant 11); the owner's own correction is the one link that is declared.
 

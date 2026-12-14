@@ -48,9 +48,9 @@ function language(source: CodeEditorProps["source"], views: Record<string, strin
     const lang = sql({ dialect: SQLite, schema: views || {}, upperCaseKeywords: false });
     return [lang, lang.language.data.of({ autocomplete: namedColumns(views || {}) })];
   }
-  if (source === "yaml") return [yaml(), lintGutter()];       // a projection's definition (its check errors on their lines)
+  if (source === "yaml") return [yaml(), lintGutter()];       // a materialization's definition (its check errors on their lines)
   if (source === "model") return modelQueryLanguage(k.vocabulary, k.variables, k.follows, k.complete);
-  if (source === "expression") {                              // an expression of the event (a projection's query)
+  if (source === "expression") {                              // an expression of the event (a materialization's query)
     return [expressionLanguage, expressionLanguage.data.of({ autocomplete: expressionCompletion(k.shape) })];
   }
   return new PromQLExtension().setComplete({ remote: suggestClient(source) }).asExtension();

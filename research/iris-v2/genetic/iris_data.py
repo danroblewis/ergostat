@@ -1,8 +1,8 @@
 """What every program here shares: the classifier run forward, its fitness, reading items out of ergostat, and
 saying events.
 
-The dataset is not in this file. It is the `flower` projection's items, each added by ingest.py from a CSV dropped in
-incoming/. The population is not here either: it is the `individual` projection's items, each one genome (the
+The dataset is not in this file. It is the `flower` materialization's items, each added by ingest.py from a CSV dropped in
+incoming/. The population is not here either: it is the `individual` materialization's items, each one genome (the
 classifier's 15 weights, a list).
 
 The classifier: a softmax over the 3 species, from 15 weights (for each species, one weight per standardised
@@ -49,16 +49,16 @@ def judge(w, f):
     return max(math.log(max(ps[f["y"]], 1e-12)), CLIP), ps.index(max(ps)) != f["y"]
 
 
-def items(projection: str, state: str | None = None) -> list[dict]:
-    """Every item of a projection (in one state, if asked), as ergostat has folded them: [{id, state, fields}]."""
+def items(materialization: str, state: str | None = None) -> list[dict]:
+    """Every item of a materialization (in one state, if asked), as ergostat has folded them: [{id, state, fields}]."""
     if os.environ.get("ERGOSTAT_READ"):
-        cmd = shlex.split(os.environ["ERGOSTAT_READ"]) + ["items", "--projection", projection, "--all"]
+        cmd = shlex.split(os.environ["ERGOSTAT_READ"]) + ["items", "--materialization", materialization, "--all"]
         if state:
             cmd += ["--state", state]
         got = json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
         return got if isinstance(got, list) else got.get("items", [])
     cmd = shlex.split(os.environ.get("ERGOSTAT_CMD", "ergostat"))
-    cmd += ["item", "--projection", projection, "--json", "-n", "1000000", "--since", "100y"]
+    cmd += ["item", "--materialization", materialization, "--json", "-n", "1000000", "--since", "100y"]
     if state:
         cmd += ["--state", state]
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout).get("items", [])

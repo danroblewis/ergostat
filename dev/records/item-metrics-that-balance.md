@@ -82,7 +82,7 @@ Run here, one file at a time (three at most per call):
 - test_item_metrics_balance, test_item_metrics and test_metrics_store_labels: 32 passed, 6 skipped. The skips are the
   real-server tests: `ERGOSTAT_TEST_VM_URL` is not set and no binary is here.
 - test_dashboards_doc, test_spec_structure and test_item_index: 104 passed.
-- test_counts, test_rollup and test_index_projections: 115 passed.
+- test_counts, test_rollup and test_index_materializations: 115 passed.
 - ruff is clean. `main` is an ancestor of HEAD, so there was nothing to merge.
 
 Not run: the whole unit suite and the four browser files (no page changed), and `demo_check` (no example touched).

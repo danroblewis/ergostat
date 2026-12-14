@@ -49,10 +49,10 @@ these; the Query page and any item link reach the same steps.
 
 For modelling agents (`ergostat help stories 20`):
 
-- **The sensors that count an item say its states and fields** (`sensor: {projection: P, state: S, where: {...}}`;
+- **The sensors that count an item say its states and fields** (`sensor: {materialization: P, state: S, where: {...}}`;
   docs/MODELLING-WELL.md section 3, *Declare the states*), so `through` can draw its presence in each stock as a span
   and say which sensors read it and which goals it counted toward.
-- **A flow that counts moves says which** (`sensor: {projection: P, entering: S}` or `leaving: S`), so a move is
+- **A flow that counts moves says which** (`sensor: {materialization: P, entering: S}` or `leaving: S`), so a move is
   drawn in its flow's lane, and a change's *where* is its flow when no block of the model made it.
 - **Each event says who recorded it** (`source`), and a block that acts on items fills a valve (`out:` its flow;
   docs/MODELLING-WELL.md section 3, *What caused what*), so a change's *where* is the valve that made it.
@@ -63,7 +63,7 @@ Three steps after one item (`item X`, or `item X | items`), each read from the i
 as its work log reads it), the item index and the model; never the record whole:
 
 - **`changes`**: a row per change it took, oldest first: each field an event changed (`field`, `from`, `to`, `op`),
-  and each move (`field` state), with `time`, `event` (its id), `type`, `kind` (its projection's kind of event), the
+  and each move (`field` state), with `time`, `event` (its id), `type`, `kind` (its materialization's kind of event), the
   writer (`by`: the block, collector or person that recorded it; `rung`; `run`, when a run's), and the part of the
   model that made it (`part`, *the where*: the writer's role it fills, a valve, controller or sensor, else the block;
   for a move, the flow that counted it when no block of the model wrote it), the flow that counted the move (`flow`)

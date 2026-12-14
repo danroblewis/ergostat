@@ -1,7 +1,7 @@
 """A goal's words (SPEC §8, *A goal's state*): met, correcting, stuck (with where its loop stops) and unmeasured, never
 "off" or "holding" to the owner; what it keeps in words; the header's count the goals stuck alone; and its page's
 correction at work (/api/loops/NAME: the allowed region, the trend, what acts on it with its runs, what measures it);
-and what a stock is measured from (a projection's items, or outside), on its part and on the diagram."""
+and what a stock is measured from (a materialization's items, or outside), on its part and on the diagram."""
 
 from __future__ import annotations
 
@@ -131,7 +131,7 @@ def test_the_goals_page_answer_carries_its_correction(tmp_path):
 
 PROJ = """\
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -144,7 +144,7 @@ projections:
 stocks:
   open-tickets:
     unit: tickets
-    sensor: {projection: ticket, state: open, where: {label: bug}, every: 1m}
+    sensor: {materialization: ticket, state: open, where: {label: bug}, every: 1m}
   disk:
     unit: "%"
     sensor: {query: {source: ergostat, promql: 'max(disk_used)'}, every: 1m}
@@ -159,9 +159,9 @@ def test_a_stock_says_what_it_is_measured_from(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(PROJ))
     m = mdl.load(tmp_path)
     t = measured_from(m.spec, "open-tickets")
-    assert t["from"] == "projection" and t["projection"] == "ticket" and t["state"] == ["open"]
-    assert t["sql"] == ("select count(*) from item_list l join item_labels w0 on w0.id = l.id and w0.projection = "
-                        "l.projection and w0.label = 'label' where l.projection = 'ticket' and l.state in ('open') "
+    assert t["from"] == "materialization" and t["materialization"] == "ticket" and t["state"] == ["open"]
+    assert t["sql"] == ("select count(*) from item_list l join item_labels w0 on w0.id = l.id and w0.materialization = "
+                        "l.materialization and w0.label = 'label' where l.materialization = 'ticket' and l.state in ('open') "
                         "and w0.value in ('bug')")
     d = measured_from(m.spec, "disk")
     assert d["from"] == "outside" and d["how"] == "promql" and d["text"] == "max(disk_used)"
@@ -173,10 +173,10 @@ def test_a_stock_says_what_it_is_measured_from(tmp_path):
     p = Project(m)
     g = graph.control(m, state.snapshot(p), set(m.stocks))
     marks = {n["label"]: n["measured"]["from"] for n in g["nodes"] if n["kind"] == "stock"}
-    assert marks == {"open-tickets": "projection", "disk": "outside", "queue": "outside"}, marks
+    assert marks == {"open-tickets": "materialization", "disk": "outside", "queue": "outside"}, marks
     from ergostat.web import server
     part = server.api(server.Live(p), "part/stock/open-tickets", {})
-    assert part["measured_from"]["from"] == "projection"
+    assert part["measured_from"]["from"] == "materialization"
 
 
 def test_unexplained_events_is_a_stock_measured_from_outside_with_its_items_listed(tmp_path):
@@ -186,7 +186,7 @@ def test_unexplained_events_is_a_stock_measured_from_outside_with_its_items_list
     p = tu.project(tmp_path)
     m = p.model
     got = measured_from(m.spec, "unexplained-events")
-    assert got["from"] == "outside" and got["how"] == "program" and got["items"]["projection"] == "ergostat.unexplained"
+    assert got["from"] == "outside" and got["how"] == "program" and got["items"]["materialization"] == "ergostat.unexplained"
     assert "unexplained-events" not in m.spec.auxiliaries and not m.stocks["unexplained-events"].auxiliary
     from ergostat import graph
     from ergostat.dynamics import dynamics

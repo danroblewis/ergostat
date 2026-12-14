@@ -31,7 +31,7 @@ fast it changes: *alerts triaged per hour*. Name them that way, as nouns and nou
 | stock `age` (`measure: oldest`) | auxiliary `oldest-new-alert` | an age has no inflow or outflow: it is not a stock (below) |
 
 Give every stock a **unit**, in the natural unit of what it counts (`alerts`, `facets`, `tickets`, `GB`), never a
-generic `items` when the projection has a name. Flows take their stocks' unit per hour; ergostat shows them per minute or
+generic `items` when the materialization has a name. Flows take their stocks' unit per hour; ergostat shows them per minute or
 per day by size (`rate-unit:` to choose). Two different things in one chain is a sign the chain is wrong; a flow
 from one unit to another is a **coflow** and needs a converting parameter (below).
 
@@ -44,7 +44,7 @@ and let one valve act on each one off target:
 
 | Poor | Good |
 |---|---|
-| stock `checkout-short`: `{projection: deployment, state: short, where: {name: checkout}}` (0 or 1), a goal `<= 0` on it, and one more of each for every deployment | stock `deployments-short`: Deployments short of their desired replicas, `{projection: deployment, state: short}`; one goal `"<= 0"`; one valve that `takes:` each short deployment and scales it |
+| stock `checkout-short`: `{materialization: deployment, state: short, where: {name: checkout}}` (0 or 1), a goal `<= 0` on it, and one more of each for every deployment | stock `deployments-short`: Deployments short of their desired replicas, `{materialization: deployment, state: short}`; one goal `"<= 0"`; one valve that `takes:` each short deployment and scales it |
 | stock `ready-pods-of-checkout`, read by a command | the count of deployments short of their replicas, across all of them |
 
 The flow's side is the same: a flow through which only a few things pass in its stock's turnover time is mostly
@@ -84,7 +84,7 @@ flows:
       - cause: +flow.facets-opened-for
         instant: true                 # the fan-out opens them as it moves the alert
     equation: facets-per-alert * flow.facets-opened-for
-    sensor: {projection: facet, entering: open, over: 10m}
+    sensor: {materialization: facet, entering: open, over: 10m}
 ```
 
 This is also how a **fan-out** and a **join** are drawn in SD: facets are a coflow of alerts, so many of one per
@@ -105,7 +105,7 @@ flows:
     description: triaged as worth a look
     driven-by: [+stock.new-alerts]
     equation: (1 - noise-share) * stock.new-alerts / triage-time
-    sensor: {projection: alert, entering: triaged, where: {via: triage}, over: 10m}
+    sensor: {materialization: alert, entering: triaged, where: {via: triage}, over: 10m}
 ```
 
 Three forms cover most workflows:
@@ -175,7 +175,7 @@ auxiliaries:
     unit: hours
     description: how long the oldest untriaged alert has waited
     driven-by: [+stock.new-alerts]
-    sensor: {projection: alert, state: new, measure: oldest, every: 2s}
+    sensor: {materialization: alert, state: new, measure: oldest, every: 2s}
 ```
 
 An auxiliary that nothing in the model explains is an input from outside: say so with `exogenous: true` rather than
@@ -186,7 +186,7 @@ leaving it unexplained.
 A system (`systems:`) is a sector in SD's sense: a part of the model with its own purpose, drawn in its own frame.
 Readable systems hold **about four to nine stocks**, one main chain, and the loops that act on it. Split when:
 
-- a second **projection** has its own chain (alert-triage has `alerts` and `investigation`, one per projection);
+- a second **materialization** has its own chain (alert-triage has `alerts` and `investigation`, one per materialization);
 - a part is **controlled by someone else** (an external team's queue, a vendor) or runs on a much slower clock
   (planning, model improvement);
 - the frame no longer fits on a screen with its labels readable.
@@ -314,7 +314,7 @@ blocks:
     goal: summaries-written
     prompt: prompts/summarise.md
     run: python3 bin/step.py summarise   # the stand-in
-    takes: {projection: alert, at: summarising, to: [closed, escalated]}
+    takes: {materialization: alert, at: summarising, to: [closed, escalated]}
     pool: 2
     out: [flow.alerts-summarised, flow.alerts-escalated]
 ```
@@ -415,7 +415,7 @@ decision a production engineer makes when buying equipment for a line, and the t
 **Group blocks under one agent when they share context.** For an AI agent, what it knows is its context window, and
 every block it fills adds to it. Put blocks together when the context one builds up helps the other:
 
-- they work on the same items (both take or read one projection: triage and fix of the same tickets);
+- they work on the same items (both take or read one materialization: triage and fix of the same tickets);
 - they are adjacent in the loop (one commands the other, or one's output is the other's input);
 - one decides and the other acts on the same stock (a controller and the valve moving its flow).
 
@@ -435,10 +435,10 @@ agents:
     model: haiku
 blocks:
   triage:
-    {type: ai, agent: desk, prompt: triage the ticket, takes: {projection: ticket, at: new, to: [triaged]},
+    {type: ai, agent: desk, prompt: triage the ticket, takes: {materialization: ticket, at: new, to: [triaged]},
      out: flow.tickets-triaged}
   fixer:
-    {type: ai, agent: desk, prompt: fix the ticket, takes: {projection: ticket, at: triaged, to: [closed]}, pool: 2,
+    {type: ai, agent: desk, prompt: fix the ticket, takes: {materialization: ticket, at: triaged, to: [closed]}, pool: 2,
      out: flow.tickets-closed}
   digest: {type: ai, agent: writer, prompt: write the week's digest, every: 7d, out: flow.notes-written}
 ```
@@ -466,8 +466,8 @@ example `all | blocks | where bottleneck = 'the bottleneck' | show agent, agent 
 
 ## 3. Process: the process map
 
-The Process view is process mining's directly-follows graph, object-centric: one map per projection, drawn from the
-record, and dashed lines between projections where work on one caused work on another. Nothing is declared for it; it is
+The Process view is process mining's directly-follows graph, object-centric: one map per materialization, drawn from the
+record, and dashed lines between materializations where work on one caused work on another. Nothing is declared for it; it is
 only as good as the events the steps record.
 
 ### Declare the states
@@ -477,13 +477,13 @@ states**: the workflow as you wrote it, in your order, with your names, held dir
 states it is drawn by event types, every comment and retry a node. Declare every state a step waits in or ends in,
 including the side exits (`dismissed`, `stopped`).
 
-### Event types: `projection.verb-past`
+### Event types: `materialization.verb-past`
 
-Name each event type for the projection and what happened, in the past tense: `alert.fired`, `alert.triaged`,
+Name each event type for the materialization and what happened, in the past tense: `alert.fired`, `alert.triaged`,
 `alert.escalated`, `facet.opened`, `facet.done`. ergostat refuses anything but lowercase words joined by dots, but
 inside that rule the poor model still manages `triage.finished`, `alerts.noise`, `alert.investigate` (an
 imperative), `investigation.complete` and `facet.complete`: five spellings for one workflow, two subjects that are
-not projections, and a reader who cannot guess the next one. The projection first, then the past-tense verb (with a
+not materializations, and a reader who cannot guess the next one. The materialization first, then the past-tense verb (with a
 hyphen when it needs two words: `alert.facets-opened`).
 
 When two moves enter the same state (closed by the summary, closed by the on-call), record **which** in the
@@ -491,7 +491,7 @@ event's data (`via: summary`, `via: on-call`), so each flow's sensor can count i
 
 ### What caused what: the fan-out and the join
 
-A dashed line between two projections appears when an event on an item of one projection was **caused** (`causedby`) by an event
+A dashed line between two materializations appears when an event on an item of one materialization was **caused** (`causedby`) by an event
 on an item of another. ergostat records the cause for you, exactly as follows:
 
 1. A step that `takes:` an item holds a lease on it; the lease (`ergostat.lease.taken`) is recorded as caused by
@@ -500,7 +500,7 @@ on an item of another. ergostat records the cause for you, exactly as follows:
 3. **Every event line the run prints** is recorded as caused by the run, whatever item it is about. So is every
    event the run records with `$ERGOSTAT_CMD event --add` (it reads `ERGOSTAT_RUN` from the environment).
 4. The Process view follows `causedby` up through events about no item (the run) for up to four steps, to the
-   first event on an item; if that item is of another projection, it draws the line.
+   first event on an item; if that item is of another materialization, it draws the line.
 
 So what a step program must do is simple: **do the fan-out and the join inside a run that holds a lease on the
 causing item, and print the other item's events from that run.**
@@ -544,7 +544,7 @@ What does **not** draw a line: a block on a schedule (`every:`) that sweeps the 
 Its run is caused by nothing, so its events have no cause on an item. The poor model's `sweep` is exactly that: the
 facets appear from nowhere, and the Process view shows two unrelated maps.
 
-| Good: fan-out (`alert triaged → facet open`) and join (`facet open → alert summarising`), dashed | Poor: no lines between the projections |
+| Good: fan-out (`alert triaged → facet open`) and join (`facet open → alert summarising`), dashed | Poor: no lines between the materializations |
 |---|---|
 | ![good process](screenshots/modelling-well/good-process.png) | ![poor process](screenshots/modelling-well/poor-process.png) |
 
@@ -588,7 +588,7 @@ and the block that works it should read as one family: state `summarising`, stoc
 name in one view finds it in the other two. Never call one thing two names (the poor model's stock `oncall`, state
 `escalated` and flow `escalations`).
 
-**Descriptions on everything**: stocks, flows, auxiliaries, parameters, goals, blocks, sensors, projections,
+**Descriptions on everything**: stocks, flows, auxiliaries, parameters, goals, blocks, sensors, materializations,
 systems, agents; one line a newcomer can read without the YAML, in the world's words, and for a flow what decides
 it. They are what the diagrams show when a reader clicks.
 
@@ -599,14 +599,14 @@ through relations. Two things put work in an item's log:
 
 - **The runs that took it**: nothing to declare. Every run of every block names the item it took (`ergostat.run`'s
   relation `item`, inverse `runs`), and ergostat keeps that link past the cap on a block's runs.
-- **The sessions that worked on it**: the owner's own Session projection says which item each session worked on, as a
-  relation, and the item gains the inverse with no change to its own projection. Ergostat guesses nothing: a session
+- **The sessions that worked on it**: the owner's own Session materialization says which item each session worked on, as a
+  relation, and the item gains the inverse with no change to its own materialization. Ergostat guesses nothing: a session
   naming no item is in no work log. Name the item in what the session's events already carry: a Claude Code hook's
   data (`session.started` with `data.task`), or one of the model's own `functions:` reading it from the branch or the
   folder the session ran in.
 
 ```yaml
-projections:
+materializations:
   session:                                     # the owner's own: one item per Claude Code session
     query: key.startswith('session/')
     formats: {transcript: claude-session}
@@ -620,17 +620,17 @@ projections:
       ran: {when: "type == 'session.ran'", '...': data, state: set('ran')}
       said: {when: "type.startswith('claude.')", '...': data}
     relations:
-      task: {projection: task, inverse: sessions}    # a session works on a task; a task's sessions, derived
+      task: {materialization: task, inverse: sessions}    # a session works on a task; a task's sessions, derived
 ```
 
 To migrate a model whose sessions name their task in a field that is not a relation (`task_id: text`), declare the
-relation on that field (`relations: {task_id: {projection: task, inverse: sessions}}`) and drop its `fields:` entry: the
+relation on that field (`relations: {task_id: {materialization: task, inverse: sessions}}`) and drop its `fields:` entry: the
 links are built as the index folds, and every page that reads them (the item's work log and its head's counts,
 `follow sessions`, `with sessions`) has them at once. Check it on one item:
 `all | item ITEM | items | with runs | with sessions | events | as log` on the Query page lists its sessions and runs.
 
 **Coherence is the arbiter.** When the views disagree, `ergostat check`'s Coherence section (MCP `coherence`) says
-which pair, where, and the fix. Run the model on its stand-ins, then check, until every projection reads `N of N agree`.
+which pair, where, and the fix. Run the model on its stand-ins, then check, until every materialization reads `N of N agree`.
 A model that agrees with itself and with its record is correct; this page is about making it also look right.
 
 ## 5. Review checklists
@@ -639,10 +639,10 @@ Ordered by what matters most. Go through each after `check` is clean.
 
 **Dynamics**
 
-1. Each projection a goal reads is one chain: in from outside at its first stock, out where the work ends, every move a
+1. Each materialization a goal reads is one chain: in from outside at its first stock, out where the work ends, every move a
    flow from stock to stock (rework included). One no goal reads is an entity, never chained (AGENT-GUIDE.md 3p).
-2. Each projection arrives from a cloud once: no second inflow from outside counting the same projection into a later state
-   (`projection-enters-many-times`), unless the record shows items arriving there; few clouds, each really outside
+2. Each materialization arrives from a cloud once: no second inflow from outside counting the same materialization into a later state
+   (`materialization-enters-many-times`), unless the record shows items arriving there; few clouds, each really outside
    (`many-cloud-inflows`).
 3. Every stock is a quantity with a natural unit, named as a noun; ages, ratios and scores are auxiliaries. No stock is
    one object's 0 or 1, no goal holds one, no flow trickles (aggregate, not per object).
@@ -650,7 +650,7 @@ Ordered by what matters most. Go through each after `check` is clean.
    `estimate: true` until known; shares have `range: [0, 1]`.
 5. Links are signed; any flow driven by a flow is `instant: true` with a comment, or has a stock between.
 6. Decisions read what their maker can see; slow perceptions are `SMOOTH`s.
-7. Systems of four to nine stocks, one chain each, split by projection or by who controls them; the boundary is
+7. Systems of four to nine stocks, one chain each, split by materialization or by who controls them; the boundary is
    written down.
 8. Every part has a description.
 
@@ -669,12 +669,12 @@ Ordered by what matters most. Go through each after `check` is clean.
 
 **Process**
 
-1. Every projection declares its states and sets `state` in the handler of every moving event (`events:`).
-2. Event types are `projection.verb-past`; branches into one state carry `via:`.
+1. Every materialization declares its states and sets `state` in the handler of every moving event (`events:`).
+2. Event types are `materialization.verb-past`; branches into one state carry `via:`.
 3. Fan-outs and joins are done inside runs that hold the causing item's lease, and their dashed lines appear.
 4. Rework is a declared move back, drawn ↺, with its flow in the chain.
 5. Items end where the work ends; no state is dead.
-6. Coherence reads `N of N agree` for every projection.
+6. Coherence reads `N of N agree` for every materialization.
 
 **Reviewing a change** (the modelling loop's reviewer reads each structural change and redesign with these first)
 
@@ -687,8 +687,8 @@ Ordered by what matters most. Go through each after `check` is clean.
 5. The behaviour it predicts: it says what the model will now do (settle, oscillate, grow) and why the system does
    that.
 
-**Reviewing a change to the projections** (a change that only adds or alters projections, the drafter's or anyone's: the
-reviewer reads it with this list instead of the ones above. A projection is an observation, a fold of events; it is
+**Reviewing a change to the materializations** (a change that only adds or alters materializations, the drafter's or anyone's: the
+reviewer reads it with this list instead of the ones above. A materialization is an observation, a fold of events; it is
 right when its review says every event is explained and every object's history is consistent, not when it states a
 mechanism, a prediction or a stock it fills)
 
@@ -701,8 +701,8 @@ mechanism, a prediction or a stock it fills)
 5. Two writers of one field (or of `state`) are ordered by the event's own time (`time:`), or agree.
 6. The key is the object's identity (account, region, the thing's id), never an event's id. An id that may be a float
    or a boolean is said as text (`str(data.id)`); a whole number is taken as its text already.
-7. One thing per projection: a projection holds only its own thing's facts. Another thing with its own identity and
-   lifecycle (an incident beside a team) is a projection of its own; a reference to it is its key in a field declared
+7. One thing per materialization: a materialization holds only its own thing's facts. Another thing with its own identity and
+   lifecycle (an incident beside a team) is a materialization of its own; a reference to it is its key in a field declared
    a relation (or `from:` an event naming both), never a copy of its title, severity or other fields.
 8. A description is welcome, never a reason to send it back.
 

@@ -90,9 +90,9 @@ changes an item, the model or the world. `sees: all` gives every one.
 | `query` | any model query, SQL, PromQL or events-language query, as the Query page asks it (bounded rows and time) | `query.drafter.run_query` |
 | `explain` | the model or one part in sentences | MCP `explain` |
 | `check`, `findings`, `status`, `measures`, `coherence` | the model's errors and findings; every goal now; its quality | MCP |
-| `items`, `why`, `held_up` | a projection's items; why one is not done | MCP |
-| `events`, `events_query`, `events_shape`, `events_kinds` | the record, and its shape, to write projections from | MCP |
-| `projection_try`, `projection_review`, `try_change` | a draft tried on a scratch copy, recording nothing | MCP |
+| `items`, `why`, `held_up` | a materialization's items; why one is not done | MCP |
+| `events`, `events_query`, `events_shape`, `events_kinds` | the record, and its shape, to write materializations from | MCP |
+| `materialization_try`, `materialization_review`, `try_change` | a draft tried on a scratch copy, recording nothing | MCP |
 | `templates`, `where_drawn`, `spec` | what the model can be built from | MCP |
 
 "Why does it think X" is the model query's `lineage` (each field's **set in**: the run or event that last set it) and a
@@ -173,7 +173,7 @@ owner's words, the change, its verdict, what it measured. Repeated designs show 
 
 - a **template** (a `uses:` instance): "a loop that tells me when a team is in X, with the threads that show it" asked
   three times for X = outage, release, help is one template with a parameter;
-- a **rule** (a projection's `when:`) the owner keeps tuning by words, which the Supervisor stops being asked about;
+- a **rule** (a materialization's `when:`) the owner keeps tuning by words, which the Supervisor stops being asked about;
 - **nothing**: a question it answers the same way every time becomes a dashboard, and stops being asked.
 
 **Decision: it says so.** When a design repeats one it made (by its parts' shape), its proposal says "this is the third
@@ -199,8 +199,8 @@ its own (a library file is not the model's: Open question 5).
 
 - **Act on the world.** It designs the valve; the model's own block opens it.
 - **Edit files, or run commands.** Its only write is the proposal line.
-- **Read the stream as it flows.** That is the collectors' and projections' work; the Supervisor designs them.
-- **Infer structure on its own initiative.** That is modelling's (modelling2/3: the record's projections, stocks,
+- **Read the stream as it flows.** That is the collectors' and materializations' work; the Supervisor designs them.
+- **Infer structure on its own initiative.** That is modelling's (modelling2/3: the record's materializations, stocks,
   flows and loops, inferred and judged against persistence). The Supervisor builds **what the owner asks for**; it may
   read what modelling found (`findings`, `ergostat.structure`) and cite it.
 - **Answer the Inbox for the owner**, or approve its own changes.
@@ -210,7 +210,7 @@ its own (a library file is not the model's: Open question 5).
 
 ## 10. Relation to what exists
 
-- **The modelling templates** infer structure from the record (projections from unexplained events, stocks and flows,
+- **The modelling templates** infer structure from the record (materializations from unexplained events, stocks and flows,
   observed loops) and propose it on the same path. The Supervisor builds what the owner asks for, in the owner's words.
   They meet on the path: both are proposals, judged and written alike; they are told apart by `made_by` and its rung.
   Neither is needed for the other.
@@ -251,7 +251,7 @@ its own (a library file is not the model's: Open question 5).
 9. **Tell it what became of its changes.** Its next turn is not told; it reads `changes` itself. Recommendation: the
    resident's batch carries its own changes' verdicts since its last turn, as it carries the Inbox's answers.
 10. **A `when:` edited is classed `parameter`** (`improve.kind_of` reads an expression as a value). The asked path
-    judged it right regardless; the label should say structure (a projection's rule).
+    judged it right regardless; the label should say structure (a materialization's rule).
 11. **The `spec` tool is the whole SPEC** (1.25 M characters, refused for its size in the run). Recommendation: a
     section by name.
 
@@ -266,7 +266,7 @@ Built (2026-12-04; `ergostat/actions/sees.py`, `actions/server.py`, `actions/pre
 2. `asked:ergostat.message/ID` evidence in `improve` (the owner's, sent to the proposing block); the judge passes an
    asked change on `check` and the dry run, reporting the findings it makes; `try_change` checks as the block would.
 3. `verify:` kept on a change.
-4. A projection a block adds is stamped `# inferred:` (invariant 11), as modelling's are.
+4. A materialization a block adds is stamped `# inferred:` (invariant 11), as modelling's are.
 5. The example's prompt and the example.
 
 Next: block-to-block messages (Q4); the batch carrying its changes' verdicts (Q9); `ergostat chat` reopened on the

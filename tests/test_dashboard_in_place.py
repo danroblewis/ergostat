@@ -1,6 +1,6 @@
-"""Dashboards edited in place (SPEC §4f, *Editing in place*; §5a, a projection's ``dashboards:``): a projection's own
-list and show dashboards, checked like ``dashboards:`` entries, display only, served bound to the projection; Save
-writes each edit where it belongs (a projection's in the file the projection is defined in) and accepts it at once;
+"""Dashboards edited in place (SPEC §4f, *Editing in place*; §5a, a materialization's ``dashboards:``): a materialization's own
+list and show dashboards, checked like ``dashboards:`` entries, display only, served bound to the materialization; Save
+writes each edit where it belongs (a materialization's in the file the materialization is defined in) and accepts it at once;
 Reset takes it out again."""
 
 from __future__ import annotations
@@ -25,17 +25,17 @@ OWN = MODEL.replace("""    otherwise: rest
       list:
         title: Tickets, my way
         panels:
-          - {panel: table, query: {model: "all | projection $projection | counted | as table"}, size: full}
-          - {panel: table, query: {model: "all | projection $projection | counted | as table"}, size: full}
+          - {panel: table, query: {model: "all | materialization $materialization | counted | as table"}, size: full}
+          - {panel: table, query: {model: "all | materialization $materialization | counted | as table"}, size: full}
       show:
         panels:
           - {panel: document, query: {model: "all | item $item | items | fields | as document"}, size: full}
-          - {panel: table, query: {model: "all | projection $projection | counted | as table"}}
+          - {panel: table, query: {model: "all | materialization $materialization | counted | as table"}}
 """)
 SUB = """\
 defaults:
   system: desk
-projections:
+materializations:
   bug:
     query: key.startswith('bug/')
     fields:
@@ -60,13 +60,13 @@ def errors(problems) -> list[str]:
     return [str(p) for p in problems if p.level == "error"]
 
 
-LIST = {"projection": "ticket", "role": "list", "panels": [
-    {"panel": "table", "query": {"model": "all | projection $projection | counted | as table"}, "size": "full",
+LIST = {"materialization": "ticket", "role": "list", "panels": [
+    {"panel": "table", "query": {"model": "all | materialization $materialization | counted | as table"}, "size": "full",
      "fit": True, "id": "now"},
     {"panel": "document", "size": "s", "id": "p2", "draw": {"text": "Mine."}}]}
 
 
-def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_path):
+def test_save_writes_a_materialization_s_list_under_it_and_accepts_it_at_once(tmp_path):
     p = project(tmp_path)
     x = display.save(p, LIST, snap(), by="owner")
     assert x["status"] == "accepted" and x["dashboard"] == "ticket.list"
@@ -82,11 +82,11 @@ def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_pat
     p3 = Project(mdl.load(tmp_path))
     assert again["status"] == "accepted" and p3.model.path.read_text().count("list:") == 1
     assert len(p3.model.spec.dashboards["ticket.list"].panels) == 1
-    show = display.save(p3, {"projection": "ticket", "role": "show",
+    show = display.save(p3, {"materialization": "ticket", "role": "show",
                               "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]}, snap())
     p4 = Project(mdl.load(tmp_path))
     assert show["dashboard"] == "ticket.show" and set(p4.model.spec.dashboards) >= {"ticket.list", "ticket.show"}
-    display.reset(p4, {"projection": "ticket", "role": "list"}, snap())
+    display.reset(p4, {"materialization": "ticket", "role": "list"}, snap())
     p5 = Project(mdl.load(tmp_path))
     assert "ticket.list" not in p5.model.spec.dashboards and "ticket.show" in p5.model.spec.dashboards
     display.reset(p5, {"name": "ticket.show"}, snap())
@@ -95,18 +95,18 @@ def test_save_writes_a_projection_s_list_under_it_and_accepts_it_at_once(tmp_pat
     assert p6.model.path.read_text() == MODEL                                      # back as it was, to the line
 
 
-def test_save_writes_a_projection_defined_in_a_subsystem_s_file_into_that_file(tmp_path):
+def test_save_writes_a_materialization_defined_in_a_subsystem_s_file_into_that_file(tmp_path):
     write(tmp_path, MODEL.replace("dashboards:", "include: [desk.yaml]\ndashboards:"), desk=SUB)
     p = Project(mdl.load(tmp_path))
     main_before = p.model.path.read_text()
-    display.save(p, {"projection": "bug", "role": "show", "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]},
+    display.save(p, {"materialization": "bug", "role": "show", "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]},
                  snap())
     assert p.model.path.read_text() == main_before
     sub = (tmp_path / "desk.yaml").read_text()
     assert "  bug:\n" in sub and "    dashboards:\n      show:\n        panels:\n" in sub
     p2 = Project(mdl.load(tmp_path))
-    assert p2.model.spec.dashboards["bug.show"].projection == "bug"
-    display.reset(p2, {"projection": "bug", "role": "show"}, snap())
+    assert p2.model.spec.dashboards["bug.show"].materialization == "bug"
+    display.reset(p2, {"materialization": "bug", "role": "show"}, snap())
     assert (tmp_path / "desk.yaml").read_text() == SUB
 
 
@@ -181,8 +181,8 @@ def test_save_refuses_what_check_would_refuse_and_writes_nothing(tmp_path):
     before = p.model.path.read_text()
     with pytest.raises(pr.ProposalError, match="does not pass check"):
         display.save(p, {**LIST, "panels": [{"panel": "document", "query": {"model": "all | item $item | items | fields | as document"}}]}, snap())   # a list has no $item
-    with pytest.raises(pr.ProposalError, match="projection"):
-        display.save(p, {**LIST, "projection": "epic"}, snap())
+    with pytest.raises(pr.ProposalError, match="materialization"):
+        display.save(p, {**LIST, "materialization": "epic"}, snap())
     assert p.model.path.read_text() == before and not pr.pending(p)
 
 

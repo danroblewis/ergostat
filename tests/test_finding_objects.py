@@ -1,4 +1,4 @@
-"""What check finds, as objects (SPEC §12e, *Findings*): each finding of the built-in projection ``ergostat.finding``,
+"""What check finds, as objects (SPEC §12e, *Findings*): each finding of the built-in materialization ``ergostat.finding``,
 keyed CODE@ABOUT, opened, changed and resolved on a change alone; a stock read by ``ergostat.model.open-findings``
 (``.unidentified-loops``, ``.unexplained``) lists them as its items; the Events query finds their events; a modelling
 request for one links it."""
@@ -86,7 +86,7 @@ def test_the_stock_lists_the_open_findings_as_its_items(tmp_path):
     p = project(tmp_path)
     ms.measure(p, "ergostat.model.open-findings")
     got = item_sets.of_part(p.model.spec, "stock", "findings", 0, time.time(), p.model)
-    assert got["set"]["projection"] == [FINDING], got
+    assert got["set"]["materialization"] == [FINDING], got
     s = item_sets.parse({k: v for k, v in got["set"].items()})
     listed = item_sets.select(p.events, p.model.spec, s)
     ids = {i["id"] for i in listed["items"]}

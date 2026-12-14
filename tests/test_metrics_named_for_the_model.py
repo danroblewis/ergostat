@@ -1,4 +1,4 @@
-"""metrics-named-for-the-model (dev/records/metrics-named-for-the-model.md): a model's projections and parts are
+"""metrics-named-for-the-model (dev/records/metrics-named-for-the-model.md): a model's materializations and parts are
 top-level PromQL metrics under their own names (``gap_items``, ``gaps_approved``), and only the engine's internals keep
 ``ergostat_``. Each test that needs a server runs against a small Prometheus-compatible stand-in here (what it was sent,
 and the names it holds) and against a real VictoriaMetrics too (this test process's own: tests/conftest.py, ``vm``)."""
@@ -32,7 +32,7 @@ OLD_GENERIC = {"ergostat_sensor", "ergostat_items", "ergostat_item_transitions_t
                "ergostat_item_last_transition_timestamp_seconds", "ergostat_item_time_in_state_seconds_bucket",
                "ergostat_item_time_in_state_seconds_sum", "ergostat_item_time_in_state_seconds_count"}
 # the engine's own, an allowlist: a run's and an observer's measures, valves, block outputs, the index's counters and
-# the built-in projections (ergostat.model-change, ...)
+# the built-in materializations (ergostat.model-change, ...)
 ENGINE = re.compile(r"ergostat_(run_\w+|observer_\w+|valve_position|block_output|events_total|item_index_rebuilds_total"
                     r"|(model_change|modelling_request|claim|message)_\w+)")
 
@@ -155,12 +155,12 @@ def test_autocomplete_on_the_factory_in_a_real_victoriametrics(factory, vm, tmp_
         v.drop()
 
 
-# ---- done item 2: two projections and a sensor
+# ---- done item 2: two materializations and a sensor
 
 
 TWO = """
 name: two
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -198,7 +198,7 @@ projections:
 stocks:
   backlog:
     unit: tickets
-    sensor: {projection: ticket, state: open, every: 1m}
+    sensor: {materialization: ticket, state: open, every: 1m}
 """
 T0 = float(int(time.time()) // 60 * 60 - 7200)          # (two hours ago, on a minute: within the day
                                                        # VictoriaMetrics lists names from by default)
@@ -259,7 +259,7 @@ def test_a_part_whose_name_another_takes_is_refused_at_check_with_the_fix(tmp_pa
     from ergostat.cli import main
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""\
         name: clash
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -285,7 +285,7 @@ def test_a_part_whose_name_another_takes_is_refused_at_check_with_the_fix(tmp_pa
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""\
         name: apart
         systems: {desk: {description: the help desk}}
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -300,7 +300,7 @@ def test_a_part_whose_name_another_takes_is_refused_at_check_with_the_fix(tmp_pa
                 when: true
                 '...': data
         stocks:
-          ticket-items: {unit: tickets, system: desk, sensor: {projection: ticket, state: open, every: 1m}}
+          ticket-items: {unit: tickets, system: desk, sensor: {materialization: ticket, state: open, every: 1m}}
           ergostat-load: {unit: jobs, system: desk}
           queue: {unit: jobs, sensors: {depth: {manual: true}, age: {manual: true}}}
 """))
@@ -314,7 +314,7 @@ def test_a_part_whose_name_another_takes_is_refused_at_check_with_the_fix(tmp_pa
 
 
 def test_a_kind_that_would_read_as_the_engines_is_refused(tmp_path):
-    (tmp_path / "ergostat.yaml").write_text("name: k\nprojections:\n  ergostat-jobs:\n    query: key.startswith('job/')\n    fields:\n      state:\n        values: [open]\n    events:\n      job-opened:\n        when: type == 'job.opened'\n        '...': data\n        state: set('open')\n      other:\n        when: true\n        '...': data\n")
+    (tmp_path / "ergostat.yaml").write_text("name: k\nmaterializations:\n  ergostat-jobs:\n    query: key.startswith('job/')\n    fields:\n      state:\n        values: [open]\n    events:\n      job-opened:\n        when: type == 'job.opened'\n        '...': data\n        state: set('open')\n      other:\n        when: true\n        '...': data\n")
     _, problems = read(tmp_path / "ergostat.yaml")
     [p] = [x for x in problems if x.level == "error"]
     assert p.code == "metric-clash" and "ergostat_jobs_items" in p.message and p.message.endswith("rename it")

@@ -78,7 +78,7 @@ Honestly, a lot of the record and little of the structure.
 - **The invariants, as words.** `ergostat.decision` and `ergostat.correction` items (SPEC §5a): the owner's
   words verbatim, reasons, rejected alternatives, scope, proposed → confirmed → superseded. This is the
   CLAUDE.md layer as data, with history.
-- **Delivery to sessions.** Projection recipes (§12j) put confirmed decisions and corrections in scope into
+- **Delivery to sessions.** Materialization recipes (§12j) put confirmed decisions and corrections in scope into
   an `ai` block's start; the parity benchmark scores that at 0.625 against 0.03 for nothing.
 - **A gate on finished work.** The intent judge (§12i) holds work that passed its tests against confirmed
   decisions, corrections and the owner's messages; image-squeeze's rollout keeps no candidate before a

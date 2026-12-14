@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { projectionHref } from "../lib/hrefs";
+import { materializationHref } from "../lib/hrefs";
 
-/* A projection's graph of states (SPEC §5a, *The projection's page*): its states as chips with how many items are in
+/* A materialization's graph of states (SPEC §5a, *The materialization's page*): its states as chips with how many items are in
    each now, and an arrow only for a move its items have made (from the listing's `moves`, which the item index counts
    as it folds them), with how many times; never the declared list with an arrow between neighbours. Laid out left to
    right in the order items pass through (each state after the states that lead into it, a side exit branching off
@@ -183,7 +183,7 @@ function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
   );
 }
 
-/** What a node is beyond the projection listing's states: its words, where a click on it goes, the nodes reached
+/** What a node is beyond the materialization listing's states: its words, where a click on it goes, the nodes reached
  *  besides those a move names, and what an edge says (none: its count). The Graph component (C6) draws any graph so. */
 export interface GraphHow {
   label?: (st: string) => string;
@@ -207,9 +207,9 @@ export interface GraphHow {
   group?: (st: string) => string;
 }
 
-/** `onState`: a chip chosen filters the page's list (none: it leads to the projection's list in that state); `counts`
+/** `onState`: a chip chosen filters the page's list (none: it leads to the materialization's list in that state); `counts`
  *  false: the chips and arrows without their numbers; `reached`: only the states its items have been in (a card's
- *  small graph: none faded in waiting). `how`: a graph of other nodes than one projection's states (C6). */
+ *  small graph: none faded in waiting). `how`: a graph of other nodes than one materialization's states (C6). */
 export function StateGraph({ k, state, onState, counts: numbered = true, reached = false, how = {} }: {
   k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean; how?: GraphHow;
 }) {
@@ -238,7 +238,7 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
     } : {}), ...(grouped ? { group: how.group } : {}),
   });
   const at = new Map(L.nodes.map((n) => [n.st, n]));
-  const hrefOf = (st: string) => (how.href ? how.href(st) : projectionHref(k.name, `state=${encodeURIComponent(st)}`));
+  const hrefOf = (st: string) => (how.href ? how.href(st) : materializationHref(k.name, `state=${encodeURIComponent(st)}`));
   const edgeSaid = (e: { from: string; to: string; n: number }) => (how.edgeLabel ? how.edgeLabel(e.from, e.to, e.n) : String(e.n));
   const chip = (st: string, style?: React.CSSProperties, unreached = false) => {
     const to = hrefOf(st);

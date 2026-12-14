@@ -14,7 +14,7 @@ from ergostat.spec import items as its
 from ergostat.store import Project
 
 MODEL = """
-projections:
+materializations:
   flag:
     query: key.startswith('flag/')
     fields:
@@ -161,10 +161,10 @@ LINKED = MODEL + """
 """
 
 
-def test_what_names_an_item_is_read_by_the_links_index_not_every_projection_s_table(tmp_path):
+def test_what_names_an_item_is_read_by_the_links_index_not_every_materialization_s_table(tmp_path):
     """``links_to`` (an item page's readers and neighbours) reads the links naming the item by their index on what they
-    name, then those rows' ids by their numbers: its cost does not grow with the items of every projection (joined to
-    ``items``, the UNION ALL of every projection's table, SQLite read every table whole: 10-110 ms a call, measured)."""
+    name, then those rows' ids by their numbers: its cost does not grow with the items of every materialization (joined to
+    ``items``, the UNION ALL of every materialization's table, SQLite read every table whole: 10-110 ms a call, measured)."""
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(LINKED))
     p = Project(mdl.load(tmp_path))
     now = time.time()

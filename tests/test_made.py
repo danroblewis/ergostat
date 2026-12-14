@@ -1,5 +1,5 @@
 """What a block made (the owner, 2026-12-01: "what I actually want to see is the artifacts that it's produced ... a
-query where I want to find the projections that the events of the page-drafter's runs are producing"): the model
+query where I want to find the materializations that the events of the page-drafter's runs are producing"): the model
 query's ``made`` after blocks, a row per item their runs' events landed on, followed by ``causedby`` from each run (and
 through events about no item, as the process map's caused edges), from the record's index. No test spends AI:
 tests/fake_ai.py answers the page drafter as scripted."""
@@ -39,7 +39,7 @@ def run_of(p, block: str, at: float, made: list[tuple[str, str]], hop: tuple[str
     return run
 
 
-def test_made_lists_each_item_a_block_s_runs_made_newest_first_with_its_projection_state_and_run(tmp_path):
+def test_made_lists_each_item_a_block_s_runs_made_newest_first_with_its_materialization_state_and_run(tmp_path):
     p = project(tmp_path, ai=False)
     now = time.time()
     one = run_of(p, "nudge", now - 500, [("pr.review-asked", "pr/0"), ("pr.review-asked", "pr/1")])
@@ -49,18 +49,18 @@ def test_made_lists_each_item_a_block_s_runs_made_newest_first_with_its_projecti
     by = {r["item"]: r for r in got}
     assert set(by) == {"pr/0", "pr/1", "pr/2"}
     assert [r["item"] for r in got][0] in ("pr/0", "pr/2") and got[-1]["item"] == "pr/1"     # newest first
-    assert by["pr/0"]["events"] == 2 and by["pr/0"]["projection"] == "pr" and by["pr/0"]["state"] == "merged"
+    assert by["pr/0"]["events"] == 2 and by["pr/0"]["materialization"] == "pr" and by["pr/0"]["state"] == "merged"
     assert by["pr/0"]["run"] == f"ergostat.run/nudge/{two}" and by["pr/1"]["run"] == f"ergostat.run/nudge/{one}"
     assert by["pr/1"]["events"] == 1 and by["pr/1"]["state"] == "closed"     # (its state now, whoever moved it)
     assert by["pr/2"]["events"] == 1 and by["pr/2"]["first"] >= now - 100   # (through an event about no item)
     assert all(r["block"] == "nudge" and r["n"] == 1 for r in got)
     assert by["pr/0"]["about"] is None
-    # grouped by projection, and filtered
-    piv = ask(p, "all | where kind = block and name = nudge | made | show projection, n | as pivot")
+    # grouped by materialization, and filtered
+    piv = ask(p, "all | where kind = block and name = nudge | made | show materialization, n | as pivot")
     assert piv["shape"] == "pivot"
     assert [r["item"] for r in rows(ask(p, "all | where kind = block and name = nudge | made | where state = review "
                                             "| as table"))] == []
-    assert {r["item"] for r in rows(ask(p, "all | where kind = block and name = nudge | made | where projection = pr "
+    assert {r["item"] for r in rows(ask(p, "all | where kind = block and name = nudge | made | where materialization = pr "
                                            "| show item, events | as table"))} == {"pr/0", "pr/1", "pr/2"}
     # another block made nothing; no block selected: no rows, never an error
     assert rows(ask(p, "all | where kind = block and name = page-drafter | made | as table")) == []
@@ -76,18 +76,18 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted(tmp_path, monkey
     a = pd.answer(live, p, {"question": "how many prs are open"})
     b = pd.answer(live, p, {"question": "which prs are stuck"})
     pd.post(live, "page/kept", json.dumps({"of": a["of"], "level": "new", "rung": "ai", "panels": a["panels"]}).encode(), 3600)
-    got = rows(ask(p, "all | where kind = block and name = page-drafter | made | where projection = ergostat.question "
+    got = rows(ask(p, "all | where kind = block and name = page-drafter | made | where materialization = ergostat.question "
                       "| as table"))
     by = {r["item"]: r for r in got}
     assert set(by) == {a["of"], b["of"]}
     assert by[a["of"]]["state"] == "kept" and by[b["of"]]["state"] == "drafted"
     assert by[a["of"]]["name"] == "how many prs are open" and by[a["of"]]["about"] == "Open prs"   # (its words; its draft's)
     assert by[a["of"]]["title"] == "Open prs" and by[a["of"]]["run"].startswith("ergostat.run/page-drafter/")
-    # and its sessions, made by the same runs, are kept apart by projection
+    # and its sessions, made by the same runs, are kept apart by materialization
     allof = rows(ask(p, "all | where kind = block and name = page-drafter | made | as table"))
-    assert {r["projection"] for r in allof} == {"ergostat.question", "session"}
+    assert {r["materialization"] for r in allof} == {"ergostat.question", "session"}
     # what it made, then those items' events
-    ev = ask(p, "all | where kind = block and name = page-drafter | made | where projection = ergostat.question "
+    ev = ask(p, "all | where kind = block and name = page-drafter | made | where materialization = ergostat.question "
                 "| events | as log")
     assert ev["shape"] == "log"
 
@@ -99,8 +99,8 @@ def test_a_question_is_named_by_its_words_shortened(tmp_path):
     short = pd.asked(p, "which of my goals are stuck?", "", "", "", "owner")
     long = pd.asked(p, "why " + "is the queue of open pull requests growing " * 4 + "today", "", "", "", "owner")
     kinds = p.model.spec.items
-    assert its.display_name(kinds[pd.PROJECTION], its.one(p.events, p.model.spec, short)) == "which of my goals are stuck?"
-    got = its.display_name(kinds[pd.PROJECTION], its.one(p.events, p.model.spec, long))
+    assert its.display_name(kinds[pd.MATERIALIZATION], its.one(p.events, p.model.spec, short)) == "which of my goals are stuck?"
+    got = its.display_name(kinds[pd.MATERIALIZATION], its.one(p.events, p.model.spec, long))
     assert got.endswith("…") and len(got) <= 80 and got.startswith("why is the queue") and not got[:-1].endswith(" ")
     rows_ = rows(ask(p, f"all | item {short} | items | show name | as table"))
     assert rows_[0]["name"] == "which of my goals are stuck?"

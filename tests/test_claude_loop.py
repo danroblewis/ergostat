@@ -222,7 +222,7 @@ def test_the_relay_prints_each_event_once(tmp_path):
     assert ch.relay  # (the module's relay is what the daemon runs)
 
 
-def test_the_example_passes_check_and_its_panels_answer_and_its_projections_fold_the_objects(tmp_path):
+def test_the_example_passes_check_and_its_panels_answer_and_its_materializations_fold_the_objects(tmp_path):
     import time
 
     import yaml

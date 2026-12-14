@@ -36,10 +36,10 @@ def test_every_address_in_the_route_cases_has_a_slice():
     ({"scope": "tasks", "kind": "dashboard", "name": "agents"}, "tasks | blocks"),
     ({"scope": "tasks", "kind": "goal", "name": "tasks-running-held"}, "tasks | goal tasks-running-held"),
     ({"scope": "", "kind": "agent", "name": "ops"}, "all | block ops"),
-    ({"scope": "qa", "kind": "projection", "name": "note"}, "qa | projection note"),
+    ({"scope": "qa", "kind": "materialization", "name": "note"}, "qa | materialization note"),
     ({"scope": "qa", "kind": "item", "name": "note", "id": "factory/qa/note/7"}, "qa | item factory/qa/note/7"),
-    ({"scope": "intake", "kind": "dashboard", "name": "intake.ticket", "projection": "ticket"},
-     "intake | projection ticket"),
+    ({"scope": "intake", "kind": "dashboard", "name": "intake.ticket", "materialization": "ticket"},
+     "intake | materialization ticket"),
 ])
 def test_an_address_is_its_page_s_slice(resolved, want):
     assert slice_of(resolved) == want
@@ -96,7 +96,7 @@ def test_slice_is_never_spliced(chirp):  # noqa: F811
     ("$system | as dynamics", "overview", "written out"),
     ("all | about $item | as series", "item", "off"),
     ("modelling | as dynamics", "overview", "off"),
-    ("all | projection ergostat.goal | moves | as graph", "goals", "off"),
+    ("all | materialization ergostat.goal | moves | as graph", "goals", "off"),
 ])
 def test_a_panel_s_derivation_from_its_page_s_slice(text, page, verdict):
     assert derivation(text, page)[0] == verdict, derivation(text, page)

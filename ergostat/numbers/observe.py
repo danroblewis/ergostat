@@ -203,7 +203,7 @@ def unread_start(spec: Spec, d: Data, name: str) -> None:
 
 
 def folded_level(p, spec: Spec, q: dict, grid: Grid) -> tuple[list[float | None], list[float | None], float] | None:
-    """A stock counting a projection's items in a state (``{projection, state}``, a plain count) as the event record
+    """A stock counting a materialization's items in a state (``{materialization, state}``, a plain count) as the event record
     says it stood at the end of each bucket of ``grid``: how many there were at its start (``in_states``) and every move
     into or out of the state within it (``moved``: the index's moves for the span alone, never the whole record).
     ``(values, times, at its start)``; None when the sensor is not such a count. For a stock no sampler has read yet
@@ -255,7 +255,7 @@ def _family_level(p, stock, g: Grid):
 
 def measured(p, grid: Grid, spec: Spec | None = None, fold: set[str] | frozenset = frozenset()) -> Data:
     """The record on ``grid``, for the model as it is (or ``spec``: a change being tried). ``fold``: stocks counting
-    a projection's items that no sampler has read in the grid (a change adds them), read from the event record
+    a materialization's items that no sampler has read in the grid (a change adds them), read from the event record
     instead (``folded_level``)."""
     spec = spec or p.model.spec
     d = Data(grid)
@@ -285,7 +285,7 @@ def measured(p, grid: Grid, spec: Spec | None = None, fold: set[str] | frozenset
             if got is not None:
                 vals, when, n0 = got
                 first = (g.since, n0)
-                d.values[ref], d.at[ref], d.how[ref] = vals, when, "its projection's count, folded from the record"
+                d.values[ref], d.at[ref], d.how[ref] = vals, when, "its materialization's count, folded from the record"
                 d.started[ref] = first
                 continue
         d.values[ref], d.at[ref], d.how[ref] = vals, when, "measured"

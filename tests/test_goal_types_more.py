@@ -247,7 +247,7 @@ GOAL
 """).replace("run: echo ${temperature}", "run: echo hi")
 
 
-def test_champion_adds_a_projection_and_measures_its_score(tmp_path):
+def test_champion_adds_a_materialization_and_measures_its_score(tmp_path):
     spec = project(tmp_path, CHAMPION).model.spec
     assert "best-champion" in spec.items
     assert spec.items["best-champion"].where.made_by == "goal.best (champion)"

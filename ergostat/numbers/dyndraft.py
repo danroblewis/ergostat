@@ -1,29 +1,29 @@
-"""modelling3's drafting: what ``numbers/dyninfer`` infers from the model's projections and the event record (stocks,
+"""modelling3's drafting: what ``numbers/dyninfer`` infers from the model's materializations and the event record (stocks,
 flows, control loops and cascades, docs/proposals/joint-structure-search.md §14), as changes the model can express,
 for ergostat's judge and the change pipeline (SPEC §12e3a). dyninfer's inference and score are called, never changed.
 
 **What it reads.** The record's newest ``MOST`` events (ergostat's own left out), never the whole record, and never
 modelling2's sample: the sample keeps whole objects by a hash of their ids, so a stock counted on it is a fraction of
 the stock, and a controller's records (no object's id in them) are a reservoir of them, so its decisions no longer line
-up with its valves. The model's own projections (declared or inferred, ergostat's built-ins left out) are folded over
+up with its valves. The model's own materializations (declared or inferred, ergostat's built-ins left out) are folded over
 those events (``workbench.fold_all``, as the item index folds) and handed to ``dyninfer.infer``, which learns from the
 first ``1 - HOLD_OUT`` of the span and is observed over all of it.
 
 **What it drafts** (``drafts``), each a draft with its key (an object of ``ergostat.structure``), what it says, and
 either a change for ``improve.submit`` or why the model cannot say it yet (``unexpressed``):
 
-- **a projection's stocks and flows** (``stocks:P``): each state its objects leave a stock (sensed ``{projection,
+- **a materialization's stocks and flows** (``stocks:P``): each state its objects leave a stock (sensed ``{materialization,
   state}``), each transition a flow (sensed as the objects entering its state, ``from:`` where its state has several
   sources), a finished state a cloud (the flow into it has no ``to:``); through ``lsqdynamics.proposal`` (its names,
   its ``dynamics`` marker, so the judge replays it against persistence, ``judge.baseline``). An outflow's law is its
-  equation when dyninfer's law reads only levels of stocks (``c + k·stock``, any projection's) and its held-out
+  equation when dyninfer's law reads only levels of stocks (``c + k·stock``, any materialization's) and its held-out
   forecast beat persistence; a law that also reads its time of day, its own recent count or a sensor at a lag has no
   equation form in the model (docs/proposals/inferred-dynamics-forms.md): the flow is drafted measured, and its law
   said in its description.
-- **a carried quantity** (``quantity:P:FIELD``): a numeric field a projection's objects carry, its units in the states
-  that hold them: a stock sensed by SQL over the projection's view (the field summed over its objects in those
+- **a carried quantity** (``quantity:P:FIELD``): a numeric field a materialization's objects carry, its units in the states
+  that hold them: a stock sensed by SQL over the materialization's view (the field summed over its objects in those
   states), its flows sensed with ``sum: FIELD``.
-- **a quantity read off a gauge** (sums of fields of events no projection takes): a stock sensed by the gauge's own
+- **a quantity read off a gauge** (sums of fields of events no materialization takes): a stock sensed by the gauge's own
   events (``events: {source, type}, value: PATH``, SPEC §6), a flow for each term (``sum: PATH`` of one kind of event),
   its residual said (``gauge_draft``; the owner, 2026-12-06).
 - **an observed loop** (``loop:CONTROLLER``): a controller ergostat observes but does not run, as the model's existing
@@ -131,37 +131,37 @@ _WORLD: dict = {}           # (the record, the pass's seq and start) -> (counted
 
 
 def theirs(spec) -> dict:
-    """The model's own projections of two states or more (declared or inferred; ergostat's built-ins left out)."""
-    return {n: k for n, k in every_projection(spec).items() if len(k.states or []) >= 2}
+    """The model's own materializations of two states or more (declared or inferred; ergostat's built-ins left out)."""
+    return {n: k for n, k in every_materialization(spec).items() if len(k.states or []) >= 2}
 
 
-def every_projection(spec) -> dict:
-    """The model's own projections, of any number of states (ergostat's built-ins left out): what the joint search is
-    handed, so that a key it proposes is never one a one-state projection already has."""
+def every_materialization(spec) -> dict:
+    """The model's own materializations, of any number of states (ergostat's built-ins left out): what the joint search is
+    handed, so that a key it proposes is never one a one-state materialization already has."""
     return {n: k for n, k in (spec.items or {}).items() if not n.startswith("ergostat.") and not getattr(k, "sealed", False)
             and getattr(k, "where", None) is not None}     # (built in, as the sessions and runs: written nowhere)
 
 
-def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = None) -> list[dict]:
-    """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}, "kinds":
+def materializations(spec, evs: list[dict], every: bool = False, kept: dict | None = None) -> list[dict]:
+    """Each materialization folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}, "kinds":
     {event id: the kind of event that took it}}`` (those of two states or more; with ``every``, all of the model's own;
     the rest with their kinds alone, so that dyninfer tells a family's kinds apart: ``record.kinds_of``).
 
-    ``kept`` (``read_events``' memory, kept across passes): what each projection made of each event of the last pass's
-    window (whether it reads it, the kind of event that takes it, its objects), by the projection as written: only the
+    ``kept`` (``read_events``' memory, kept across passes): what each materialization made of each event of the last pass's
+    window (whether it reads it, the kind of event that takes it, its objects), by the materialization as written: only the
     events new to the window are asked, so a pass asks in proportion to the new events. The
     objects are folded afresh over ``evs`` each time (each one's states from its first event in them), the same as
     ``workbench.fold_all``'s."""
     from ..spec import workbench as wb
     from ..spec.items import fold
     out = []
-    folded = every_projection(spec) if every else theirs(spec)
+    folded = every_materialization(spec) if every else theirs(spec)
     if kept is not None:
         n, asked = int(kept.get(" pass") or 0), set(kept.get(" window") or ())
         if len({e["id"] for e in evs}) < len(evs):
             kept.clear()                                    # (an id twice: nothing kept, everything asked)
             kept = None
-    for name, kind in every_projection(spec).items():
+    for name, kind in every_materialization(spec).items():
         try:
             if kept is None:
                 items, by_key, took, *_ = wb.fold_all(kind, evs, history=False)
@@ -197,16 +197,16 @@ def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = 
                     e["id"] not in moved else state
         out.append({"name": name, "members": members, "kinds": took})
     if kept is not None:
-        for k in [k for k in kept if k not in every_projection(spec) and not k.startswith(" ")]:
-            kept.pop(k)                                     # (a projection gone from the model: forgotten)
+        for k in [k for k in kept if k not in every_materialization(spec) and not k.startswith(" ")]:
+            kept.pop(k)                                     # (a materialization gone from the model: forgotten)
         kept[" pass"], kept[" window"] = n + 1, [e["id"] for e in evs]
     return out
 
 
 def read_events(kind, evs: list[dict], kept: dict, asked: set, n: int) -> dict:
     """``{event id: (the kind of event that took it or None, its objects (a tuple; None: the remainder))}`` of the
-    events of ``evs`` that ``kind`` reads, as ``workbench.fold_all`` reads them; from ``kept`` (``{projection: {"as":
-    the projection as written, "pass": the pass it was asked in, "read": {...}}}``) for the events of ``asked`` (the
+    events of ``evs`` that ``kind`` reads, as ``workbench.fold_all`` reads them; from ``kept`` (``{materialization: {"as":
+    the materialization as written, "pass": the pass it was asked in, "read": {...}}}``) for the events of ``asked`` (the
     last pass's, ``n``) when it was asked about them as written now, the rest asked now. ``kept`` is left holding the
     events of ``evs`` alone, for pass ``n + 1``."""
     from ..spec.changes import form_of
@@ -236,19 +236,19 @@ def read_events(kind, evs: list[dict], kept: dict, asked: set, n: int) -> dict:
 
 
 def signature(spec) -> str:
-    """What the inference stands on in the model: its projections (their ids, states and events) and the structure."""
+    """What the inference stands on in the model: its materializations (their ids, states and events) and the structure."""
     from . import version as ver
     return hashlib.sha1(f"{ver.items(spec)}|{ver.version(spec)}|{ver.control(spec)}".encode()).hexdigest()[:16]
 
 
 def infer(p, spec, most: int = MOST, evs: list[dict] | None = None) -> tuple[dict | None, list[dict]]:
-    """dyninfer's model of the newest events over the model's projections, learnt from all but the newest
+    """dyninfer's model of the newest events over the model's materializations, learnt from all but the newest
     ``HOLD_OUT`` of their span; None when there is too little to read."""
     from . import dyninfer
     evs = newest(p, most) if evs is None else evs
     if len(evs) < 50:
         return None, evs
-    projs = projections(spec, evs)
+    projs = materializations(spec, evs)
     t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
     m = dyninfer.infer(evs, projs, t0 + (1 - HOLD_OUT) * (t1 - t0))
     return m, evs
@@ -313,7 +313,7 @@ def held_out_skill(m: dict, stocks: list[str], h: int = HORIZON) -> float | None
 # ---- the drafts
 
 def _existing(spec) -> dict:
-    """``(projection, state) -> stock name`` of the model's stocks sensed so."""
+    """``(materialization, state) -> stock name`` of the model's stocks sensed so."""
     out = {}
     for n, st in spec.stocks.items():
         for s in st.sensors.values():
@@ -342,15 +342,15 @@ def _event_stock(spec, q: dict) -> str | None:
 
 
 def quantity_names(m: dict, spec) -> dict:
-    """dyninfer's quantity stocks by the name each has (or would have) in the model: a projection's carried quantity
+    """dyninfer's quantity stocks by the name each has (or would have) in the model: a materialization's carried quantity
     (``P-FIELD-held``) and a quantity read off a gauge (its own stock, sensed ``events:``)."""
     out = {}
     for n, s in m["stocks"].items():
         of = s.get("of") or {}
         if s.get("kind") != "quantity":
             continue
-        if of.get("projection") and of.get("sum"):
-            out[n] = name_of(of["projection"], of["sum"], "held")
+        if of.get("materialization") and of.get("sum"):
+            out[n] = name_of(of["materialization"], of["sum"], "held")
         elif of.get("reading"):
             fam, _, path = str(of["reading"]).rpartition(":")
             src, _, typ = fam.partition("/")
@@ -366,12 +366,12 @@ def stock_names(m: dict, spec) -> dict:
     out = {}
     for n, s in m["stocks"].items():
         of = s.get("of") or {}
-        if s.get("kind") == "count" and of.get("projection") and len(of.get("states") or []) == 1:
+        if s.get("kind") == "count" and of.get("materialization") and len(of.get("states") or []) == 1:
             st = of["states"][0]
-            out[n] = have.get((of["projection"], st)) or stock_id(of["projection"], st)
-        elif s.get("kind") == "count" and of.get("projection") and of.get("states"):
+            out[n] = have.get((of["materialization"], st)) or stock_id(of["materialization"], st)
+        elif s.get("kind") == "count" and of.get("materialization") and of.get("states"):
             # (a phase: the states its objects cycle within, one stock: record.phase)
-            out[n] = have.get((of["projection"], tuple(of["states"]))) or stock_id(of["projection"], _state(n, of["projection"]))
+            out[n] = have.get((of["materialization"], tuple(of["states"]))) or stock_id(of["materialization"], _state(n, of["materialization"]))
     return out
 
 
@@ -418,13 +418,13 @@ def model_flow(spec, proj: str, a: str | None, into: str, names: dict, have: dic
 
 
 def _phases(m: dict, proj: str) -> dict:
-    """A projection's phases (``record.phase``): ``{state: [its own states]}``."""
-    p = next((x for x in m["record"].projections if x["name"] == proj), None)
+    """A materialization's phases (``record.phase``): ``{state: [its own states]}``."""
+    p = next((x for x in m["record"].materializations if x["name"] == proj), None)
     return dict((p or {}).get("phases") or {})
 
 
 def _own(f: dict, a: str | None, z: str | None, ph: dict) -> list[dict]:
-    """A flow into or out of a phase as the projection's own states say it, one sensor each way it moves: ``entering``
+    """A flow into or out of a phase as the materialization's own states say it, one sensor each way it moves: ``entering``
     the state of its own its objects enter, ``measured_from`` the one they leave (the phase's own state, or the state
     outside it), and ``via`` the one that tells them apart where it moves several ways (called agents coming ``on``,
     or straight to ``started``)."""
@@ -459,12 +459,12 @@ def _sink(f: dict, proj: str) -> str | None:
     return f.get("sink") or (f.get("into") if _state(f.get("from"), proj) is not None else None)
 
 
-LIFECYCLE = lps.LIFECYCLE   # (dyninfer's: a projection that gets no stocks senses no loop either)
+LIFECYCLE = lps.LIFECYCLE   # (dyninfer's: a materialization that gets no stocks senses no loop either)
 LEAVE = lps.LEAVE
 
 
 def lifecycle(m: dict, proj: str) -> tuple[bool, str]:
-    """Whether a projection's states are a lifecycle worth stocks (``dyninfer.loops.lifecycle``). ``(ok, why)``."""
+    """Whether a materialization's states are a lifecycle worth stocks (``dyninfer.loops.lifecycle``). ``(ok, why)``."""
     return lps.lifecycle(m["record"], proj)
 
 
@@ -474,17 +474,17 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
     by_proj: dict[str, list] = {}
     for n, s in m["stocks"].items():
         if n in names:
-            by_proj.setdefault(s["of"]["projection"], []).append(n)
+            by_proj.setdefault(s["of"]["materialization"], []).append(n)
     out = []
     many = theirs(spec)
     for proj, sts in sorted(by_proj.items()):
         if proj in (spec.items or {}) and proj not in many:
-            continue                     # (a projection of one state: the search reads it for its keys, no stocks)
+            continue                     # (a materialization of one state: the search reads it for its keys, no stocks)
         states = [_state(n, proj) for n in sts]
         ok, why = lifecycle(m, proj)
         kind = (spec.items or {}).get(proj)
-        if kind is not None:                 # (a state the model's projection lacks: two merged by the search, which
-            said = set(states) | {x for f in m["flows"].values() if f.get("projection") == proj     # the model cannot
+        if kind is not None:                 # (a state the model's materialization lacks: two merged by the search, which
+            said = set(states) | {x for f in m["flows"].values() if f.get("materialization") == proj     # the model cannot
                                   for x in (_state(f.get("from"), proj), _state(f.get("to"), proj) or _sink(f, proj))}
             ph = _phases(m, proj)
             said = {y for x in said for y in (ph.get(x) or [x])}
@@ -493,10 +493,10 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
                 ok, why = False, (f"{', '.join(bad)} {'is' if len(bad) == 1 else 'are'} not a state of {proj} "
                                   f"({', '.join(kind.states or [])}): no sensor of the model can count it")
         if not ok:
-            out.append({"key": key_of("stocks", proj, *sorted(states)), "what": "stocks", "projection": proj, "raw": None,
+            out.append({"key": key_of("stocks", proj, *sorted(states)), "what": "stocks", "materialization": proj, "raw": None,
                         "says": f"{proj}'s states ({', '.join(states)}) as stocks", "unexpressed": why})
             continue
-        fl = [(n, f) for n, f in m["flows"].items() if f.get("projection") == proj and f.get("kind") == "count"]
+        fl = [(n, f) for n, f in m["flows"].items() if f.get("materialization") == proj and f.get("kind") == "count"]
         into: dict[str, int] = {}
         for _, f in fl:
             z = _state(f["to"], proj) or _sink(f, proj)
@@ -516,7 +516,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             if a in ph or z in ph:
                 owns = _own(f, a, z, ph)
                 if not owns:
-                    continue             # (no move of the projection's own states says it: no sensor counts it)
+                    continue             # (no move of the materialization's own states says it: no sensor counts it)
                 if held:                 # (its other end's stock already counts this move into the phase's own
                     if a in ph and z is not None and z not in ph:          # states: the phase's flow from or to
                         z, sink = None, z                                  # outside, so nothing drains twice)
@@ -585,16 +585,16 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             if raw is None:                               # (no flow to add: the new stocks, and the flows re-pointed)
                 new = [{"name": names[n], "set": {
                     "unit": "objects", "description": f"{proj}'s objects in {_state(n, proj)} (inferred by modelling3 "
-                                                      f"from the projection's states over time)",
-                    "sensor": {"projection": proj, "state": _state(n, proj)}}} for n in sts if names[n] not in spec.stocks]
+                                                      f"from the materialization's states over time)",
+                    "sensor": {"materialization": proj, "state": _state(n, proj)}}} for n in sts if names[n] not in spec.stocks]
                 raw = {"kind": "structure", "parts": [f"stock.{names[n]}" for n in sts],
                        "title": f"{proj}'s stocks and flows, inferred by modelling3",
                        "edit": ([{"add": "stocks", **new[0], **({"more": new[1:]} if new[1:] else {})}] if new else []),
                        "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}], "confidence": 0.5,
-                       "dynamics": {"by": "modelling3", "projection": proj, "skill": skill}}
+                       "dynamics": {"by": "modelling3", "materialization": proj, "skill": skill}}
             raw["edit"] = list(raw["edit"]) + repoint
             raw["parts"] = sorted(set(raw.get("parts") or []) | {r["part"] for r in repoint})
-        out.append({"key": key, "what": "stocks", "projection": proj, "says": says, "skill": skill, "raw": raw,
+        out.append({"key": key, "what": "stocks", "materialization": proj, "says": says, "skill": skill, "raw": raw,
                     "stocks": [names[n] for n in sts], "flows": named, "fitted": bool(said_laws),
                     "unexpressed": None if raw is not None else "the model has these stocks and flows already"})
     return out
@@ -607,8 +607,8 @@ def quantity_drafts(m: dict, spec) -> list[dict]:
         if s.get("kind") != "quantity":
             continue
         of = s.get("of") or {}
-        if of.get("projection"):
-            proj, field, states = of["projection"], of.get("sum"), list(of.get("states") or [])
+        if of.get("materialization"):
+            proj, field, states = of["materialization"], of.get("sum"), list(of.get("states") or [])
             if not field or not re.match(r"^[a-z_][a-z0-9_]*$", str(field)) or not re.match(r"^[a-z][a-z0-9_]*$",
                                                                                               proj.replace("-", "_")):
                 continue
@@ -631,7 +631,7 @@ def quantity_drafts(m: dict, spec) -> list[dict]:
                 flows.append({"name": name_of(proj, field, "in"), "set": {
                     "to": sname, "description": f"{field} arriving on {proj}'s objects as they enter {into} "
                                                 f"(inferred by modelling3)",
-                    "sensor": {"projection": proj, "entering": into, "from": "outside", "sum": field, "over": "1h"}}})
+                    "sensor": {"materialization": proj, "entering": into, "from": "outside", "sum": field, "over": "1h"}}})
             says = (f"the {field} {proj}'s objects carry while in {', '.join(states)}: a quantity (units, not objects), "
                     f"its arrivals summed")
             edit = [{"add": "stocks", "name": sname, "set": {
@@ -642,7 +642,7 @@ def quantity_drafts(m: dict, spec) -> list[dict]:
             raw = {"kind": "structure", "parts": [f"stock.{sname}"], "title": f"{proj}'s {field}, a quantity stock",
                    "edit": edit, "confidence": 0.5,
                    "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
-                   "dynamics": {"by": "modelling3", "projection": proj, "quantity": field}}
+                   "dynamics": {"by": "modelling3", "materialization": proj, "quantity": field}}
             out.append({"key": key, "what": "quantity", "says": says, "raw": raw, "unexpressed": None,
                         "stocks": [sname]})
         elif of.get("reading"):
@@ -696,7 +696,7 @@ def gauge_draft(m: dict, spec, n: str, s: dict) -> dict:
         return {"key": key, "what": "quantity", "says": says, "raw": None, "stocks": [sname],
                 "unexpressed": "the model has this stock already"}
     waits = [f"stock.{names[t['from']]}" for t in terms if t["from"] and t["from"] in names
-             and names[t["from"]] not in spec.stocks and ((m["stocks"].get(t["from"]) or {}).get("of") or {}).get("projection")]
+             and names[t["from"]] not in spec.stocks and ((m["stocks"].get(t["from"]) or {}).get("of") or {}).get("materialization")]
     if waits:                                   # (its units come out of a quantity drafted beside it: drawn as one pipe)
         return {"key": key, "what": "quantity", "says": says, "raw": None, "stocks": [sname], "unexpressed": None,
                 "waits": waits}
@@ -847,12 +847,12 @@ def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float,
 
 
 def _moved(x: dict) -> dict:
-    """What an owned valve moves, for the judge to read by folding its projection (``loopjudge._folded_moves``): its
-    projection, the state it moves objects from (None: it makes them) and into (None: it ends them; ``sink``: the
+    """What an owned valve moves, for the judge to read by folding its materialization (``loopjudge._folded_moves``): its
+    materialization, the state it moves objects from (None: it makes them) and into (None: it ends them; ``sink``: the
     state they end in, when one), and the families its events come from."""
-    proj = x.get("projection")
+    proj = x.get("materialization")
     st = (lambda n: n.split(":", 1)[1] if n and str(n).startswith(f"{proj}:") else None)
-    return {"projection": proj, "from": st(x.get("from")), "to": st(x.get("to")), "sink": x.get("sink"),
+    return {"materialization": proj, "from": st(x.get("from")), "to": st(x.get("to")), "sink": x.get("sink"),
             "families": sorted({tuple(list(k)[:2]) for k in (x.get("fams") or {})})}
 
 
@@ -993,7 +993,7 @@ def median_level(m: dict, lp: dict) -> float | None:
 
 def _path_expr(path: str) -> str | None:
     """A dotted path of an event's data (``object.status.currentMetrics[0].resource.current.averageUtilization``) as the
-    projection language reads it, or None where a part is no plain word."""
+    materialization language reads it, or None where a part is no plain word."""
     parts = path.split(".")
     if not all(re.match(r"^[A-Za-z_][A-Za-z0-9_]*(\[0\])?$", x) for x in parts):
         return None
@@ -1002,31 +1002,31 @@ def _path_expr(path: str) -> str | None:
 
 def reading_sensor(spec, decides: str, path: str) -> tuple[str | None, list[dict], str]:
     """A reading a controller's own records carry (``loops.read_loop``: the CPU an autoscaler read) as a sensor the
-    model can say: an auxiliary read by SQL over the projection that takes those records (``decides``'s projection
-    and kind: ``SOURCE/TYPE/PROJECTION.KIND``), the mean of a field holding the reading on its objects. ``(auxiliary,
+    model can say: an auxiliary read by SQL over the materialization that takes those records (``decides``'s materialization
+    and kind: ``SOURCE/TYPE/MATERIALIZATION.KIND``), the mean of a field holding the reading on its objects. ``(auxiliary,
     edits, how)``: the auxiliary's name and the edits that make it (the field added to that kind of event, and to its
-    fields, when the projection has none holding the path); ``(None, [], why)`` when it cannot be said (its records in
-    no projection of the model's, a path the projection language cannot read)."""
+    fields, when the materialization has none holding the path); ``(None, [], why)`` when it cannot be said (its records in
+    no materialization of the model's, a path the materialization language cannot read)."""
     from . import yamledit as ye
-    from .display import _projection_line
+    from .display import _materialization_line
     bits = decides.split("/")
     if len(bits) < 3 or "." not in bits[2]:
-        return None, [], "its records are in no projection: a reading the model cannot sense yet"
+        return None, [], "its records are in no materialization: a reading the model cannot sense yet"
     proj, _, kind = bits[2].partition(".")
     kind = re.sub(r"-rest$", "", kind)       # (its records apart from the objects' events: the same kind of event)
     k = (spec.items or {}).get(proj)
     expr = _path_expr(path)
     if k is None or expr is None or not re.match(r"^[a-z][a-z0-9_-]*$", proj):
-        return None, [], f"its reading ({path}) is not one the projection language reads, or {proj} is not in the model"
+        return None, [], f"its reading ({path}) is not one the materialization language reads, or {proj} is not in the model"
     leaf = re.sub(r"\[0\]", "", path.rsplit(".", 1)[-1])
     field = re.sub(r"[^a-z0-9_]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", leaf).lower()).strip("_") or "reading"
     aux = name_of(proj, field, "read")
     view = proj.replace("-", "_")
     edits: list[dict] = []
     try:
-        f, at = _projection_line(spec, proj)
+        f, at = _materialization_line(spec, proj)
     except Exception as e:                            # noqa: BLE001  (written where it cannot be edited: said)
-        return None, [], f"projection {proj} cannot be edited ({e})"
+        return None, [], f"materialization {proj} cannot be edited ({e})"
     ls = ye.lines_of(f)
     have = None
     for kn, ek in ((x.name, x) for x in getattr(k, "kinds", []) or []):
@@ -1040,7 +1040,7 @@ def reading_sensor(spec, decides: str, path: str) -> tuple[str | None, list[dict
         fl = ye.key_line(ls, at, "fields")
         kl = ye.key_line(ls, evl, kind) if evl else None
         if kl is None or fl is None:
-            return None, [], f"projection {proj} has no kind of event {kind} to read it on"
+            return None, [], f"materialization {proj} has no kind of event {kind} to read it on"
         taken = set()
         fend, fch = ye.children(ls, fl)
         for i in range(fl, fend):
@@ -1073,14 +1073,14 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
     names = {**names, **quantity_names(m, spec)}           # (a loop may sense a quantity: units on hand, off a gauge)
     flow_names = {}
     for n, f in m["flows"].items():
-        proj = f.get("projection")
+        proj = f.get("materialization")
         if proj and f.get("kind") == "count":
             a, z = _state(f["from"], proj), _state(f["to"], proj)
             flow_names[n] = model_flow(spec, proj, a, z or _sink(f, proj), names)[0]
         elif f.get("kind") == "quantity" and f.get("from") is None:      # (a carried quantity's arrivals)
             of = (m["stocks"].get(f.get("to") or "") or {}).get("of") or {}
-            if of.get("projection") and of.get("sum"):
-                flow_names[n] = name_of(of["projection"], of["sum"], "in")
+            if of.get("materialization") and of.get("sum"):
+                flow_names[n] = name_of(of["materialization"], of["sum"], "in")
     for g, st in m["stocks"].items():                                   # (a gauge's terms, each its own flow)
         if st.get("kind") == "quantity" and (st.get("of") or {}).get("reading"):
             for t in gauge_flows(m, g):
@@ -1093,8 +1093,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
     mains = {lp["decides"]: ln for ln, lp in loops.items() if ln == f"loop:{lp['decides']}"}
     agents_drafted: set = set()
     goal_of = {ln: name_of(names.get(lp["sensor"], lp["sensor"]), "held") for ln, lp in loops.items()}
-    unsaid = {d["projection"] for d in stock_drafts_ if d.get("what") == "stocks" and d.get("raw") is None
-              and d.get("unexpressed") and d.get("projection") and "already" not in str(d["unexpressed"])}
+    unsaid = {d["materialization"] for d in stock_drafts_ if d.get("what") == "stocks" and d.get("raw") is None
+              and d.get("unexpressed") and d.get("materialization") and "already" not in str(d["unexpressed"])}
     out = []
     for ln, lp in loops.items():
         decides = lp["decides"]
@@ -1145,9 +1145,9 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                 assumed = (f"the median level it kept, {med:g}: its records say no setpoint ({how}); modelling3 "
                            f"assumed it and asks you")
                 sp, how = med, f"assumed: the median level it kept ({how})"
-        # (a valve of a projection whose stocks the model cannot say is never waited for: its flows will not come)
+        # (a valve of a materialization whose stocks the model cannot say is never waited for: its flows will not come)
         vs_ok = [v for v in lp.get("valves") or [] if v in flow_names
-                 and (m["flows"].get(v) or {}).get("projection") not in unsaid]
+                 and (m["flows"].get(v) or {}).get("materialization") not in unsaid]
         valves = [flow_names[v] for v in vs_ok]
         outer_of = (lp.get("setpoint") or {}).get("loop") if isinstance(lp.get("setpoint"), dict) else None
         inner = [x for x, y in loops.items() if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
@@ -1183,7 +1183,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         if inner:
             waits += [f"goal.{goal_of[x]}" for x in inner if goal_of[x] not in spec.goals]
         if not valves and not inner:
-            d["unexpressed"] = "it acts through no flow the projections hold (its valves' objects are in no projection)"
+            d["unexpressed"] = "it acts through no flow the materializations hold (its valves' objects are in no materialization)"
             out.append(d)
             continue
         if sp is None:                          # (not even a level it kept: nothing to assume)
@@ -1407,7 +1407,7 @@ def finite(x):
     return x if isinstance(x, int | float) and math.isfinite(x) else None
 
 
-# ---- records and readings: what no projection takes because it is not objects
+# ---- records and readings: what no materialization takes because it is not objects
 
 RECORDS_LEAST = 20        # a family's unexplained events read before it is drafted as records or readings
 READINGS_MOST = 12        # auxiliaries a collector's readings are drafted as, at most (its series by name)
@@ -1431,7 +1431,7 @@ def reading_query(series: str, source: str) -> str:
 
 
 def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict, busy=()) -> list[dict]:
-    """The families of events no projection reads (``unexplained.why``: unread) as what they are, not objects:
+    """The families of events no materialization reads (``unexplained.why``: unread) as what they are, not objects:
 
     - **records** (one event an occurrence: an access log's requests, a log's lines): a flow counting them an hour
       into a running total (a cumulative stock), both sensed by PromQL over ``ergostat_events_total`` for the family;
@@ -1455,7 +1455,7 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict, busy=()) 
         x = fams.get(k)
         if x is None:
             if ux.why(spec, e) != "unread":
-                fams[k] = False                             # (read by a projection: its remainder is the projection's)
+                fams[k] = False                             # (read by a materialization: its remainder is the materialization's)
                 continue
             x = fams[k] = {"n": 0, "measured": 0}
         if x is False:

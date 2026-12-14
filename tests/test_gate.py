@@ -414,7 +414,7 @@ def test_the_verdict_rules_inconclusive_elsewhere_and_simpler():
     assert v == "inconclusive" and why.startswith("the replay is the same with it")
     # a change making a new finding whose replay is the same so far (a stock that never moved held out) is no evidence
     # either way: it waits for record in which it moves, then is dropped only if it is no better
-    # (a projection's stocks drafted, each stock it touches its own: fresh)
+    # (a materialization's stocks drafted, each stock it touches its own: fresh)
     v, why, _ = jd.decide(w(1, 1.0), 0.02, 0, 1, 1800, 600, fresh=True)
     assert v is None and "waits for record in which it moves" in why
     assert jd.decide(w(1, 1.0), 0.02, 0, 1, 86400, 600, fresh=True)[0] == "dropped"

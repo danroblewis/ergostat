@@ -3,11 +3,11 @@ current system into candidate changes, cheapest evidence first. None judges: eve
 score's delta on held-out time (``schedule``).
 
 - ``keys`` (the prototype proposer, the knn / nearest-centroid / lvq family's role): every field of every kind of event
-  profiled on its values (``projections.Profiles``), told key from not-key by the nearest of two prototypes learnt from
-  the projections already there and moved after each judged move (learning vector quantisation), grouped into kinds of
-  object by their values' overlap; each kind not yet a projection proposed as one (on the families no projection
+  profiled on its values (``materializations.Profiles``), told key from not-key by the nearest of two prototypes learnt from
+  the materializations already there and moved after each judged move (learning vector quantisation), grouped into kinds of
+  object by their values' overlap; each kind not yet a materialization proposed as one (on the families no materialization
   takes, or all of them; its state by kind of event, or by a field whose values come once an object), each
-  projection re-keyed by a kind that covers its families (re-root), one keyed by part of a kind joined to the kind's
+  materialization re-keyed by a kind that covers its families (re-root), one keyed by part of a kind joined to the kind's
   other families (a join: the key's values contained in the kind's), split where its families' objects never meet,
   merged with one whose objects are its own, aggregated when its states are each one object's (per object), two
   states merged where they lead to the same places.
@@ -32,7 +32,7 @@ from .. import stats
 from .. import structure
 from ..record import binned
 from . import moves as mv
-from . import projections as pj
+from . import materializations as pj
 
 TOP_SENSORS = 6          # sensors the surrogate keeps a controller (each at its best lag)
 LAG_STEPS = (0.5, 2.0)   # a loop's lag moved by these factors
@@ -42,7 +42,7 @@ WINDOWS = (1, 16)        # an input's time scale tried beside its own
 def keys(m: dict, ctx, projs: list[dict]) -> list:
     ev, prof, proto = ctx.ev, ctx.prof, ctx.proto
     out = []
-    taken: dict = {}                       # family -> projections holding it
+    taken: dict = {}                       # family -> materializations holding it
     keyed = set()
     for p in projs:
         for f, path in pj.key_paths(p, ev).items():
@@ -71,7 +71,7 @@ def keys(m: dict, ctx, projs: list[dict]) -> list:
                 name = _fresh(f"{stem}" + ("" if tag == "all" else "~free") + _rule_tag(rule), names)
                 spec = {"name": name, "key": k, "inferred": True, "states": {}, **rule,
                         "evidence": {"objects": g["objects"], "families": len(fs)}}
-                out.append(mv.AddProjection(spec=spec, _keys=list(k.items())))
+                out.append(mv.AddMaterialization(spec=spec, _keys=list(k.items())))
         for p in projs:
             if p.get("declared"):
                 continue
@@ -80,8 +80,8 @@ def keys(m: dict, ctx, projs: list[dict]) -> list:
             if not pf:
                 continue
             if set(kp.items()) <= set(key.items()) and set(fams) - pf:
-                # (a join: a projection keyed by part of this kind of object, extended to its other families: the
-                # ones no projection takes, or all of them)
+                # (a join: a materialization keyed by part of this kind of object, extended to its other families: the
+                # ones no materialization takes, or all of them)
                 for fs2 in ({*pf, *free}, set(fams)):
                     if fs2 == pf:
                         continue
@@ -91,7 +91,7 @@ def keys(m: dict, ctx, projs: list[dict]) -> list:
                                  "states": {}, **r2, "from": p["name"], "evidence": {"objects": g["objects"]}}
                         out.append(mv.Rekey(target=p["name"], spec=spec2, _keys=list(rk.items()), _join=True))
             elif pf <= set(fams) and set(kp.items()) != {(f, key[f]) for f in pf}:
-                # (re-root: a projection whose families this kind covers, keyed by it instead)
+                # (re-root: a materialization whose families this kind covers, keyed by it instead)
                 rk = {f: key[f] for f in sorted(pf)}
                 for r2 in pj.state_rules(prof, sorted(pf), rk):
                     spec2 = {"name": _fresh(f"{stem}{_rule_tag(r2)}", names), "key": rk, "inferred": True,
@@ -102,9 +102,9 @@ def keys(m: dict, ctx, projs: list[dict]) -> list:
 
 
 def records(ctx) -> set:
-    """The families no projection may take: a controller's records (a family its valves follow) and the readings of a
+    """The families no materialization may take: a controller's records (a family its valves follow) and the readings of a
     stock (a gauge), as stage 1 reads them on the search's start. They are decisions and readings, not objects (rule 3
-    of section 3: a loop's decisions must stay a valve's controller's), and a projection of them would take the loops
+    of section 3: a loop's decisions must stay a valve's controller's), and a materialization of them would take the loops
     they carry with it. And the families modelling2 turned away as readings or records (``Context.apart``)."""
     got = getattr(ctx, "_records", None)
     if got is None:
@@ -147,7 +147,7 @@ def _splits_merges(m: dict, ctx, projs: list[dict]) -> list:
         objs[p["name"]] = set().union(*by_fam.values()) if by_fam else set()
         if p.get("declared"):
             continue
-        # split: families whose objects never meet (no overlap): one projection each group
+        # split: families whose objects never meet (no overlap): one materialization each group
         fams = sorted(by_fam)
         if len(fams) >= 2:
             up = {f: f for f in fams}
@@ -165,9 +165,9 @@ def _splits_merges(m: dict, ctx, projs: list[dict]) -> list:
             for f in fams:
                 comp.setdefault(find(f), []).append(f)
             if len(comp) >= 2:
-                out.append(mv.SplitProjection(target=p["name"], parts=sorted(comp.values())))
+                out.append(mv.SplitMaterialization(target=p["name"], parts=sorted(comp.values())))
         # per object: each live state held by one object
-        rp = next((q for q in m["record"].projections if q["name"] == p["name"]), None)
+        rp = next((q for q in m["record"].materializations if q["name"] == p["name"]), None)
         if rp is not None and len(rp["states"]) >= 4:
             holders: dict = {}
             for o, xs in rp["objects"].items():
@@ -194,7 +194,7 @@ def _splits_merges(m: dict, ctx, projs: list[dict]) -> list:
         for b in names[i + 1:]:
             A, B = objs.get(a) or set(), objs.get(b) or set()
             if A and B and len(A & B) / min(len(A), len(B)) >= pj.OVERLAP:
-                out.append(mv.MergeProjections(a=a, b=b))
+                out.append(mv.MergeMaterializations(a=a, b=b))
     return out
 
 
@@ -215,13 +215,13 @@ def parts(m: dict, ctx) -> list:
             for w in WINDOWS:
                 out.append(mv.Window(flow=f, window=w))
     rec = m["record"]
-    summed = {(x["of"].get("projection"), x["of"].get("sum")) for x in m["stocks"].values() if x["kind"] == "quantity"}
-    for p in rec.projections:
+    summed = {(x["of"].get("materialization"), x["of"].get("sum")) for x in m["stocks"].values() if x["kind"] == "quantity"}
+    for p in rec.materializations:
         if p["name"] in ctx.declared or not p.get("live"):
             continue
         for path in structure.attributes(rec, p):
             if (p["name"], path) not in summed:
-                out.append(mv.AddSumStock(projection=p["name"], path=path))
+                out.append(mv.AddSumStock(materialization=p["name"], path=path))
     tmp = {**m, "flows": {f: dict(x) for f, x in m["flows"].items()}}
     for x in tmp["flows"].values():
         x.pop("gate", None)
@@ -319,7 +319,7 @@ def screen(m: dict, ctx, valves: list[str], lags: list[float], said: list[tuple]
     flows = m["flows"]
     counts = {v: binned(flows[v]["times"], flows[v].get("qty"), sc.t0, sc.step, sc.n) for v in valves}
     firsts = set()
-    for p in m["record"].projections:
+    for p in m["record"].materializations:
         if p.get("first"):
             firsts.add(f"{p['name']}:{max(p['first'], key=p['first'].get)}")
     d, _ = lps.directions(counts, flows, firsts)

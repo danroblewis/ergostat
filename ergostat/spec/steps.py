@@ -1,18 +1,18 @@
-"""A projection's steps (docs/bible/proposals/model-query.md section 12, *Step names in the model*): which of its states
+"""A materialization's steps (docs/bible/proposals/model-query.md section 12, *Step names in the model*): which of its states
 make up each step of its work and who fills it, in order, so the model names the steps a value stream draws and a
 table says, never the page.
 
 ```yaml
-projections:
+materializations:
   ticket:
     steps:
       Triage: {states: [new], by: triager}
       Build: {queue: [ready], states: [building], by: builder}
       Review: {states: [reviewing], by: owner}
 
-processes:                      # a projection the model does not define (ergostat's own): its steps declared beside it
+processes:                      # a materialization the model does not define (ergostat's own): its steps declared beside it
   modelling-stream:
-    projection: ergostat.unexplained
+    materialization: ergostat.unexplained
     steps:
       Draft: {queue: [unexplained], states: [sent-back], by: drafter}
 ```
@@ -27,7 +27,7 @@ from __future__ import annotations
 from .ir import ProcessStep
 
 STEP_KEYS = {"states", "queue", "by", "description"}
-PROCESS_KEYS = {"projection", "steps", "description", "system"}
+PROCESS_KEYS = {"materialization", "steps", "description", "system"}
 OWNER = "owner"
 
 
@@ -79,23 +79,23 @@ def compile_steps(c, raw, states: list[str], what: str, at) -> list[ProcessStep]
 
 
 def processes(c, spec) -> None:
-    """Each ``processes:`` entry's steps, set on the projection it names (one the model defines, or ergostat's own:
-    ``ergostat.unexplained``). A projection with steps of its own, or named by two, is an error."""
+    """Each ``processes:`` entry's steps, set on the materialization it names (one the model defines, or ergostat's own:
+    ``ergostat.unexplained``). A materialization with steps of its own, or named by two, is an error."""
     owner: dict[str, str] = {k: "its own steps:" for k, x in spec.items.items() if x.steps}
     for name, m in (c.doc.sections.get("processes") or {}).items():
         what = f"process {name}"
         w = c.doc.defined.get(("processes", name))
         if not isinstance(m, dict):
-            c.err(f"{what}: a map of projection: and steps:", w, "bad-steps")
+            c.err(f"{what}: a map of materialization: and steps:", w, "bad-steps")
             continue
         c.keys(m, PROCESS_KEYS, what)
-        k = m.get("projection")
+        k = m.get("materialization")
         if not isinstance(k, str) or k not in spec.items:
-            c.err(f"{what}.projection: {k!r} is not a projection" + (c.suggest(k, spec.items) if isinstance(k, str) else ""),
-                  m.at("projection") or w, "unknown-ref")
+            c.err(f"{what}.materialization: {k!r} is not a materialization" + (c.suggest(k, spec.items) if isinstance(k, str) else ""),
+                  m.at("materialization") or w, "unknown-ref")
             continue
         if k in owner:
-            c.err(f"{what}: projection {k} has steps already ({owner[k]})", m.at("projection") or w, "bad-steps")
+            c.err(f"{what}: materialization {k} has steps already ({owner[k]})", m.at("materialization") or w, "bad-steps")
             continue
         kind = spec.items[k]
         kind.steps = compile_steps(c, m.get("steps"), list(kind.states), f"{what}.steps", m.at("steps") or w)
@@ -108,7 +108,7 @@ def check_steps(c, spec) -> None:
     for k in spec.items.values():
         for s in k.steps:
             if s.by and s.by != OWNER and s.by not in spec.blocks:
-                c.err(f"projection {k.name}.steps.{s.name}.by: {s.by!r} is neither a block nor owner"
+                c.err(f"materialization {k.name}.steps.{s.name}.by: {s.by!r} is neither a block nor owner"
                       + c.suggest(s.by, spec.blocks), k.where, "unknown-ref")
 
 
@@ -125,6 +125,6 @@ def step_of(kind) -> dict[str, str]:
 
 
 def as_answer(kind) -> list[dict]:
-    """A projection's steps as the process answer carries them, the value stream's (processGrid.ts ``VsStep``)."""
+    """A materialization's steps as the process answer carries them, the value stream's (processGrid.ts ``VsStep``)."""
     return [{"name": s.name, "states": list(s.states), "queue": list(s.queue), "who": s.by or "",
-             "projection": kind.name} for s in getattr(kind, "steps", None) or ()]
+             "materialization": kind.name} for s in getattr(kind, "steps", None) or ()]

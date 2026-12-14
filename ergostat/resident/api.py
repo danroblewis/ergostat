@@ -138,7 +138,7 @@ def get(p, name: str) -> tuple[int, dict]:
     return 200, {
         "name": name, "item": item_of(h), "rung": "ai", "resident": True,
         **({"agent": r.shared, "blocks": [x.name for x in group(spec, r.shared)]} if r.shared else {}),
-        "config": {"projection": r.projection, "states": list(r.states), "handoff": r.handoff, "gap": r.gap,
+        "config": {"materialization": r.materialization, "states": list(r.states), "handoff": r.handoff, "gap": r.gap,
                    "turns_an_hour": r.turns_an_hour,
                    **({"sessions": {"by": r.by, "most": r.most, "items_each": r.items_each, "warm": r.warm,
                                     "idle": r.idle, "keep": r.keep}, "with": list(r.with_)} if r.many else {})},

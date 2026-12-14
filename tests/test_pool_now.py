@@ -22,7 +22,7 @@ from ergostat.store import Project
 
 KIND = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -50,7 +50,7 @@ BLOCK = """
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     pool: {pool}
     run: {run}
 """
@@ -356,11 +356,11 @@ ETA = KIND + """
 flows:
   worked:
     from: p
-    sensor: {projection: ticket, entering: done, over: 10m}
+    sensor: {materialization: ticket, entering: done, over: 10m}
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     pool: {now: stock.p, most: 4}
     run: "true"
     out: flow.worked

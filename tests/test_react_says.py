@@ -23,7 +23,7 @@ UNSAID = """\
       - panel: table
         title: Unsaid
         note: the note, when nothing can be said
-        query: {sql: "select id from item_list where projection = 'task' and state = 'nowhere'"}
+        query: {sql: "select id from item_list where materialization = 'task' and state = 'nowhere'"}
         says: "the first is {id}"
         none_is_answer: true
 """

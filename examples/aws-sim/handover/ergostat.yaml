@@ -1,6 +1,6 @@
 # The handover (../README.md, *The handover experiment*): the simulator's ReplicaSet controller switched off for three
 # worker Deployments of one pod each, whose pods are lost now and then, and ergostat's loop doing its work instead.
-# The sensor is the Deployment projection, folded from the cluster's watch; the controller a goal on how many handed-
+# The sensor is the Deployment materialization, folded from the cluster's watch; the controller a goal on how many handed-
 # over Deployments are short of their desired replicas; the valve a program that, for each short one, asks for the
 # create-pod action, which appends a keyed create_pod command to commands.jsonl, the simulator's API server. No AI.
 name: handover
@@ -13,7 +13,7 @@ daemons:                     # the cluster, as a watch delivers it; three worker
       --external-controller replicaset:mailer,resizer,exporter
     description: the shop's Kubernetes cluster (simulated); three worker Deployments whose pods are lost now and then
 
-projections:
+materializations:
   deployment:
     description: a Deployment, as its latest watch event says it is; short while fewer pods are ready than it wants
     query: type == 'k8s.watch' and data.object.kind == 'Deployment'
@@ -42,19 +42,19 @@ stocks:
   deployments-short:
     unit: deployments
     description: the handed-over Deployments with fewer ready pods than they want (the ones being mended among them)
-    sensor: {projection: deployment, state: short, leased: true, where: {handed: true}, every: 5s}
+    sensor: {materialization: deployment, state: short, leased: true, where: {handed: true}, every: 5s}
 
 flows:
   deployments-falling-short:
     to: deployments-short
     unit: deployments
     description: "a Deployment losing a ready pod (the disturbance: the kubelet evicts it, the node short of memory)"
-    sensor: {projection: deployment, entering: short, from: whole, where: {handed: true}, over: 1h}
+    sensor: {materialization: deployment, entering: short, from: whole, where: {handed: true}, over: 1h}
   deployments-made-whole:
     from: deployments-short
     unit: deployments
     description: a Deployment whose replacement pod is ready
-    sensor: {projection: deployment, entering: whole, from: short, where: {handed: true}, over: 1h}
+    sensor: {materialization: deployment, entering: whole, from: short, where: {handed: true}, over: 1h}
 
 goals:
   deployments-whole:
@@ -82,12 +82,12 @@ blocks:
   k8s-feed:                   # the sensor: a program block naming the daemon, the collector of the cluster's watch
     type: program
     daemon: k8s-feed
-    description: the cluster's watch events (simulated), folded into the Deployment projection
+    description: the cluster's watch events (simulated), folded into the Deployment materialization
   replace-pods:
     type: program
     agent: replicaset
     description: for each short Deployment, a pod for each one it wants and has not got, keyed by what it saw
-    takes: {projection: deployment, at: short, where: {handed: true}}
+    takes: {materialization: deployment, at: short, where: {handed: true}}
     goal: {name: deployments-whole, fresh: true}
     actions: [create-pod]
     run: python3 replace_pods.py

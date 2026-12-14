@@ -24,7 +24,7 @@ from ergostat.store import Project
 
 POOR = """\
 name: t
-projections:
+materializations:
   alert:
     query: key.startswith('alert/')
     description: an alert from the pager
@@ -50,11 +50,11 @@ projections:
 stocks:
   new-alerts:
     description: alerts not yet triaged
-    sensor: {projection: alert, state: new, every: 2s}
+    sensor: {materialization: alert, state: new, every: 2s}
   triaged-alerts:
     unit: alerts
     description: alerts triaged, not yet closed
-    sensor: {projection: alert, state: triaged, every: 2s}
+    sensor: {materialization: alert, state: triaged, every: 2s}
 flows:
   alerts-fired:
     to: new-alerts
@@ -65,12 +65,12 @@ flows:
     to: triaged-alerts
     description: triaged as worth a look
     driven-by: +stock.new-alerts
-    sensor: {projection: alert, entering: triaged}
+    sensor: {materialization: alert, entering: triaged}
   alerts-closed:
     from: triaged-alerts
     description: closed
     driven-by: +stock.triaged-alerts
-    sensor: {projection: alert, entering: closed}
+    sensor: {materialization: alert, entering: closed}
 goals:
   triaged-fast:
     stock: new-alerts
@@ -83,7 +83,7 @@ blocks:
     description: triages each alert
     run: python3 bin/step.py
     goal: triaged-fast
-    takes: {projection: alert, at: new, to: [triaged]}
+    takes: {materialization: alert, at: new, to: [triaged]}
     out: flow.alerts-triaged
 """
 
@@ -251,7 +251,7 @@ def test_the_requests_collector_prints_arrivals_an_hour(tmp_path):
 
 NO_EQUATIONS = """\
 name: bare
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -275,9 +275,9 @@ projections:
         '...': data
 stocks:
   new-tickets:
-    sensor: {projection: ticket, state: new, every: 5s}
+    sensor: {materialization: ticket, state: new, every: 5s}
   worked-tickets:
-    sensor: {projection: ticket, state: worked, every: 5s}
+    sensor: {materialization: ticket, state: worked, every: 5s}
 flows:
   working:
     from: new-tickets
@@ -288,7 +288,7 @@ blocks:
   worker:
     type: program
     run: python3 -c pass
-    takes: {projection: ticket, at: new, to: [worked]}
+    takes: {materialization: ticket, at: new, to: [worked]}
     out: flow.working
 uses:
   modelling: {use: modelling}

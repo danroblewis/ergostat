@@ -97,7 +97,7 @@ Seen to fail when the code they guard was broken, each put back after:
 
 Run here, one file at a time (three at most per call):
 - test_item_metrics, test_item_index and test_metrics_store_labels: 82 passed, 6 skipped (the real-server tests).
-- test_counts, test_rollup and test_index_projections: 112 passed.
+- test_counts, test_rollup and test_index_materializations: 112 passed.
 - test_item_search, test_item_about and test_sql_source: 37 passed.
 - test_graph_cli_web, test_empty_install and test_query_engine: 112 passed.
 - test_dashboards_doc, test_spec_structure and test_daemon_docs: 74 passed.
@@ -140,7 +140,7 @@ Run here:
 - test_item_metrics, test_item_index and test_metrics_store_labels: 86 passed, 6 skipped (real-server tests, no
   binary).
 - test_item_search, test_sql_source and test_counts: 69 passed.
-- test_rollup, test_index_projections and test_item_about: 83 passed.
+- test_rollup, test_index_materializations and test_item_about: 83 passed.
 - test_spec_structure, test_dashboards_doc and test_daemon_docs: 74 passed.
 - ruff is clean.
 

@@ -1,15 +1,15 @@
-"""The modelling3 template's programs (SPEC §12e3a, docs/MODELLING3.md): modelling2's (projections inferred from the
+"""The modelling3 template's programs (SPEC §12e3a, docs/MODELLING3.md): modelling2's (materializations inferred from the
 raw event record by programs, no AI), unchanged and on this template's own state (``<state>/modelling3/infer.db``),
-then the dynamics on them: ``numbers/dyninfer`` infers stocks, flows, loops and cascades from the model's projections
+then the dynamics on them: ``numbers/dyninfer`` infers stocks, flows, loops and cascades from the model's materializations
 and the record's newest events, and ``numbers/dyndraft`` drafts what the model can express, through the judge.
 
     modelling3 dynamics-due [--regrow R]
         the sensor of dynamics-due: 1 when the dynamics are to be inferred again: never inferred, the model's
-        projections or structure changed since, or the world's events grew by R since (its newest events counted, by
+        materializations or structure changed since, or the world's events grew by R since (its newest events counted, by
         their stamps; ergostat's own never, so when a pass runs does not depend on how many blocks ran), or any of the
         world's came and FLOOR_S passed since (a slow world's), else 0
     modelling3 dynamics [--events N] [--regrow R]
-        the structure finder: dyninfer over the newest N events and the model's projections; each draft an object of
+        the structure finder: dyninfer over the newest N events and the model's materializations; each draft an object of
         ergostat.structure: found (a change ready), waiting (for the stocks or flows it stands on), or unexpressed
         (why the model cannot say it yet); one already proposed or written is left as it is, one turned down found
         again only once the record grew by R since
@@ -112,16 +112,16 @@ FLOOR_S = 600.0             # dynamics-due fires once the world has grown and it
 
 
 SEARCH_WORK = 6_000.0       # the joint structure search's budget a pass, in its units of work (``schedule.Budget``:
-                            # a system scored one, a projection set built 100), never seconds, so
+                            # a system scored one, a materialization set built 100), never seconds, so
                             # a pass makes the same model whatever the host's load; SEARCH_CAP_S of wall time a ceiling
 SEARCH_CAP_S = 600.0
 
 
-FOLDS = "folds.pickle"      # what each projection made of each event a pass read (``dyndraft.read_events``), kept
+FOLDS = "folds.pickle"      # what each materialization made of each event a pass read (``dyndraft.read_events``), kept
 
 
 def _folds(p, kept: dict | None = None) -> dict:
-    """The structure finder's memory of what each projection made of each event (``dyndraft.read_events``): read, or
+    """The structure finder's memory of what each materialization made of each event (``dyndraft.read_events``): read, or
     with ``kept`` written (whole, then moved into place). Anything unreadable is nothing kept."""
     import pickle
     path = _store().path_of(p).with_name(FOLDS)
@@ -143,11 +143,11 @@ def _folds(p, kept: dict | None = None) -> dict:
 
 
 def declared(spec) -> list[str]:
-    """The model's projections the owner declared (not stamped ``# inferred:``): the search never changes them, nor
+    """The model's materializations the owner declared (not stamped ``# inferred:``): the search never changes them, nor
     their stocks and flows."""
     from ...numbers import dyndraft as dd
-    inferred = set(m2.inferred_projections(spec))
-    return sorted(n for n in dd.every_projection(spec) if n not in inferred)
+    inferred = set(m2.inferred_materializations(spec))
+    return sorted(n for n in dd.every_materialization(spec) if n not in inferred)
 
 
 LABELS = "ailabel"          # the store's meta key: the labellers' answers by their candidates' signature, and the spend
@@ -208,9 +208,9 @@ def _label(p, m, ai: dict | None, shapes: dict | None = None) -> None:
 
 def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | None = None,
           before: float | None = None, ai: dict | None = None):
-    """The model of the newest ``most`` events over the model's projections: the joint structure search's
+    """The model of the newest ``most`` events over the model's materializations: the joint structure search's
     (``dyninfer.search.improve``, at most ``budget`` units of its work, ``SEARCH_CAP_S`` seconds a ceiling, the owner's
-    declared projections never changed) and its
+    declared materializations never changed) and its
     proposals (``search.proposals``); with no budget, or when the search fails, stage 1's (``dyninfer.infer``) and no
     proposals. ``(model or None, events, proposals or None)``. ``before``: the newest stamped before it alone (a pass's
     start)."""
@@ -220,7 +220,7 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
     if len(evs) < 50:
         return None, evs, None
     kept = _folds(p)
-    projs = dd.projections(spec, evs, every=True, kept=kept)
+    projs = dd.materializations(spec, evs, every=True, kept=kept)
     _folds(p, kept)
     t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
     cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
@@ -288,35 +288,35 @@ def _assumed(p, spec, m, found: list[dict]) -> dict:
     return n
 
 
-def projection_drafts(props: dict, spec) -> list[dict]:
-    """The projections the search added or re-keyed, as drafts of ``ergostat.structure`` (``what: projection``): each
+def materialization_drafts(props: dict, spec) -> list[dict]:
+    """The materializations the search added or re-keyed, as drafts of ``ergostat.structure`` (``what: materialization``): each
     proposed through modelling2's path (``modelling2.several``, then ``improve.submit``); a re-key's new version is
     named beside the old (``NAME-v2``), which modelling2's cleanup retires once the new one is verified and nothing
     reads the old."""
     from ...numbers import dyndraft as dd
     out = []
-    for x in (props or {}).get("projections") or []:
+    for x in (props or {}).get("materializations") or []:
         name = x["name"]
         if name in (spec.items or {}):
             name = m2._version(spec, name)
         sup = x.get("supersedes")
-        key = dd.key_of("projection", *x.get("families") or [], *x.get("key") or [], x.get("state_field") or "")
+        key = dd.key_of("materialization", *x.get("families") or [], *x.get("key") or [], x.get("state_field") or "")
         saved = x.get("saved")
-        says = (f"a projection {name} keyed by {' + '.join(x.get('key') or [])} on {', '.join(x.get('families') or [])}"
+        says = (f"a materialization {name} keyed by {' + '.join(x.get('key') or [])} on {', '.join(x.get('families') or [])}"
                 f" ({x.get('move')}): the joint structure search found it saves "
                 f"{saved if saved is not None else '?'} bits of the record held out" +
                 (f"; it supersedes {sup}, retired once it is verified and nothing reads it" if sup else ""))
-        out.append({"key": key, "what": "projection", "says": says, "projection": name, "supersedes": sup,
+        out.append({"key": key, "what": "materialization", "says": says, "materialization": name, "supersedes": sup,
                     "proj": {"name": name, "yaml": x["yaml"], "supersedes": sup, "saved": saved},
                     "raw": {"several": True}, "unexpressed": None})
     return out
 
 
 def several_raw(p, d: dict, key: str) -> dict:
-    """A search's projection as modelling2's change (``modelling2.several``), citing the structure it was found as."""
+    """A search's materialization as modelling2's change (``modelling2.several``), citing the structure it was found as."""
     x = d["proj"]
     raw = m2.several(p, [{"name": x["name"], "yaml": x["yaml"]}], [])
-    raw["title"] = (f"projection {x['name']} inferred by the joint structure search" +
+    raw["title"] = (f"materialization {x['name']} inferred by the joint structure search" +
                     (f" (a new version of {x['supersedes']})" if x.get("supersedes") else ""))[:200]
     raw["reasons"] = [{"says": d.get("says") or raw["title"], "evidence": f"structure:{STRUCTURE}/{key}"}]
     return raw
@@ -382,15 +382,15 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
     if props is not None:
         sr = m.get("search") or {}
         summ["search"] = {"saved": sr.get("saved"), "changes": len(props.get("changes") or []),
-                          "projections": len(props.get("projections") or []), "seconds": sr.get("seconds"),
+                          "materializations": len(props.get("materializations") or []), "seconds": sr.get("seconds"),
                           "work": sr.get("work"), "stopped": sr.get("stopped")}
     last["summary"] = summ
     if props is None:
         found = dd.drafts(m, spec)
     else:
-        later = [{**d, "raw": None, "waits": [f"projection {d['projection']}"]} for d in props.get("waiting") or []]
-        found = projection_drafts(props, spec) + list(props.get("dynamics") or []) + later
-    held = {d.get("projection") for d in drafts.values() if d.get("state") == "proposed" and d.get("what") == "stocks"}
+        later = [{**d, "raw": None, "waits": [f"materialization {d['materialization']}"]} for d in props.get("waiting") or []]
+        found = materialization_drafts(props, spec) + list(props.get("dynamics") or []) + later
+    held = {d.get("materialization") for d in drafts.values() if d.get("state") == "proposed" and d.get("what") == "stocks"}
     busy = {tuple(f) for d in drafts.values() if d.get("state") == "proposed" for f in d.get("families") or ()}
     found += dd.record_drafts(spec, evs, verdicts(p), free_series(p), busy)
     if shapes is not None:
@@ -409,8 +409,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
                 and (_shape(d.get("raw")) != _shape(was.get("raw")) if fitted else _said(d.get("raw")) != _said(was.get("raw"))):
             # (one with a fitted law was fitted on record the change it replaces is held out on: it starts afresh, its
             # own record held out from now; one that fits nothing is held out since the change it replaces was made)
-            put(p, k, "found", {"what": d["what"], "says": d["says"], "projection": d.get("projection"),
-                                "why": "found again on its projection as another change widened it: redrafted, "
+            put(p, k, "found", {"what": d["what"], "says": d["says"], "materialization": d.get("materialization"),
+                                "why": "found again on its materialization as another change widened it: redrafted, "
                                        + ("held out from now (its law fitted on the record)" if fitted else
                                           "held out since the change it replaces was made")})
             drafts[k] = {**was, "state": "found", "says": d["says"], "raw": d["raw"], "seq": seq, "world": world,
@@ -442,8 +442,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
         if was.get("state") in ("proposed", "written"):
             out["kept"] += 1
             continue
-        if d["what"] == "stocks" and d.get("raw") and d.get("projection") in held:
-            out["kept"] += 1                              # a projection's stocks under test: another set found for it
+        if d["what"] == "stocks" and d.get("raw") and d.get("materialization") in held:
+            out["kept"] += 1                              # a materialization's stocks under test: another set found for it
             continue                                      # waits for its verdict (stable drafts, one hold-out at a time)
         if was.get("state") == "turned-down" and len(evs) + (world - int(was["world"]) if "world" in was else
                                                               seq - int(was.get("seq") or 0)) < regrow * max(1, int(
@@ -453,7 +453,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
         state = "found" if d.get("raw") else "waiting" if d.get("waits") else "unexpressed"
         why = d.get("unexpressed") or (f"it waits for {', '.join(d['waits'])} in the model" if d.get("waits") else None)
         said = {"what": d["what"], "says": d["says"], **({"why": why} if why else {}),
-                **{k_: d[k_] for k_ in ("projection", "decides", "rung", "sensor", "valves", "setpoint", "skill", "block",
+                **{k_: d[k_] for k_ in ("materialization", "decides", "rung", "sensor", "valves", "setpoint", "skill", "block",
                                         "goal", "agent", "stocks", "flows", "outer", "inner", "supersedes",
                                         "families")
                    if d.get(k_) is not None}}
@@ -463,7 +463,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
         put(p, k, state, said)
         drafts[k] = {"state": state, "says": d["says"], "raw": d.get("raw"), "seq": seq, "world": world, "read": len(evs),
                      "what": d["what"], **({"proj": d["proj"]} if d.get("proj") else {}),
-                     **{k_: d[k_] for k_ in ("projection", "families", "fitted") if d.get(k_)}}
+                     **{k_: d[k_] for k_ in ("materialization", "families", "fitted") if d.get(k_)}}
         out[state] += 1
     _keep(p, drafts, last)
     try:
@@ -475,7 +475,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK, ai: dict | No
     sr = summ.get("search")
     note(f"dynamics: {'the search' if sr else 'dyninfer'} over {len(evs)} events: {summ['stocks']} stocks, "
          f"{summ['flows']} flows, {summ['loops']} loops ({summ['cascades']} in cascades), {summ['dormant']} dormant; "
-         f"{summ['bits']} bits" + (f"; the search took {sr['changes']} changes ({sr['projections']} projections), "
+         f"{summ['bits']} bits" + (f"; the search took {sr['changes']} changes ({sr['materializations']} materializations), "
                                     f"{sr['saved']} bits saved, in {sr['seconds']}s, {sr.get('work')} of its work"
                                     + (f" (stopped at its {sr['stopped']} budget)" if sr.get("stopped") else
                                        " (converged)") if sr else ""))
@@ -509,8 +509,8 @@ def _shape(raw) -> str:
 
 
 def _widened_under(p, draft: dict) -> bool:
-    """A proposed draft's change, still under the judge, carried over another change that widened the projection it
-    counts (``proposals.widened``): its flows were found on the projection as it was, and may no longer conserve."""
+    """A proposed draft's change, still under the judge, carried over another change that widened the materialization it
+    counts (``proposals.widened``): its flows were found on the materialization as it was, and may no longer conserve."""
     from ...numbers import proposals as pr
     y = pr.stored(p).get(str(draft.get("change") or "").removeprefix(f"{pr.MODEL_CHANGE}/")) or {}
     return bool(y.get("widened")) and y.get("status") == "pending" and y.get("state") not in pr.JUDGED
@@ -543,7 +543,7 @@ def propose(p, submit: bool = True) -> dict:
                     d["said_lag"] = d.pop("refit_said")       # (the sensor lag its words now say)
                 out["written"] += 1
                 sup = (d.get("proj") or {}).get("supersedes")
-                if sup and sup in m2.inferred_projections(p.model.spec):   # (the owner's is never retired by policy)
+                if sup and sup in m2.inferred_materializations(p.model.spec):   # (the owner's is never retired by policy)
                     m2.superseded(p, None, sup, d["proj"]["name"], y["id"])
             elif d.get("refit") and (st == "superseded" or st in ENDED):   # (a written loop's words not said again:
                 put(p, k, "written", {"change": pr.item_of(y["id"]),           # still written, as it was)
@@ -575,7 +575,7 @@ def propose(p, submit: bool = True) -> dict:
         except Exception as e:                           # noqa: BLE001 - one that cannot be made is said, the rest go on
             got = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
         if got.get("status") == "proposed" and live:     # the redraft (held out since the one it replaces was made,
-            pr.event(p, old["id"], "superseded", {"why": f"redrafted on its projection as it is now: "   # or afresh)
+            pr.event(p, old["id"], "superseded", {"why": f"redrafted on its materialization as it is now: "   # or afresh)
                                                          f"{pr.item_of(got['id'])}, held out "
                                                          + ("from now (its law refitted)" if not since else
                                                             "since this was made"),

@@ -1,4 +1,4 @@
-"""Each system's dashboards (SPEC §4f, *Dashboards per system*; docs/roadmap/systems-and-projections.md, step 6): every
+"""Each system's dashboards (SPEC §4f, *Dashboards per system*; docs/roadmap/systems-and-materializations.md, step 6): every
 dashboard binds ``$system`` (the system whose address it is drawn at); a dashboard is a system's by its file's
 ``defaults: system:`` or its own ``system:``; saving one edited in place writes it into that system's file (else into
 the main file, with ``system:``); a system's Events are those behind what it contains; and the links ergostat writes
@@ -19,7 +19,7 @@ from tests.test_dashboards import MODEL, project, write
 DESK = """\
 defaults:
   system: desk
-projections:
+materializations:
   bug:
     query: key.startswith('bug/')
     fields:
@@ -68,7 +68,7 @@ def test_every_dashboard_binds_system_and_one_may_say_its_system(tmp_path):
 
 def test_system_is_bound_from_the_address_and_scopes_the_panels_answered(tmp_path):
     text = MODEL.replace("goals:\n  short-queue:", "goals:\n  any-tickets: {stock: total, hold: '>= 0'}\n  short-queue:", 1) \
-        .replace("stocks:\n", "stocks:\n  total: {sensor: {projection: ticket, state: [open, doing, done]}}\n", 1) + """\
+        .replace("stocks:\n", "stocks:\n  total: {sensor: {materialization: ticket, state: [open, doing, done]}}\n", 1) + """\
   scoped:
     panels:
       - {panel: table, query: {model: "all | where kind = goal and scope = $system | as table"}}
@@ -143,9 +143,9 @@ def test_save_writes_a_system_without_a_file_of_its_own_into_the_main_file_with_
 def test_the_links_ergostat_writes_are_at_their_canonical_addresses(tmp_path):
     write(tmp_path, MODEL.replace("dashboards:", "include: [desk.yaml]\ndashboards:"), desk=DESK)
     spec = mdl.load(tmp_path).spec
-    assert link(spec, "/item/bug/12") == "/desk/bug/12"                # a projection defined in desk
+    assert link(spec, "/item/bug/12") == "/desk/bug/12"                # a materialization defined in desk
     assert link(spec, "/item/ticket/3") == "/ticket/3"
-    assert link(spec, "/item/nobody/3") == "/item/nobody/3"            # no projection sees it
+    assert link(spec, "/item/nobody/3") == "/item/nobody/3"            # no materialization sees it
     assert link(spec, "/diagram?view=blocks&around=block/x") == "/diagrams?view=blocks&around=block/x"
     assert link(spec, "/diagram?system=desk&view=blocks") == "/desk/diagrams?view=blocks"
     assert link(spec, "/record?match=x") == "/query?source=events&match=x"

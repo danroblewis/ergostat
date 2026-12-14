@@ -13,7 +13,7 @@ import type { PanelBodyProps, PanelKind } from "../types";
    is about, as a model query (lib/pageQuery.ts: its `$slice` written out), in the query editor the Query page uses
    (components/query: the model query's highlighting, completion from GET /api/query/complete), one line high and
    growing with its lines. Enter says it; Shift-Enter starts a new line. Said unchanged, nothing happens; another value
-   of the page's own scope (another item, goal, agent, projection or system) goes to that page; anything else opens the
+   of the page's own scope (another item, goal, agent, materialization or system) goes to that page; anything else opens the
    Query page with it (until the page itself follows its query: the layout solver). Back returns. No heading, no frame:
    a box across the top of the page, every default dashboard's first panel. A prototype ahead of the owner's approval
    (a kind of panel that draws no data shape: the Design Bible, *Not a component: the page's query*). */
@@ -47,7 +47,7 @@ function PageQuery({ tools }: PanelBodyProps & { tools?: ReactNode }) {
   return (
     <section ref={box} className="page-query" aria-label="The page's query" data-testid="page-query">
       <QueryEditor source="model" value={text} onChange={setText} onSubmit={say} label="The page's query"
-        variables={[...new Set(["system", "item", "agent", "goal", "projection", "session", ...Object.keys(bound)])]}
+        variables={[...new Set(["system", "item", "agent", "goal", "materialization", "session", ...Object.keys(bound)])]}
         values={{ ...words, system: scope }} />
       {tools && <span className="page-query-tools">{tools}</span>}
     </section>

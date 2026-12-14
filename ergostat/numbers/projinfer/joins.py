@@ -26,7 +26,7 @@ split).
 **References and overlap** (``references``): a field of a class, not its key, whose values are contained in another
 kind of object's key domain names those objects (never a second name of the event's own object, nor a value most kinds
 of event of several sources carry: a host). The class's events are *about* them too (one event in several
-projections) when they are other objects of its own kind, each named by several of its objects (a transfer's other
+materializations) when they are other objects of its own kind, each named by several of its objects (a transfer's other
 account; never a chain, a version's previous one), or when each of them takes part in one of the class's objects at
 a time, several in turn (a courier delivers one order, then the next): the objects of the class naming one value
 follow one another in time, beyond what the same objects given the values at random do (corrected for every field

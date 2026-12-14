@@ -1,6 +1,6 @@
 {
   "what": "the render farm farm_stream.py simulates: what modelling3 should find (names are the truth's, not the model's)",
-  "projections": {"job": {"key": "data.job", "states": ["submitted", "started", "rendered", "failed", "cancelled"],
+  "materializations": {"job": {"key": "data.job", "states": ["submitted", "started", "rendered", "failed", "cancelled"],
                           "finished": ["rendered", "failed", "cancelled"]}},
   "stocks": {"backlog": "jobs submitted, not yet started (job: submitted)",
              "rendering": "jobs started, not yet rendered or failed (job: started)"},

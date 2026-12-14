@@ -29,14 +29,14 @@ and examples/aws-sim/README.md, *The handover experiment*.
   item states, a new goal type) and the acting stays in six small programs, each a valve of about 5 to 40 lines with no
   decision in it (§1).
 - **Bisection becomes a goal type, `bisect:`** (§2). It attaches to the goal whose miss it explains ("the tip's tests
-  pass", "p95 latency under 300 ms"). It takes the suspects as the items of a projection in a state, in order, between
+  pass", "p95 latency under 300 ms"). It takes the suspects as the items of a materialization in a state, in order, between
   the last known-good point and the first known-bad one. It probes them through a valve the owner names, several
   prefixes a round as `halves.py` does, with repeats and a quorum for noisy probes. It marks the culprit as an item
   state, and a revert valve takes it from there. An unknown probe result never counts as a pass. It works the same for
   commits, deploys and config changes; only the probe differs.
 - **Merge first, verify after** is goals and level triggers over aggregate stocks: lines landed and not verified, and
   the age of the oldest. "Verified" is an item state, and the verified ref is the newest change in it (§3).
-- **Two modes, one model** (§4). *Observe* an outside CI (GitHub Actions, Jenkins): its runs are a projection, its
+- **Two modes, one model** (§4). *Observe* an outside CI (GitHub Actions, Jenkins): its runs are a materialization, its
   gates and retries are `external` blocks, read-only. *Own* it: the same stocks and goals, with ergostat's valves. In
   between, the **handover**: one controller at a time, compared against the outside system on the same measures, as
   the aws-sim handover compared ergostat's ReplicaSet loop with the simulator's (93.0% against 94.5% availability).
@@ -52,7 +52,7 @@ and examples/aws-sim/README.md, *The handover experiment*.
 
 | Word here | In ergostat's terms |
 |---|---|
-| **change** | an item: one unit of work that lands on the mainline (a commit, a merge, a pull request: the owner's projection decides). Not a "task": ergostat ships no unit of work (invariant 1); the CI/CD model names one because it needs one, as any owner's model does |
+| **change** | an item: one unit of work that lands on the mainline (a commit, a merge, a pull request: the owner's materialization decides). Not a "task": ergostat ships no unit of work (invariant 1); the CI/CD model names one because it needs one, as any owner's model does |
 | **tree** | the files at one point, built from a base and a list of changes. Never an item of its own: a tree is what a probe is run on, named by its base and its list |
 | **the mainline** | the branch everyone builds on (`main`) |
 | **probe** | one check on one tree: a test run, a replay, a canary. A valve: it acts (it builds and runs), and its result is measured |
@@ -68,11 +68,11 @@ valve that acts and decides nothing.
 
 | # | The mechanism (where) | What it is in control terms | In the model | What stays a program (valve) |
 |---|---|---|---|---|
-| 1 | Take a batch: approved gaps in rank order, each dry-merged onto the batch so far; conflicts skipped (queue.py `picks()`) | a dispatcher taking queued work, with a feasibility check | `takes: {projection: change, at: approved, order: rank}` (today, §9.5); the batch size a `pool:` | `ci-tree`: build base + changes with `git merge-tree`, print the tree or the conflicting change |
+| 1 | Take a batch: approved gaps in rank order, each dry-merged onto the batch so far; conflicts skipped (queue.py `picks()`) | a dispatcher taking queued work, with a feasibility check | `takes: {materialization: change, at: approved, order: rank}` (today, §9.5); the batch size a `pool:` | `ci-tree`: build base + changes with `git merge-tree`, print the tree or the conflicting change |
 | 2 | Stacks land whole, bottom-up (queue.py `stack()`) | precedence; an all-or-nothing group | a precedence relation `stacked_on` and `unblocked: true` (today); "take a whole stack" is missing (§7, G5) | none |
 | 3 | Batch size halved after a run that settled nothing; cap cleared once one is (run/queue.json `cap`) | an adaptive setting on a success rate | `adapt:` on `share: batch.first_green` stepping the pool (today, §8 *Goal types*) | none |
 | 4 | Quick check before landing (verify.py `quick`: imports, changed tests, a smoke set) | the inner, fast gate | a probe valve run on the batch's tree, its result an event | `ci-test`: run named tests, or a named suite, on a tree, in the container; print pass, fail or unknown with counts |
-| 5 | Red with 1 to 3 named tests that pass alone twice: lands as a flake (`excusable()`, `excused()`) | a disturbance filter: a noisy measurement repeated before it is believed | `bisect:`'s `repeat:` and `quorum:`, and the `flake` projection's fold (§3.4) | `ci-test` again |
+| 5 | Red with 1 to 3 named tests that pass alone twice: lands as a flake (`excusable()`, `excused()`) | a disturbance filter: a noisy measurement repeated before it is believed | `bisect:`'s `repeat:` and `quorum:`, and the `flake` materialization's fold (§3.4) | `ci-test` again |
 | 6 | Before blaming a gap, run the failing tests on main itself (`on_main()`, bisect-tests-main-itself) | check the reference before blaming the input | `bisect:`'s `check-good: true`; a red good end ends the bisection `base-red` | none |
 | 7 | Main red holds the queue until its tests pass there (`main_red()`) | an interlock | an operating state `freeze` tripped by a goal (today, §9.5 *Operating states*) | none |
 | 8 | Failing tests run on every prefix at once; first red prefix is the culprit (`land()`, `halves.run_all`) | a parallel search | `bisect:` with `width: 4` | none: the search is the goal type's; each probe is `ci-test` |
@@ -87,9 +87,9 @@ valve that acts and decides nothing.
 | 17 | Push the reverts as the queue's own; denied, put main back and hold (verify.py `ask`, `denied`) | an act on the world, and its failure | a gated action `git-push` (today, §12k); `ergostat.action.denied` trips `freeze` | `git-push`: a fast-forward push, the action's command |
 | 18 | A gap coming back has its reverts undone first (`reapplied()`) | the inverse of a correction | a step of the land valve, not a decision | inside `ci-tree` (about 10 lines) |
 | 19 | Reverts found in history are escapes (escapes.py over `This reverts commit`) | a sensor | a collector over the first-parent history, saying `change.landed` and `change.reverted` | `git-log` collector, about 40 lines (§7, G1) |
-| 20 | Flake fixed after 5 consecutive green runs naming it PASSED (flakes.py `green()`) | a debounced state change | the `flake` projection's fold: `green_passes: add(1)`, reset on `flake.seen`, state worked out at 5 | none |
+| 20 | Flake fixed after 5 consecutive green runs naming it PASSED (flakes.py `green()`) | a debounced state change | the `flake` materialization's fold: `green_passes: add(1)`, reset on `flake.seen`, state worked out at 5 | none |
 | 21 | The error budget sets the check level (block `error-budget`) | an outer loop on how much checking | the `error-budget` block (today, §9.2) or the cascade in §3.5 | none |
-| 22 | The landing measures: main-still-minutes, batch-first-green, gaps-landed-per-hour (landing.py) | sensors | stocks and auxiliaries from projections: `measure: oldest`, `share:`, `entering: ... over: 1d` (today) | none |
+| 22 | The landing measures: main-still-minutes, batch-first-green, gaps-landed-per-hour (landing.py) | sensors | stocks and auxiliaries from materializations: `measure: oldest`, `share:`, `entering: ... over: 1d` (today) | none |
 | 23 | Held with an intervention when it cannot tell (`hold()`) | a stuck loop asking a person | `bisect:` ends `undecided`; the goal reads stuck with its why; a judgement goes to the resident (§5) | none |
 
 Six valves, together about 150 lines: `ci-tree`, `ci-test`, `git-move-ref`, `git-revert`, `git-push` (an action) and
@@ -110,12 +110,12 @@ mess is a broken valve, not a control problem.
 |---|---|---|
 | a `uses:` template | exists today | a template is a whole subsystem instanced under a name (goal-types.md, *Goal types as plugins*). Bisection is not a subsystem: it is how one goal is restored |
 | a new block type alone | small | it has no place to keep the search's items, and nothing ties it to the goal whose miss it explains |
-| **a goal type, `bisect:`** | it attaches to the goal it serves, lives in that goal's system, and may add projections, stocks and blocks (SPEC §8, *Goal types*), each marked `made-by: goal.G (bisect)` (invariant 11) | it needs one new built-in block type for the narrowing |
+| **a goal type, `bisect:`** | it attaches to the goal it serves, lives in that goal's system, and may add materializations, stocks and blocks (SPEC §8, *Goal types*), each marked `made-by: goal.G (bisect)` (invariant 11) | it needs one new built-in block type for the narrowing |
 
 **Decision: a goal type.** A bisection answers one goal's question: *this goal was met at the last good point and is
 missed now; which change made it so?* That is "how the goal is held" in exactly the sense `adapt:` and `drift:` are.
 The type adds one built-in block, `bisect` (a rule: computed by ergostat from the model alone, as `integral` and
-`cusum` are), and two projections. It can be prototyped first as an **owner's goal type** (`goal-types: {bisect:
+`cusum` are), and two materializations. It can be prototyped first as an **owner's goal type** (`goal-types: {bisect:
 ./goal-types/bisect.yaml}`), with the narrowing as a small program, before it is a built-in (§8, stage 1).
 
 ### 2.2 The YAML
@@ -127,8 +127,8 @@ goals:
     stock: failing-tests-tip                 # tests failing on the newest full run: a count, never 0/1
     hold: "<= 0"
     bisect:
-      suspects:                              # what may have broken it: items of a projection, in order
-        projection: change
+      suspects:                              # what may have broken it: items of a materialization, in order
+        materialization: change
         state: [landed]                      # changes in these states are suspects
         order: seq                           # the order they took effect (a field; first-parent position)
         good: verified                       # the last known-good point: the newest item in this state
@@ -155,7 +155,7 @@ goals:
     hold: "<= 300"
     drift: {threshold: 200, least: 3}        # today: reopened only on a sustained rise
     bisect:
-      suspects: {projection: deploy, state: [live, rolled-out], order: finished_at, good: soaked}
+      suspects: {materialization: deploy, state: [live, rolled-out], order: finished_at, good: soaked}
       probe: replay-at-version               # replays the recorded load against version i in a staging copy
       mode: prefix
       width: 3
@@ -165,11 +165,11 @@ goals:
 
 ### 2.3 What it adds (the plugin's `adds:`)
 
-- **The projection `GOAL-bisection`**: one item per search, keyed `GOAL/N`. Fields: `lo` (the last index known good),
+- **The materialization `GOAL-bisection`**: one item per search, keyed `GOAL/N`. Fields: `lo` (the last index known good),
   `hi` (the first known bad), `suspects` (the ordered ids, fixed when it opens), `excluded`, `rounds`, `probes`,
   `culprits`, `why`. States: `open`, `probing`, `found`, `base-red`, `undecided`, `cleared` (the goal met again with no
   culprit: the failure went away, a flake), `abandoned` (the budget, or the window changed under it).
-- **The projection `GOAL-probe`**: one item per probe, keyed `GOAL/N/r.i.k` (round, pick, repeat). Fields: `upto` (the
+- **The materialization `GOAL-probe`**: one item per probe, keyed `GOAL/N/r.i.k` (round, pick, repeat). Fields: `upto` (the
   index of the last suspect in its tree), `base`, `changes` (the ids applied), `excluded`, `check` (the ids it runs),
   `result` (`pass`, `fail`, `unknown`), `counts`, `took`. States: `queued`, `running`, `passed`, `failed`, `unknown`.
 - **The stocks** `GOAL-probes-queued` and `GOAL-suspects` (both counts from items, today's sensors), and the cumulative
@@ -269,7 +269,7 @@ items through `queued → running → passed | failed | unknown`, one bar a prob
 search is legible at a glance as a staircase: each round narrower than the last.
 
 **The model query** reads it with no new step: `all | where kind = block and name = "tip-tests-pass.bisect" | runs`,
-and the search's items as any projection's.
+and the search's items as any materialization's.
 
 ## 3. Landing and verification
 
@@ -281,7 +281,7 @@ In the model these are two aggregate stocks and two goals; nothing is a timer ex
 
 ```yaml
 # today, except where marked (SPEC §5a, §6, §8, §9.3)
-projections:
+materializations:
   change:
     query: key.startswith('change/')
     description: one change on the mainline (one first-parent commit), from the git-log collector
@@ -291,7 +291,7 @@ projections:
       seq: integer                         # its first-parent position: the order bisect reads
       lines: integer                       # its own net lines, as an absolute value
     relations:
-      stacked_on: {projection: change, inverse: stacked_under}   # what it was built on
+      stacked_on: {materialization: change, inverse: stacked_under}   # what it was built on
     events:
       landed:   {when: "type == 'change.landed'",   '...': data, state: set('landed')}
       verified: {when: "type == 'change.verified'", '...': data, state: set('verified')}
@@ -302,13 +302,13 @@ projections:
 stocks:
   changes-unverified:
     unit: changes
-    sensor: {projection: change, state: landed}
+    sensor: {materialization: change, state: landed}
   unverified-hours:
     unit: hours
-    sensor: {projection: change, state: landed, measure: oldest}
+    sensor: {materialization: change, state: landed, measure: oldest}
   lines-unverified:                        # proposed: a sum over items' field (G3); today an SQL query over item_fields
     unit: lines
-    sensor: {projection: change, state: landed, measure: sum, field: lines}
+    sensor: {materialization: change, state: landed, measure: sum, field: lines}
 
 goals:
   main-covered:
@@ -378,7 +378,7 @@ blocks:
   revert:
     type: program
     agent: ci
-    takes: {projection: change, at: culprit, to: [reverted]}
+    takes: {materialization: change, at: culprit, to: [reverted]}
     pool: 1                                # one writer of the mainline at a time (G5 for a lock shared with landing)
     actions: [git-push]
     run: python3 valves/git_revert.py --with stacked_under   # the culprit and what stacks on it, newest first
@@ -388,7 +388,7 @@ The valve reverts the culprit and every change the relation `stacked_under` reac
 commit with `This reverts commit <sha>` and a `Reverted-tip:` trailer (as verify.py writes them), then asks the action
 `git-push`. Its output is `change.reverted` for each, read by the collector from the history in any case. The culprit's
 revert is an escape; a stacked change's is not (escapes.py's rule): the flow `escapes-14d` counts the changes
-`entering: reverted` from `culprit` over 14 days (`sensor: {projection: change, entering: reverted, from: culprit,
+`entering: reverted` from `culprit` over 14 days (`sensor: {materialization: change, entering: reverted, from: culprit,
 over: 14d}`, today).
 
 Then `on: {event: change.reverted}` runs `verify` again: re-verification is a trigger, not a promise kept in code.
@@ -411,7 +411,7 @@ A flake is an input no valve controls (invariant 7). It shows up in three places
 
 ```yaml
 # today, except probe.flaky as an event type of the bisect section
-projections:
+materializations:
   flake:
     query: key.startswith('flake/')
     fields:
@@ -480,7 +480,7 @@ it, and must not pretend to. It models it.
 daemons:
   ci-feed:
     run: python3 collectors/gh_runs.py live --repo OWNER/REPO --every 60    # the public API, read-only, stdlib urllib
-projections:
+materializations:
   ci-run:
     query: key.startswith('ci-run/')
     fields:
@@ -493,8 +493,8 @@ projections:
       cancelled: {when: "type == 'ci.run-ended'", '...': data, state: set('cancelled')}   # any other conclusion
       other:   {when: true, '...': data}
 stocks:
-  ci-runs-waiting:  {unit: runs, sensor: {projection: ci-run, state: queued}}
-  main-red-checks:  {unit: checks, sensor: {projection: ci-run, state: failed, where: {branch: main}}}
+  ci-runs-waiting:  {unit: runs, sensor: {materialization: ci-run, state: queued}}
+  main-red-checks:  {unit: checks, sensor: {materialization: ci-run, state: failed, where: {branch: main}}}
 
 agents:
   gh-actions: {kind: program, external: true, description: the hosted CI's own scheduler and rules}
@@ -513,7 +513,7 @@ blocks:
     out: flow.ci-runs-requeued
 ```
 
-- **Runs and statuses are a projection**, one item a workflow run (or a check run). Its states come from the API's
+- **Runs and statuses are a materialization**, one item a workflow run (or a check run). Its states come from the API's
   `status` and `conclusion`. Nothing is polled into a 0/1: stocks count runs in states.
 - **Gates and retries are `external` blocks** (SPEC §9.3), each with an agent `external: true` of a declared kind, so
   its rung is shown (invariant 4). They are declared when the owner knows them (the branch protection rule is
@@ -587,7 +587,7 @@ blocks:
     agent: integrator-ai                   # kind ai: its rung shown
     prompt: prompts/ci-integrator.md
     resident:
-      items: {projection: change, states: [culprit]}       # and the searches undecided, by a second projection
+      items: {materialization: change, states: [culprit]}       # and the searches undecided, by a second materialization
       turns-an-hour: 20
     on: {event: [bisect.blamed, bisect.undecided, change.revert-conflicted], emits: []}
     actions: [revert, send-back, freeze, unfreeze, message]
@@ -616,7 +616,7 @@ systems.md §1.5). The goal is a resident woken rarely: in a quiet week, never.
 
   A challenger that wins is promoted by the deploy valve (`deploy VERSION`, gated); one that loses is rolled back by the
   same valve. Promotion and rollback are both acts on the world, and both are actions with gates.
-- **Rollback is revert.** A deploy is a change item of the projection `deploy`; a bad one is a culprit (by `bisect:`
+- **Rollback is revert.** A deploy is a change item of the materialization `deploy`; a bad one is a culprit (by `bisect:`
   in `undo` or `prefix` mode, §2.4) and the rollback valve takes it as the revert valve takes a commit.
 - **A deploy freeze is an operating state** (today, SPEC §9.5, *Operating states*): `freeze` with `pool: 0`, tripped by
   `tip-tests-pass` and by `main-covered` going unread for 2 h (`unknown-after: 2h`). Every block that takes items (the
@@ -632,7 +632,7 @@ Sizes: S (a day or less), M (a few days), L (a week or more).
 |---|---|---|---|
 | G1 | **A git-log collector**: first-parent history as `change.landed` and `change.reverted` events (with `seq`, `lines`, trailers), idempotent by sha | S | stdlib `subprocess git`; a daemon (SPEC §9.7). Rebased or squashed history is G8's problem |
 | G2 | **The git valves**: `ci-tree` (base + changes, less some, reapplying reverted ones), `ci-test` (named or full, in the container, pass/fail/unknown), `git-revert`, `git-move-ref` | M | ported from queue.py and verify.py, without their decisions; each with the tests the old code had for its edge cases (worktree cleanup, a killed run) |
-| G3 | **`measure: sum, field: F`** on a projection sensor | S | lines unverified; today an SQL query over `item_fields` does it |
+| G3 | **`measure: sum, field: F`** on a materialization sensor | S | lines unverified; today an SQL query over `item_fields` does it |
 | G4 | **Event rules over a set**: one event about many items (each change up to the tip `verified`), and a relation's closure (`stacked_under` at any depth) | M | today an emit block says one event about one item; a program can do the fan-out meanwhile |
 | G5 | **A lock shared by blocks**: one writer of the mainline (landing and revert) | S to M | today `pool: 1` is per block; a lease on a shared item (`ref/main`) is the natural form, if leases can be taken by two blocks on one item |
 | G6 | **Triggers and goal-type params that read a setting** (`rises-by: ${verify-lines}`, `times: ${probe-repeats}`) | S | settings are read by blocks as `${NAME}` today; triggers and sections are compiled to numbers |
@@ -681,7 +681,7 @@ Each stage is small, testable, and leaves something working. None pushes to GitH
 | Stage | What | Tested by | What makes it hard |
 |---|---|---|---|
 | **1. `bisect:` alone, on a simulated history, in replay** | G11 (a `ci-sim` like aws-sim: N changes, planted culprits, interactions, flake rate, probe minutes) and G7 as an owner's goal type with a narrowing program | replay (`ergostat run --replay`, virtual clock, deterministic for a seed): one culprit in 64 found in ⌈log₅ 64⌉ = 3 rounds at width 4; two culprits; an interaction flagged; an unknown never a pass (planted timeouts); a flaky probe resolved by quorum; the budget ending `abandoned` with its window; `base-red`. Each a test on a fixed seed | the round's state between probes (all settled? one lost to a lease expiry?) carried as events, not in a program's memory; vclock with parallel probes |
-| **2. Observe ergostat's own history** | G1 and the `change` projection, run read-only over the last month of this repository on a copy; the stocks of §3.1; the culprits the coordinator reverted by hand, as a truth file | the stocks against what happened (how long main was red, from the record); `bisect:` run on the past with `ci-test` on historical trees, in the container, compared with the hand reverts | 647 commits a week with no gap ids (identity, G8); historical trees whose tests need a different environment |
+| **2. Observe ergostat's own history** | G1 and the `change` materialization, run read-only over the last month of this repository on a copy; the stocks of §3.1; the culprits the coordinator reverted by hand, as a truth file | the stocks against what happened (how long main was red, from the record); `bisect:` run on the past with `ci-test` on historical trees, in the container, compared with the hand reverts | 647 commits a week with no gap ids (identity, G8); historical trees whose tests need a different environment |
 | **3. Real git valves on a fixture repository** | G2, G5 on a throwaway repo with a planted failing test, pushing to a local bare remote | the old factory's acceptance tests, ported: a batch of 8 with one culprit; stacks reverted with their base; a push denied puts main back; a killed run leaves no worktree | the valves' hygiene (worktrees, containers, stops); the lock on the mainline |
 | **4. Shadow on the real repository** | the `verify`, flake and bisect loops running beside the coordinator's practice, valves recording what they would do (G10) | ergostat's decisions against what the coordinator did, per §4.3's measures, over two weeks | counterfactuals: "would have reverted at 14:20" cannot be proven to have been right; scored only where the hand revert agrees or disagrees |
 | **5. Hand over, one controller at a time** | §4.3's order: verify scheduling, flake retry, bisection, revert (push gated) | each step's measure no worse than in stage 4 over the owner's window, as aws-sim's 93.0 against 94.5 | the first real revert on main; the owner's trust |
@@ -693,7 +693,7 @@ to the host. If `bisect:` cannot be made clean there, nothing later will save it
 
 ## 9. Open questions, each with a recommendation
 
-1. **A goal type, or a built-in block and projections the owner wires?** *Recommended: a goal type* (§2.1), prototyped
+1. **A goal type, or a built-in block and materializations the owner wires?** *Recommended: a goal type* (§2.1), prototyped
    as an owner's goal type file in stage 1, made built-in only once stage 2 has run it on real history.
 2. **One search per goal, or shared across goals?** Two goals missed by one bad change would bisect twice.
    *Recommended: one per goal, with a probe-result cache keyed by (tree, check)*, so the second search reuses the first's

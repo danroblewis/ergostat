@@ -78,7 +78,7 @@ Answers to the plan review:
   unchanged.
 - The stand-in's empty view tables are in its **temp**, as the views are on the index, so `temp.transitions` resolves on
   both and `main.transitions` on neither (refused; said in SPEC §4e). Its **main** holds the index's own tables, empty
-  (`itemindex.SCHEMA` + `projections.SCHEMA`). So `items` or `main.items` resolve there as on the index and are
+  (`itemindex.SCHEMA` + `materializations.SCHEMA`). So `items` or `main.items` resolve there as on the index and are
   refused with the same words ("reads main.items"), which `tests/test_sql_editor.py` checks. Without them the answer
   was "no such table", and that test failed.
 - `why`: a refusal recorded in the check is the answer (`_refusal` reads `why[0]` first), and a pass leaves it empty.

@@ -23,7 +23,7 @@ Every proposition the page could say, the most important first. *model* is where
 - **4** lb-feed peaked at 572 [events series: deploy-feed, ebs-feed, ec2-feed +9] (trend; model: below; drawn: below)
 - **4** router-gate peaked at 1 [events series: deploy-feed, ebs-feed, ec2-feed +9] (trend; model: below; drawn: below)
 - **4** happened stepped [happened by time series: happened] (trend; model: below; drawn: below)
-- **4** routed-ticket peaked at 3 [items by time, projection series: routed-ticket, ticket] (trend; model: below; drawn: below)
+- **4** routed-ticket peaked at 3 [items by time, materialization series: routed-ticket, ticket] (trend; model: below; drawn: below)
 
 ## First-screen space spent on little
 
@@ -51,7 +51,7 @@ Every proposition the page could say, the most important first. *model* is where
 | 16 | 4 (3 + 1) | trend | lb-feed peaked at 572 | events series: deploy-feed, ebs-feed, ec2-feed +9 | – | below | below |
 | 17 | 4 (3 + 1) | trend | router-gate peaked at 1 | events series: deploy-feed, ebs-feed, ec2-feed +9 | – | below | below |
 | 18 | 4 (2 + 2) | trend | happened stepped | happened by time series: happened | – | below | below |
-| 19 | 4 (3 + 1) | trend | routed-ticket peaked at 3 | items by time, projection series: routed-ticket, ticket | – | below | below |
+| 19 | 4 (3 + 1) | trend | routed-ticket peaked at 3 | items by time, materialization series: routed-ticket, ticket | – | below | below |
 | 20 | 4 (4 + 0) | value | routed-tickets.main is 1.93e+03 | forecast: router-budget | – | first | first |
 | 21 | 3.5 (3.5 + 0) | comparison | most ahead hi: routed-tickets (1.98e+03) | forecast: router-budget | – | first | first |
 | 22 | 3.5 (3.5 + 0) | comparison | most ahead lo: routed-tickets (1.98e+03) | forecast: router-budget | – | first | first |
@@ -85,10 +85,10 @@ Every proposition the page could say, the most important first. *model* is where
 | 50 | 3 (3 + 0) | value | helpdesk-feed is 4 | events series: deploy-feed, ebs-feed, ec2-feed +9 | – | below | below |
 | 51 | 3 (3 + 0) | value | lb-feed is 93 | events series: deploy-feed, ebs-feed, ec2-feed +9 | – | below | below |
 | 52 | 3 (3 + 0) | value | router-gate is 1 | events series: deploy-feed, ebs-feed, ec2-feed +9 | – | below | below |
-| 53 | 3 (3 + 0) | value | routed-ticket is 1 | projections series: routed-ticket | – | first | first |
+| 53 | 3 (3 + 0) | value | routed-ticket is 1 | materializations series: routed-ticket | – | first | first |
 | 54 | 3 (3 + 0) | value | new is 6 | states series: new, open, pending +2 | – | below | below |
 | 55 | 2.75 (1.25 + 1.5) | value | structure-searched is 240, holds <= 60 | Control | – | first | first |
-| 56 | 2.5 (2.5 + 0) | comparison | most count: projection ticket (302) | happened: arrived, moved | – | below | below |
+| 56 | 2.5 (2.5 + 0) | comparison | most count: materialization ticket (302) | happened: arrived, moved | – | below | below |
 | 57 | 2.5 (2.5 + 0) | comparison | closed is the largest now | states series: new, open, pending +2 | – | none | none: not on the page |
 | 58 | 2.5 (2.5 + 0) | comparison | lb-feed is the largest now | events series: deploy-feed, ebs-feed, ec2-feed +9 | – | below | below |
 | 59 | 2.5 (1 + 1.5) | sequence | a burst of 25 events | Events | – | none | none: not on the page |

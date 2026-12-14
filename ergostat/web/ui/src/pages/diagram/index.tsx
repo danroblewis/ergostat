@@ -10,11 +10,11 @@ import { usePage } from "../../state/design";
 /* A system's Diagrams (/diagrams for the top level: everything; /SYSTEM/diagrams: that system), a dashboard made by
    ergostat (lib/designs: the design chosen, else lib/designs/current.json): the diagram panel with its controls its own (`controls: true`,
    components/diagram/AddressDiagram.tsx: the view's tabs Dynamics, Blocks, Process; the system drawn; the Process
-   view's choices; zoom, Fit, Export SVG; every choice in the address: ?view=, open=, around=, item=, projection=,
-   projections=, by=, paths=, show=), then the panels that read the view drawn, each drawn for its `views:`: how to
-   read it (legend), the feedback loops (Dynamics), the control loops (Blocks), the process map's projections
+   view's choices; zoom, Fit, Export SVG; every choice in the address: ?view=, open=, around=, item=, materialization=,
+   materializations=, by=, paths=, show=), then the panels that read the view drawn, each drawn for its `views:`: how to
+   read it (legend), the feedback loops (Dynamics), the control loops (Blocks), the process map's materializations
    (Process). A click on a part opens its detail beside the page. The page draws only its dashboard; it asks the
-   address's graph once and hands it to every panel that reads it (panels/shared.tsx), as a projection's page does.
+   address's graph once and hands it to every panel that reads it (panels/shared.tsx), as a materialization's page does.
 
    Edited in place, it is saved as the dashboard named diagrams of that system, drawn here in place of this page. */
 

@@ -1,7 +1,7 @@
 # A simulated company, as its systems' streams
 
 One simulated company, a shop, and the streams its systems would send, for an ergostat model to record and its
-modelling to draft projections, chains and goals from. Every stream is a view of the one world (`world.py`), so a
+modelling to draft materializations, chains and goals from. Every stream is a view of the one world (`world.py`), so a
 cause in one shows in the others (*What relates to what*, below): its servers (the load, Kubernetes, a load balancer;
 many events), its AWS account (the cluster's nodes as EC2 instances, their EBS volumes, its batch jobs on ECS, its
 orders database on RDS), its deploys and pages (minutes to hours) and its customers' support tickets (hours to days).
@@ -11,10 +11,10 @@ balancer, a CI server, an alert manager, a paging service and a helpdesk would. 
 
 **You run the collectors; modelling drafts the model.** `ergostat.example.yaml` declares the streams (a daemon and a
 program block naming it, for each), `uses: modelling` with `ai: true`, and one role of its own, the ticket router (the
-ladder's example, below): no systems, and no stocks, flows, auxiliaries or goals but the router's own. ergostat records the streams' events, and modelling drafts the model from them: projections for
-the events no projection takes, then the stocks, flows, chains and goals that count those projections' objects. Its
+ladder's example, below): no systems, and no stocks, flows, auxiliaries or goals but the router's own. ergostat records the streams' events, and modelling drafts the model from them: materializations for
+the events no materialization takes, then the stocks, flows, chains and goals that count those materializations' objects. Its
 drafter runs as soon as events wait unexplained, then at most every 10 minutes (`draft-every`) while some still do,
-within `ai-daily`; the first projections usually appear within minutes of the first tick (the feeds print their
+within `ai-daily`; the first materializations usually appear within minutes of the first tick (the feeds print their
 backfill at once), and the stocks, flows and goals over the drafter's and the improver's next runs (the improver at
 most every 3 minutes, `every`). With AI off nothing is drafted: the events are recorded and wait.
 
@@ -26,11 +26,11 @@ most once an hour, when the stocks have 60 new readings.
 
 **What it spends.** The example turns all of modelling's AI on: `ai: true`, `accept: all` (every change the judge
 and the reviewer pass is written at once, recorded as by policy; only actions on the world wait for you), `pages:
-auto` (questions answered with a page when you ask, and the page designer unasked: a page for each projection, Inbox
+auto` (questions answered with a page when you ask, and the page designer unasked: a page for each materialization, Inbox
 entry kind and goal that has none, each new Inbox entry and stuck goal investigated before you open it, a page for a
 question asked again; at most `pages-daily`, 10 drafts a day, each saved by policy under `accept: all`, and only
 while more than a fifth of `ai-daily` is left) and `ai-daily: 50`, the one daily cap for all of it: at most 50
-dollars a day, and it spends only while there is work (events no projection takes, requests, changes to review, pages
+dollars a day, and it spends only while there is work (events no materialization takes, requests, changes to review, pages
 with none), never because money is left. To turn it down: a lower `ai-daily` (10 is the template's default), `accept:
 auto` (removals, rewires, renames, redesigns and goals wait for you) or `owner` (every change waits), `pages: ask`
 (pages only when you ask) or `off`, a lower `pages-daily`, or `ai: false` (nothing drafted, nothing spent). `reference.yaml` is
@@ -294,7 +294,7 @@ a fresh tick (a day of world) 0.2 s; a stream's state file is 16 to 31 kB (lb: 1
 replacement for: **`route-ticket`**, an AI block (`type: ai`, haiku) started by each new ticket (`helpdesk.webhook`
 whose `type` is `ticket.created`). It reads the ticket's subject and category and routes it to one team's queue,
 billing, engineering or support. Its decision is an event, `ticket.routed` about `ticket/ID` with `{"queue": TEAM}`,
-which the projection `routed-ticket` folds into each ticket's `queue`; it also moves `flow.tickets-routed` into the
+which the materialization `routed-ticket` folds into each ticket's `queue`; it also moves `flow.tickets-routed` into the
 running total `routed-tickets`. It is a decision (its outcomes repeat: three queues), so once 20 of its runs are kept
 the role drafter tries a rule first (a lookup on the ticket's category, with no AI), else a program the AI tier writes;
 what it drafts is offered in the Inbox (answered by policy under `accept: all`), then shadows the router, compared run
@@ -340,7 +340,7 @@ valve: a few small parts that do what a ReplicaSet does.
 **In ergostat** (`handover/`: `ergostat.yaml`, 81 lines without comments, and `replace_pods.py`, 10): the loop works on
 the aggregate, never on one pod, so the same model serves any number of handed-over Deployments (three here):
 
-- *sensor*: the collector `k8s-feed` (the watch) and the projection `deployment`, one item per Deployment, its state
+- *sensor*: the collector `k8s-feed` (the watch) and the materialization `deployment`, one item per Deployment, its state
   computed: `short` while `ready < desired`. The stock `deployments-short` counts the handed-over ones (`where:
   {handed: true}`) that are short, the ones being mended among them.
 - *controller*: the goal `deployments-whole`, `deployments-short <= 0`, with `stall:` (no Deployment mended in 15
@@ -391,7 +391,7 @@ again) would carry the same key and make nothing (tests/test_aws_sim_handover.py
 
 Its diagrams draw the textbook loop: on the Blocks view, r (≤ 0) into the summing junction, the relay
 `keep-deployments-whole`, the program `replace-pods`, its flow `deployments-made-whole` summed with the disturbance
-`deployments-falling-short` into the stock (1/s), and the projection sensor H back to the junction; on the Dynamics
+`deployments-falling-short` into the stock (1/s), and the materialization sensor H back to the junction; on the Dynamics
 view one stock between its inflow (the disturbance) and its outflow (the valve's).
 
 **Not here yet.** A handed-over Deployment is never scaled down (the valve makes pods, never deletes them: a surplus,

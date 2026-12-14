@@ -6,7 +6,7 @@ reading: |
   leave as done or dropped. A to-do that cannot go on until something else happens is waiting: a stock beside the
   chain, filled as they are held up and drained as what they wait on finishes, so they are ready again. What they
   wait on is named in `waits_on`, a precedence relation: another to-do, or something asked of someone else (an item
-  of the projection ending `-wait`, answered when they answer). The arrivals are a disturbance: what people ask of you.
+  of the materialization ending `-wait`, answered when they answer). The arrivals are a disturbance: what people ask of you.
   Control: two balancing loops, each an on-off controller whose actuator is the person. The first holds the new
   to-dos at 0: they are asked to write each one's instructions and place. The second holds the ready ones at 0:
   they are asked to do a sitting. A program on the rule rung, the batcher, regroups the ready to-dos by place each
@@ -21,18 +21,18 @@ example: |
       with:
         command: cat todos.jsonl          # optional: to-dos read from a file, one JSON object a line, with an id
 params:
-  projection:
+  materialization:
     type: name
     default: ${name}
-    description: 'the projection; ids PROJECTION/<id>; its events PROJECTION.added (new), PROJECTION.ready, PROJECTION.done, PROJECTION.started, PROJECTION.waiting, PROJECTION.dropped; its fields title, requester, where, instructions (a list of steps, each a text or {do, run, check}), due, waits_on and notes; stuck, PROJECTION.stuck, is the batcher''s: why a waiting one stays waiting though its wait ended (what it waited on was dropped), cleared on its next pass once the to-do has left waiting by any event'
-  wait-projection:
+    description: 'the materialization; ids MATERIALIZATION/<id>; its events MATERIALIZATION.added (new), MATERIALIZATION.ready, MATERIALIZATION.done, MATERIALIZATION.started, MATERIALIZATION.waiting, MATERIALIZATION.dropped; its fields title, requester, where, instructions (a list of steps, each a text or {do, run, check}), due, waits_on and notes; stuck, MATERIALIZATION.stuck, is the batcher''s: why a waiting one stays waiting though its wait ended (what it waited on was dropped), cleared on its next pass once the to-do has left waiting by any event'
+  wait-materialization:
     type: name
     default: ${name}-wait
-    description: the projection of the things a to-do waits on that someone else does; ids WAIT-PROJECTION/<id>, events WAIT-PROJECTION.asked and WAIT-PROJECTION.answered
-  batch-projection:
+    description: the materialization of the things a to-do waits on that someone else does; ids WAIT-MATERIALIZATION/<id>, events WAIT-MATERIALIZATION.asked and WAIT-MATERIALIZATION.answered
+  batch-materialization:
     type: name
     default: ${name}-batch
-    description: the projection of the batches, one a place; ids BATCH-PROJECTION/<place>, events BATCH-PROJECTION.grouped and BATCH-PROJECTION.cleared
+    description: the materialization of the batches, one a place; ids BATCH-MATERIALIZATION/<place>, events BATCH-MATERIALIZATION.grouped and BATCH-MATERIALIZATION.cleared
   command:
     type: command
     description: 'optional: where to-dos are also read from, a command printing records as JSON, each with an id, and "event": ready (or added, waiting, done...) for the event it is'
@@ -50,9 +50,9 @@ params:
     type: duration
     default: 30s
     description: how often the batches are worked out again
-projections:
-  ${projection}:
-    query: key.startswith('${projection}/')
+materializations:
+  ${materialization}:
+    query: key.startswith('${materialization}/')
     description: something a person must do by hand, with its instructions and where it must be done
     fields:
       state:
@@ -60,31 +60,31 @@ projections:
       notes: {fold: append}
     events:
       added:
-        when: type == '${projection}.added'
+        when: type == '${materialization}.added'
         '...': data
         state: set('new')
       ready:
-        when: type == '${projection}.ready'
+        when: type == '${materialization}.ready'
         '...': data
         state: set('ready')
       done:
-        when: type == '${projection}.done'
+        when: type == '${materialization}.done'
         '...': data
         state: set('done')
       started:
-        when: type == '${projection}.started'
+        when: type == '${materialization}.started'
         '...': data
         state: set('in-progress')
       waiting:
-        when: type == '${projection}.waiting'
+        when: type == '${materialization}.waiting'
         '...': data
         state: set('waiting')
       dropped:
-        when: type == '${projection}.dropped'
+        when: type == '${materialization}.dropped'
         '...': data
         state: set('dropped')
       freed:
-        when: type == '${projection}.freed'
+        when: type == '${materialization}.freed'
         '...': data
         state: set('ready')
       other:
@@ -93,14 +93,14 @@ projections:
     finished: [done, dropped]
     moves-from:
       freed: [waiting]
-    if-unchanged: ["${projection}.freed", "${projection}.stuck"]
+    if-unchanged: ["${materialization}.freed", "${materialization}.stuck"]
     relations:
       waits_on:
-        projection: ["${projection}", "${wait-projection}"]
+        materialization: ["${materialization}", "${wait-materialization}"]
         precedence: true
     show: [title, where, due, requester, stuck]
-  ${wait-projection}:
-    query: key.startswith('${wait-projection}/')
+  ${wait-materialization}:
+    query: key.startswith('${wait-materialization}/')
     description: something a to-do waits on that someone else does (a person's answer, an outside change), recorded by hand
     fields:
       state:
@@ -108,11 +108,11 @@ projections:
       notes: {fold: append}
     events:
       asked:
-        when: type == '${wait-projection}.asked'
+        when: type == '${wait-materialization}.asked'
         '...': data
         state: set('asked')
       answered:
-        when: type == '${wait-projection}.answered'
+        when: type == '${wait-materialization}.answered'
         '...': data
         state: set('answered')
       other:
@@ -120,19 +120,19 @@ projections:
         '...': data
     finished: [answered]
     show: [title, who]
-  ${batch-projection}:
-    query: key.startswith('${batch-projection}/')
+  ${batch-materialization}:
+    query: key.startswith('${batch-materialization}/')
     description: the ready to-dos of one place, in the order to do them, with every one's instructions (sitting)
     fields:
       state:
         values: [open, clear]
     events:
       grouped:
-        when: type == '${batch-projection}.grouped'
+        when: type == '${batch-materialization}.grouped'
         '...': data
         state: set('open')
       cleared:
-        when: type == '${batch-projection}.cleared'
+        when: type == '${batch-materialization}.cleared'
         '...': data
         state: set('clear')
       other:
@@ -145,21 +145,21 @@ stocks:
     unit: to-dos
     description: added, their instructions or place not written yet
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: new
       every: 10s
   ready:
     unit: to-dos
     description: ready to do (or being done), nothing they wait on unfinished
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: [ready, in-progress]
       every: 10s
   waiting:
     unit: to-dos
     description: held up until what they wait on happens
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: waiting
       every: 10s
   done:
@@ -167,7 +167,7 @@ stocks:
     cumulative: true
     description: every to-do done, a running total
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: done
       every: 30s
 auxiliaries:
@@ -176,7 +176,7 @@ auxiliaries:
     description: how many places have ready to-dos (the batches open), each one sitting
     driven-by: ["+stock.ready"]
     sensor:
-      projection: ${batch-projection}
+      materialization: ${batch-materialization}
       state: open
       every: 30s
 flows:
@@ -186,7 +186,7 @@ flows:
     sensor:
       if: ${command}
       value:
-        run: ${lib} collect --name ${name} --projection ${projection} ${command:arg} --id-field id --event added --window 600
+        run: ${lib} collect --name ${name} --materialization ${materialization} ${command:arg} --id-field id --event added --window 600
         every: ${poll}
         averages: 10m
   written-up:
@@ -198,7 +198,7 @@ flows:
     to: waiting
     description: to-dos that must wait on something
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: waiting
       over: 1h
   freed:
@@ -210,14 +210,14 @@ flows:
     to: done
     description: to-dos done by the person
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: done
       over: 1h
   dropping:
     from: ready
     description: to-dos dropped, no longer wanted
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: dropped
       over: 1h
 goals:
@@ -245,6 +245,6 @@ blocks:
   batcher:
     type: program
     description: frees the waiting to-dos whose wait is over (what they wait on done or answered; one dropped keeps them waiting, said in their stuck field), then regroups the ready ones by place, one batch item a place (it reads the record and prints events; it runs nothing else)
-    run: ${lib} todo batches --projection ${projection} --batch-projection ${batch-projection} --met done,answered --flow flow.freed
+    run: ${lib} todo batches --materialization ${materialization} --batch-materialization ${batch-materialization} --met done,answered --flow flow.freed
     every: ${regroup}
     out: flow.freed

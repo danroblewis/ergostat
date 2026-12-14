@@ -32,7 +32,7 @@ blocks:
   guess:
     type: program
     run: python3 guess.py
-projections:
+materializations:
   flower:
     query: key.startswith('flower/')
     fields:

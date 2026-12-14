@@ -25,7 +25,7 @@ export type Finding = { check: string; part?: string; says: string; by?: string 
 export type Entry = {
   id: string; kind: string; summary: string; age: number; link?: string; verbs: string[]; why?: string; warn?: string;
   run?: string; suggest?: string; flow?: string; unit?: string; block?: string; system?: string | null;
-  title?: string; waits?: string; details?: Finding[]; links?: { label: string; link: string; projection?: string }[];
+  title?: string; waits?: string; details?: Finding[]; links?: { label: string; link: string; materialization?: string }[];
   buttons?: { verb: string; label: string }[]; fold?: string;
   type?: string; subject?: string; verb?: string;
   change?: { summary?: string; diff?: string; hash?: string; command?: string };
@@ -196,7 +196,7 @@ export function DecisionCard({ e, onAnswered, onAnswering }: { e: Entry; onAnswe
       {e.links && e.links.length > 0 && (
         <div className="wait-links">
           {e.links.map((l) => (
-            <AppLink key={l.link} to={l.link} {...(l.projection ? { "data-workbench": l.projection } : {})}>{l.label}</AppLink>
+            <AppLink key={l.link} to={l.link} {...(l.materialization ? { "data-workbench": l.materialization } : {})}>{l.label}</AppLink>
           ))}
         </div>
       )}

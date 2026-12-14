@@ -1,4 +1,4 @@
-"""The modelling_annealing template's programs (docs/MODELLING_ANNEALING.md): projections inferred from the raw event
+"""The modelling_annealing template's programs (docs/MODELLING_ANNEALING.md): materializations inferred from the raw event
 record by simulated annealing over their structure (``numbers/projinfer_annealing/anneal.py``). Every step but the
 search is modelling2's own (``modelling2.py``), run against this template's own state (``<state>/modelling_annealing/
 infer.db``, the same store): the fold, the profiler, the candidate finder, the validator, the writer, the drift checker
@@ -15,7 +15,7 @@ and the coverage sensors.
         the annealer: infer's pass over the sample, then at most N Metropolis steps from the kept structure (each
         cooling it), the best structure drafted as modelling2's key search drafts, then validated, proposed and judged
     modelling_annealing drift [--fitness F] [--reheat T]
-        modelling2's drift checker; a written projection found drifting reheats the walk
+        modelling2's drift checker; a written materialization found drifting reheats the walk
     modelling_annealing profile | candidates | validate | write | unexplained | coverage | violations
         modelling2's, on this template's state
 
@@ -171,7 +171,7 @@ def drift(argv: list[str]) -> int:
     p = project()
     got = m2.drift_all(p, a.fitness)
     if got["drifting"]:
-        _heat(a.reheat, f"drift: {got['drifting']} written projections drifting")
+        _heat(a.reheat, f"drift: {got['drifting']} written materializations drifting")
     note(f"drift: {got['checked']} checked, {got['drifting']} drifting, {got['violations']} violations")
     return 0
 

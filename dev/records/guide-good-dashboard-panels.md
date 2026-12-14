@@ -8,7 +8,7 @@ Change: `docs/DASHBOARDS.md`, linked from the agent guide and the `ergostat-auth
 - Choosing the measure: rates for flows, counts for stocks, percentiles rather than averages for durations, arrivals beside completions, Little's law as a check; the RED and USE methods where they fit.
 - Choosing the form: line, stacked area only for parts of a whole, bars for discrete periods, stat for a current value with a sparkline, table for lookups, and when not to use each.
 - Units, scales, thresholds tied to real goals, legends beside the plot, cardinality limits, and no dual axes.
-- Query cost: read the projection and metrics store, and what to do when a panel is slow.
+- Query cost: read the materialization and metrics store, and what to do when a panel is slow.
 - Recipes for common questions: is work flowing, where is it stuck, what does it cost, are we keeping up, what changed.
 - Examples of a bad panel and its fix, using real `chartPanel` configs.
 
@@ -25,8 +25,8 @@ example model and requires an answer with a value, and checks seven stated rules
 breaks exactly the one it is marked with). Seen to fail: the averaged p90 on a recommended panel, and the guide
 removed from helpdocs; six in-test breaks of a panel are refused.
 
-Choices made alone (the most reversible): "the projection" in the query-cost bullet is read as the item index (the
-fold of the record, a projection in the event log's sense), since the query API does not chart the model's forward
+Choices made alone (the most reversible): "the materialization" in the query-cost bullet is read as the item index (the
+fold of the record, a materialization in the event log's sense), since the query API does not chart the model's forward
 projection, and the document says so. The checks run in Python against the query API, not in a browser: the option
 registry is read from panels.js's source for the four core forms (line, bar, stat, table), the only forms the
 examples use. Little's law's W is the mean time in state, the one average of a duration the document allows (on a

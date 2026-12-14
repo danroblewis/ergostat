@@ -18,9 +18,9 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 537, "aws-goal": 178, "aws-goals": 337, "aws-overview": 433, "aws-projection": 92,
-          "aws-q-goal": 68, "aws-q-projection": 25, "aws-q-system": 182, "aws-tickets": 224, "farm-goals": 383,
-          "farm-overview": 321, "farm-projection": 331, "farm-q-projection": 81, "farm-q-system": 193}
+COUNTS = {"aws-agents": 537, "aws-goal": 178, "aws-goals": 337, "aws-overview": 433, "aws-materialization": 92,
+          "aws-q-goal": 68, "aws-q-materialization": 25, "aws-q-system": 182, "aws-tickets": 224, "farm-goals": 383,
+          "farm-overview": 321, "farm-materialization": 331, "farm-q-materialization": 81, "farm-q-system": 193}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
 #  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07;
@@ -225,7 +225,7 @@ def test_the_narrowest_column_set_keeps_a_measure_as_the_rows_value():
     """``count by state``: the narrowest set keeps the state and the count (the engine's measure), never the state
     alone with the counts it was asked for left out (the demo, 2026-12-07)."""
     from ergostat.layout.characteristics import characteristics
-    cols = [{"name": "state", "type": "text", "role": "dim"}, {"name": "projection", "type": "text", "role": "dim"},
+    cols = [{"name": "state", "type": "text", "role": "dim"}, {"name": "materialization", "type": "text", "role": "dim"},
             {"name": "count", "type": "number", "role": "measure"}]
     rows = [["closed", "ticket", 2741], ["new", "ticket", 8], ["open", "ticket", 19], ["none", "routed-ticket", 2303]]
     drops = g.column_drops(characteristics({"shape": "table", "columns": cols, "rows": rows, "total": 4}))

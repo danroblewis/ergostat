@@ -106,13 +106,13 @@ def brief_of(spec, block: str, file: str) -> str:
 # ---- what it is shown: the model's words, and an answer cut short
 
 def model_words(spec) -> str:
-    """The model as the drafter needs it: its systems, projections (their states and fields), goals and parts."""
+    """The model as the drafter needs it: its systems, materializations (their states and fields), goals and parts."""
     out = []
     items = getattr(spec, "items", None) or {}
     for name, k in sorted(items.items()):
         states = [s for s in (getattr(k, "states", None) or [])]
         fields = list(dict.fromkeys([*(getattr(k, "declared", None) or {}), *(getattr(k, "show", None) or [])]))
-        out.append(f"- projection `{name}`" + (f" (system {k.system})" if getattr(k, "system", None) else "")
+        out.append(f"- materialization `{name}`" + (f" (system {k.system})" if getattr(k, "system", None) else "")
                    + (f": states {', '.join(map(str, states[:20]))}" if states else "")
                    + (f"; fields {', '.join(fields[:30])}" if fields else ""))
     for name, g in sorted((getattr(spec, "goals", None) or {}).items()):

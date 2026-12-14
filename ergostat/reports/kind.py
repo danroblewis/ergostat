@@ -1,4 +1,4 @@
-"""The built-in projection ``ergostat.report`` (SPEC §12m)."""
+"""The built-in materialization ``ergostat.report`` (SPEC §12m)."""
 
 from __future__ import annotations
 

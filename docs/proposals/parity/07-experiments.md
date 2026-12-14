@@ -222,7 +222,7 @@ blocks:
 ```
 
 `question` here is an ordinary project item kind counted by the stocks; a question is done when its
-kind's projection says so (answered, or expired when the action it waited on moved), never by a
+kind's materialization says so (answered, or expired when the action it waited on moved), never by a
 `done` written on it.
 
 ### How parity would be measured

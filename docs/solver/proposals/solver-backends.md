@@ -94,8 +94,8 @@ changes.
 ## Measurements
 
 The 14 pages captured for the judging page (judge/set1, 2026-12-06: chirp/aws-sim Overview, Goals, a goal, Agents, the
-tickets system, a projection, the Query page for `$system`, a goal and a projection; farm's Overview, Goals, a
-projection, Query `$system` and a projection), each at 1248 (wide) and 480 (narrow). Mac (M-series), node 24, Python
+tickets system, a materialization, the Query page for `$system`, a goal and a materialization; farm's Overview, Goals, a
+materialization, Query `$system` and a materialization), each at 1248 (wide) and 480 (narrow). Mac (M-series), node 24, Python
 3.12. Today's search at its shipped budgets (1.5 M work, 20 k for the Query page). "rows" equal to "shown" means each
 panel alone in its row.
 
@@ -109,12 +109,12 @@ panel alone in its row.
 | aws-goals | 480 | 68 | 116 | no | 519 | 1022 | 21 / 21 / 3653 | 64 | 8 / 8 / 1014 |
 | aws-overview | 1248 | 468 | 834 | no | 1941 (6 s run) | none by 1 s | 31 / 29 / 6747 at 6 s | 2674 | 24 / 13 / 2713 |
 | aws-overview | 480 | 228 | 420 | no | 1416 (6 s run) | none by 1 s | 31 / 31 / 6925 at 6 s | 279 | 9 / 9 / 1392 |
-| aws-projection | 1248 | 16 | 21 | yes | 387 | 442 | 6 / 5 / 926 | 9 | 6 / 5 / 992 |
-| aws-projection | 480 | 11 | 16 | yes | 25 | 29 | 6 / 6 / 938 | 2 | 3 / 3 / 457 |
+| aws-materialization | 1248 | 16 | 21 | yes | 387 | 442 | 6 / 5 / 926 | 9 | 6 / 5 / 992 |
+| aws-materialization | 480 | 11 | 16 | yes | 25 | 29 | 6 / 6 / 938 | 2 | 3 / 3 / 457 |
 | aws-q-goal | 1248 | 7 | 8 | yes | 16 | 103 | 5 / 3 / 924 | 5 | 4 / 2 / 708 |
 | aws-q-goal | 480 | 5 | 6 | yes | 15 | 17 | 5 / 5 / 1737 | 1 | 1 / 1 / 388 |
-| aws-q-projection | 1248 | 7 | 8 | yes | 15 | 17 | 3 / 3 / 632 | 2 | 3 / 2 / 491 |
-| aws-q-projection | 480 | 5 | 6 | yes | 15 | 16 | 3 / 3 / 469 | 0 | 2 / 2 / 277 |
+| aws-q-materialization | 1248 | 7 | 8 | yes | 15 | 17 | 3 / 3 / 632 | 2 | 3 / 2 / 491 |
+| aws-q-materialization | 480 | 5 | 6 | yes | 15 | 16 | 3 / 3 / 469 | 0 | 2 / 2 / 277 |
 | **aws-q-system** | 1248 | 21 | 29 | no | 42 | 1045 | 7 / 6 / 2635 | 6 | 2 / 1 / 892 |
 | **aws-q-system** | 480 | 8 | 13 | yes | 303 | 476 | 7 / 7 / 4586 | 3 | 1 / 1 / 732 |
 | aws-tickets | 1248 | 227 | 401 | no | none by 1 s | - | - | 786 | 19 shown |
@@ -123,10 +123,10 @@ panel alone in its row.
 | farm-goals | 480 | 59 | 111 | no | 489 | 1044 | 20 / 20 / 3706 | 65 | 7 / 7 / 1129 |
 | farm-overview | 1248 | 196 | 363 | no | 1101 (6 s run) | none by 1 s | 26 / 24 / 6220 at 6 s | 1678 | 23 / 15 / 2679 |
 | farm-overview | 480 | 113 | 229 | no | 799 | 1044 | 25 / 25 / 4432 | 121 | 10 / 10 / 937 |
-| farm-projection | 1248 | 22 | 33 | no | 398 | 1040 | 9 / 9 / 3753 | 21 | 5 / 4 / 789 |
-| farm-projection | 480 | 19 | 27 | yes | 300 | 621 | 9 / 9 / 3443 | 4 | 3 / 3 / 457 |
-| farm-q-projection | 1248 | 16 | 19 | no | 24 | 1033 | 6 / 4 / 1503 | 3 | 3 / 3 / 779 |
-| farm-q-projection | 480 | 10 | 11 | yes | 204 | 252 | 6 / 6 / 2974 | 1 | 1 / 1 / 276 |
+| farm-materialization | 1248 | 22 | 33 | no | 398 | 1040 | 9 / 9 / 3753 | 21 | 5 / 4 / 789 |
+| farm-materialization | 480 | 19 | 27 | yes | 300 | 621 | 9 / 9 / 3443 | 4 | 3 / 3 / 457 |
+| farm-q-materialization | 1248 | 16 | 19 | no | 24 | 1033 | 6 / 4 / 1503 | 3 | 3 / 3 / 779 |
+| farm-q-materialization | 480 | 10 | 11 | yes | 204 | 252 | 6 / 6 / 2974 | 1 | 1 / 1 / 276 |
 | farm-q-system | 1248 | 34 | 55 | no | 87 | 1020 | 8 / 8 / 4965 | 7 | 3 / 2 / 873 |
 | farm-q-system | 480 | 15 | 30 | no | 229 | 1020 | 8 / 8 / 3133 | 2 | 1 / 1 / 444 |
 
@@ -150,7 +150,7 @@ unsatisfiable under one rule that clingo satisfies), so its large-page numbers a
    2026-12-06), because "the most important questions on the page" is the first preference.
 2. **Speed is the problem on the large pages, in the browser.** Native clingo has a layout for every page within
    0.85 s and proves the small ones optimal in 5 to 500 ms. clingo-wasm is about 3 to 5× slower: within 1 s it has
-   every Query page and projection page but none for the two Overviews and the tickets system at 1248, and for the
+   every Query page and materialization page but none for the two Overviews and the tickets system at 1248, and for the
    other large pages its 1 s answer is still the search's starting point (each panel alone in its row: rows = shown).
    Even 6 s leaves the Overviews far from optimal at the lower levels (white space, length).
 3. **The priorities make pages long.** Questions first, length ninth: the solved pages show 25 to 60 % more panels
@@ -274,12 +274,12 @@ budgets for reference.
 | aws-goals@480 | 63 / 111 | no | 62 | 7/18 | clingo | clingo | 412 | 407 | 2/18 | clingo | 52 |
 | aws-overview@1248 | 449 / 950 | no | 338 | 2/18 | clingo | clingo | none | 2286 | 2/18 | z3 | 2674 (round 1) |
 | aws-overview@480 | 218 / 666 | no | 296 | 2/18 | clingo | clingo | none | 1737 | 2/18 | z3 | 279 (round 1) |
-| aws-projection@1248 | 13 / 17 | yes | 5 | 18/18 | same | same | 189 | 85 | 14/18 | same | 8 |
-| aws-projection@480 | 8 / 11 | yes | 4 | 18/18 | same | same | 22 | 31 | 18/18 | same | 1 |
+| aws-materialization@1248 | 13 / 17 | yes | 5 | 18/18 | same | same | 189 | 85 | 14/18 | same | 8 |
+| aws-materialization@480 | 8 / 11 | yes | 4 | 18/18 | same | same | 22 | 31 | 18/18 | same | 1 |
 | aws-q-goal@1248 | 8 / 9 | yes | 4 | 18/18 | same | same | 15 | 34 | 10/18 | same | 3 |
 | aws-q-goal@480 | 5 / 6 | yes | 3 | 18/18 | same | same | 14 | 26 | 18/18 | same | 0 |
-| aws-q-projection@1248 | 5 / 6 | yes | 2 | 18/18 | same | same | 13 | 17 | 18/18 | same | 0 |
-| aws-q-projection@480 | 4 / 5 | yes | 2 | 18/18 | same | same | 8 | 13 | 18/18 | same | 0 |
+| aws-q-materialization@1248 | 5 / 6 | yes | 2 | 18/18 | same | same | 13 | 17 | 18/18 | same | 0 |
+| aws-q-materialization@480 | 4 / 5 | yes | 2 | 18/18 | same | same | 8 | 13 | 18/18 | same | 0 |
 | aws-q-system@1248 | 18 / 24 | no | 12 | 10/18 | z3 | z3 | 180 | 84 | 7/18 | clingo | 6 |
 | aws-q-system@480 | 9 / 11 | yes | 8 | 14/18 | same | same | 209 | 65 | 7/18 | clingo | 1 |
 | aws-tickets@1248 | 233 / 459 | no | 193 | 2/18 | clingo | clingo | 867 | 1142 | 2/18 | clingo | 763 |
@@ -288,16 +288,16 @@ budgets for reference.
 | farm-goals@480 | 59 / 106 | no | 67 | 7/18 | clingo | clingo | 433 | 399 | 2/18 | clingo | 47 |
 | farm-overview@1248 | 199 / 442 | no | 214 | 2/18 | clingo | clingo | none | 1595 | 2/18 | z3 | 1678 (round 1) |
 | farm-overview@480 | 123 / 289 | no | 262 | 2/18 | clingo | clingo | 638 | 2351 | 2/18 | clingo | 107 |
-| farm-projection@1248 | 25 / 34 | no | 17 | 8/18 | z3 | clingo | 288 | 133 | 7/18 | z3 | 14 |
-| farm-projection@480 | 14 / 20 | yes | 14 | 7/18 | clingo | clingo | 237 | 90 | 7/18 | clingo | 4 |
-| farm-q-projection@1248 | 10 / 14 | no | 6 | 12/18 | z3 | z3 | 63 | 43 | 10/18 | z3 | 2 |
-| farm-q-projection@480 | 7 / 9 | yes | 4 | 18/18 | same | same | 203 | 28 | 8/18 | clingo | 0 |
+| farm-materialization@1248 | 25 / 34 | no | 17 | 8/18 | z3 | clingo | 288 | 133 | 7/18 | z3 | 14 |
+| farm-materialization@480 | 14 / 20 | yes | 14 | 7/18 | clingo | clingo | 237 | 90 | 7/18 | clingo | 4 |
+| farm-q-materialization@1248 | 10 / 14 | no | 6 | 12/18 | z3 | z3 | 63 | 43 | 10/18 | z3 | 2 |
+| farm-q-materialization@480 | 7 / 9 | yes | 4 | 18/18 | same | same | 203 | 28 | 8/18 | clingo | 0 |
 | farm-q-system@1248 | 33 / 47 | no | 18 | 10/18 | z3 | z3 | 95 | 173 | 7/18 | clingo | 6 |
 | farm-q-system@480 | 16 / 22 | no | 17 | 7/18 | clingo | clingo | 210 | 129 | 7/18 | clingo | 2 |
 
 Counts, Z3 better / the same / clingo better: **native 1 s 6 / 8 / 14; native 3 s 6 / 8 / 14; wasm 1 s 5 / 6 / 17**
 (in wasm, clingo-wasm has no layout by 1 s for three Overview page-widths, where Z3-wasm has one after 1.6 to 2.4 s,
-not the same deadline: counted as Z3's). By size, native at 1 s: on the 14 small page-widths (the projection and
+not the same deadline: counted as Z3's). By size, native at 1 s: on the 14 small page-widths (the materialization and
 Query pages) Z3 is better on 4, the same on 8 (most proved optimal by both), clingo on 2; on the 14 large ones (a goal,
 Goals, Agents, the Overviews, the tickets system) Z3 is better on 2 (a goal at 1248, Agents at 480), clingo on 12. **Caveat:** the Mac was shared with
 other sessions' test suites (load average 15 to 17) for every run, and an anytime answer at a deadline varies from run

@@ -4,10 +4,10 @@
 - ``alarm.cleared`` when it turns off again (back within its bound, or its input unknown), with how long it lasted.
 
 Both are about the raising's own object, ``ergostat.alarm/<block>/<raise id>`` (the raise event's id), folded into the
-built-in projection ``ergostat.alarm``: one object per raising, raised then cleared, its page its history, the Events
+built-in materialization ``ergostat.alarm``: one object per raising, raised then cleared, its page its history, the Events
 page's ``type.startswith('alarm.')`` every raising of every alarm. One object per raising (not one per alarm block)
 reads best: each has its own value, threshold, raised, cleared and how long, never overwritten by the next, and an
-alarm block's raisings are an id range (``prefix: block``), listed on its projection's page by block.
+alarm block's raisings are an id range (``prefix: block``), listed on its materialization's page by block.
 
 What is raised now is kept in ``<state>/alarms.json`` (written on change, under a lock, by every engine of a sharded
 record for its own blocks): the snapshot's "raised since" reads the raise from it, and an engine started again reads it

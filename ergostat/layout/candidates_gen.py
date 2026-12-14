@@ -6,7 +6,7 @@ Nothing here says what a kind of part should show. Every choice of what may foll
 own definitions:
 
 - the **selections** of a base query: the base itself; each plural noun (parse.NOUN_KIND) whose kind its parts hold;
-  each part, by its singular step (parse.SINGULAR: ``goal X``, ``projection P``) or else ``keep ID``; each scope of
+  each part, by its singular step (parse.SINGULAR: ``goal X``, ``materialization P``) or else ``keep ID``; each scope of
   its scope graph (``| scopes``, asked of the base: ``scope ID``). Two selections that leave the same parts are one.
 - the **steps** after each: what ``complete.follows`` says may follow it (the expand steps that take its rows,
   complete.EXPANDS), those that read a kind of part the selection holds (complete.READS), one item's steps only
@@ -47,7 +47,7 @@ MOST_PROBES = 80       # answers asked, at most, before the rest are dropped una
 SECONDS = 300.0        # a backstop on the clock only: a generation it cuts is said cut (counts.cut) and never kept
 
 HUMAN_CHOICES = (
-    "complete.READS / ONE_ITEM / ONE_PROJECTION / GROUP_ONLY / NEEDS_WORDS: which part kinds each expand step reads, written down by hand from "
+    "complete.READS / ONE_ITEM / ONE_MATERIALIZATION / GROUP_ONLY / NEEDS_WORDS: which part kinds each expand step reads, written down by hand from "
     "answer._expand's code (a fact of the language, kept beside EXPANDS; a test holds it to the engine)",
     "DEPTH, MOST, MOST_PROBES (a work budget: answers asked), SECONDS (a clock backstop, its cut never kept): the bounds",
     "the tie-break order after distance: steps added, then parts covered (more first), then the query's text",
@@ -112,7 +112,7 @@ def _distances(g, subject: set[str], parts: set[str]) -> dict:
 
 
 def _subject(base: str, g, parts: set[str]) -> set[str]:
-    """The parts the base query names (``goal X``, ``keep stock.y``, ``projection P``): the page's subject."""
+    """The parts the base query names (``goal X``, ``keep stock.y``, ``materialization P``): the page's subject."""
     from ..modelquery.parse import SINGULAR, parse
     got = set()
     try:
@@ -146,7 +146,7 @@ def selections(model, base: str, values: dict, probe=None) -> list[dict]:
     g = _graph(model)
     parts = C.slice_parts(model, base, values)
     out, seen = [], {}
-    # (ergostat's own parts (the language's quality `internal`: its upkeep, its built-in projections) are no part of
+    # (ergostat's own parts (the language's quality `internal`: its upkeep, its built-in materializations) are no part of
     #  a page about the owner's model: a base that holds them and others is taken with `drop internal`)
     inner = {p for p in parts or () if _internal(model, g, p)}
     if parts and inner and parts - inner:
@@ -170,7 +170,7 @@ def selections(model, base: str, values: dict, probe=None) -> list[dict]:
     named = sorted(_subject(base, g, set(g.nodes)))
     if named:                                       # (a base that names its parts: titled by their names)
         name = ", ".join(g.nodes[x].name for x in named)
-    if parts is None:                               # (a base the graph alone cannot read (a projection's submodel):
+    if parts is None:                               # (a base the graph alone cannot read (a materialization's submodel):
         parts = _subject(base, g, set(g.nodes))    #  the parts it names stand for it)
         out.append({"text": base, "says": name or "all", "parts": set(parts), "steps": 0, "focus": None})
         seen[frozenset(parts)] = base
@@ -212,10 +212,10 @@ def _applies(step: str, sel: dict, g, rows: str | None, count: int | None, spec=
     need = C.READS.get(step)
     if not need:
         return True
-    from ..modelquery.answer import projections_of_parts
+    from ..modelquery.answer import materializations_of_parts
     kinds = {g.nodes[p].kind for p in sel["parts"] if p in g.nodes}
-    covered = projections_of_parts(g, spec, sel["parts"]) if "projection" in need else []
-    if step in C.ONE_PROJECTION and len(covered) != 1:
+    covered = materializations_of_parts(g, spec, sel["parts"]) if "materialization" in need else []
+    if step in C.ONE_MATERIALIZATION and len(covered) != 1:
         return False
     if covered:
         return True
@@ -476,7 +476,7 @@ def _named(says: str, a: dict | None) -> str:
         names = [str(x.get("name")) for x in a["series"] if isinstance(x, dict) and x.get("name")]
     elif isinstance(a.get("rows"), list) and a["rows"]:
         cols = _columns(a)
-        pick = next((i for i, x in enumerate(cols) if x["name"] in ("name", "projection", "block", "goal", "kind")), None)
+        pick = next((i for i, x in enumerate(cols) if x["name"] in ("name", "materialization", "block", "goal", "kind")), None)
         if pick is not None:
             names = list(dict.fromkeys(str(v) for r in a["rows"] if (v := _cell(r, pick, cols[pick]["name"])) not in (None, "")))
     if not names:

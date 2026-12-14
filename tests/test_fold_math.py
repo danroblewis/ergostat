@@ -58,7 +58,7 @@ def test_math_misuse_is_said(text, says):
 
 
 BODY = """
-projections:
+materializations:
   run:
     query: type.startswith('run.')
     fields:
@@ -145,7 +145,7 @@ def test_an_element_wise_add_of_another_shape_is_refused(tmp_path):
 def test_a_models_own_function_named_as_a_newer_built_in_wins(tmp_path):
     p = _project(tmp_path, """
         functions: [folds.py]
-        projections:
+        materializations:
           t:
             fields:
               a: {}

@@ -14,7 +14,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: triage
-projections:
+materializations:
   comment:
     query: type.startswith('comment.')
     fields:
@@ -28,7 +28,7 @@ projections:
 blocks:
   linker:
     type: program
-    takes: {projection: comment, at: received, to: [triaged]}
+    takes: {materialization: comment, at: received, to: [triaged]}
     run: "true"
 """
 
@@ -49,7 +49,7 @@ def found(p):
 def triage_while_leased(p):
     p.events.add("comment.received", item="comment/c1", source="collector")
     p.events.add(TAKEN, item="comment/c1", source="ergostat",
-                 data={"projection": "comment", "run": "r1", "block": "linker", "fence": 1, "ttl": 600, "max": 3,
+                 data={"materialization": "comment", "run": "r1", "block": "linker", "fence": 1, "ttl": 600, "max": 3,
                        "back": "received"})
     p.events.add("comment.triaged", item="comment/c1", source="run:r1", causedby="r1")
     return its.one(p.events, p.model.spec, "comment/c1", "comment").state
@@ -61,7 +61,7 @@ def test_a_fold_comparing_a_taken_state_loops_and_check_says_so(tmp_path):
     [f] = found(p)
     assert "events.triaged.state" in f.message and "'received'" in f.message and "block linker" in f.message
     assert "moves-from: {triaged: [received]}" in f.message and "set('triaged')" in f.message
-    assert f.about == "projection.comment" and f.level == "finding"
+    assert f.about == "materialization.comment" and f.level == "finding"
 
 
 def test_moves_from_moves_on_and_is_not_found(tmp_path):

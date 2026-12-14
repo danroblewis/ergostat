@@ -1,4 +1,4 @@
-# modelling_nearest_centroid: projections inferred, each kind of event a fold of its events
+# modelling_nearest_centroid: materializations inferred, each kind of event a fold of its events
 
 `modelling_nearest_centroid` is modelling2 ([MODELLING2.md](MODELLING2.md)) with one step done another way: which
 **kinds of event** each family (a source and a type) holds is said by nearest centroid, as the iris model
@@ -34,7 +34,7 @@ Its state is its own (`<state>/modelling_nearest_centroid/infer.db`).
 ## What you will see
 
 - Everything modelling2 shows (`/ergostat.candidate`, `/ergostat.key`, `/ergostat.field`, `/ergostat.unexplained`,
-  the Inbox, the projections written marked `# inferred:`).
+  the Inbox, the materializations written marked `# inferred:`).
 - **`/ergostat.prototype`**: each centroid (its family, its kind, the events folded into it, its spread), and each
   event quarantined (`quarantined`), with why: "its label is implausible: suspicion 4.2" or "fits no kind:
   implausibility 7.5". The residual, to review.
@@ -84,5 +84,5 @@ searches, are taught by what was validated, and keep out what fits nowhere.
 
 ## Going back
 
-Change the `use:` back to `modelling2` (or `modelling`). The projections it wrote stay. Its state is left in
+Change the `use:` back to `modelling2` (or `modelling`). The materializations it wrote stay. Its state is left in
 `<state>/modelling_nearest_centroid/`; delete that folder to start afresh.

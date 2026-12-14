@@ -13,7 +13,7 @@ SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "ergostat.schema.js
 TEXT = {"type": "string", "minLength": 1}
 FLAG = {"type": "boolean"}
 NAMES = {"oneOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]}
-OLD = ("kind", "kinds", "per_kind",   # the names a projection was written under before (2026-11-26): gone
+OLD = ("kind", "kinds", "per_kind",   # the names a materialization was written under before (2026-11-26): gone
        "goals", "columns", "show",      # the deleted goals and attention kinds' own (round 4)
        "match", "about", "machine", "remote", "sessions", "runs", "window", "from", "to", "filter")   # the events kind's (round 7)
 # the parameters the newer kinds take (the older ones' are in the schema already): each one's type
@@ -29,8 +29,8 @@ PARAMS = {
     #   panel's event query (text); a component's SQL, PromQL or preset (one, or a list)
     "draw": {"type": "object"},                                           # a component's options (spec/dashboards.py DRAW)
     "finished": {"enum": ["hide", "waits", "show"]}, "states": {"enum": ["all", "groups"]},
-    "per_projection": {"type": "integer", "minimum": 1, "maximum": 500},
-    "projection": TEXT, "projections": NAMES,
+    "per_materialization": {"type": "integer", "minimum": 1, "maximum": 500},
+    "materialization": TEXT, "materializations": NAMES,
     "view": {"enum": ["dynamics", "blocks", "process"]}, "controls": FLAG, "compact": FLAG,
     "parts": {"enum": ["stocks", "flows"]}, "options": {"type": "object"},   # options: a chart family's own
     "views": {"oneOf": [{"enum": ["dynamics", "blocks", "process"]},
@@ -44,7 +44,7 @@ PARAMS = {
 def panel(old: dict) -> dict:
     props = {**{k: v for k, v in old["properties"].items() if k not in OLD}, **PARAMS}
     props["panel"] = {"enum": list(d.KINDS)}
-    props["kind"] = {"enum": list(d.KINDS)}                              # (D16: panel:'s new word; the old projection kind: is gone)
+    props["kind"] = {"enum": list(d.KINDS)}                              # (D16: panel:'s new word; the old materialization kind: is gone)
     missing = sorted(set().union(*d.KINDS.values(), d.PANEL_KEYS) - set(props))
     if missing:
         raise SystemExit(f"no type in the schema for: {', '.join(missing)} (add it to PARAMS)")

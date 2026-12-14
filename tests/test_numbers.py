@@ -626,7 +626,7 @@ def test_a_division_by_zero_is_counted_and_said_and_zidz_is_the_way_to_mean_it(t
 
 TICKETS = """\
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -653,13 +653,13 @@ flows:
   opened:
     to: open-tickets
     sensor:
-      projection: ticket
+      materialization: ticket
       entering: open
       over: 10m
   closed:
     from: open-tickets
     sensor:
-      projection: ticket
+      materialization: ticket
       entering: done
       over: 10m
   queued:

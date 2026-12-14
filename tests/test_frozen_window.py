@@ -23,7 +23,7 @@ from ergostat.web.remote_api import answer
 
 PLAIN = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -49,7 +49,7 @@ blocks:
   dev:
     type: program
     run: "true"
-    takes: {projection: ticket, at: todo, to: [done], order: [-priority]}
+    takes: {materialization: ticket, at: todo, to: [done], order: [-priority]}
 """
 FROZEN = PLAIN.replace("order: [-priority]}", "order: [-priority], frozen: {first: 2, urgent: rush}}")
 RUSH = {"by": "the owner", "why": "a customer's line is down"}

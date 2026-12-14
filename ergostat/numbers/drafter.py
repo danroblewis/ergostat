@@ -1,11 +1,11 @@
 """The drafter (SPEC §12e, *Unexplained events*): an AI agent of the modelling subsystem, on with ``ai: true``, given
-the open event requests (``unexplained.py``: events no projection takes, grouped) and a prompt built from
+the open event requests (``unexplained.py``: events no materialization takes, grouped) and a prompt built from
 AGENT-GUIDE §3o's recipe (``library/templates/modelling/drafter.md``). It looks at the events with ergostat's own
-commands (``events shape``, ``events query``, ``events kinds``), drafts, tries and reviews (``projection try``,
-``projection review``) until the review leaves nothing it targets unexplained, and answers with ``draft`` lines: a new
-projection, or an existing one with new kinds of event. Each becomes an ordinary change to the model
+commands (``events shape``, ``events query``, ``events kinds``), drafts, tries and reviews (``materialization try``,
+``materialization review``) until the review leaves nothing it targets unexplained, and answers with ``draft`` lines: a new
+materialization, or an existing one with new kinds of event. Each becomes an ordinary change to the model
 (``unexplained.proposal_of``), checked and judged like any (``judge.py``: by what it takes); a change to the
-projections is structure, written by the owner (the review queue, the inbox) unless the policy says otherwise.
+materializations is structure, written by the owner (the review queue, the inbox) unless the policy says otherwise.
 
 Its session may run only those commands, and read and write only its own scratch folder; it changes no file of the
 model. Its cost counts against the template's one daily cap, ``ai-daily``, with every other modelling AI call
@@ -31,7 +31,7 @@ def command_prefix() -> str:
 
 def tools(scratch: Path) -> list[str]:
     erg = command_prefix()
-    return [f"Bash({erg} events:*)", f"Bash({erg} projection:*)", f"Bash({erg} help:*)", f"Write({scratch}/**)", f"Read({scratch}/**)",
+    return [f"Bash({erg} events:*)", f"Bash({erg} materialization:*)", f"Bash({erg} help:*)", f"Write({scratch}/**)", f"Read({scratch}/**)",
             f"Edit({scratch}/**)"]
 
 
@@ -39,9 +39,9 @@ def prompt(p, spec, reqs: list[dict], scratch: Path) -> str:
     erg = command_prefix()
     lines = [GUIDE.read_text(encoding="utf-8"), "", "## How you run ergostat here", "",
              f"Every command is `{erg} ...`, run in the model's folder: `{erg} events shape`, "
-             f"`{erg} events query \"QUERY\"`, `{erg} events kinds \"QUERY\"`, `{erg} projection try FILE --name NAME`, "
-             f"`{erg} projection review FILE --name NAME` (each with `--json` for the whole answer). Write your drafts "
-             f"in {scratch} (nowhere else).", "", "## The model's projections", ""]
+             f"`{erg} events query \"QUERY\"`, `{erg} events kinds \"QUERY\"`, `{erg} materialization try FILE --name NAME`, "
+             f"`{erg} materialization review FILE --name NAME` (each with `--json` for the whole answer). Write your drafts "
+             f"in {scratch} (nowhere else).", "", "## The model's materializations", ""]
     own = {n: k for n, k in (spec.items or {}).items() if not n.startswith("ergostat.")}
     for n, k in own.items():
         try:
@@ -53,7 +53,7 @@ def prompt(p, spec, reqs: list[dict], scratch: Path) -> str:
                                 default=str, ensure_ascii=False))
     if not own:
         lines.append("(none yet)")
-    lines += ["", "## The requests (each a group of events no projection takes)", ""]
+    lines += ["", "## The requests (each a group of events no materialization takes)", ""]
     for r in reqs:
         u = r.get("unexplained") or {}
         lines.append(json.dumps({"id": r["id"], "group": r.get("group"), "count": u.get("count"),
@@ -77,7 +77,7 @@ def sent_back(p, reqs: list[dict]) -> list[dict]:
     """The latest change citing each of these requests that did not get through, when the reviewer sent it back or
     rejected it, or the judge failed it, or passed it with findings: ``{id, title, requests, how, findings, drafted,
     found, judged, said}``. What the drafter's next draft answers. ``found``: the same findings as fields (``by``: the
-    reviewer or the judge; ``check``; ``part``: the kind of event, field or projection it is about; ``says``, whole);
+    reviewer or the judge; ``check``; ``part``: the kind of event, field or materialization it is about; ``says``, whole);
     ``judged``: the judge's mechanical checks passed it (the owner may accept it as written); ``said``: why it did
     not get through, in a few words."""
     from . import proposals as pr
@@ -96,8 +96,8 @@ def sent_back(p, reqs: list[dict]) -> list[dict]:
         v = f.get("verdict") or {}
         jv = v.get("judged") or v
         gs = (jv.get("evidence") or {}).get("findings") or []
-        judged = [f"{g.get('projection')}: {g.get('check')}: {g.get('says')}" for g in gs]
-        found = [{"by": "judge", "check": g.get("check") or "", "part": g.get("part") or g.get("projection") or "",
+        judged = [f"{g.get('materialization')}: {g.get('check')}: {g.get('says')}" for g in gs]
+        found = [{"by": "judge", "check": g.get("check") or "", "part": g.get("part") or g.get("materialization") or "",
                   "says": str(g.get("says") or "")} for g in gs]
         name = next(iter(f.get("drafted") or {}), None) or (f.get("title") or pid)
         if review.get("verdict") in ("revise", "reject"):
@@ -126,7 +126,7 @@ def sent_back(p, reqs: list[dict]) -> list[dict]:
 
 
 def idle(p) -> str:
-    """Why a run has nothing to draft, in one line: no events wait for a projection, or each group's draft waits for the
+    """Why a run has nothing to draft, in one line: no events wait for a materialization, or each group's draft waits for the
     judge, the reviewer or the owner, or the group waits for the owner (tried out, or held)."""
     from . import proposals as pr
     from . import requests as rq
@@ -135,7 +135,7 @@ def idle(p) -> str:
     spec = p.model.spec
     mine = [r for r in rq.current(p, ("open", "proposed", "held")) if r.get("source") == ux.SOURCE]
     if not mine:
-        return "drafter: nothing to draft: no events wait for a projection"
+        return "drafter: nothing to draft: no events wait for a materialization"
     live = {pid: (st, f) for pid, (st, f) in pr.changes(p).items() if st in rq.LIVE}
     where: dict[str, int] = {}
     for r in mine:

@@ -1,4 +1,4 @@
-"""The last layout each page was seen in (layoutmemory.py): an object of the built-in projection ergostat.layout, one
+"""The last layout each page was seen in (layoutmemory.py): an object of the built-in materialization ergostat.layout, one
 a page, the latest placement kept for each band; an event is written only when the placement changed."""
 from __future__ import annotations
 

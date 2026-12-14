@@ -57,7 +57,7 @@ component with its options, that a dashboard names and may override.
 ```yaml
 - panel: bars                          # the component
   title: Time in each state
-  query: {preset: projection-stays}    # or {sql: ...}, {promql: ...}, or a generator
+  query: {preset: materialization-stays}    # or {sql: ...}, {promql: ...}, or a generator
   draw: {category: state, range: [p50, p90], format: duration, count: stays}
 ```
 
@@ -92,7 +92,7 @@ panel's query entry may say it (`kind:`, C3); PromQL and SQL answers do not carr
 - **Produced by:** PromQL (every range query: `sum by (state) (gap_items)`); SQL whose first column is `time` (wide:
   a column a series) or long form `time, <label>, value` (a series per label: built with phase 2, d1f58f50f); the generators `series`, `counts`, `moves` (query/sources.py); `frequency`
   (x is a number: Hz); `x: {type: category | bins}` (query/parse.py).
-- **Evidence:** chart, states, projection-now, projection-states-over-time, projection-arrivals, projection-events,
+- **Evidence:** chart, states, materialization-now, materialization-states-over-time, materialization-arrivals, materialization-events,
   item-events-histogram, item-field-chart, costs, runs (outcomes), goal-error, scope, cycle-time.
 - **Roles keep levels and rates apart** (the chart kind's rule: "Levels and rates are never one chart"): a stock is
   `level`, a flow `rate`, events per bucket `count`; `lo`/`hi` a forecast fan or a band; OHLC the candle roles.
@@ -121,7 +121,7 @@ Rows of typed columns. The workhorse.
   - *spans*: `lane`, `start`, `end` (null: still open), `label`, optional `level`. Evidence: item-state-timeline,
     timeline, goal off-stretches, runs as spans.
   - *points*: `x`, `y`, optional `label`, `href`. Evidence: cycle-time (a dot an item).
-  - *ranges*: `category`, `lo`, `hi`, optional `mark`, `count`. Evidence: projection-stays, item-compare.
+  - *ranges*: `category`, `lo`, `hi`, optional `mark`, `count`. Evidence: materialization-stays, item-compare.
   - *steps*: `n`, `step`, `status`, `says`, `href`: an ordered list, the first that stops marked. Evidence:
     goal-stuck, the correction funnel (as built: the model query's `goal G | steps` and `goal G | funnel`).
   - *actions*: a `verbs` column (a list), each a button that answers the row. Evidence: the Inbox cards.
@@ -134,7 +134,7 @@ A table whose leading dimensions form a hierarchy, with measures aggregated at e
 
 ```jsonc
 { "shape": "pivot",
-  "dims": [ {"name": "system"}, {"name": "projection"}, {"name": "state"} ],   // outermost first
+  "dims": [ {"name": "system"}, {"name": "materialization"}, {"name": "state"} ],   // outermost first
   "measures": [ {"name": "items", "agg": "sum"}, {"name": "unfinished", "agg": "sum"} ],
   "rows": [ ["factory", "gap", "review", 4, 4], ... ],   // leaf rows, as a table's
   "totals": true }                                       // the component adds each level's subtotal
@@ -142,7 +142,7 @@ A table whose leading dimensions form a hierarchy, with measures aggregated at e
 
 - **Produced by:** SQL `group by` over the dimensions (the wire form is a table; the panel declares which dims are
   the hierarchy, so the shape costs the server nothing new).
-- **Evidence:** projections (by system), items-by-projection (system, projection, its newest items), glance
+- **Evidence:** materializations (by system), items-by-materialization (system, materialization, its newest items), glance
   (group, tile), runs (block by outcome), costs (line, resource, consumer), agents and ladder (rung, agent).
 
 ### S4. Distribution
@@ -160,7 +160,7 @@ How a set of values is spread. It nests: it is a table cell (the mini histogram)
 
 - **Produced by:** SQL (`group by value`, or `cast((v - lo) / w as int)` buckets: appendix C.2); the query engine's
   `x: {type: bins}`.
-- **Evidence:** projection-fields (a number's histogram with its median, a time's earliest and latest, a text's
+- **Evidence:** materialization-fields (a number's histogram with its median, a time's earliest and latest, a text's
   commonest values, true and false), runs (each block's durations), item-compare (a field among its peers).
 
 ### S5. Graph
@@ -177,10 +177,10 @@ Nodes and edges, each with measures; optional groups.
 
 - **Produced by:** SQL, two queries, nodes and edges (a panel may hold several queries, as today's query panel
   does); the `graph` generator (query/graphs.py: dependency, process, service).
-- **Evidence:** projection-states (a state graph: a chip a state, an arrow a move), items-graph (items and their
+- **Evidence:** materialization-states (a state graph: a chip a state, an arrow a move), items-graph (items and their
   relations), the `graph` query source.
-- **Merged in:** the state machine of one projection is a graph of `state` nodes and `move` edges (it is also the
-  process model of one projection: S8 scoped). One shape, two components can take it (C6, C11).
+- **Merged in:** the state machine of one materialization is a graph of `state` nodes and `move` edges (it is also the
+  process model of one materialization: S8 scoped). One shape, two components can take it (C6, C11).
 
 ### S12. Points
 
@@ -241,33 +241,33 @@ what acts for it, by rung). Today `GET /api/graph?view=blocks` (blockdiagram.py 
 
 ### S8. Process model
 
-Projections and their states, items' moves between them (counts, times), the projections' since-when and the
+Materializations and their states, items' moves between them (counts, times), the materializations' since-when and the
 states items are in now. Today `GET /api/graph?view=process` (process.py).
 
-- **Produced by:** SQL over `transitions`, `item_list` and `projection_steps` (C.0), written by the model query
-  `projection P | as process` with the projection bound (5.1a); the layout is the component's. **Evidence:** diagram (process), diagram-projections, projection-states (one projection).
+- **Produced by:** SQL over `transitions`, `item_list` and `materialization_steps` (C.0), written by the model query
+  `materialization P | as process` with the materialization bound (5.1a); the layout is the component's. **Evidence:** diagram (process), diagram-materializations, materialization-states (one materialization).
 
-### S9. Projection schema
+### S9. Materialization schema
 
-What a projection is, as its definition declares it: not in the index's tables, so not in SQL today.
+What a materialization is, as its definition declares it: not in the index's tables, so not in SQL today.
 
 ```jsonc
-{ "shape": "projection-schema",
-  "projection": "gap", "pattern": "gap/*", "key": ["repo", "number"], "system": "factory",
+{ "shape": "materialization-schema",
+  "materialization": "gap", "pattern": "gap/*", "key": ["repo", "number"], "system": "factory",
   "states": [ {"name": "open", "ord": 0, "finished": false, "group": "waiting"}, ... ],
   "fields": [ {"name": "priority", "type": "values", "values": ["low", "high"], "fold": "replace",
                "unit": null, "description": "...", "key": false, "computed": false, "from": null} ] }
 ```
 
-- **Produced by:** the model views `model_projections`, `model_states` and `model_fields` (C.0, built),
+- **Produced by:** the model views `model_materializations`, `model_states` and `model_fields` (C.0, built),
   joined in SQL with what the objects hold (`item_fields`). Appendix C.2 recommends the views over a generator.
-- **Built** as the model query `projection P | as schema` (modelquery/answer.py `as_schema`): the definition beside
+- **Built** as the model query `materialization P | as schema` (modelquery/answer.py `as_schema`): the definition beside
   what the objects hold, from the item index (never the record), and the fields as a table's rows, so C1 draws it:
   `field`, `type`, `key`, `computed`, `declared`, `values` (declared), `filled` (objects that hold it), `distinct`,
   `empty` (objects with none: the nulls), `spread` (an S4 cell) and `commonest` (its two commonest values with their
   share, `staging 37%, batch 36%`; `each value once` when none repeats among many). Its id pattern is `pattern` (an
-  answer's `id` is its query's). Every design's projection page draws it as "Its schema".
-- **Evidence:** projection-fields, projection-definition, item-list (its `show:` columns), item-fields (units,
+  answer's `id` is its query's). Every design's materialization page draws it as "Its schema".
+- **Evidence:** materialization-fields, materialization-definition, item-list (its `show:` columns), item-fields (units,
   declared or not), the workbench.
 
 ### S10. Log
@@ -298,10 +298,10 @@ Text in a format, or one JSON value.
 ```
 
 - **Produced by:** a literal in the panel (a note); a text column of a one-row SQL answer (a goal's runbook, an
-  agent's block as written, a projection's definition); a block's own files, as the model query's readings `prompt`
+  agent's block as written, a materialization's definition); a block's own files, as the model query's readings `prompt`
   and `log` (round 5: D4's smallest form; the general `file:` source is not built).
-- **Evidence:** note, agent-definition, agent-what, agent-log, projection-definition, goal-runbook, item-fields,
-  item-summary, agent-summary, projection-summary.
+- **Evidence:** note, agent-definition, agent-what, agent-log, materialization-definition, goal-runbook, item-fields,
+  item-summary, agent-summary, materialization-summary.
 - **Merged in:** the key-value document (an item's fields) is `format: fields`.
 
 ### 2.15 Which renderings each shape allows
@@ -341,7 +341,7 @@ Candidates looked at, and where each went:
 
 | candidate | verdict | why |
 |---|---|---|
-| state machine | merged into S5/S8 | a projection's states and moves are a graph; at scale, the process model of one projection |
+| state machine | merged into S5/S8 | a materialization's states and moves are a graph; at scale, the process model of one materialization |
 | event list / log | **kept** (S10) | nested data, folding, per-event diffs |
 | distribution / histogram | **kept** (S4) | nests in a table cell |
 | single value with context (stat) | table profile *stat* | every stat kind reads as rows: label, value, unit, href, level |
@@ -379,12 +379,12 @@ behaviours B1 to B11 (5.5).
 The workhorse: most kinds become a table.
 
 - `columns`: which, in order, each `{name, title, format, width, align, unit, none, lines}` (`none`: what an empty
-  cell says, `–` unless given, `""` nothing; `lines`: a list cell a value a line, not dot-separated: a projection's
+  cell says, `–` unless given, `""` nothing; `lines`: a list cell a value a line, not dot-separated: a materialization's
   fold rules' `writes`). **Formats:** `text`, `number`
   (decimals, unit), `duration`, `time` / `ago`, `bar` (bar-in-cell, scaled to the column's most, or to `cap`),
   `segments` (a stacked bar of a distribution cell: items by state), `sparkline` (a series cell, or a second query's
   series matched to the row by `join`), `histogram` (a distribution cell: categorical when few values, buckets when
-  numeric), `link` (to an item, projection, agent, goal or dashboard: built by lib/hrefs.ts, never written by hand),
+  numeric), `link` (to an item, materialization, agent, goal or dashboard: built by lib/hrefs.ts, never written by hand),
   `chip`: **removed** (DESIGN.md §8.1: no chips, a state is a word in a column; a dashboard naming it is a model error
   saying to write `text`), `rung` (an agent's rung: invariant 4), `json`, `actions` (the
   row's verbs as buttons: see *Actions are not queries* below).
@@ -398,7 +398,7 @@ The workhorse: most kinds become a table.
   2026-11-29). A `histogram` cell is a strip of bars at the row's text height, no words under it; a hovered bar says
   its value and count (B10).
 - **Built** (panel `table`): `columns`, each `{name, title, format, unit, to}` (`to`: the kind a `link` goes to:
-  item, projection, agent or goal), in the formats `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`
+  item, materialization, agent or goal), in the formats `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`
   (scaled to the column's most, in grey), `histogram`, `list` (texts, each a plain word; round 6: a map or a list of
   maps in its words, a link pair `{text, to}` or a list of them as links; any cell holding a map says its key: value
   pairs briefly, in full on hover, never "[object Object]"), `link`, `rung`, `code`, `json`; a column's `text` (its words filled from its row, a template of 4.3's `says:`); `rows` (which query's
@@ -412,7 +412,7 @@ The workhorse: most kinds become a table.
   drawn on a scale of its own unless it is alone in its unit, and then its words say so), `actions` (the
   row's verbs as buttons, B7) and `indicator` (a goal against its target), and `group` with `totals` and
   `group_head` (rows under a heading per value, folding; since 2026-12-01 `folded: true`, each heading folded at
-  first, saying how many rows it holds: a count by the group's columns, an agent's What it made, by projection). Since 48cf3d214: `lines` (a list cell a value a line) and
+  first, saying how many rows it holds: a count by the group's columns, an agent's What it made, by materialization). Since 48cf3d214: `lines` (a list cell a value a line) and
   `none`. Since round 4 of phase 6 (2026-11-30): `finished: hide` (the finished items left out until shown, "N
   finished (their states) not shown · show": the query asked with `:finished`) and `address: true` (its sort, search,
   page and finished kept in the page's address, `sort=`, `q=`, `page=`, `finished=show`, so a link or a reload draws
@@ -450,7 +450,7 @@ The workhorse: most kinds become a table.
   each counted query one tile, its number how many rows it answers, its words the entry's `name:`, its link the
   entry's `href:`), `cap` (a column or a number: a thin bar of the number against it, "of CAP" under it, over it "over
   its cap of CAP" in red with the words), `segments` (a column of `{state, n, finished}`: a thin bar a part a state, as
-  wide as its count, the finished lighter) and `to` (what `href`'s column names: item, projection, agent, goal, path
+  wide as its count, the finished lighter) and `to` (what `href`'s column names: item, materialization, agent, goal, path
   or dashboard); a stat of several table queries draws every query's rows. They replaced the `glance` kind. Not
   built: a series' `max` / median, `decimals`, `level`. Since 2026-11-30 (ported from the old stat family): `spark` (a
   column of a series cell, drawn small in ink under the tile's number; from values over time, `spark: true`, each
@@ -463,7 +463,7 @@ The workhorse: most kinds become a table.
 - `split`: by `role` (levels and rates are never one plot: each its own pane, headed with its unit, as the chart
   kind does now) or by `unit`; `legend` (with `last`, `max`); `y` (min, max, log); `band` (a region shaded from two
   values or a one-row query: a goal's setpoint and tolerance); `fan` (lo/hi roles); `marks` (times marked from a
-  table: crossings); `coarsen` (buckets summed so at most N are drawn: projection-arrivals' rule).
+  table: crossings); `coarsen` (buckets summed so at most N are drawn: materialization-arrivals' rule).
 - **Built** (2026-11-29, bddfd3694 and 7de52ba1c, the component sheets' options v1 to v3 use; panel `time-chart`,
   lib/timechart.ts):
   - `style` (`line`, `smooth`, `step`, `area`, `stacked`, `bars`, `points`; none: levels step, rates a line, counts bars);
@@ -528,7 +528,7 @@ The workhorse: most kinds become a table.
   `unit` (as the table's: `USD`), and the category's own entry in `columns` (`{name: parent, title: parent}`) its
   heading only; each bar scaled to the largest however small (a sum of cents was drawn against 1). Not built: several values and
   `stacked`, `orientation`, `top`, `histogram`.
-- **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a projection's page (Time in each
+- **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a materialization's page (Time in each
   state).
 
 ### C5. Spans (timeline, Gantt, band) — takes S2 (profile *spans*)
@@ -552,12 +552,12 @@ The workhorse: most kinds become a table.
   or follows its link).
 - **Built** (panel `graph`, c65dd0fd0): `layout` (right or down), `node` (`{label, value, finished, faded}`: the
   fields drawn), `edge` (`{label}`), `counts`, `select` (`{set: VARIABLE, from: id or label}`, B2; none: a node
-  follows its link, a state's list), `empty`. Fed by the model query `projection P | moves | as graph` (a state a
+  follows its link, a state's list), `empty`. Fed by the model query `materialization P | moves | as graph` (a state a
   node with its items now, a move an edge with its count and the median time before it, the arrivals); it replaced
-  the `projection-states` kind (round 2 of phase 6). A projection's states as a map are drawn by C11 from
-  `projection P | as process`.
+  the `materialization-states` kind (round 2 of phase 6). A materialization's states as a map are drawn by C11 from
+  `materialization P | as process`.
 - **Since story 9** (2026-12-02, docs/stories/09-how-do-my-kinds-of-things-relate.md; the owner: "every recommended
-  answer"): boxes and an edge's words, for an entity-relationship diagram of `$system | where kind = projection |
+  answer"): boxes and an edge's words, for an entity-relationship diagram of `$system | where kind = materialization |
   associations | as graph`: `node.lines` (a box: lines of words under its name, each a template over the node's
   fields), `edge.text` (an edge's words, a line each, templates over its fields; drawn with counts off too),
   `edge.ends` (`{from: FIELD, to: FIELD}`: words at each end, beside the node they count: the multiplicities),
@@ -566,7 +566,7 @@ The workhorse: most kinds become a table.
   together under its name). Boxes are joined square, each line leaving and entering a box's side at a place of its
   own; an edge of a node to itself is a loop over its box. S5's fields may hold words (`type: text`). The answer's
   `said` lines are drawn under it.
-- **Built from:** components/StateGraph.tsx and items.tsx ProjectionGraph. Seen on a projection's page (Its states),
+- **Built from:** components/StateGraph.tsx and items.tsx MaterializationGraph. Seen on a materialization's page (Its states),
   and the Diagrams page (How they relate).
 
 ### C7. Log — takes S10
@@ -582,7 +582,7 @@ The workhorse: most kinds become a table.
   move and field changes, for one item's events). Since round 4 of phase 6 (2026-11-30): `page` (1 to 500 events a
   page, newest first, with Prev and Next: an event query asked with `n` and `offset` through the index, a model query
   with the page's `n` and `offset`); one item's events in a model query (`item I | items | events`) are its history,
-  the events its projection folds into it with each one's move, changes and refusal, the transcript lines a `where`
+  the events its materialization folds into it with each one's move, changes and refusal, the transcript lines a `where`
   leaves out counted (it replaced the `item-history` kind). Since round 7: `{events: ""}` (no query of its own: the
   record's newest events, the agents' runs and the AI sessions' lines left out, as `ergostat event` lists them),
   `filter`'s `remotes` (each of the model's remotes a link: its events, read there, in the log's place), `address`
@@ -601,7 +601,7 @@ The workhorse: most kinds become a table.
 ### C8. Document — takes S11
 
 - `format` (markdown, yaml, json, code, log-tail, fields), `fold` (shown when asked: "As the model defines it"),
-  `lines` (a log's tail: the last N), `heading` (its level, when the document is a page's head: a projection's name).
+  `lines` (a log's tail: the last N), `heading` (its level, when the document is a page's head: a materialization's name).
 - **Built** (panel `document`): `format` (markdown, yaml, json, code or fields), `column` (the column holding the
   text), `rows` (the query of its text; the others a diff's other side), `fold`, `empty`, and for fields:
   - `layout: row` (ca40ff2ef): the fields as one row of labelled values, a page's head facts;
@@ -626,7 +626,7 @@ The workhorse: most kinds become a table.
   replaced the `item-summary`, `item-why` and `item-fields` kinds. Since round 6: `heading` (a fields document's head without breadcrumbs, at
   level 1 to 3: its name, kind word and facts beside it), `columns` (with a head: the facts said, in order, each as a
   table's cell is, the name's own column drawing the name; `title: ""` no label) and `under` (a column said as a
-  paragraph under the head's line), which replaced the `projection-summary` kind; `text` (`draw: {text: ...}`: the document's own words, in its
+  paragraph under the head's line), which replaced the `materialization-summary` kind; `text` (`draw: {text: ...}`: the document's own words, in its
   format, Markdown when none; it asks no query, and a query beside it is a model error), the smaller change of the
   two for a literal (it replaced the `note` kind).
 - **Built from:** Markdown.tsx (Markdown, Code), itemParts.tsx ItemFields, JsonValues.tsx, ui.tsx Meta (a
@@ -639,13 +639,13 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
 
 - Shared options: `system`, `compact` (flows or signals alone, ergostat's own subsystems left out), `controls`
   (views, the system drawn, zoom, export), `legend` (**[proposed]**: how to read it, drawn with it: replaces the
-  `legend` kind), `goal` (Blocks: one goal's loop: replaces goal-control's drawing), `projection` (Process: one
-  projection).
+  `legend` kind), `goal` (Blocks: one goal's loop: replaces goal-control's drawing), `materialization` (Process: one
+  materialization).
 - **Built, shared** (panel `diagram`, a2954fdd0): its query is one model query (`query: {model: TEXT}`, 5.1), and
   the view is what the query answers (`as dynamics`, `as control`, `as process`); a diagram still written with
   `address:` is a model error that names the model query to write. `system` (the query's `$system`), `compact` and
-  `controls` are the panel's parameters. `goal` and `projection` are the query's steps (`goal g | as control`,
-  `projection p | as process`), not options. Its `draw:` options are offered by the view its query draws
+  `controls` are the panel's parameters. `goal` and `materialization` are the query's steps (`goal g | as control`,
+  `materialization p | as process`), not options. Its `draw:` options are offered by the view its query draws
   (`DRAW_VIEWS`). `legend` (round 4 of phase 6, 2026-11-30: `true`, under the drawing "How to read the stock and
   flow diagram / block diagram / process map" and the view's marks, each with its meaning; with `controls: true` the
   view the address names) replaced the `legend` kind. A panel's `views:` (any panel's key) draws it only beside those
@@ -663,8 +663,8 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   `per-row` stocks (4)), `loops` (the feedback loops marked ↻, by name, tag or goal, or `all`: its tag, its name
   muted, inside the loop it names), `subscript` (`{flow: NAME, by: source}`: an SD array, a pipe a source of the flow's events,
   each `NAME[source: VALUE]` with its rate, read by the model query itself from the item index, never the record;
-  `by:` anything else is refused at load), `pending` (a dashed frame with words for each projection that counts no
-  stock or flow yet, and, with the whole of a system drawn, each projection still being drafted: an
+  `by:` anything else is refused at load), `pending` (a dashed frame with words for each materialization that counts no
+  stock or flow yet, and, with the whole of a system drawn, each materialization still being drafted: an
   `ergostat.unexplained` item not yet explained or ignored whose source is a block drawn, saying what it is doing,
   its name a link to it; never drawn as failing), `levels-only` (Level 1: the stocks and their levels alone, a stock
   named without its chain's prefix, its full name on hover), `per` (min, h or day: every flow's rate in that one
@@ -718,13 +718,13 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   in ink (a move it made always drawn, however rare), the rest in the lighter tone, the state it is in now ringed;
   data, never an option. A click on a state may set a variable (B2);
   an item named in a state is a link (B1). The value stream's `sources` box stands before its steps (the collectors,
-  their events in the window and a minute) and its `written` box after them (the model's own projections, each its
+  their events in the window and a minute) and its `written` box after them (the model's own materializations, each its
   objects and the events it took); its lead-time ladder runs across every step an item reached (the waits on the upper
   line, the work on the lower, 0s said), an open item's steps ahead dashed, a rung's words `ladder: {label}` from its
-  item's fields. Their numbers are the projection's readings (model query 5.6) in the `as process` answer:
-  `states`, `ladder` (each stay with its item's `fields`), `blocks`, and for a map of ergostat's own projections
+  item's fields. Their numbers are the materialization's readings (model query 5.6) in the `as process` answer:
+  `states`, `ladder` (each stay with its item's `fields`), `blocks`, and for a map of ergostat's own materializations
   alone `sources` and `written` (the index's counts, never the record). `drop where internal` leaves ergostat's own
-  projections (`ergostat.*`, `session`) out of a system's map. `source: try` is
+  materializations (`ergostat.*`, `session`) out of a system's map. `source: try` is
   not built: a change records its draft's body, not its try's states and moves, and folding the draft again would
   read the record.
 - **Built from:** components/diagram/ (DiagramCanvas, the three drawings, ELK, libavoid; dynamicsDraw.ts, chain.ts,
@@ -893,11 +893,11 @@ padding and margins, it should always be shown, and it should auto-resize when t
 multi-line, it should also have syntax highlighting and autocomplete suggestions."* Every default dashboard's first
 panel is `{kind: page-query, id: page-query, size: full, fit: true}` (current.json): what the page is about, its
 `$slice` (12.6 of the model algebra) written out as a model query (`lib/pageQuery.ts`, as `modelquery/slices.py`
-writes it: `$system`, `$system | goals`, `all | goal X`, `all | block X`, `all | projection P`, `all | item ID`), in
+writes it: `$system`, `$system | goals`, `all | goal X`, `all | block X`, `all | materialization P`, `all | item ID`), in
 the query editor the Query page uses (components/query: its highlighting and its completion, GET
 /api/query/complete). One line, no heading, the box's hairline alone; it grows with its lines and shrinks back. Enter
 says it, Shift-Enter starts a new line: unchanged, nothing; another value of the page's own scope (another item, goal,
-agent, projection or system) goes to that page; anything else opens the Query page with it (until the layout solver
+agent, materialization or system) goes to that page; anything else opens the Query page with it (until the layout solver
 makes the page follow its query). It asks nothing and draws no data shape, so it is a kind of panel
 (`panels/kinds/pageQuery.tsx`, spec/dashboards.py `KINDS["page-query"]`, not counted in a dashboard's 24) and not a
 component; the variables are drawn under it and the page's head. An owner's own dashboard shows it only if it places
@@ -930,7 +930,7 @@ Stop, and write down the design before writing code, when any of these is true:
 1. No component in section 3 draws it with its current options.
 2. You are about to write a `.tsx` file under `components/` or `components/panels/`, or a new endpoint a panel would
    call (a panel's data comes from `/api/query`: section 5).
-3. The data is not yet in either store (`promql` or `sql`): first ask whether it should be an object (a projection
+3. The data is not yet in either store (`promql` or `sql`): first ask whether it should be an object (a materialization
    folded from events: CLAUDE.md, *The page*) or a model view (C.0).
 4. Two existing uses would be drawn differently for the same data, or one page would draw the same thing twice.
 5. The owner asked for something that sounds like a new kind of panel.
@@ -960,7 +960,7 @@ component is inferred from the shape:
   query: {model: "$slice | runs | as spans"}     # as spans: a table, drawn by Spans
 - name: Stays
   kind: bars                                       # a preset: its kind written
-  query: {preset: projection-stays}
+  query: {preset: materialization-stays}
 ```
 
 - `query:` is one of: `{model: TEXT}`, `{sql: TEXT}`, `{promql: TEXT}`, `{events: TEXT}`, `{preset: NAME, ...its
@@ -970,7 +970,7 @@ component is inferred from the shape:
 - `draw:` holds the component's options, by the names section 3 gives.
 - `says:` (an option of the panel frame, every kind's; built 2026-11-29): the line under its heading **filled from its
   answer**, said in its `note`'s place, so a figure's caption is a conclusion of its data ("3 sources' events no
-  projection takes yet, 9,429 events in all"), not a description of the panel. A **template**, never code:
+  materialization takes yet, 9,429 events in all"), not a description of the panel. A **template**, never code:
   `{column}` the row's value as the page says it; `{column|FORMAT}` in one of the page's formats (`number`,
   `duration`, `ago`, `time`, `clock`, `share`, `text`); `{#rows}` the rows' number; `{sum(column)}` (`min`, `max`,
   `mean`) over the rows. A list of templates is tried in order and the first whose every value the row holds (none
@@ -982,9 +982,9 @@ component is inferred from the shape:
   The same templates fill a stat's line under each tile (C2 `of`) and a table cell's words (C1 a column's `text`, its
   link still its value's). Checked as the model is read (spec/dashboards.py `template_problem`); drawn by
   web/ui/src/lib/says.ts. Since round 6 of phase 6 (2026-11-30) a `says:` line may hold a link, `[words](/path)` with
-  an address ergostat wrote filled from the row (a projection's reading `process map`: "36 finished in the window,
+  an address ergostat wrote filled from the row (a materialization's reading `process map`: "36 finished in the window,
   the median took 5m · [process map]({process map})"); any other text is said as written.
-- Parameters come from the page's address (`$system`, `$projection`, `$item`, `$agent`, `$goal`), its window and
+- Parameters come from the page's address (`$system`, `$materialization`, `$item`, `$agent`, `$goal`), its window and
   the dashboard's `variables:` (section 5: 5.2, 5.5).
 - Where the YAML lives: appendix A.
 
@@ -1012,7 +1012,7 @@ just build it.
 ### 5.1 How a panel holds its query
 
 Four sources, each a query language written as text (NOTES.md, 2026-11-29, amending 2026-11-25's two): `promql`
-(VictoriaMetrics), `sql` (the item views of the projections' SQLite), `events` (the record: D3) and `model` (the model
+(VictoriaMetrics), `sql` (the item views of the materializations' SQLite), `events` (the record: D3) and `model` (the model
 query, a graph query over the model that answers S5, S6, S7, S8 or, for its parts' readings, S1 and S2: proposal
 [model-query](bible/proposals/model-query.md)). A model query writes the PromQL, SQL and event queries its answer needs
 and asks them; they are shown, never edited (the model query is). Model queries are the components' common interface;
@@ -1038,24 +1038,24 @@ The grammar, its steps and its answers are the proposal [model-query](bible/prop
 accepted, D7; revision 4, the owner's review, 4572aa1c3). Built in `ergostat/modelquery/` (a2954fdd0): the model's
 graph built once a model load (graph.py: node kinds with budget; edges flow, information, signal, fills, counts);
 the grammar, read by recursive descent with every error's place (parse.py); the selecting steps (`connecting`,
-`path`, `around`, `goal`, `loop`, `item`, `projection`, `budget`, `keep`, `drop where`, `drop edges` with stubs,
+`path`, `around`, `goal`, `loop`, `item`, `materialization`, `budget`, `keep`, `drop where`, `drop edges` with stubs,
 `fold`, `open`: select.py); `where`, `show`, `sort`, `first`; the expand steps to rows (`states`, `stays`, `fields`,
 `items`, `moves`, `runs`, `sessions`, `events`, `definition`, `inbox`: rows.py), each its own SQL with bound words
-over the stable views by `projection = :projection`, or an events-language query through the record's index; and
+over the stable views by `materialization = :materialization`, or an events-language query through the record's index; and
 `as` naming the data shape: `table`, `series`, `distribution`, `graph`, `log`, `document`, and `dynamics`, `control`,
 `process` (answer.py, control.py). Each reading is **compiled** (a query it writes, shown), **literal** (from the
-model) or **computed** (ergostat's own number). Since a674527d1 `items` carry their projection's declared fields
+model) or **computed** (ergostat's own number). Since a674527d1 `items` carry their materialization's declared fields
 (where, sort and show compiled into their SQL), `states` carry Little's law (arrivals, wip L and stay W = L / λ over
 the window) and a level over time from the spans, never the record.
 
 - **Approved and built 2026-11-29** (the owner: *"if you want me to approve model query extensions, then yes"*;
-  the proposal's section 12): `follow FIELD` after `items`, to the items a relation the projection declares names
+  the proposal's section 12): `follow FIELD` after `items`, to the items a relation the materialization declares names
   (compiled through `item_links`, bound; `ergostat.unexplained` declares `change` a relation to
   `ergostat.model-change`), and `field PATH`, a list or map field as rows (`field review.findings`); step names in the
-  model (a projection's `steps:`, or a `processes:` entry for one the model does not define: spec/steps.py, checked),
+  model (a materialization's `steps:`, or a `processes:` entry for one the model does not define: spec/steps.py, checked),
   so `states` and `items` carry a `step` column and C11's value stream reads its steps from the model; and a
-  projection part's readings `objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals` (an hour; `as
-  series` a count a step). A goal's loop answers `states` and `items` of the projection its stock counts.
+  materialization part's readings `objects`, `open`, `events taken`, `kinds of event`, `fields`, `arrivals` (an hour; `as
+  series` a count a step). A goal's loop answers `states` and `items` of the materialization its stock counts.
 - **Round 5 (2026-11-30, under the same approval; the proposal's section 12):** the expand step `refused` (`item I |
   items | refused`: one item's refused changes, newest first, from its fold, one item's events), a block's readings
   `prompt` and `log` (its own files read as its agent page reads them: inside the project only, never the state
@@ -1077,9 +1077,9 @@ the window) and a level over time from the spans, never the record.
   agents deleted).
 - **Asked:** `/api/query` with `{source: "model", text, vars, params}`, through the same cache and budget as the
   others. Variables are tokens bound from the request's `params` and `vars`, never spliced into the text.
-- **Of a draft:** `draft: ID` beside it (the id a try of a projection gave, `POST /api/projections/try`; bound, never
+- **Of a draft:** `draft: ID` beside it (the id a try of a materialization gave, `POST /api/materializations/try`; bound, never
   text) answers it of the model with the draft in it and the draft's own record (spec/trying.py `scratch`). While a
-  projection is edited its page asks so every model query that names it (`projection $projection`): its graph of
+  materialization is edited its page asks so every model query that names it (`materialization $materialization`): its graph of
   states, its states over time and its stays draw the draft's states and moves, not the recorded ones (the owner,
   2026-11-29: "the draft's states"). A draft no longer kept says so.
 - **Edited:** in the query box (8d710266e: components/query/modelQuery.ts), drawn in greyscale weights and the page's
@@ -1095,20 +1095,20 @@ the window) and a level over time from the spans, never the record.
 ### 5.2 Parameters and the window
 
 - **SQL: bound, never written in.** The window is bound (`:since`, `:until`, `:step`: datasources/sql.py), and so
-  (built, d1f58f50f) are the page's words, from a fixed list (query/parse.py `PARAMS`: `:system`, `:projection`,
+  (built, d1f58f50f) are the page's words, from a fixed list (query/parse.py `PARAMS`: `:system`, `:materialization`,
   `:item`, `:agent`, `:goal`, `:session`, `:field`, `:state`, and the list's `:n`, `:offset`, `:q`, `:sort`), and the
   dashboard's variables (5.5) as `:NAME`, each as SQLite parameters (one value, or null; `$NAME` in SQL is refused,
-  saying to bind it). A page's own word (`:system`, `:projection`, `:item`, `:agent`, `:goal`, `:session`: query/parse.py
+  saying to bind it). A page's own word (`:system`, `:materialization`, `:item`, `:agent`, `:goal`, `:session`: query/parse.py
   `ADDRESS`) is read from the page with nothing written beside the text, as a model query's `$WORD` is (2026-11-29:
   before, a `:system` with no `system: $system` beside it was bound null and matched nothing, silently); one the page
   has not is an error naming it (`check` at its line, the source when asked), except in the all-or-one form, a query
   that tests `:WORD is null`. A preset reads the page's words it takes the same way. No value can change what a query means, so SQL keeps refusing text interpolation
-  (`_interpolate.py`: "fail closed"). A preset therefore reads the stable views filtered by `projection =
-  :projection`, never a projection's own view by name (a view name cannot be a parameter; and `ergostat.*`
-  projections have no own view, their names not being plain words).
+  (`_interpolate.py`: "fail closed"). A preset therefore reads the stable views filtered by `materialization =
+  :materialization`, never a materialization's own view by name (a view name cannot be a parameter; and `ergostat.*`
+  materializations have no own view, their names not being plain words).
 - **PromQL: interpolated by position**, as before (`$name`, escaped for where it stands: a string, a regex after
   `=~`, a bare name), variables too. Built (d1f58f50f): the derived words the page binds beside the address's,
-  `$projection_metric` (the projection's PromQL name, promnames.py: `gap` for `gap`, `merging_gap` when prefixed),
+  `$materialization_metric` (the materialization's PromQL name, promnames.py: `gap` for `gap`, `merging_gap` when prefixed),
   `$system_stocks`, `$system_flows`, `$system_blocks` (the names the system contains, as a list for `=~`), and
   `$window` (the page's window as a duration, for a range selector) (datasources/__init__.py).
 - **The event query:** `$NAME` is a constant of its parse (`GET /api/events?vars=`), never text: a dashboard's
@@ -1145,7 +1145,7 @@ and the batching a dashboard's panels share.
 1. **The query** decides what can draw it: the dropdown of renderings lists those its answer's shape allows (2.15),
    the rest greyed with the shape each needs and how to ask for it. Picking a rendering first works too: the editor
    then says what shape it needs.
-2. **Preset** picker beside it: "start from" a preset (Time in each state, Projection schema, Goals, ...), filtered
+2. **Preset** picker beside it: "start from" a preset (Time in each state, Materialization schema, Goals, ...), filtered
    to those whose shape the component takes. Choosing one fills the query and the options; nothing stays linked
    (D5).
 3. **The query** next: SQL or PromQL in the query editor (components/query/QueryEditor: completion of views,
@@ -1177,7 +1177,7 @@ the proposal [model-query](bible/proposals/model-query.md) (5.3, *Variables are 
 tests/test_dashboard_behaviours.py; declared in spec/dashboards.py (`OPTIONS`, `ON_EVENTS`, `VARIABLE_KEYS`) and
 offered to the editor by `GET /api/panel-kinds`.
 
-- **`variables:`** on a dashboard (a projection's own too): `NAME: {values, default, title}`. `values` is a query of
+- **`variables:`** on a dashboard (a materialization's own too): `NAME: {values, default, title}`. `values` is a query of
   its names (`{sql: SELECT one column}` or `{promql: label_values(selector, label)}`) or `none` (set only by a
   panel's click); `default` is `all`, `latest`, `none` or a value. Chosen in the dashboard's top row or by a click,
   kept in the address (`var-NAME=VALUE`) so a link opens the same view. At most 8; a name is never one the page owns
@@ -1237,12 +1237,12 @@ stylesheet's tokens and the canvas charts follow it.
 **The project's own pages** (2026-11-30, the owner's: "I can either save an override for that one overview page, or as
 the generic template for all overview pages"): a page drawn from a set is saved at one of two levels, each its own
 button in the editing bar, said in plain words: for this one (where Save wrote before: *Save for this overview (qa)*,
-*Save for this projection's list (ticket)*, *Save for every ticket item*) or for every such page in the project (*Save
-for every overview in this project*, *Save for every projection's list*, *Save for every item of every projection*).
+*Save for this materialization's list (ticket)*, *Save for every ticket item*) or for every such page in the project (*Save
+for every overview in this project*, *Save for every materialization's list*, *Save for every item of every materialization*).
 The second is written in the main `ergostat.yaml` under `pages:`, one entry per page name, in a set's own shape (its
 `pages`, the panels as `dashboards:` writes them), checked as dashboards are (SPEC §4f). The levels a page is drawn
 from, the first that has it: the owner's dashboard for this one > the project's `pages:` > the chosen set's page (its
-`items` page for that projection, then its `pages`) > `current`'s (lib/designs `pageLevels`, a chain, so a level for a
+`items` page for that materialization, then its `pages`) > `current`'s (lib/designs `pageLevels`, a chain, so a level for a
 system and its subsystems would slot in at its head). Edit mode says where a page is drawn from in a quiet line (*drawn from: this project's overview (over ergostat's
 default)*, *drawn from: ergostat's default*), with **Revert to ergostat's default**. **Copy as a design** (edit mode) gives `pages:` as a set's JSON
 (`about`, `pages`, `items`, each panel an `id`), copied and downloaded, so a set the owner iterated by hand in their own
@@ -1250,8 +1250,8 @@ project can be proposed as a built-in one (an addition decided by the owner, as 
 
 **One item's own page** (2026-11-30, the owner's): an item's page (an agent's and a goal's included) is saved at a
 third level, its first button: *Save for this item only (NAME)* (*this agent only*, *this goal only*), then *Save for
-every ITEM-PROJECTION item* (*every agent*: the `page: agent` dashboard), then the project's. Kept under its projection
-by the item's key (`dashboards: items: KEY:`; a built-in projection's under `pages: P: items:`), drawn first of the
+every ITEM-MATERIALIZATION item* (*every agent*: the `page: agent` dashboard), then the project's. Kept under its materialization
+by the item's key (`dashboards: items: KEY:`; a built-in materialization's under `pages: P: items:`), drawn first of the
 chain (lib/designs `pageLevels`, its head; Resolve.tsx draws the page itself for an item that has one), *drawn from:
 this item's own*, **Revert** to the next level.
 
@@ -1297,9 +1297,9 @@ boxes, chips or cards were added: what was white space is now data.
 1. **The model's YAML, `dashboards:`** (spec/dashboards.py `take`), in each file; under a file whose `defaults:`
    sets a system, named `SYSTEM.NAME`. A dashboard named as one of ergostat's own pages (`overview`, `diagrams`,
    `goals`, `agents`, `events`, `inbox`: spec/routes.py `DEFAULTS`, spec/dashboards.py `BUILTIN`) replaces that page
-   for that system; one with `page: agent | goal | item | projection` draws in place of that page; `nav:` puts it in
+   for that system; one with `page: agent | goal | item | materialization` draws in place of that page; `nav:` puts it in
    the nav bar.
-2. **Each projection's own:** `projections: P: dashboards: {list, show}`, drawn at `/P` and at each of its items.
+2. **Each materialization's own:** `materializations: P: dashboards: {list, show}`, drawn at `/P` and at each of its items.
 3. **The built-in defaults are configuration, bundled with the page:** the default dashboards (`current`; the page designs v1
    to v5 were removed on 2026-12-05) are a JSON file in `ergostat/web/ui/src/lib/designs/` (`current.json` has every
    page; 5.6). Each page is a dashboard as `dashboards:` writes it, checked by the model's own check
@@ -1309,12 +1309,12 @@ boxes, chips or cards were added: what was white space is now data.
    `lib/pages.ts` into `current.json`, so every built-in page is the same kind of thing.
 4. **The in-page editor's Save** (EditableDashboard → `POST /api/dashboards/save`, web/numbers_api.py `save` →
    numbers/display.py `save`) writes the dashboard into the YAML where it belongs (the system's file, or the
-   projection's `dashboards:`), comments kept, as a display change that must pass `check` and change nothing but
+   materialization's `dashboards:`), comments kept, as a display change that must pass `check` and change nothing but
    dashboards, accepted at once and so recorded as a model change (proposals). Reset (`/api/dashboards/reset`) takes
    it out again; Keep (`/api/propose?keep=dashboard`) makes the same change pending, for Accept. Its second level,
    for every such page in the project (`{level: project, page}`), writes the main file's `pages:` (5.6).
 5. **Nothing of a dashboard is kept anywhere else.** An edit under way is React state only, lost on reload. The
-   browser keeps only: the projection workbench's draft (sessionStorage, lib/kept.ts) and each goal's status
+   browser keeps only: the materialization workbench's draft (sessionStorage, lib/kept.ts) and each goal's status
    hysteresis (localStorage, lib/goals.ts), neither of them configuration. No JSON file holds dashboards.
 
 **Where they live now (phase 4, done 2026-11-29):** the owner's stay where they are (1, 2, 4); a built-in default is
@@ -1329,9 +1329,9 @@ YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): querie
 ## Appendix B. The 62 kinds mapped **[proposed]**
 
 > **As built (2026-11-30): 20 deleted.** The owner approved deleting the kinds that are redundant and unused, with no
-> migration. `items`, `scope`, `items-graph`, `timeline`, `projection-definition`, `projection-events`,
-> `projection-arrivals`, `projection-stays` and `projection-states-over-time` (round 1, df68e73ef),
-> `projection-states` (round 2: C6 Graph of `projection P | moves | as graph`), and `daemons`, `quiet-systems` and
+> migration. `items`, `scope`, `items-graph`, `timeline`, `materialization-definition`, `materialization-events`,
+> `materialization-arrivals`, `materialization-stays` and `materialization-states-over-time` (round 1, df68e73ef),
+> `materialization-states` (round 2: C6 Graph of `materialization P | moves | as graph`), and `daemons`, `quiet-systems` and
 > `goal-stuck` (round 3: the snapshot's values read as the model query's readings of the parts they belong to, its
 > proposal's section 12), and `legend`, `feedback-loops`, `control-loops`, `glance`, `item-history`, `goals` and
 > `attention` (round 4: the diagrams' `legend` option, the model query's `loops` and `attention` steps, C2's `group`,
@@ -1340,7 +1340,7 @@ YAML in the other. The presets stay served (`ergostat/web/presets.yaml`): querie
 > is a model error that says the component and query to write (spec/dashboards.py `DELETED`). `query` is deleted too (D9,
 > 2026-11-30, awaiting the owner's review): its chart families are components. `diagram` is kept by design. The other 40 are kept because their replacement draws less; what each lacks is in the inventory,
 > [roadmap/panels-consolidation.md](roadmap/panels-consolidation.md). Two mappings below proved short of the kind they
-> replace and keep it: `projection-fields` (the schema preset lacked each field's description, fold,
+> replace and keep it: `materialization-fields` (the schema preset lacked each field's description, fold,
 > `from:`, values not of its type, keys and lengths: read since round 6 as `as schema`'s rows, and the
 > kind deleted). The `item-relations` and `item-state-timeline` presets were short too (the waiting
 > note and each relation's rule; the band from a `state` field's changes and the moving event's why) until round 6
@@ -1351,19 +1351,19 @@ the same use as another. *View* marks a query that reads a proposed view (C.0). 
 only in the engine's snapshot and enters SQL as a derived view (as the forecast's `forecast_*` tables already do:
 made in Python when a text names them, `_itemviews._forecast_tables`). *Record* marks data from the event record, the third source (D3).
 
-Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' || :goal`.
+Abbreviations in SQL: `P = :materialization`, a goal's object id `'ergostat.goal/' || :goal`.
 
 | # | kind | today (endpoint) | shape → component | query (preset) |
 |---|---|---|---|---|
 | 1 | note | none | S11 → C8 | literal `text:` (markdown) | **Deleted** (round 6): C8 with `draw: {text: ...}` (its own words, no query) |
 | 2 | goals | /api/loops?perf=1 | S2 → C1 (chip, sparkline, link) | SQL: `ergostat.goal` items (`item_list` state) ⋈ `model_goals` (of, op, setpoint, unit) ⋈ `item_fields` (value, off_by); *Snap* `goal_now` (live word, time off, back in, performance); spark column: PromQL `{__name__=~"$system_stocks"}` joined on `of`. Round 3: the model query reads `state`, `why`, `keeps`, `value`, `how far`, `time off`, `back in`, `times off`, `acted` of each goal part (kept: its performance, the shaded sparkline, the detail beside the page) | **Deleted** (round 4): C1 with `all \| where kind = goal and scope = $system \| show ..., y over window, allowed lo, allowed hi, behaviour, acted, urgency \| sort urgency, name` (its behaviour a reading of the background's loop analysis)
 | 3 | chart | /api/series | S1 → C3 (split: role) | PromQL `{__name__=~"$refs"}`, or with `system`: `{__name__=~"$system_stocks"}` and `...$system_flows` (generator `series`) | **Deleted** (round 6): C3 of `all \| where kind in (stock, auxiliary) and scope = $system \| as series` (`nulls: connect`) and of `... kind = flow ...`; its own parts `all \| keep stock.A, flow.B \| as series`. A flow no sensor's series reads is its rate as the chart read it (its items moving, its valves' openings, declared, its stock's changes), said under the chart |
-| 4 | items | /api/items | S2 → C1 | generator `items` (item sets: state, where, moved, through, followed, search) → SQL over `item_list`, `item_labels`, `transitions`. *Dup of item-list*. **Deleted**: C1 with the model query `all \| projection P \| items \| where state = S \| as table` |
-| 5 | states | /api/items-flow | S1 → C3 stacked | PromQL `sum by (state) (${projection_metric}_items)`. *Dup: states = projection-now = projection-states-over-time* | **Deleted** (round 6): C3 `style: stacked` of `all \| projection P \| states \| show stage, items \| as series`, its finished line a `says:` of the projection's readings `finished` and `median took` |
-| 6 | cycle-time | /api/items-flow | S1 → C3 points | SQL `select last as time, last - first as took from item_list where projection = :projection and state in (select state from model_states where projection = :projection and finished) and last >= :since and last < :until order by last` *View* | **Deleted** (round 6): C3 `style: points, steps: 1000` of SQL over `item_spans` (each item first finished in the window: when, and how long since it arrived; `unit: s`), its median a `band` of the projection's `median took` labelled median, its `says:` the finished and the median |
+| 4 | items | /api/items | S2 → C1 | generator `items` (item sets: state, where, moved, through, followed, search) → SQL over `item_list`, `item_labels`, `transitions`. *Dup of item-list*. **Deleted**: C1 with the model query `all \| materialization P \| items \| where state = S \| as table` |
+| 5 | states | /api/items-flow | S1 → C3 stacked | PromQL `sum by (state) (${materialization_metric}_items)`. *Dup: states = materialization-now = materialization-states-over-time* | **Deleted** (round 6): C3 `style: stacked` of `all \| materialization P \| states \| show stage, items \| as series`, its finished line a `says:` of the materialization's readings `finished` and `median took` |
+| 6 | cycle-time | /api/items-flow | S1 → C3 points | SQL `select last as time, last - first as took from item_list where materialization = :materialization and state in (select state from model_states where materialization = :materialization and finished) and last >= :since and last < :until order by last` *View* | **Deleted** (round 6): C3 `style: points, steps: 1000` of SQL over `item_spans` (each item first finished in the window: when, and how long since it arrived; `unit: s`), its median a `band` of the materialization's `median took` labelled median, its `says:` the finished and the median |
 | 7 | scope | /api/loop-scope (not drawn) | S1 → C3 band | as goal-error. *Dup of goal-error*. **Deleted** (never drawn): C3 `mode: response` with `all \| goal G \| show r, y, e, u \| as series` |
 | 8 | items-graph | /api/items-graph (not drawn) | S5 → C6 | SQL nodes `item_list`, edges `item_links` *View*. **Deleted** (never drawn): C1 over `item_links` (C6 is not built) |
-| 9 | timeline | /api/items-graph (not drawn) | S2 spans → C5 | SQL `select id as lane, state as label, entered as start, "left" as end from item_spans where projection in (...) and coalesce("left", :until) >= :since`. **Deleted** (never drawn): C5 over `item_spans` |
+| 9 | timeline | /api/items-graph (not drawn) | S2 spans → C5 | SQL `select id as lane, state as label, entered as start, "left" as end from item_spans where materialization in (...) and coalesce("left", :until) >= :since`. **Deleted** (never drawn): C5 over `item_spans` |
 | 10 | query | /api/query | any | **Deleted** (D9, 2026-11-30, awaiting the owner's review): its forms are components: line, area, stacked, step → C3 `time-chart`; bar → C4 `bars` (over time, C3 with `style: bars`); stat → C2; table → C1; graph → C6; scatter, phase → C13 `xy`; histogram, box → C15 `distribution`; heatmap → C16; candlestick → C17; bode, nyquist, pole-zero → C14 `frequency`. Its queries the component's `query:`, its options its `draw:` |
 | 11 | diagram | /api/graph | S6/S7/S8 → C9/C10/C11 | **(b) custom, keep**: the three diagrams. Data from the model analysis (not a query); live values PromQL; the process map's counts SQL |
 | 12 | ladder | /api/agents | S2 stat → C2 | SQL `select rung, count(*) from model_agents where name in (select name from model_contains where system = :system and kind = 'agent') group by rung` ⋈ `ergostat.agent` retired *View* | **Deleted** (round 6): C2 `count: true`, a query a rung (`all \| where kind = block and scope = $system and rung = R`) and a C2 of what stands out (`exception`, `hide_zero`) |
@@ -1375,15 +1375,15 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 18 | agent-place | /api/agents/A | S2 → C1 | SQL `select role, part, goal from model_loop_parts where agent = :agent` *View* | **Deleted** (round 6): C1 of `serves, roles, rung over versions, commanded by, commands, working now, on blocks` |
 | 19 | agent-runs | /api/agents/A | S2 + S1 → C2, C3, C1 | split in three presets: tally by outcome (SQL `ergostat.run` group by outcome where block = :agent), cost (PromQL `ergostat_run_cost_usd{block="$agent"}`), latest runs (SQL `item_list` ⋈ fields, newest 10) | **Deleted** (round 6): C8 `layout: row` of its runs over the window and C1 of `runs` (a run's `lease`, `given back`, `asked`: the lease's end folded into its run in the index) |
 | 20 | agent-log | /api/agents/A | S11 log-tail → C8 | `file:` its log, the last 40 lines (D4) | **Deleted** (round 5): C8 `format: log-tail, lines: 15` of `all \| where kind = block and name = A \| where log \| show log \| as document`, `quiet` |
-| 21 | projections | /api/items-overview | S3 → C1 (group: system; segments, sparkline) | SQL `select m.system, l.projection, l.state, count(*) from item_list l join model_projections m using (projection) group by 1, 2, 3`; trend PromQL `sum(${projection_metric}_items)`. Loses each card's state graph (a link to its page instead) | **Deleted** (round 6): a row repeated by projection (`all \| where kind = projection and scope = $system ... \| show quiet \| where not quiet`), each a C8 of its readings (`not finished`, `objects`, `arrivals`, `finished an hour`), a C6 of `where id = $row \| moves` and a stacked C3 of its states by stage; the quiet ones a C1 |
-| 22 | items-by-projection | /api/items | S3 → C1 (group) | SQL `select * from (select projection, id, state, last, row_number() over (partition by projection order by last desc) as k from item_list) where k <= :n` ⋈ `model_projections` (system) | **Deleted** (round 6): C1 repeated by projection (`repeat: {by: QUERY}`), each its own columns (`its fields`, `...`)
-| 23 | projection-now | /api/items-flow | S1 → C3 stacked | as states, `states: groups` summing by `model_states.group`. *Dup of states* | **Deleted** (round 6): as states, its `says:` with `[process map]({process map})`; the each-state toggle is the page's own states-over-time panel |
-| 24 | projection-model | /api/projections/P | S2 → C1 | SQL `select kind, name, role from model_parts where reads = :projection` (sensors, stocks, flows, goals) *View* | **Deleted** (round 6): C1 of `all \| projection P \| counted \| as table` (each part, block, goal, loop and uncounted state with `why` it is there and its `link`), grouped by `kind` |
-| 25 | projection-definition | /api/projections/P | S11 yaml → C8 (fold) | SQL `select source from model_projections where projection = :projection` *View*. **Deleted**: C8 with the preset `projection-definition` |
-| 26 | projection-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_projections` (id, description, system) ⋈ `count(*)` of `item_list` | **Deleted** (round 6): C8 `format: fields`, `heading`, `columns`, `under` of `where kind = projection and name = P \| show name, title, id pattern, objects, not finished, system, description`
-| 27 | projection-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `projection_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `projection P \| moves \| as graph`, `draw: {select: {set: state}}` on a projection's page (its list reads the variable) |
-| 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | **Deleted** (round 6): C1 with `projection P \| items \| show id, name, state, its fields, entered, events, latest, last`, `sizes`, `...` columns, `finished: hide`, `address: true`
-| 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) | **Deleted** (round 6): C8 `format: fields`, `layout: row`, `columns` of `item I \| items \| show notes, belongs to, projection, state, ..., on the diagrams, examples` |
+| 21 | materializations | /api/items-overview | S3 → C1 (group: system; segments, sparkline) | SQL `select m.system, l.materialization, l.state, count(*) from item_list l join model_materializations m using (materialization) group by 1, 2, 3`; trend PromQL `sum(${materialization_metric}_items)`. Loses each card's state graph (a link to its page instead) | **Deleted** (round 6): a row repeated by materialization (`all \| where kind = materialization and scope = $system ... \| show quiet \| where not quiet`), each a C8 of its readings (`not finished`, `objects`, `arrivals`, `finished an hour`), a C6 of `where id = $row \| moves` and a stacked C3 of its states by stage; the quiet ones a C1 |
+| 22 | items-by-materialization | /api/items | S3 → C1 (group) | SQL `select * from (select materialization, id, state, last, row_number() over (partition by materialization order by last desc) as k from item_list) where k <= :n` ⋈ `model_materializations` (system) | **Deleted** (round 6): C1 repeated by materialization (`repeat: {by: QUERY}`), each its own columns (`its fields`, `...`)
+| 23 | materialization-now | /api/items-flow | S1 → C3 stacked | as states, `states: groups` summing by `model_states.group`. *Dup of states* | **Deleted** (round 6): as states, its `says:` with `[process map]({process map})`; the each-state toggle is the page's own states-over-time panel |
+| 24 | materialization-model | /api/materializations/P | S2 → C1 | SQL `select kind, name, role from model_parts where reads = :materialization` (sensors, stocks, flows, goals) *View* | **Deleted** (round 6): C1 of `all \| materialization P \| counted \| as table` (each part, block, goal, loop and uncounted state with `why` it is there and its `link`), grouped by `kind` |
+| 25 | materialization-definition | /api/materializations/P | S11 yaml → C8 (fold) | SQL `select source from model_materializations where materialization = :materialization` *View*. **Deleted**: C8 with the preset `materialization-definition` |
+| 26 | materialization-summary | /api/items | S11 fields → C8 (heading) | SQL one row: `model_materializations` (id, description, system) ⋈ `count(*)` of `item_list` | **Deleted** (round 6): C8 `format: fields`, `heading`, `columns`, `under` of `where kind = materialization and name = P \| show name, title, id pattern, objects, not finished, system, description`
+| 27 | materialization-states | /api/items | S5 → C6 (chip) | SQL nodes: `model_states` ⋈ counts now from `item_list`; edges: `materialization_steps` *View*. **Deleted** (round 2): C6 `graph` with the model query `materialization P \| moves \| as graph`, `draw: {select: {set: state}}` on a materialization's page (its list reads the variable) |
+| 28 | item-list | /api/items | S2 → C1 (page, sort, search) | SQL over `item_list` ⋈ `item_fields` pivoted to the `show:` fields, `limit :n offset :offset`, `count(*) over ()` as total; the Inbox's waiting items → C12 | **Deleted** (round 6): C1 with `materialization P \| items \| show id, name, state, its fields, entered, events, latest, last`, `sizes`, `...` columns, `finished: hide`, `address: true`
+| 29 | item-summary | /api/items/I | S11 fields → C8 | SQL one row of `item_list where id = :item`. Round 3: its estimate is the items' `expected done`, `expected by` and `expected why` (kept: its notes, its path in the diagrams) | **Deleted** (round 6): C8 `format: fields`, `layout: row`, `columns` of `item I \| items \| show notes, belongs to, materialization, state, ..., on the diagrams, examples` |
 | 30 | item-why | /api/why | S2 steps → C1 | *Snap* `item_why(id, waits_on, says, href)` made for `:item` alone (why/). Round 3: `item $item \| items \| show waiting, next, why, evidence` reads it (kept: its evidence's links) | **Deleted** (round 6): C8 of `item I \| items \| show waiting, next, why, evidence \| where waiting`, `quiet`; `evidence` link pairs |
 | 31 | item-relations | /api/items/I | S2 → C1 (link) | SQL `select relation, target from item_links where id = :item` *View* | **Deleted** (round 6): C1 of preset `item-relations`, `item $item \| items \| relations` (each related item's name, title, state, the relation's rule, what it waits on) |
 | 32 | item-fields | /api/items/I | S11 fields → C8 | SQL `item_fields where id = :item` ⋈ `model_fields` (unit, declared) | **Deleted** (round 6): C8 of `item I \| items \| fields` (nested maps as rows, ids as links, `apart` folded) |
@@ -1391,14 +1391,14 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 34 | item-history | /api/items/I?log=25 | S10 → C7 (changes, page, live) | *Record*. The owner named it as maybe custom; it is C7 with `changes: true`: only its data is special | **Deleted** (round 4): C7 with `all \| item I \| items \| events \| where not type ~ claude.* \| as log`, `changes`, `page: 25`, `live`
 | 35 | item-state-timeline | /api/items/I | S2 spans → C5 | SQL `select state as label, entered as start, "left" as end from item_spans where id = :item order by entered` | **Deleted** (round 6): C5 of preset `item-state-timeline`, `item $item \| items \| spans` (its moves, else its `state` field's changes; what moved it on hover) |
 | 36 | item-field-chart | /api/items/I?history= | S1 → C3 | SQL long form `select at as time, field, value from item_numbers where id = :item and (:field is null or field = :field) order by at` | **Deleted** (round 6): C3 of `all \| item I \| items \| numbers \| as series`, `split: series`, `range: series` |
-| 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of projection-events* | **Deleted** (round 6): C3 of `all \| item I \| items \| buckets \| as series`, `stack: stacked`, `range: series`, `says:` its total and bucket |
-| 38 | projection-fields | /api/projection-fields | S9 + S2 → C1 (histogram) | the projection schema preset (C.2). *Replaced by it* | **Deleted** (round 6): C1 of `projection P \| as schema` (its rows' `fold`, `description`, `from`, `unit`, `holds` and `not its type`); its endpoint deleted |
-| 39 | projection-events | /api/projection-events (deleted) | S1 → C3 bars stacked (`style: bars, stack: stacked`) | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from projection_events where projection = :projection and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `projection-events` |
-| 40 | projection-states-over-time | /api/items-flow | S1 → C3 stacked | as states, unfinished states only. *Dup of states*. **Deleted**: C3 `style: stacked` with `all \| projection P \| states \| where not finished \| show items \| as series` |
-| 41 | projection-arrivals | /api/items-flow | S1 → C3 (coarsen) | SQL `select cast(at / :step as int) * :step as time, sum(from_state is null) as arrived, sum(to_state in (select state from model_states where projection = :projection and finished)) as finished from transitions where projection = :projection and at >= :since and at < :until group by 1 order by 1`. **Deleted**: the preset `projection-arrivals` |
-| 42 | projection-stays | /api/projection-stays (deleted) | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `projection-stays` |
+| 37 | item-events-histogram | /api/items/I?buckets=30 | S1 → C3 bars stacked | *Record* (an item's events by kind are not in the index). *Dup rendering of materialization-events* | **Deleted** (round 6): C3 of `all \| item I \| items \| buckets \| as series`, `stack: stacked`, `range: series`, `says:` its total and bucket |
+| 38 | materialization-fields | /api/materialization-fields | S9 + S2 → C1 (histogram) | the materialization schema preset (C.2). *Replaced by it* | **Deleted** (round 6): C1 of `materialization P \| as schema` (its rows' `fold`, `description`, `from`, `unit`, `holds` and `not its type`); its endpoint deleted |
+| 39 | materialization-events | /api/materialization-events (deleted) | S1 → C3 bars stacked (`style: bars, stack: stacked`) | SQL `select cast(at / :step as int) * :step as time, kind, sum(n) as n from materialization_events where materialization = :materialization and at >= :since and at < :until group by 1, 2` *View*. **Deleted**: the preset `materialization-events` |
+| 40 | materialization-states-over-time | /api/items-flow | S1 → C3 stacked | as states, unfinished states only. *Dup of states*. **Deleted**: C3 `style: stacked` with `all \| materialization P \| states \| where not finished \| show items \| as series` |
+| 41 | materialization-arrivals | /api/items-flow | S1 → C3 (coarsen) | SQL `select cast(at / :step as int) * :step as time, sum(from_state is null) as arrived, sum(to_state in (select state from model_states where materialization = :materialization and finished)) as finished from transitions where materialization = :materialization and at >= :since and at < :until group by 1 order by 1`. **Deleted**: the preset `materialization-arrivals` |
+| 42 | materialization-stays | /api/materialization-stays (deleted) | S2 ranges → C4 | worked example C.1. **Deleted**: C4 with the preset `materialization-stays` |
 | 43 | item-compare | /api/item-compare | S2 ranges → C4 (mark); S2 → C1 | split in two presets: its time in each state against the peers' p50 and p90 (C.1's query ⋈ its own `item_spans`), and its fields among its peers' (C.2's distribution, its value marked) | **Deleted** (round 6): C4 with `mark` of `item I \| items \| compare`, and C1 of `item I \| items \| placed`; its endpoint deleted |
-| 44 | glance | /api/items-overview + /api/status | S2 stat → C2 (group, hide_zero) | SQL, one row a tile: work (each projection's unfinished, `item_list`), modelling (`ergostat.inbox` waiting, `ergostat.model-change`, `ergostat.unexplained`, `ergostat.finding`, ...), health (`ergostat.run` arrived, `ergostat.alarm`, `ergostat.fault` open, `ergostat.daemon` given-up), each `union all` with its `grp`, `label`, `href` | **Deleted** (round 4): two C2 of model queries, `group`, `segments: by state`, `hide_zero`; the health `count: true`
+| 44 | glance | /api/items-overview + /api/status | S2 stat → C2 (group, hide_zero) | SQL, one row a tile: work (each materialization's unfinished, `item_list`), modelling (`ergostat.inbox` waiting, `ergostat.model-change`, `ergostat.unexplained`, `ergostat.finding`, ...), health (`ergostat.run` arrived, `ergostat.alarm`, `ergostat.fault` open, `ergostat.daemon` given-up), each `union all` with its `grp`, `label`, `href` | **Deleted** (round 4): two C2 of model queries, `group`, `segments: by state`, `hide_zero`; the health `count: true`
 | 45 | runs | /api/runs | S1 + S3 → C3, C1 | split: runs started per bucket by outcome (SQL over `item_list` ⋈ `item_fields` of `ergostat.run`, long form `time, outcome, n`), and each block's row (runs, failed, durations histogram, p50, p90, cost bar) | **Deleted** (round 6): C3 of SQL over `item_list` (time, outcome, count) and C1 of `where kind = block and scope = $system and ran` (`durations` a histogram cell, `took p50`, `took p90`, `cost in window`) |
 | 46 | costs | /api/costs | S1 + S2 → C3, C4, C2 | split per resource: AI spend `sum(sum_over_time(ergostat_run_cost_usd{block=~"$system_blocks"}[1h]))`; CPU and memory from `ergostat_run_cpu`, `ergostat_run_memory` and the daemons' own; top consumers `topk(5, ...)` → C4; the day against its cap → C2 with `cap` from `model_budget` *View* | Round 4: `cap` built (kept: CPU and memory per consumer are in no metric a query reads) **Deleted** (round 6): a row of C3s of `$system \| costs \| show spend` (and `cpu`, `memory`) `\| as series` (a series a line: its own, each internal subsystem's), a C2 of its budgets' `spent` against `cap`, and a C1 of `$system \| costs \| first 8` (a row a consumer, a block or a daemon) |
 | 47 | events | /api/events | S10 → C7 (filter) | *Record*: the event query (eventquery.py). D3 **Deleted** (round 7): C7 of `{events: "", system: $system}` (no query of its own: the newest events) with `filter` (its `remotes` among it), `address` (the filter kept in the page's address) and `read` (how the query was read); an item's AI sessions C18 of `all \| item $item \| sessions \| events \| as log` |
@@ -1408,7 +1408,7 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 | 51 | legend | none (static) | → C9/C10/C11 option `legend` | **goes away as a kind**: an option of the diagram it explains | **Deleted** (round 4): the diagram's `draw: {legend: true}`
 | 52 | feedback-loops | /api/graph?view=dynamics | S2 → C1 | SQL `select loop, polarity, parts from model_loops where view = 'dynamics'` *View* (worked out once per model version). *Dup group: 52, 53, 54* | **Deleted** (round 4): C1 with the model query's `loops` step, `views: [dynamics]`
 | 53 | control-loops | /api/graph?view=blocks | S2 → C1 | SQL `model_loops where view = 'blocks'` ⋈ `model_loop_parts` (agents, rung) | **Deleted** (round 4): C1 with `where kind = goal \| show name, state, keeps, r, value`, `views: [blocks]`
-| 54 | diagram-projections | /api/graph?view=process | S2 → C1 | SQL `model_projections` ⋈ counts of `item_list`; since when: the record's first time (a `model_record` one-row view) **Deleted** (round 7): C1 of `$system \| where kind = projection and drawn \| show name, objects, drawn, process map, read since, capped` (the process map's own readings of each projection, the diagram's answer), `views: [process]`; a state's items now and its detail are the map's |
+| 54 | diagram-materializations | /api/graph?view=process | S2 → C1 | SQL `model_materializations` ⋈ counts of `item_list`; since when: the record's first time (a `model_record` one-row view) **Deleted** (round 7): C1 of `$system \| where kind = materialization and drawn \| show name, objects, drawn, process map, read since, capped` (the process map's own readings of each materialization, the diagram's answer), `views: [process]`; a state's items now and its detail are the map's |
 | 55 | quiet-systems | /api/systems | S2 → C1 | *Snap* `system_now(system, quiet, sentence)`. **Deleted** (round 3): C1 with `all \| where kind = system and quiet \| show name, quiet \| as table`, `quiet` (a system part's `quiet` reading) |
 | 56 | goal-runbook | /api/loops/G | S11 markdown → C8 | SQL `select runbook, remedy from model_goals where goal = :goal` *View* | **Deleted** (round 6): C8 `format: fields` of a goal's readings (`state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description`) and C1 of `goal G \| loops` |
 | 57 | goal-parts | /api/loops/G | S2 → C1 | SQL `model_loop_parts where goal = :goal` (sensor, controller, valves, stock; agent and rung); each part's last reading PromQL. *Dup group: 57, 61, 62* | **Deleted** (round 6): C1 of `all \| goal G \| parts \| as table` (its loop in order: agent, rung, last reading) |
@@ -1420,10 +1420,10 @@ Abbreviations in SQL: `P = :projection`, a goal's object id `'ergostat.goal/' ||
 **Counts:** of the 62, **59 become presets (a)** of the general components (some splitting into two or three presets:
 agent-runs, item-compare, runs, costs); **1 is custom, kept (b)**: `diagram`, the three diagrams; **2 stop being kinds**:
 `query` (it is the general panel) and `legend` (an option of the diagrams); and the Inbox's cards, today a branch
-inside `item-list`, are **C12, Decisions**, repeated by entry (D2). **Duplicate groups (8, 19 kinds):** states = projection-now =
-projection-states-over-time; scope = goal-error; items = item-list; projection-fields → projection schema;
-projection-events and item-events-histogram (one preset, two scopes); feedback-loops, control-loops,
-diagram-projections (one view, three filters); goal-parts, goal-acting, goal-measure (one view by role);
+inside `item-list`, are **C12, Decisions**, repeated by entry (D2). **Duplicate groups (8, 19 kinds):** states = materialization-now =
+materialization-states-over-time; scope = goal-error; items = item-list; materialization-fields → materialization schema;
+materialization-events and item-events-histogram (one preset, two scopes); feedback-loops, control-loops,
+diagram-materializations (one view, three filters); goal-parts, goal-acting, goal-measure (one view by role);
 agent-summary, agent-what, agent-definition (one row of `model_agents`).
 
 Three kinds are **not drawn today** (`scope`, `items-graph`, `timeline`: `NotDrawn` in panels/kinds/core.tsx): their
@@ -1444,12 +1444,12 @@ item history, refused, an item's events per bucket, goal decisions) read the eve
 All read only, all inside today's guards (5.3). Two kinds:
 
 - **Index views** over tables the item index already has (spec/itemindex.py), written as the existing views are
-  (`_itemviews._definitions`): `item_links(id, projection, relation, target)` over `links`;
-  `projection_steps(projection, from_state, to_state, n)` over `steps`; `projection_events(projection, kind, at, n)`
+  (`_itemviews._definitions`): `item_links(id, materialization, relation, target)` over `links`;
+  `materialization_steps(materialization, from_state, to_state, n)` over `steps`; `materialization_events(materialization, kind, at, n)`
   over `kind_events`.
 - **Model views** made from the model when a text names them, as temp tables (the precedent: `item_state_groups`,
-  `item_stages` and `forecast_*`, made in Python in `_itemviews`): `model_projections(projection, id, system,
-  description, grp, key, source)`, `model_states(projection, state, ord, finished, grp)`, `model_fields(projection,
+  `item_stages` and `forecast_*`, made in Python in `_itemviews`): `model_materializations(materialization, id, system,
+  description, grp, key, source)`, `model_states(materialization, state, ord, finished, grp)`, `model_fields(materialization,
   field, type, "values", fold, unit, description, is_key, computed, "from")`, `model_goals(goal, system, of, op,
   setpoint, tolerance, unit, description, runbook, remedy)`, `model_agents(name, rung, kind, system, machine,
   schedule, prompt, program, rule, source, file, line)`, `model_parts(kind, name, system, unit, reads)`,
@@ -1461,35 +1461,35 @@ All read only, all inside today's guards (5.3). Two kinds:
 Both kinds are listed by `views()`, so the query editor completes their names and columns (`/api/query/fields`).
 
 **Built (d1f58f50f, datasources/_itemviews.py):** the three index views; and of the model views
-`model_projections(projection, id, system, description, key, source)`, `model_states(projection, state, ord,
+`model_materializations(materialization, id, system, description, key, source)`, `model_states(materialization, state, ord,
 finished)`, `model_fields` (as above), `model_goals(goal, system, of, op, setpoint, tolerance, unit, description)` and
 `model_contains(system, kind, name, ancillary)`, made once per model version. Not built: `grp` on
-`model_projections` and `model_states`, `runbook` and `remedy` on `model_goals`, `model_agents`, `model_parts`,
+`model_materializations` and `model_states`, `runbook` and `remedy` on `model_goals`, `model_agents`, `model_parts`,
 `model_loop_parts`, `model_loops`, `model_budget`, and the derived views: what they were for is answered by the
 model query instead where it is answered at all (5.1a).
 
-### C.1 "Time in each state" (projection-stays): SQL + bars
+### C.1 "Time in each state" (materialization-stays): SQL + bars
 
-Then (its endpoint deleted in round 2 of phase 6): `GET /api/projection-stays?projection=P` (spec/itemstats.py `stays`): over the moves of the newest 2,000
-items, per state left, the count, p50, p90 (nearest rank), longest and mean, states in the projection's order;
+Then (its endpoint deleted in round 2 of phase 6): `GET /api/materialization-stays?materialization=P` (spec/itemstats.py `stays`): over the moves of the newest 2,000
+items, per state left, the count, p50, p90 (nearest rank), longest and mean, states in the materialization's order;
 drawn as a table of StayBars (median solid, 90th percentile lighter) with p50, p90 and the count.
 
 The query:
 
 ```sql
 with recent as (                                   -- the newest 2,000 items, as today
-  select id from item_list where projection = :projection order by last desc limit 2000
+  select id from item_list where materialization = :materialization order by last desc limit 2000
 ), stays as (
   select s.state, s."left" - s.entered as took
   from item_spans s join recent r on r.id = s.id
-  where s.projection = :projection and s."left" is not null      -- a stay counts once it has ended
+  where s.materialization = :materialization and s."left" is not null      -- a stay counts once it has ended
 )
 select st.state,
        percentile(st.took, 50) as p50,
        percentile(st.took, 90) as p90,
        max(st.took) as longest,
        count(*) as stays
-from stays st left join model_states m on m.projection = :projection and m.state = st.state
+from stays st left join model_states m on m.materialization = :materialization and m.state = st.state
 group by st.state
 order by coalesce(m.ord, 1e9), st.state
 ```
@@ -1504,7 +1504,7 @@ it). The configuration:
 ```yaml
 - panel: bars
   title: Time in each state
-  query: {preset: projection-stays}
+  query: {preset: materialization-stays}
   draw:
     category: state
     range: [p50, p90]          # the median solid, the 90th percentile lighter, to the scale's most
@@ -1514,11 +1514,11 @@ it). The configuration:
     empty: No item has left a state yet.
 ```
 
-and the preset, in `presets.yaml`, is that `query.sql` and that `draw`, with `projection` its one parameter.
+and the preset, in `presets.yaml`, is that `query.sql` and that `draw`, with `materialization` its one parameter.
 
-### C.2 The projection schema panel (new)
+### C.2 The materialization schema panel (new)
 
-What the owner asked for: the projection's key, prominently; then each field with its type, its declared values,
+What the owner asked for: the materialization's key, prominently; then each field with its type, its declared values,
 how many distinct values it takes (arity), its share of nulls, and a mini histogram (categories when there are few
 values, n buckets when it is numeric).
 
@@ -1530,7 +1530,7 @@ key and types, which the index does not hold.
 - a *generator* that writes the definition as literal `values (...)` rows into the SQL: the expansion the editor
   shows is then a wall of literals, stale the moment the model changes, and every other query that wants a field's
   type or unit (item-fields, item-list's columns, the goals' units) needs the generator again;
-- *model views* (`model_projections`, `model_fields`, `model_states`: C.0), made from the model when the text names
+- *model views* (`model_materializations`, `model_fields`, `model_states`: C.0), made from the model when the text names
   them, as the forecast's tables are: the query stays plain SQL any panel can write, joins the definition to what the
   objects hold in one statement, and the editor completes the columns.
 
@@ -1540,9 +1540,9 @@ The views win: one place, any query, and a definition is data like any other (in
 The rows (one a field, every declared field and every field an object holds):
 
 ```sql
-with objs as (select count(*) as n from item_list where projection = :projection),
-f as (select field, value, typeof(value) as t from item_fields where projection = :projection),
-names as (select field from model_fields where projection = :projection
+with objs as (select count(*) as n from item_list where materialization = :materialization),
+f as (select field, value, typeof(value) as t from item_fields where materialization = :materialization),
+names as (select field from model_fields where materialization = :materialization
           union select distinct field from f),
 st as (select n.field, count(f.value) as filled, count(distinct f.value) as arity,
               sum(f.t in ('integer', 'real')) as numeric, min(case when f.t in ('integer', 'real') then f.value end) as lo,
@@ -1573,7 +1573,7 @@ select st.field,
        round(1.0 * st.filled / nullif(objs.n, 0), 3) as filled,
        round(1.0 - 1.0 * st.filled / nullif(objs.n, 0), 3) as nulls
 from st join hist h using (field) cross join objs
-left join model_fields m on m.projection = :projection and m.field = st.field
+left join model_fields m on m.materialization = :materialization and m.field = st.field
 order by is_key desc, m.field is null, st.field
 ```
 
@@ -1584,13 +1584,13 @@ A one-row `head` query for the caption, where the key is said first:
 
 ```sql
 select m.id, m.key, m.description, (select count(*) from item_list
-       where projection = :projection) as objects
-from model_projections m where m.projection = :projection
+       where materialization = :materialization) as objects
+from model_materializations m where m.materialization = :materialization
 ```
 
-Cost: bounded by the objects the projection holds now (`item_fields` is one row an object's field), not by the
-record. Today's `projection-fields` samples the newest 2,000; the preset may do the same (`recent` as in C.1) if a
-projection grows past what 10 s allows (the guard stops it with `limit` either way).
+Cost: bounded by the objects the materialization holds now (`item_fields` is one row an object's field), not by the
+record. Today's `materialization-fields` samples the newest 2,000; the preset may do the same (`recent` as in C.1) if a
+materialization grows past what 10 s allows (the guard stops it with `limit` either way).
 
 The configuration:
 
@@ -1598,8 +1598,8 @@ The configuration:
 - panel: table
   title: Its schema
   query:
-    - {id: rows, preset: projection-schema}
-    - {id: head, preset: projection-schema-head}
+    - {id: rows, preset: materialization-schema}
+    - {id: head, preset: materialization-schema-head}
   draw:
     caption: "key {key} · id {id} · {objects} objects"     # from head, drawn above the table, large
     columns:

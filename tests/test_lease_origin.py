@@ -13,7 +13,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: origin
-projections:
+materializations:
   task:
     query: type.startswith('t.')
     fields:
@@ -27,18 +27,18 @@ projections:
 blocks:
   score:
     type: program
-    takes: {projection: task, at: queued}
+    takes: {materialization: task, at: queued}
     pool: 1
     run: "true"
 stocks:
   waiting:
-    sensor: {projection: task, state: queued, leased: true}
+    sensor: {materialization: task, state: queued, leased: true}
   waiting-bare:
-    sensor: {projection: task, state: queued}
+    sensor: {materialization: task, state: queued}
 flows:
   scoring:
     from: waiting
-    sensor: {projection: task, entering: scored, from: queued, over: 1h}
+    sensor: {materialization: task, entering: scored, from: queued, over: 1h}
 """
 
 
@@ -49,13 +49,13 @@ def project(tmp_path) -> Project:
 
 def take(p, id, back, fence=1):
     p.events.add(TAKEN, item=id, source="ergostat",
-                 data={"projection": "task", "run": f"r-{id}-{fence}", "block": "score", "fence": fence, "ttl": 600,
+                 data={"materialization": "task", "run": f"r-{id}-{fence}", "block": "score", "fence": fence, "ttl": 600,
                        "max": 3, "back": back})
 
 
 def end(p, id, fence=1):
     p.events.add(ENDED, item=id, source="ergostat",
-                 data={"projection": "task", "run": f"r-{id}-{fence}", "fence": fence, "how": "ack"})
+                 data={"materialization": "task", "run": f"r-{id}-{fence}", "fence": fence, "how": "ack"})
 
 
 def sensor(p, name, kind="stocks"):

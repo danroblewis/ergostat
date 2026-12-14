@@ -32,7 +32,7 @@ MODEL = """
 name: a
 runs:
   outlive_engine: true
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -56,7 +56,7 @@ blocks:
   worker:
     type: program
     run: RUN
-    takes: {projection: ticket, at: ready}
+    takes: {materialization: ticket, at: ready}
     out: flow.did
 """
 

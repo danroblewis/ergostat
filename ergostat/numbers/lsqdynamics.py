@@ -1,9 +1,9 @@
-"""Stocks and flows from an inferred projection, fitted by least squares (modelling_least_squares stage 2,
+"""Stocks and flows from an inferred materialization, fitted by least squares (modelling_least_squares stage 2,
 docs/MODELLING_LEAST_SQUARES.md): its states as stocks, its transitions as flows, the flows' rates as linear functions
 of the stocks (first-order dynamics), each fitted from normal equations kept as sums (``numbers/leastsq.Normal``) and
 tested on held-out time.
 
-From the moves of a projection's objects (each ``{time, from, to}``, as ``spec/items.fold`` makes them) over a window
+From the moves of a materialization's objects (each ``{time, from, to}``, as ``spec/items.fold`` makes them) over a window
 of the sample, cut into bins of equal time (each a third of the median time an object stays in a state, 24 to 400 of
 them):
 
@@ -41,7 +41,7 @@ STEP = 3                  # STEP-th of the median time an object stays in a stat
 FIT = 0.6                 # the share of the bins fitted
 SELECT = 0.2              # ... the next share choosing the order; the rest held out, reported only
 KEEP = 0.05               # a transition carrying this share of its source state's moves (or of the births) or more is a flow
-LEAST_OBJECTS = 5         # objects a projection needs before its dynamics are fitted
+LEAST_OBJECTS = 5         # objects a materialization needs before its dynamics are fitted
 RIDGE = 1e-3              # a little ridge: a stock that never moves in the fit leaves a singular column
 
 
@@ -234,7 +234,7 @@ def held_out(sr: dict, got: dict) -> dict:
 
 
 def dynamics(moves: list[list[dict]], bins: int | None = None, top: int = 2) -> dict | None:
-    """A projection's stocks and flows fitted and held out: see the module's docstring. None when too few objects."""
+    """A materialization's stocks and flows fitted and held out: see the module's docstring. None when too few objects."""
     sr = series(moves, bins)
     if sr is None:
         return None
@@ -263,7 +263,7 @@ def _id(name: str, s: str) -> str:
 def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_squares", gated: bool = True,
              said: str | None = None, evidence: str | None = None) -> dict | None:
     """The fitted stocks and flows as a structure change for the judge (modelling_least_squares stage 2): each state's
-    stock the model lacks (measured from the projection), each kept flow the model lacks, an outflow with its fitted law
+    stock the model lacks (measured from the materialization), each kept flow the model lacks, an outflow with its fitted law
     as its equation (per hour) and every flow measured as the objects entering its target state; arrivals from outside
     stay measured inputs (no equation). The judge replays it on the record after it against persistence
     (``judge.baseline``). None when its held-out skill is not above 0 (no better than persistence) or the model has it
@@ -273,7 +273,7 @@ def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_s
     flow may then say more: ``to`` None with ``into`` the finished state it enters (an outflow into a cloud, measured as
     the objects entering that state), ``sum`` a field its objects carry (a quantity's flow: the field summed over the
     objects moving, ``sum:``), ``measured_from`` the state it leaves where its target has several sources (its sensor's
-    ``from:``), ``description``, and ``k_per_hour`` keyed by ``stock.NAME`` (a law reading another projection's stock).
+    ``from:``), ``description``, and ``k_per_hour`` keyed by ``stock.NAME`` (a law reading another materialization's stock).
     ``gated`` False drafts the structure whatever its skill: its flows measured where no law beat persistence (what
     conserves is judged by the replay, against persistence, as any draft's), ``said`` is the reason given and
     ``evidence`` what it cites (``structure:ITEM``, modelling3's object) in place of ``dynamics:ITEM``."""
@@ -282,8 +282,8 @@ def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_s
         return None
     stocks = [{"name": _id(name, s), "set": {
         "unit": dyn.get("unit") or "objects",
-        "description": f"{name}'s objects in {s} (inferred by {by} from the projection's states over time)",
-        "sensor": {"projection": name, "state": (dyn.get("phases") or {}).get(s) or s}}}
+        "description": f"{name}'s objects in {s} (inferred by {by} from the materialization's states over time)",
+        "sensor": {"materialization": name, "state": (dyn.get("phases") or {}).get(s) or s}}}
         for s in dyn["states"] if _id(name, s) not in spec.stocks]
 
     def term(s, v):
@@ -294,7 +294,7 @@ def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_s
         nm = _id(name, f"{f['from'] or 'new'}-to-{into}" + (f"-{f['via']}" if f.get("via") else ""))
         if nm in spec.flows or into is None:
             continue
-        sensor = {"projection": name, "entering": f.get("entering") or into, "over": "1h"}
+        sensor = {"materialization": name, "entering": f.get("entering") or into, "over": "1h"}
         if f.get("measured_from"):
             sensor["from"] = f["measured_from"]
         if f.get("sum"):
@@ -327,23 +327,23 @@ def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_s
                 f"predict held-out time better than persistence (skill {skill:g})" if isinstance(skill, int | float)
                 else f"{name}'s states as stocks and its transitions as flows that conserve them, measured"),
                                        "evidence": evidence or f"dynamics:{item}"}],
-            "confidence": 0.5, "dynamics": {"by": by, "projection": name, "skill": skill}}
+            "confidence": 0.5, "dynamics": {"by": by, "materialization": name, "skill": skill}}
 
 
 def yaml_of(name: str, dyn: dict) -> str:
-    """A draft of the projection's stocks and flows as the owner would write them, each flow's fitted law its equation
+    """A draft of the materialization's stocks and flows as the owner would write them, each flow's fitted law its equation
     (per hour), marked inferred: shown on the candidate (``proposal`` is the same, as a change for the judge)."""
     def ident(s):
         return _id(name, s)                      # the names its proposal gives them (``proposal``)
     lines = ["# inferred: modelling_least_squares stage 2 (a draft; held-out skill "
              f"{dyn['held_out'].get('skill')})", "stocks:"]
     for s in dyn["states"]:
-        lines += [f"  {ident(s)}:", f"    sensor: {{projection: {name}, state: {s}}}"]
+        lines += [f"  {ident(s)}:", f"    sensor: {{materialization: {name}, state: {s}}}"]
     lines.append("flows:")
     for f in dyn["flows"]:
         nm = ident(f"{f['from'] or 'new'}-to-{f['to']}")
         terms = [f"{f['per_hour']:g}"] + [f"{v:g} * stock.{ident(s)}" for s, v in f["k_per_hour"].items()]
         lines += [f"  {nm}:"] + ([f"    from: {ident(f['from'])}"] if f["from"] else []) + [
             f"    to: {ident(f['to'])}", f"    equation: {' + '.join(terms)}",
-            f"    sensor: {{projection: {name}, entering: {f['to']}, over: 1h}}"]
+            f"    sensor: {{materialization: {name}, entering: {f['to']}, over: 1h}}"]
     return "\n".join(lines) + "\n"

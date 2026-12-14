@@ -12,7 +12,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: prs
-projections:
+materializations:
   pr:
     query: key.startswith('pr/')
     finished: [merged]

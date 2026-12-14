@@ -85,7 +85,7 @@ resident session of fixer-ai.
 | D its loop | the goal's loop as one textbook row, live; an open loop drawn as the cut (the dashed controller, "nothing acts for it") | C10, `layout: row`, `values: live` | `$slice \| as control` |
 | E notes, folded | the goal as written | C8 `fold` | `$slice \| definition \| as document` |
 
-Not built of the study's 3.1: B stacked by state. `states` after a goal's slice answers the projection's states (the
+Not built of the study's 3.1: B stacked by state. `states` after a goal's slice answers the materialization's states (the
 finished ones too), not the states its stock counts, so the stack would not be the stock's objects; B is the level
 against the dashed desired line until `states` can be narrowed so.
 

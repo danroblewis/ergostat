@@ -23,7 +23,7 @@ systems:
     description: the jobs
   right:
     description: the a-jobs, looked at again
-projections:
+materializations:
   job:
     system: left
     query: key.startswith('job/')
@@ -92,7 +92,7 @@ def _record(r: random.Random, n: int, t0: float = T0, step: float = 7.0) -> list
 
 
 def _brute(p, since: float, until: float) -> Counter:
-    """Every event of the window in the record, routed as the fold routes it: (source's block, projections) -> n."""
+    """Every event of the window in the record, routed as the fold routes it: (source's block, materializations) -> n."""
     got: Counter = Counter()
     lo = since // 60 * 60
     for e in p.events.query(n=None):
@@ -136,8 +136,8 @@ def test_coupling_reads_the_events_signs_from_the_table(tmp_path):
     p.events.add_many(evs)
     end = max(e["at"] for e in evs) + 60
     c = Coupling(p.model, p.events)
-    left = {"projection.job", "projection.other", "block.pusher", "stock.queue", "flow.hand-over"}
-    right = {"projection.alpha", "projection.ab", "block.puller", "stock.backlog", "stock.done", "auxiliary.pressure"}
+    left = {"materialization.job", "materialization.other", "block.pusher", "stock.queue", "flow.hand-over"}
+    right = {"materialization.alpha", "materialization.ab", "block.puller", "stock.backlog", "stock.done", "auxiliary.pressure"}
     ev = c.events(left, right, 0, end)
     a_ = {"job", "other"}
     b_ = {"alpha", "ab"}
@@ -146,7 +146,7 @@ def test_coupling_reads_the_events_signs_from_the_table(tmp_path):
     assert ev.b == sum(1 for _, ks in took if ks & b_)
     assert ev.shared == sum(1 for _, ks in took if ks & a_ and ks & b_) > 0
     assert ev.share == round(ev.shared / sum(1 for _, ks in took if ks & (a_ | b_)), 6)
-    assert {(x["a"], x["b"]) for x in ev.parts} == {("projection.job", "projection.alpha"), ("projection.job", "projection.ab")}
+    assert {(x["a"], x["b"]) for x in ev.parts} == {("materialization.job", "materialization.alpha"), ("materialization.job", "materialization.ab")}
     ex = c.explained(left, right, 0, end)
     src = lambda e: str(e.get("source") or "").split("/", 1)[0]            # noqa: E731
     assert ex.a == sum(1 for e, ks in took if src(e) == "pusher" and not ks & a_)
@@ -184,7 +184,7 @@ def _rows_read(ix, since, until) -> int:
 
 
 def test_a_window_reads_its_minutes_whatever_the_record_before_it(tmp_path):
-    """Cost: a fold adds one row per minute, source and set (not per projection pair), and a window's read is a range
+    """Cost: a fold adds one row per minute, source and set (not per materialization pair), and a window's read is a range
     of its minutes by the primary key, whatever the record before it holds."""
     p = _project(tmp_path)
     r = random.Random(3)

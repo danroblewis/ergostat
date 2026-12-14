@@ -27,7 +27,7 @@ generator's layer, outside the solver (MODEL.md §2). Each takeaway carries thes
 | `says` | A short statement built from the data, used only by "why this" explanations. The page never draws it: drawing it would be template ink. |
 | `truth` | Whether the data makes the proposition true. Only true propositions are emitted today. The field is kept so that a question answered "no" can be carried later. |
 | `rests_on` | The data the proposition rests on, as references that do not depend on how the panel is drawn: `row:3:state`, `series:1:line`, `series:1:latest`, `series:1:peak`, `node:<id>`, `event:0`, `bin:2`, `field:<name>`, `count`, `drawing`. |
-| `about` | The model parts it is about (`goal.x`, `stock.y`, `projection.z`). A part's kind is its role. |
+| `about` | The model parts it is about (`goal.x`, `stock.y`, `materialization.z`). A part's kind is its role. |
 | `importance` | `base + surprise` (§3), with `why` listing each term. |
 | `key` | The redundancy key. Two panels that convey the same proposition share it, e.g. `state:goal.x:off` from a goals table and from a control diagram's loop. |
 | `content` | `identifier` when the takeaway comes from a list of ids and nothing more (§4), otherwise `data`. |
@@ -41,7 +41,7 @@ the values themselves. None of them is written for a particular page.
 
 A row's role is read in this order:
 1. from a part id it already carries (`goal.x`);
-2. from the source the query names last (`goals`, `blocks`, `stocks`, `projections`, `items`, `runs`, `events`, ...);
+2. from the source the query names last (`goals`, `blocks`, `stocks`, `materializations`, `items`, `runs`, `events`, ...);
 3. from a part of that name in the model graph.
 
 ### Tables
@@ -120,7 +120,7 @@ from step to step, its robust deviation (§3).
 | state | 2.0 | | goal, loop | 4.0 |
 | value, trend, structure | 1.5 | | stock, flow | 2.5 |
 | comparison, distribution | 1.0 | | auxiliary, budget, decision | 2.0 |
-| sequence | 0.5 | | block, projection, system, roles | 1.5 |
+| sequence | 0.5 | | block, materialization, system, roles | 1.5 |
 | | | | items, runs, events, raw records | 0.5 |
 
 | Surprise | Added | When |
@@ -252,7 +252,7 @@ On a laptop, all the candidates of a page take about 0.1 s.
 | blocks that ran | (none ran) | 6 (route-ticket: 3 failed) | (none ran) |
 | all readings, as series | 5 (a step) | 1.25 (all steady) | 1.25 (all steady) |
 | the event log | 2.5 | 2.5 | 2 |
-| items of a projection (ids, states, times) | 1.5–2 | 1.5–2 | 1.5–2 |
+| items of a materialization (ids, states, times) | 1.5–2 | 1.5–2 | 1.5–2 |
 
 The items tables always come last, at 1.5 to 2. They hold ids, one or a few state words, and first and last times.
 (Measured again after the owner's answers, §8: "none of 20 items off" is now an absence.)
@@ -294,5 +294,5 @@ now visible as a fact (only these two candidates do) rather than hidden by a rat
 ## 9. Open
 
 - Grouping redundancy by parent query (§5a).
-- Relevance for records (items, runs) through the projection or block they belong to: today an item's row has no
+- Relevance for records (items, runs) through the materialization or block they belong to: today an item's row has no
   distance.

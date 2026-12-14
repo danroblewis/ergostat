@@ -203,7 +203,7 @@ def truth(key: dict, seed: int, arm: str, tier: str, R: str) -> dict:
     return {
         "what": "a FedRAMP review round on the work simulator's package world: comments arrive from three reviewers, "
                 "the arm answers and edits, the 3PAO and the agency re-check the submission (names are the truth's)",
-        "projections": {
+        "materializations": {
             "comment": {"key": "item", "states": ["received", "answered", "declined", "escalated", "applied", "closed",
                                                   "reopened"], "finished": ["closed"]},
             "section": {"key": "item", "states": ["seen", "revised"], "finished": []},

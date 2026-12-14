@@ -19,10 +19,10 @@ example: |
         command: ./bin/my-open-asks.sh        # the questions I asked and am waiting on; an answered one has "event": "answered"
         ping: ./bin/remind.sh                 # writes the reminder as a draft for me to send
 params:
-  projection:
+  materialization:
     type: name
     default: ${name}
-    description: the projection; its ids are PROJECTION/<id>; its events PROJECTION.arrived, PROJECTION.pinged, PROJECTION.answered, PROJECTION.gave-up
+    description: the materialization; its ids are MATERIALIZATION/<id>; its events MATERIALIZATION.arrived, MATERIALIZATION.pinged, MATERIALIZATION.answered, MATERIALIZATION.gave-up
   every:
     type: duration
     default: 1d
@@ -64,9 +64,9 @@ params:
   take-over:
     default: Questions went unanswered after every reminder. Take each over yourself, then say so.
     description: what a person is asked once a question is given up on; false for nobody
-projections:
-  ${projection}:
-    query: key.startswith('${projection}/')
+materializations:
+  ${materialization}:
+    query: key.startswith('${materialization}/')
     description: something asked of someone else, waiting for their answer
     fields:
       state:
@@ -74,11 +74,11 @@ projections:
       pings: {fold: add}
     events:
       answered:
-        when: type == '${projection}.answered'
+        when: type == '${materialization}.answered'
         '...': data
         state: set('answered')
       gave-up:
-        when: type == '${projection}.gave-up'
+        when: type == '${materialization}.gave-up'
         '...': data
         state: set('given-up')
       other:
@@ -90,14 +90,14 @@ stocks:
     unit: questions
     description: asked, not answered yet (reminded or not)
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: waiting
       every: 10s
   given-up:
     unit: questions
     description: reminded the most times, still unanswered, for a person to take over
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: given-up
       every: 10s
   pings-sent:
@@ -110,7 +110,7 @@ auxiliaries:
     description: how long the oldest unanswered question has waited, in hours
     driven-by: [+stock.unanswered]
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       state: waiting
       measure: oldest
       every: 10s
@@ -119,7 +119,7 @@ flows:
     to: unanswered
     description: questions asked, as the collector sees them
     sensor:
-      run: ${lib} collect --name ${name} --projection ${projection} ${command:arg} ${url:arg} ${headers:arg} --id-field ${id-field:quote} --stand-in ${stand-in-rate} --answer-after ${stand-in-answer-after:seconds} --window 600
+      run: ${lib} collect --name ${name} --materialization ${materialization} ${command:arg} ${url:arg} ${headers:arg} --id-field ${id-field:quote} --stand-in ${stand-in-rate} --answer-after ${stand-in-answer-after:seconds} --window 600
       every: ${poll}
       averages: 10m
   answered:
@@ -127,7 +127,7 @@ flows:
     description: questions the other side answered
     driven-by: [+stock.unanswered]
     sensor:
-      projection: ${projection}
+      materialization: ${materialization}
       entering: answered
       over: 10m
   giving-up:
@@ -155,7 +155,7 @@ blocks:
   pinger:
     type: program
     goal: reminded
-    run: ${lib} ping --projection ${projection} --state waiting --every ${every:seconds} --limit ${limit} --run ${ping:quote} --pinged-flow flow.pinging --gave-up-flow flow.giving-up
+    run: ${lib} ping --materialization ${materialization} --state waiting --every ${every:seconds} --limit ${limit} --run ${ping:quote} --pinged-flow flow.pinging --gave-up-flow flow.giving-up
     every: 30s
     out: [flow.pinging, flow.giving-up]
   take-over:

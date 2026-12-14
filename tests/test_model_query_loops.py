@@ -39,7 +39,7 @@ def test_loops_are_those_through_the_parts_selected(chirp):  # noqa: F811
 
 def test_loops_follows_parts_not_rows(chirp):  # noqa: F811
     with pytest.raises(QueryError, match="loops follows parts"):
-        ask(chirp, "all | projection task | states | loops | as table")
+        ask(chirp, "all | materialization task | states | loops | as table")
 
 
 def test_control_loops_are_the_goals_with_their_words(loop):  # noqa: F811

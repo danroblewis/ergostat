@@ -2,7 +2,7 @@
 
 **A law** says how much a flow moves in the next step from what is known at the end of this one: a constant, and the
 features forward selection keeps (``SELECT``) by the error on the newest ``VALIDATE`` of the training steps: the level of
-the stock it drains (an outflow in proportion to what is there), any other stock's level (laws across projections:
+the stock it drains (an outflow in proportion to what is there), any other stock's level (laws across materializations:
 service as idle agents allow), its own last count and recent mean, its time-of-day profile (a daily cycle of
 arrivals, from the training days), and for a loop's valve the loop's sensor at the loop's lag and the setpoint handed
 to it (the loop as a law). Each fitted by least squares (``leastsq.solve``) on the steps up to the cut, never after.

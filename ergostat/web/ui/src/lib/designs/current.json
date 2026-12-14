@@ -230,22 +230,22 @@
       {
        "id": "work",
        "group": "Its work",
-       "model": "$slice | projections | drop internal | where objects | show name, title, by state, objects, open | as table"
+       "model": "$slice | materializations | drop internal | where objects | show name, title, by state, objects, open | as table"
       },
       {
        "id": "inbox",
        "group": "Modelling",
-       "model": "all | projections | where name = ergostat.inbox | show name, title, objects, open | as table"
+       "model": "all | materializations | where name = ergostat.inbox | show name, title, objects, open | as table"
       },
       {
        "id": "modelling",
        "group": "Modelling",
-       "model": "all | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
+       "model": "all | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
       },
       {
        "id": "runs",
        "group": "Health",
-       "model": "all | projections | where name = ergostat.run | show name, title, open, arrived | as table"
+       "model": "all | materializations | where name = ergostat.run | show name, title, open, arrived | as table"
       }
      ],
      "draw": {
@@ -254,7 +254,7 @@
        "name"
       ],
       "href": "name",
-      "to": "projection",
+      "to": "materialization",
       "of": [
        "unfinished of {objects}",
        "{open} not ended"
@@ -263,7 +263,7 @@
       "hide_zero": true,
       "empty": "Nothing is on the record here in the window."
      },
-     "why": "its Modelling and Health groups read the whole model, ergostat's own projections (the Inbox, model changes, runs) and blocks included, which the system's slice does not hold; written from all, not as a union, since a union's rows say which member each came by (via) and a stat would draw that word"
+     "why": "its Modelling and Health groups read the whole model, ergostat's own materializations (the Inbox, model changes, runs) and blocks included, which the system's slice does not hold; written from all, not as a union, since a union's rows say which member each came by (via) and a stat would draw that word"
     },
     {
      "kind": "stat",
@@ -282,7 +282,7 @@
        "id": "faults",
        "name": "faults",
        "href": "/ergostat.fault?var-state=open",
-       "model": "all | projection ergostat.fault | items | where state = open | as table"
+       "model": "all | materialization ergostat.fault | items | where state = open | as table"
       },
       {
        "id": "daemons",
@@ -308,7 +308,7 @@
       "hide_zero": true,
       "empty": "No alarm, fault, failing sensor or daemon down."
      },
-     "why": "its Modelling and Health groups read the whole model, ergostat's own projections (the Inbox, model changes, runs) and blocks included, which the system's slice does not hold; written from all, not as a union, since a union's rows say which member each came by (via) and a stat would draw that word"
+     "why": "its Modelling and Health groups read the whole model, ergostat's own materializations (the Inbox, model changes, runs) and blocks included, which the system's slice does not hold; written from all, not as a union, since a union's rows say which member each came by (via) and a stat would draw that word"
     },
     {
      "id": "dynamics",
@@ -433,10 +433,10 @@
     },
     {
      "row": "{name}",
-     "id": "projection",
+     "id": "materialization",
      "repeat": {
       "by": {
-       "model": "$slice | projections | drop internal | show quiet | where not quiet | as table"
+       "model": "$slice | materializations | drop internal | show quiet | where not quiet | as table"
       }
      },
      "panels": [
@@ -457,7 +457,7 @@
           "name": "name",
           "title": "",
           "format": "link",
-          "to": "projection",
+          "to": "materialization",
           "text": [
            "{title}",
            "{name}"
@@ -515,19 +515,19 @@
     },
     {
      "kind": "document",
-     "id": "no-projection",
-     "name": "No projection yet",
+     "id": "no-materialization",
+     "name": "No materialization yet",
      "size": "full",
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'No projection takes the ' || n || ' events ' || srcs || ' recorded in the window.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'projection' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
+      "sql": "select 'No materialization takes the ' || n || ' events ' || srcs || ' recorded in the window.' as says from (select coalesce(sum(e.n), 0) as n, replace(group_concat(distinct e.source), ',', ', ') as srcs from events e where e.at > :since and e.at <= :until and e.source in (select c.name from model_contains c where c.kind = 'block' and c.system = :system)) where n > 0 and not exists (select 1 from model_contains c where c.kind = 'materialization' and c.name not like 'ergostat.%' and c.name <> 'session' and (c.system = :system or :system = ''))"
      },
      "draw": {
       "format": "markdown",
       "column": "says"
      },
-     "why": "SQL: a sentence of the events no projection takes from this system's own sources; the model query's unexplained has no count by source joined to the system's blocks"
+     "why": "SQL: a sentence of the events no materialization takes from this system's own sources; the model query's unexplained has no count by source joined to the system's blocks"
     },
     {
      "id": "quiet",
@@ -535,15 +535,15 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | projections | drop internal | show name, title, quiet | where quiet | as table"
+      "model": "$slice | materializations | drop internal | show name, title, quiet | where quiet | as table"
      },
      "draw": {
       "columns": [
        {
         "name": "name",
-        "title": "projection",
+        "title": "materialization",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "text": [
          "{title}",
          "{name}"
@@ -657,15 +657,15 @@
      }
     },
     {
-     "id": "projections",
-     "name": "Projections",
+     "id": "materializations",
+     "name": "Materializations",
      "size": "m",
      "fit": true,
      "views": [
       "process"
      ],
      "query": {
-      "model": "$slice | projections drawn | show name, objects, drawn, process map, read since, capped | as table"
+      "model": "$slice | materializations drawn | show name, objects, drawn, process map, read since, capped | as table"
      },
      "says": [
       "{#rows}, read since {read since|ago}, cut at {capped}",
@@ -675,9 +675,9 @@
       "columns": [
        {
         "name": "name",
-        "title": "projection",
+        "title": "materialization",
         "format": "link",
-        "to": "projection"
+        "to": "materialization"
        },
        {
         "name": "objects",
@@ -696,7 +696,7 @@
         "text": "its map alone"
        }
       ],
-      "empty": "No projection on this process map."
+      "empty": "No materialization on this process map."
      }
     },
     {
@@ -705,7 +705,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | projections | drop internal | associations | as graph"
+      "model": "$slice | materializations | drop internal | associations | as graph"
      },
      "draw": {
       "layout": "right",
@@ -732,7 +732,7 @@
        "link": "link"
       },
       "group": "group",
-      "empty": "No projection here."
+      "empty": "No materialization here."
      }
     },
     {
@@ -745,14 +745,14 @@
       "{#rows}"
      ],
      "query": {
-      "model": "$slice | projections | drop internal | associations | as table"
+      "model": "$slice | materializations | drop internal | associations | as table"
      },
      "draw": {
       "columns": [
        {
         "name": "from",
         "format": "link",
-        "to": "projection"
+        "to": "materialization"
        },
        {
         "name": "link",
@@ -764,7 +764,7 @@
        {
         "name": "to",
         "format": "link",
-        "to": "projection"
+        "to": "materialization"
        },
        {
         "name": "cardinality"
@@ -791,13 +791,13 @@
        }
       ],
       "sortable": true,
-      "empty": "No projection declares a relation."
+      "empty": "No materialization declares a relation."
      }
     }
    ]
   },
   "goals": {
-   "title": "Goals", "base": "($slice; all | projection ergostat.goal) | projection ergostat.goal",
+   "title": "Goals", "base": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal",
    "panels": [
     {
      "kind": "page-query",
@@ -811,7 +811,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
       "format": "fields",
@@ -822,7 +822,7 @@
        {
         "name": "name",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "text": [
          "{title}",
          "{name}"
@@ -850,7 +850,7 @@
        }
       ]
      },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold"
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold"
     },
     {
      "id": "attention",
@@ -913,9 +913,9 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | moves | as graph"
+      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph"
      },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold"
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold"
     },
     {
      "id": "quiet",
@@ -1073,14 +1073,14 @@
      "query": [
       {
        "id": "rows",
-       "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | as schema"
+       "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | as schema"
       },
       {
        "id": "head",
-       "model": "all | projections | where name = ergostat.goal | show key fields, id pattern, objects | as table"
+       "model": "all | materializations | where name = ergostat.goal | show key fields, id pattern, objects | as table"
       }
      ],
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
       "rows": "rows",
@@ -1123,7 +1123,7 @@
      "id": "events",
      "size": "m",
      "query": {
-      "model": "all | projection ergostat.goal | events | rate per minute by time, kind | as time-chart"
+      "model": "all | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart"
      },
      "name": "Events per minute, by type of event",
      "draw": {
@@ -1137,9 +1137,9 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | states | show items now, median stay, p90 stay | as bars"
+      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars"
      },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold",
      "name": "Time in each state",
      "draw": {
       "category": "state",
@@ -1178,17 +1178,17 @@
       "empty": "None unfinished in the window."
      },
      "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | states | where not finished | show items | as series"
+      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series"
      },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold"
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold"
     },
     {
      "id": "arrivals",
      "size": "m",
      "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | show arrivals, finished an hour | as series"
+      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series"
      },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold",
      "name": "Arrived and finished",
      "draw": {
       "style": "bars",
@@ -1201,7 +1201,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table"
      },
      "draw": {
       "columns": [
@@ -1238,12 +1238,12 @@
       "finished": "hide",
       "address": true
      },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold"
+     "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold"
     }
    ]
   },
   "agents": {
-   "title": "Agents", "base": "($slice; all | projection ergostat.agent) | projection ergostat.agent",
+   "title": "Agents", "base": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent",
    "panels": [
     {
      "kind": "page-query",
@@ -1257,7 +1257,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
       "format": "fields",
@@ -1268,7 +1268,7 @@
        {
         "name": "name",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "text": [
          "{title}",
          "{name}"
@@ -1296,7 +1296,7 @@
        }
       ]
      },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold"
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold"
     },
     {
      "kind": "stat",
@@ -1454,9 +1454,9 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | moves | as graph"
+      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph"
      },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold"
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold"
     },
     {
      "id": "agents",
@@ -1663,14 +1663,14 @@
      "query": [
       {
        "id": "rows",
-       "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | as schema"
+       "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | as schema"
       },
       {
        "id": "head",
-       "model": "all | projections | where name = ergostat.agent | show key fields, id pattern, objects | as table"
+       "model": "all | materializations | where name = ergostat.agent | show key fields, id pattern, objects | as table"
       }
      ],
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
       "rows": "rows",
@@ -1713,7 +1713,7 @@
      "id": "events",
      "size": "m",
      "query": {
-      "model": "all | projection ergostat.agent | events | rate per minute by time, kind | as time-chart"
+      "model": "all | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart"
      },
      "name": "Events per minute, by type of event",
      "draw": {
@@ -1727,9 +1727,9 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | states | show items now, median stay, p90 stay | as bars"
+      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars"
      },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold",
      "name": "Time in each state",
      "draw": {
       "category": "state",
@@ -1768,17 +1768,17 @@
       "empty": "None unfinished in the window."
      },
      "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | states | where not finished | show items | as series"
+      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series"
      },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold"
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold"
     },
     {
      "id": "arrivals",
      "size": "m",
      "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | show arrivals, finished an hour | as series"
+      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series"
      },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold",
      "name": "Arrived and finished",
      "draw": {
       "style": "bars",
@@ -1791,7 +1791,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table"
      },
      "draw": {
       "columns": [
@@ -1828,12 +1828,12 @@
       "finished": "hide",
       "address": true
      },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold"
+     "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold"
     }
    ]
   },
   "inbox": {
-   "title": "Inbox", "base": "($slice; all | projection ergostat.inbox) | projection ergostat.inbox",
+   "title": "Inbox", "base": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox",
    "panels": [
     {
      "kind": "page-query",
@@ -1847,7 +1847,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.inbox) | projection ergostat.inbox | projections | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
       "format": "fields",
@@ -1858,7 +1858,7 @@
        {
         "name": "name",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "text": [
          "{title}",
          "{name}"
@@ -1886,7 +1886,7 @@
        }
       ]
      },
-     "why": "a union: the Inbox's own records, ergostat's projection ergostat.inbox, beside the system's slice its decisions are about"
+     "why": "a union: the Inbox's own records, ergostat's materialization ergostat.inbox, beside the system's slice its decisions are about"
     },
     {
      "id": "decisions",
@@ -1912,9 +1912,9 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.inbox) | projection ergostat.inbox | moves | as graph"
+      "model": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph"
      },
-     "why": "a union: the Inbox's own records, ergostat's projection ergostat.inbox, beside the system's slice its decisions are about"
+     "why": "a union: the Inbox's own records, ergostat's materialization ergostat.inbox, beside the system's slice its decisions are about"
     },
     {
      "id": "items",
@@ -1922,7 +1922,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | projection ergostat.inbox) | projection ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table"
      },
      "draw": {
       "columns": [
@@ -1958,7 +1958,7 @@
       "search": true,
       "address": true
      },
-     "why": "a union: the Inbox's own records, ergostat's projection ergostat.inbox, beside the system's slice its decisions are about"
+     "why": "a union: the Inbox's own records, ergostat's materialization ergostat.inbox, beside the system's slice its decisions are about"
     }
    ]
   },
@@ -2260,7 +2260,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | projection ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table"
+      "model": "all | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table"
      },
      "draw": {
       "columns": [
@@ -2598,7 +2598,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+      "model": "all | item $item | items | show notes, belongs to, materialization, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
      },
      "draw": {
       "format": "fields",
@@ -2613,9 +2613,9 @@
         "title": ""
        },
        {
-        "name": "projection",
+        "name": "materialization",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "none": "none"
        },
        {
@@ -2787,7 +2787,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | made | where projection != session | show item, title, name, about, projection, state, events, first, last, run | as table"
+      "model": "all | where kind = block and name = $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table"
      },
      "draw": {
       "page": 10,
@@ -2810,10 +2810,10 @@
         "none": ""
        },
        {
-        "name": "projection",
+        "name": "materialization",
         "format": "link",
-        "to": "projection",
-        "none": "no projection"
+        "to": "materialization",
+        "none": "no materialization"
        },
        {
         "name": "state",
@@ -2839,19 +2839,19 @@
      }
     },
     {
-     "id": "what-it-made-by-projection",
-     "name": "What it made, by projection",
+     "id": "what-it-made-by-materialization",
+     "name": "What it made, by materialization",
      "size": "m",
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | made | where projection != session | show projection, item, title, name | as table"
+      "model": "all | where kind = block and name = $agent | made | where materialization != session | show materialization, item, title, name | as table"
      },
      "draw": {
       "group": [
-       "projection"
+       "materialization"
       ],
-      "group_head": "{projection}",
+      "group_head": "{materialization}",
       "folded": true,
       "columns": [
        {
@@ -3370,7 +3370,7 @@
        "size": "full",
        "fit": true,
        "query": {
-        "model": "($slice; all | item $item) | item $item | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+        "model": "($slice; all | item $item) | item $item | items | show notes, belongs to, materialization, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
        },
        "draw": {
         "format": "fields",
@@ -3385,9 +3385,9 @@
           "title": ""
          },
          {
-          "name": "projection",
+          "name": "materialization",
           "format": "link",
-          "to": "projection",
+          "to": "materialization",
           "none": "none"
          },
          {
@@ -3700,13 +3700,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | items | show id, projection, name, state, entered, first, latest, last, sessions n, runs n, cost | as document"
+      "model": "$slice | items | show id, materialization, name, state, entered, first, latest, last, sessions n, runs n, cost | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address",
-      "kind": "{projection}",
+      "kind": "{materialization}",
       "name": "{id}",
       "trail": true,
       "empty": "Nothing is recorded about this item yet.",
@@ -3761,7 +3761,7 @@
      "draw": {
       "format": "fields",
       "layout": "row",
-      "empty": "Its projection shows no fields, and none could be inferred."
+      "empty": "Its materialization shows no fields, and none could be inferred."
      },
      "says": {
       "query": {
@@ -3957,7 +3957,7 @@
         },
         "counts": true,
         "hide_unreached": true,
-        "empty": "Its projection declares no states."
+        "empty": "Its materialization declares no states."
        }
       },
       {
@@ -4477,7 +4477,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | items | show notes, belongs to, projection, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
+      "model": "$slice | items | show notes, belongs to, materialization, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
      },
      "draw": {
       "format": "fields",
@@ -4492,9 +4492,9 @@
         "title": ""
        },
        {
-        "name": "projection",
+        "name": "materialization",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "none": "none"
        },
        {
@@ -4558,7 +4558,7 @@
       ],
       "empty": "It holds nothing now."
      },
-     "why": "field holds, not follow holds: every session's page has this panel, and the session projection has the relation holds only in a model with a resident of many sessions (a follow of a relation a projection lacks is refused, never quiet)"
+     "why": "field holds, not follow holds: every session's page has this panel, and the session materialization has the relation holds only in a model with a resident of many sessions (a follow of a relation a materialization lacks is refused, never quiet)"
     },
     {
      "id": "asks",
@@ -4567,7 +4567,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | projection ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table"
+      "model": "all | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table"
      },
      "on": {
       "click": "link"
@@ -4696,8 +4696,8 @@
     }
    ]
   },
-  "projection": {
-   "title": "A projection", "base": "$slice",
+  "materialization": {
+   "title": "A materialization", "base": "$slice",
    "panels": [
     {
      "kind": "page-query",
@@ -4711,7 +4711,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | projections | where name = $projection | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "$slice | materializations | where name = $materialization | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
       "format": "fields",
@@ -4722,7 +4722,7 @@
        {
         "name": "name",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "text": [
          "{title}",
          "{name}"
@@ -4812,7 +4812,7 @@
        },
        "says": {
         "query": {
-         "model": "$slice | projections | where name = $projection | show finished, finished states, median took, process map | as table"
+         "model": "$slice | materializations | where name = $materialization | show finished, finished states, median took, process map | as table"
         },
         "text": [
          "{finished} reached {finished states}, median {median took|duration} · [process map]({process map})",
@@ -4832,7 +4832,7 @@
         },
         {
          "id": "head",
-         "model": "all | projections | where name = $projection | show key fields, id pattern, objects | as table"
+         "model": "all | materializations | where name = $materialization | show key fields, id pattern, objects | as table"
         }
        ],
        "name": "Its schema",
@@ -4919,7 +4919,7 @@
          {
           "name": "from",
           "format": "link",
-          "to": "projection"
+          "to": "materialization"
          },
          {
           "name": "link",
@@ -4931,7 +4931,7 @@
          {
           "name": "to",
           "format": "link",
-          "to": "projection"
+          "to": "materialization"
          },
          {
           "name": "cardinality"
@@ -7083,7 +7083,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | projections | where name = $projection | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "$slice | materializations | where name = $materialization | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
       "format": "fields",
@@ -7094,7 +7094,7 @@
        {
         "name": "name",
         "format": "link",
-        "to": "projection",
+        "to": "materialization",
         "text": [
          "{title}",
          "{name}"

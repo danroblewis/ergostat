@@ -19,13 +19,13 @@ def test_a_fault_is_recorded_on_change_only_and_cleared_when_it_next_succeeds(tm
     said = []
     f = fl.Faults(p, said.append)
     for _ in range(5):                                     # five passes failing the same way: one event
-        f.failed("emit", RuntimeError("database is gone"), "emit for projection deploy")
+        f.failed("emit", RuntimeError("database is gone"), "emit for materialization deploy")
     f.ok("joins")                                          # another part, never faulted: nothing
     evs = p.events.query(n=None, type="ergostat.fault.*")
     assert [e["type"] for e in evs] == ["ergostat.fault.started"]
     assert evs[0]["item"] == "ergostat.fault/emit" and evs[0]["data"]["why"] == "RuntimeError: database is gone"
-    assert evs[0]["data"]["what"] == "emit for projection deploy" and len(said) == 1
-    f.failed("emit", KeyError("deploy"), "emit for projection deploy")    # its reason changed: said again
+    assert evs[0]["data"]["what"] == "emit for materialization deploy" and len(said) == 1
+    f.failed("emit", KeyError("deploy"), "emit for materialization deploy")    # its reason changed: said again
     open_ = json.loads((tmp_path / fl.STATE).read_text())
     assert open_["emit"]["why"] == "KeyError: 'deploy'" and open_["emit"]["since"] == evs[0]["data"]["since"]
     f.ok("emit")
@@ -47,14 +47,14 @@ def test_an_engine_started_again_clears_what_was_open_when_it_stopped(tmp_path, 
 
 def test_an_open_fault_shows_among_the_pages_faults_with_a_link_to_its_history(tmp_path, project):
     p = _P(tmp_path, project)
-    fl.Faults(p).failed("emit", RuntimeError("no room"), "emit for projection deploy")
+    fl.Faults(p).failed("emit", RuntimeError("no room"), "emit for materialization deploy")
     snap = {"faults": fl.read_state(tmp_path), "loops": {}, "agents": {}, "residuals": {}}
     (row,) = [a for a in attention(snap) if a.get("fault")]
     assert row["level"] == "bad" and row["link"] == "/item/ergostat.fault/emit"
-    assert row["says"].startswith("emit for projection deploy failing since ") and row["says"].endswith("RuntimeError: no room")
+    assert row["says"].startswith("emit for materialization deploy failing since ") and row["says"].endswith("RuntimeError: no room")
 
 
-def test_the_emitter_names_the_projections_whose_outbox_failed(monkeypatch):
+def test_the_emitter_names_the_materializations_whose_outbox_failed(monkeypatch):
     from ergostat.spec import emit
 
     class Ix:
@@ -80,6 +80,6 @@ def test_the_emitter_names_the_projections_whose_outbox_failed(monkeypatch):
     try:
         emit.Emitter(E).look()
     except RuntimeError as e:
-        assert e.projections == ["deploy"]
+        assert e.materializations == ["deploy"]
     else:
         raise AssertionError("it raised nothing")

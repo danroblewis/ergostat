@@ -67,8 +67,8 @@ def test_happened_says_what_happened_grouped_by_part_in_time(s1):
     fault = next(r for r in got if r["kind"] == "fault")
     assert fault["part"] == "block.stopper" and fault["what"] == "3 runs failed" and fault["bad"]
     assert next(r for r in got if r["kind"] == "finished")["what"].endswith("finished as stopped")
-    task = next(r for r in got if r["part"] == "projection.task")
-    assert task["page"] and task["about"] == "projection task"
+    task = next(r for r in got if r["part"] == "materialization.task")
+    assert task["page"] and task["about"] == "materialization task"
 
 
 def test_happened_counts_by_time_as_a_series(s1):

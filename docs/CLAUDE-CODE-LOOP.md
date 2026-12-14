@@ -42,8 +42,8 @@ session's folder and the folder the command ran in (a scratch file in /tmp), or 
 check. A Bash call that changes a file of the session's work is an `edit` call.
 
 Subagents are the watcher's own `session` items (each with its `parent`). **Declared or inferred (invariant 11):**
-every state and move above is declared, in `claude_objects.py` (the rules) and the example's projections (the
-states); none is inferred by modelling. Modelling2/3 could draft the projections from the labelled events (they are
+every state and move above is declared, in `claude_objects.py` (the rules) and the example's materializations (the
+states); none is inferred by modelling. Modelling2/3 could draft the materializations from the labelled events (they are
 ordinary `file.*`, `test.*` events); that is not done yet.
 
 ## 2. The process: mined from the owner's sessions
@@ -163,7 +163,7 @@ into `~/.claude`.
 
 ## 5. Side effects from the objects' moves
 
-The `process` projection publishes its moves (`emit:`): `process.state-changed`, `process.verified-stop` (done, with
+The `process` materialization publishes its moves (`emit:`): `process.state-changed`, `process.verified-stop` (done, with
 files changed, none unverified, no test failing), `process.fixed` (ended committed after a fix loop). Ordinary blocks
 start on them (`on:`), no AI:
 
@@ -174,8 +174,8 @@ start on them (`on:`), no AI:
 
 ## What modelling2 infers from the same events (a spike, 2026-12-05)
 
-The example run with none of its object projections declared and `uses: {modelling: {use: modelling2, with:
-{accept: all}}}`, for about ten minutes: modelling2 wrote three projections, all from the labelled events alone:
+The example run with none of its object materializations declared and `uses: {modelling: {use: modelling2, with:
+{accept: all}}}`, for about ten minutes: modelling2 wrote three materializations, all from the labelled events alone:
 
 - `item`, keyed by the event's item, states **verified → committed → pushed** from `file.verified`, `file.committed`,
   `file.pushed`: the tail of the declared file lifecycle, found without being told;
@@ -184,16 +184,16 @@ The example run with none of its object projections declared and `uses: {modelli
   holds them. That is the lease seen from the other side: the objects grouped by their holder.
 
 It did not find the first half of the file lifecycle (read, edited, failing) as states, nor the process's phases (the
-phase is a field of `process.moved`, not an event type). So the declared projections stay declared (invariant 11),
+phase is a field of `process.moved`, not an event type). So the declared materializations stay declared (invariant 11),
 and the inferred `item` agrees with them where it reaches. One thing to fix in modelling2 found on the way: a model
-whose `projections:` is an empty map (`projections: {}`) gets a second `projections:` key from the writer, and every
+whose `materializations:` is an empty map (`materializations: {}`) gets a second `materializations:` key from the writer, and every
 change it drafts is refused as not compiling.
 
 ## Not yet
 
 - Limits read live from goals: the limits are the model's parameters, written into the hooks at install time;
   changing them means installing again.
-- Projection inference: the states are declared; modelling2 infers part of them (above). Labelling the phase as an
+- Materialization inference: the states are declared; modelling2 infers part of them (above). Labelling the phase as an
   event type of its own (`process.entered-fix`, ...) would let it infer the process's states too.
 - Re-engaging a session that has ended (not just stopped): a new `claude --resume` with the reason, as a block, would
   be a valve on the world and was not built.

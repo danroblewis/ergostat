@@ -9,22 +9,22 @@ never by declaration (invariant 8), once per view, each on that view's own links
 - ``control``: the goals, controllers, valves, the sensors a controller reads, the stocks and flows those sensors
   measure and the valves set, joined by ``signal`` edges and the plant's ``flow`` edges between them; and each goal's
   loop on its own (``loop``), which may share a valve or a stock with another;
-- ``process``: the projections, joined by the relations between them (declared or inferred: the model's, never the
-  record's); and each projection's lifecycle on its own (``lifecycle``: the projection and what it counts);
+- ``process``: the materializations, joined by the relations between them (declared or inferred: the model's, never the
+  record's); and each materialization's lifecycle on its own (``lifecycle``: the materialization and what it counts);
 - ``model``: the union of every link kind above and the ``counts`` edges: two of its parts have no relationship in the
   model at all, so they are *truly separable*.
 
 The **context** is left out of every part first: what touches everything and says nothing of how any one part works
 (a budget, a daemon, a system's own node, a block that fills roles in two or more parts or in none, a collector wired
 to nothing, ergostat's own upkeep systems (modelling) beside a slice that has parts of its own, ergostat's own
-projections), and any other node of a ``HUB_KINDS`` kind whose removal leaves its neighbours in ``HUB_PARTS`` or more
+materializations), and any other node of a ``HUB_KINDS`` kind whose removal leaves its neighbours in ``HUB_PARTS`` or more
 parts (a hub the model leans on: said, never hidden; the threshold is the owner's to choose).
 
 A part of one node with nothing wired to it is **loose** in that view, not a part (a sensor alone, a parameter alone),
-except content (a stock, an auxiliary, a goal), gathered into one last part of its view, ``rest``; and a projection,
+except content (a stock, an auxiliary, a goal), gathered into one last part of its view, ``rest``; and a materialization,
 which is a lifecycle of its own.
 
-Each part is a **scope**: an id (``VIEW:NAME``), a name (its goal's, else its main stock's, else its projection's, else
+Each part is a **scope**: an id (``VIEW:NAME``), a name (its goal's, else its main stock's, else its materialization's, else
 its most wired node's), the element set (node ids), and the truly separable parts it falls in. The **scope graph**:
 the scopes across views as nodes, an edge between two scopes that share elements (how many, the Jaccard index, and
 which contains the other). The dynamics may be one part where the control is three; the process often many where the
@@ -45,7 +45,7 @@ DYNAMIC = ("stock", "flow", "auxiliary", "parameter")
 CONTROL = ("goal", "controller", "valve")
 CONTEXT_KINDS = ("budget", "daemon", "system")
 CONTENT = ("stock", "auxiliary", "goal")                    # wired to nothing, still something: gathered into ``rest``
-HUB_KINDS = ("parameter", "auxiliary", "projection")        # (PLACEHOLDER: the owner decides which kinds may be a hub)
+HUB_KINDS = ("parameter", "auxiliary", "materialization")        # (PLACEHOLDER: the owner decides which kinds may be a hub)
 HUB_PARTS = 3                                               # (PLACEHOLDER: a hub joins this many parts or more)
 KEPT = 32                                                   # slices kept per model load
 
@@ -68,7 +68,7 @@ class Scope:
         kinds = lambda k: sorted(g.nodes[x].name for x in self.elements if g.nodes[x].kind == k)  # noqa: E731
         return {"scope": self.id, "view": self.view, "name": self.name, "elements": len(self.elements),
                 "stocks": kinds("stock") + kinds("auxiliary"), "flows": kinds("flow"), "goals": kinds("goal"),
-                "projections": kinds("projection"), "blocks": kinds("block"), "parts": list(self.parts),
+                "materializations": kinds("materialization"), "blocks": kinds("block"), "parts": list(self.parts),
                 "rest": self.rest}
 
 
@@ -125,19 +125,19 @@ def _adj(pairs) -> dict[str, set[str]]:
 
 
 def relations(g: ModelGraph, spec) -> list[tuple[str, str]]:
-    """The projections' relations to each other, as the model declares or infers them (never the record's links)."""
+    """The materializations' relations to each other, as the model declares or infers them (never the record's links)."""
     out = []
     for name, k in sorted(((getattr(spec, "items", None) or {}) if spec is not None else {}).items()):
         for r in (getattr(k, "relations", None) or {}).values():
             for t in getattr(r, "kinds", ()) or ():
-                a, b = f"projection.{name}", f"projection.{t}"
+                a, b = f"materialization.{name}", f"materialization.{t}"
                 if a in g.nodes and b in g.nodes and a != b:
                     out.append((a, b))
     return out
 
 
 def _context(g: ModelGraph, model, parts: set[str], start: str | None) -> set[str]:
-    """What touches everything: the context kinds, ergostat's own projections, its upkeep systems' parts (when the slice
+    """What touches everything: the context kinds, ergostat's own materializations, its upkeep systems' parts (when the slice
     has others), and the blocks (attached to their part afterwards, when they fill roles in one)."""
     spec = getattr(model, "spec", None)
     out = {x for x in parts if g.nodes[x].kind in CONTEXT_KINDS}
@@ -146,8 +146,8 @@ def _context(g: ModelGraph, model, parts: set[str], start: str | None) -> set[st
         from ..spec.ir import SESSION
         inner = internal_below(spec, start)
         own = {x for x in parts if set(g.chains.get(x) or ()) & inner}
-        # (ergostat's built-in projections and session; a template's (modelling's) go with its system, by the rule above)
-        own |= {x for x in parts if g.nodes[x].kind == "projection" and (g.nodes[x].name == SESSION or (
+        # (ergostat's built-in materializations and session; a template's (modelling's) go with its system, by the rule above)
+        own |= {x for x in parts if g.nodes[x].kind == "materialization" and (g.nodes[x].name == SESSION or (
             g.nodes[x].name.startswith("ergostat.") and g.nodes[x].system in (None, "ergostat")))}
         if own and parts - own - out:
             out |= own
@@ -186,10 +186,10 @@ def _reach(start: set[str], nodes: set[str], adj: dict[str, set[str]]) -> set[st
 
 
 def _name(g: ModelGraph, elems: set[str], adj: dict[str, set[str]], view: str) -> str:
-    """A part's name: its goal's (the first by name), else its main stock's (the most wired), else its projection's,
+    """A part's name: its goal's (the first by name), else its main stock's (the most wired), else its materialization's,
     else its most wired node's."""
     deg = lambda x: len(adj.get(x, set()) & elems)          # noqa: E731
-    for kinds in (("goal",), ("stock", "auxiliary"), ("projection",)):
+    for kinds in (("goal",), ("stock", "auxiliary"), ("materialization",)):
         if view == "dynamics" and kinds == ("goal",):
             continue
         xs = [x for x in elems if g.nodes[x].kind in kinds]
@@ -286,8 +286,8 @@ def compute(g: ModelGraph, model, parts: set[str], start: str | None = None) -> 
             lp = {y for y in lp if g.nodes[y].kind != "block" or y in blocks}
             if len(lp) > 1:
                 add("loop", lp, cadj, name=g.nodes[x].name)
-    # process: the projections joined by their relations; each lifecycle on its own
-    projs = {x for x in keep if g.nodes[x].kind == "projection"}
+    # process: the materializations joined by their relations; each lifecycle on its own
+    projs = {x for x in keep if g.nodes[x].kind == "materialization"}
     padj = _adj((a, b) for a, b in rel if a in projs and b in projs)
     counted = {p: {t for t, e in g.neighbours(p, ("counts",), "out") if t in keep} for p in projs}
     for s in cut("process", projs, padj, singles_are_parts=True):
@@ -334,20 +334,20 @@ def scopes_of(g: ModelGraph, model, parts: set[str], start: str | None = None) -
 DRAWN_VIEW = {"dynamics": ("dynamics",), "control": ("control", "loop"), "process": ("process", "lifecycle")}
 _BLANK_KINDS = ("cloud", "input", "output", "term")
 _BLANK_ROLES = ("collector", "sampler")
-_PART_RE = __import__("re").compile(r"\b(stock|flow|auxiliary|goal|block|projection|sensor|valve|controller)\.([^\s:>]+)")
+_PART_RE = __import__("re").compile(r"\b(stock|flow|auxiliary|goal|block|materialization|sensor|valve|controller)\.([^\s:>]+)")
 _PREFIX = {"stock": "stock", "flow": "flow", "blk": "block", "sum": "goal", "ref": "goal"}
 
 
 def _drawn_elements(n: dict, corr: dict, g: ModelGraph) -> set[str]:
-    """The model parts a drawn node is: the correspondence's (correspond.py), its id's, its projection's."""
+    """The model parts a drawn node is: the correspondence's (correspond.py), its id's, its materialization's."""
     nid = str(n.get("id"))
     out = {x for x in ((corr.get(nid) or {}).get("is") or ()) if x in g.nodes}
     out |= {f"{k}.{v}" for k, v in _PART_RE.findall(nid) if f"{k}.{v}" in g.nodes}
     head, _, rest = nid.partition(":")
     if head in _PREFIX and f"{_PREFIX[head]}.{rest}" in g.nodes:
         out.add(f"{_PREFIX[head]}.{rest}")
-    if n.get("projection") and f"projection.{n['projection']}" in g.nodes:
-        out.add(f"projection.{n['projection']}")
+    if n.get("materialization") and f"materialization.{n['materialization']}" in g.nodes:
+        out.add(f"materialization.{n['materialization']}")
     return out
 
 

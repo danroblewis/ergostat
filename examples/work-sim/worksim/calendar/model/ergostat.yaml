@@ -17,7 +17,7 @@ agents:
     kind: program
     description: "a capacity model standing in for the person: so many minutes an hour, a cost per thing (fake)"
 
-projections:
+materializations:
   comment:
     description: a reviewer's comment on the document set (a reference to its text and its hash)
     query: key.startswith('comment/')
@@ -64,29 +64,29 @@ stocks:
   comments-open:
     unit: comments
     description: comments received and not yet dispositioned
-    sensor: {projection: comment, state: [received, triaged, decided], every: 1m}
+    sensor: {materialization: comment, state: [received, triaged, decided], every: 1m}
   requests-open:
     unit: requests
     description: coworkers' requests not yet answered
-    sensor: {projection: request, state: [received], every: 1m}
+    sensor: {materialization: request, state: [received], every: 1m}
 
 flows:
   comments-received:
     to: comments-open
     description: "a disturbance: reviewers' comments, which no valve of ours controls"
-    sensor: {projection: comment, entering: received}
+    sensor: {materialization: comment, entering: received}
   dispositions:
     from: comments-open
     description: the person's dispositions
-    sensor: {projection: comment, entering: dispositioned}
+    sensor: {materialization: comment, entering: dispositioned}
   requests-received:
     to: requests-open
     description: "a disturbance: coworkers' requests"
-    sensor: {projection: request, entering: received}
+    sensor: {materialization: request, entering: received}
   answers:
     from: requests-open
     description: the person's answers
-    sensor: {projection: request, entering: answered}
+    sensor: {materialization: request, entering: answered}
 
 goals:
   comments-kept-down:

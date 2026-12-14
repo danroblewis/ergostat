@@ -67,7 +67,7 @@ RULES = {                   # the modelling rules a reason may cite, each with w
                      "(docs/MODELLING.md §9)",
     "first-order-drain": "Sterman ch. 8: an outflow is its stock over the time things stay",
     "moving-average-lag": "Sterman ch. 11.5: a moving average over L lags by L/2",
-    "projection-drift": "docs/proposals/modelling2-inference.md §6: a written projection whose score on the newest "
+    "materialization-drift": "docs/proposals/modelling2-inference.md §6: a written materialization whose score on the newest "
                         "events fell (a change found against chance) is repaired by the cheapest compatible change; a "
                         "breaking one is a new version beside the old",
 }
@@ -317,22 +317,22 @@ class Evidence:
         return self._mismatches
 
     def drifting(self, item: str) -> dict | None:
-        """A modelling2 candidate projection the healer found drifting (its newest event ``drifting``): ``{says,
-        projection, version}``; None when it is not drifting now."""
+        """A modelling2 candidate materialization the healer found drifting (its newest event ``drifting``): ``{says,
+        materialization, version}``; None when it is not drifting now."""
         x = self.p.events.query(n=1, type="ergostat.candidate.*", item=item)
         if not x or x[-1]["type"] != "ergostat.candidate.drifting":
             return None
         d = x[-1].get("data") or {}
-        return {"says": f"{item}: {d.get('why') or 'drifting'}", "projection": d.get("projection"),
+        return {"says": f"{item}: {d.get('why') or 'drifting'}", "materialization": d.get("materialization"),
                 "version": d.get("version")}
 
     def cleanup(self, fid: str) -> dict | None:
         """A cleanup modelling2 found (its newest ``ergostat.cleanup.found`` events, by id): ``{says,
-        projections}``; None when there is none by that id."""
+        materializations}``; None when there is none by that id."""
         for e in reversed(self.p.events.query(n=200, type="ergostat.cleanup.found") or []):
             d = e.get("data") or {}
             if d.get("id") == fid:
-                return {"says": f"modelling2's cleanup: {d.get('says')}", "projections": list(d.get("projections") or [])}
+                return {"says": f"modelling2's cleanup: {d.get('says')}", "materializations": list(d.get("materializations") or [])}
         return None
 
     def dynamics(self, item: str) -> str | None:
@@ -393,12 +393,12 @@ class Evidence:
             if isinstance(got, str) and got.startswith("!"):
                 raise ProposeError(f"{ev}: {got[1:]}")
             return got
-        if kind == "drift":                              # modelling2's healer: a written projection found drifting
+        if kind == "drift":                              # modelling2's healer: a written materialization found drifting
             got = self.drifting(what)
             if got is None:
-                raise ProposeError(f"{ev}: no candidate projection drifting by that item now")
+                raise ProposeError(f"{ev}: no candidate materialization drifting by that item now")
             return got["says"]
-        if kind == "cleanup":                            # modelling2's cleanup: a projection poor against the
+        if kind == "cleanup":                            # modelling2's cleanup: a materialization poor against the
             got = self.cleanup(what)                     # fixed bars, idle, superseded, or a similar pair
             if got is None:
                 raise ProposeError(f"{ev}: no cleanup of modelling2's by that id")
@@ -417,7 +417,7 @@ class Evidence:
         if kind == "dynamics":                           # modelling's stage 2 (lsqdynamics): a candidate's fitted
             got = self.dynamics(what)                    # stocks and flows, better than persistence on held-out time
             if got is None:
-                raise ProposeError(f"{ev}: no candidate projection by that item whose fitted dynamics predict held-out "
+                raise ProposeError(f"{ev}: no candidate materialization by that item whose fitted dynamics predict held-out "
                                    f"time better than persistence")
             return got
         if kind == "finding":
@@ -499,16 +499,16 @@ class Evidence:
         if kind in ("dynamics", "structure"):            # checked: its fitted dynamics beat persistence held out; the
             return None                                  # judge replays them against persistence on the record after
             #                                              (structure: modelling3's, judged by the replay or loopjudge)
-        if kind == "cleanup":                            # a projection the cleanup found, which the change touches
+        if kind == "cleanup":                            # a materialization the cleanup found, which the change touches
             got = self.cleanup(what) or {}
-            mine = {f"items.{n}" for n in got.get("projections") or []}
+            mine = {f"items.{n}" for n in got.get("materializations") or []}
             return None if mine & near else \
                 f"{ev}: about {', '.join(sorted(mine)) or 'nothing'}, which the change does not touch (it touches {where})"
-        if kind == "drift":                              # the drifting projection itself, or its new version beside it
+        if kind == "drift":                              # the drifting materialization itself, or its new version beside it
             got = self.drifting(what) or {}
-            mine = {f"items.{got.get('projection')}", f"items.{got.get('version')}"} if got else set()
+            mine = {f"items.{got.get('materialization')}", f"items.{got.get('version')}"} if got else set()
             return None if mine & near else \
-                f"{ev}: about {got.get('projection')}, which the change does not touch (it touches {where})"
+                f"{ev}: about {got.get('materialization')}, which the change does not touch (it touches {where})"
         if kind == "discovery":                          # about a stock the change touches, or one next to it
             from . import discovery as dv
             it = dv.cited(self.p, what, self.spec)
@@ -519,9 +519,9 @@ class Evidence:
             from . import requests as rq
             x = rq.stored(self.p).get(what.removeprefix(f"{rq.MODELLING_REQUEST}/")) or {}
             about = x.get("about")
-            if x.get("source") == "events":            # events no projection takes: the judge counts them before and
-                return None                            # after (unexplained.judged); only a projection change answers it
-            if x.get("source") == rq.SYSTEMS:          # a projection at the top level: the judge holds the grouping
+            if x.get("source") == "events":            # events no materialization takes: the judge counts them before and
+                return None                            # after (unexplained.judged); only a materialization change answers it
+            if x.get("source") == rq.SYSTEMS:          # a materialization at the top level: the judge holds the grouping
                 return None                            # to what it groups (systemdraft.judged)
             return None if about in (None, "model") or about in near else \
                 f"{ev}: about {about}, which the change does not touch (it touches {where})"
@@ -747,7 +747,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
     notes = {finding_id(x.code, x.about) for x in problems if rq.as_note(x)} | ev.notes()   # the craft: not findings
     kind = kind_of(spec, after, said_kind)
     if isinstance(raw.get("grouping"), dict) and kind in ("description", "parameter"):
-        kind = "structure"                               # projections grouped into systems: where the parts are, the
+        kind = "structure"                               # materializations grouped into systems: where the parts are, the
     #                                                      model's structure (judged on what it groups: systemdraft.judged)
     if "display" in (said_kind, kind):                   # dashboards: alone, said so, and nothing beside them
         bad = dp.beside(texts)
@@ -770,7 +770,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
             raise ProposeError("with it the replay is not valid: " + "; ".join(run_a.invalid[:2]))
     refs = touched_refs(spec, after, said_parts, kind)
     near = gt.neighbourhood(spec, refs) | gt.neighbourhood(after, refs)
-    near |= _projections_counted(after, near | set(refs))      # a request about a projection: the parts counting it
+    near |= _materializations_counted(after, near | set(refs))      # a request about a materialization: the parts counting it
     g = gt.check(spec, fit_b, best_fit, refs)
     if kind in WORDING:
         g["worse"] = None
@@ -838,7 +838,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         if stc.rewired(spec, after):                     # whoever made it: a chain rewired is the owner's to write
             x["rewires"] = True
             if (isinstance(raw.get("chain"), dict) or isinstance(raw.get("dynamics"), dict)) and stc.adds_chain_only(spec, after):
-                x["new_chain"] = True                    # a drafted chain of its own stocks (or a projection's stocks and
+                x["new_chain"] = True                    # a drafted chain of its own stocks (or a materialization's stocks and
                 #                                          flows, modelling's stage 2): auto may write it
         if kind == "rename":
             x["renames"] = renames
@@ -848,27 +848,27 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         if moved_ctl:
             x["parts"] = list(dict.fromkeys([*moved_ctl, *parts]))
     joins = [f"stock.{s}" for n in set(after.flows) - set(spec.flows) for s in (after.flows[n].source, after.flows[n].target) if s]
-    counted = [f"items.{r.split('.', 1)[1]}" for r in sorted(_projections_counted(after, x["new_parts"]))]
-    touched = [f"items.{n}" for n in sorted(set(spec.items) | set(after.items))      # a projection it adds, changes
+    counted = [f"items.{r.split('.', 1)[1]}" for r in sorted(_materializations_counted(after, x["new_parts"]))]
+    touched = [f"items.{n}" for n in sorted(set(spec.items) | set(after.items))      # a materialization it adds, changes
                if ver._plain(spec.items.get(n)) != ver._plain(after.items.get(n))]   # or takes away
     about = [r for r in [*refs, *joins, *x["gone_parts"], *x["new_parts"], *counted, *touched] if pr.kind_known(r)]
     if about:                                            # what it is about, as the model has it: held to it when carried
-        x["subject"] = pr.subject(spec, about,           # (the parts it adds, absent as it is made, and the projections
+        x["subject"] = pr.subject(spec, about,           # (the parts it adds, absent as it is made, and the materializations
                                   set(counted) - set(touched))   # they count among them: only a change touching those
-    #                                                      moves it; one only widening a projection it counts, carried)
+    #                                                      moves it; one only widening a materialization it counts, carried)
     explains = sorted({str(e).split(":", 1)[1].removeprefix(f"{rq.MODELLING_REQUEST}/") for r in kept for e in r["evidence"]
                        if isinstance(e, str) and e.startswith("request:")
                        and (rq.stored(p).get(e.split(":", 1)[1].removeprefix(f"{rq.MODELLING_REQUEST}/")) or {}).get("source")
                        == "events"})
-    if explains:                                         # it answers events no projection takes: judged by what it takes
+    if explains:                                         # it answers events no materialization takes: judged by what it takes
         from . import unexplained as ux
         x["explains"] = explains
-        x["projections_changed"] = ux.changed_projections(spec, after)
-        if not x["projections_changed"]:
-            raise ProposeError("it cites events no projection takes, and changes no projection")
-    if isinstance(raw.get("drafted"), dict):            # a drafted projection (unexplained.proposal_of): its body
+        x["materializations_changed"] = ux.changed_materializations(spec, after)
+        if not x["materializations_changed"]:
+            raise ProposeError("it cites events no materialization takes, and changes no materialization")
+    if isinstance(raw.get("drafted"), dict):            # a drafted materialization (unexplained.proposal_of): its body
         from . import unexplained as ux
-        changed = x.get("projections_changed") or ux.changed_projections(spec, after)
+        changed = x.get("materializations_changed") or ux.changed_materializations(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
     for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics", "cleanup", "reverts", "loop"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
         #                                                  systemdraft.py)
@@ -887,15 +887,15 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
     return x
 
 
-def _projections_counted(spec: Spec, refs) -> set[str]:
-    """``projections.K`` for each projection whose items these parts' sensors count."""
+def _materializations_counted(spec: Spec, refs) -> set[str]:
+    """``materializations.K`` for each materialization whose items these parts' sensors count."""
     out = set()
     for r in refs:
         kind, _, name = str(r).partition(".")
         x = {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries}.get(kind, {}).get(name)
         for s in (x.sensors.values() if x is not None else ()):
             if s.items and s.items.get("kind"):
-                out.add(f"projections.{s.items['kind']}")
+                out.add(f"materializations.{s.items['kind']}")
     return out
 
 
@@ -933,7 +933,7 @@ def mark_new(es_: list[ye.Edit], before: Spec, after: Spec) -> list[ye.Edit] | N
         hunks = []
         for h in e.hunks:
             new = list(h.new)
-            for name in projs:                       # a projection it adds: stamped as modelling's are, a comment
+            for name in projs:                       # a materialization it adds: stamped as modelling's are, a comment
                 pat = re.compile(rf"^(\s*){re.escape(name)}:\s*(#.*)?$")      # under its name (changepipe.stamped)
                 for i, line in enumerate(new):
                     m = pat.match(line)
@@ -1023,15 +1023,15 @@ def _rung(spec: Spec, by: str) -> str | None:
     return block_rung(spec, by)
 
 
-BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its projection
+BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its materialization
 BATCH_MOST = 4              # changes batched into one, at most
 CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping", "dynamics", "cleanup", "loop")   # what only one of the changes batched may carry
 
 
-def _projections_of(x: dict) -> set[str]:
-    """The projections a change touches: its ``items.*`` parts and the projections it changes."""
+def _materializations_of(x: dict) -> set[str]:
+    """The materializations a change touches: its ``items.*`` parts and the materializations it changes."""
     return {str(r).split(".", 1)[1] for r in x.get("parts") or [] if str(r).startswith("items.")} | \
-        set(x.get("projections_changed") or [])
+        set(x.get("materializations_changed") or [])
 
 
 def _lines(diff: str | None) -> int:
@@ -1039,22 +1039,22 @@ def _lines(diff: str | None) -> int:
 
 
 def _batch(p, spec: Spec, by: str, raw: dict, x: dict, data) -> tuple[dict, dict, list[str]] | None:
-    """Several small changes to one projection made one change (the owner, 2026-12-02: modelling never churns a
-    projection one small change at a time): ``x`` (``raw`` checked) and the changes waiting on the same projection that
+    """Several small changes to one materialization made one change (the owner, 2026-12-02: modelling never churns a
+    materialization one small change at a time): ``x`` (``raw`` checked) and the changes waiting on the same materialization that
     the judge has not passed yet (checked or testing, made by a block against this version, each small, of the same
     kind), their edits applied together, checked again as one (``validate``: compiled, the whole-model dry run, the
     gate). ``(raw, x, ids batched)`` for the one change, or None (nothing to batch with, or they do not go together:
     each stays its own)."""
     if by in ("owner", "ergostat") or not isinstance(raw, dict) or x.get("kind") in WORDING or raw.get("cleanup"):
         return None                                       # (a cleanup is one change of its own: never batched)
-    mine = _projections_of(x)
+    mine = _materializations_of(x)
     if not mine or _lines(x["edit"].get("diff")) > BATCH_SMALL:
         return None
     v = ver.version(spec)
     olds = sorted((y for y in pr.stored(p).values()
                    if y.get("state") in ("checked", "testing") and y.get("version") == v
                    and y.get("made_by") not in (None, "owner", "ergostat") and not y.get("repairs") and not y.get("cleanup")
-                   and y.get("said_kind", y.get("kind")) == x.get("said_kind") and _projections_of(y) & mine
+                   and y.get("said_kind", y.get("kind")) == x.get("said_kind") and _materializations_of(y) & mine
                    and _lines((y.get("edit") or {}).get("diff")) <= BATCH_SMALL and (y.get("edit") or {}).get("files")),
                   key=lambda y: (y.get("made") or 0, y["id"]))
     olds = [y for y in olds if len(y.get("batched") or []) + 1 < BATCH_MOST][:BATCH_MOST - 1]
@@ -1075,12 +1075,12 @@ def _batch(p, spec: Spec, by: str, raw: dict, x: dict, data) -> tuple[dict, dict
     reasons += [mine_r] if isinstance(mine_r, dict) else list(mine_r)
     confs = [c for c in [x.get("confidence"), *(y.get("confidence") for y in olds)] if isinstance(c, int | float)]
     titles = [y.get("title") or y["id"] for y in olds] + [x["title"]]
-    names = ", ".join(sorted(mine & set().union(*(_projections_of(y) for y in olds))))
+    names = ", ".join(sorted(mine & set().union(*(_materializations_of(y) for y in olds))))
     raw2 = {"kind": raw.get("kind") or x.get("said_kind"),
             "parts": list(dict.fromkeys([*(r for y in olds for r in y.get("parts") or []), *(raw.get("parts") or [])])),
             "edit": {"files": joined(es_)["files"]}, "reasons": reasons,
             "confidence": min(confs) if confs else None,
-            "title": f"{len(titles)} changes to projection {names}, as one: " + "; ".join(titles),
+            "title": f"{len(titles)} changes to materialization {names}, as one: " + "; ".join(titles),
             "drafted": {**{k: v_ for y in olds for k, v_ in (y.get("drafted") or {}).items()},
                         **(raw.get("drafted") if isinstance(raw.get("drafted"), dict) else {})}}
     raw2["title"] = raw2["title"][:200]
@@ -1101,7 +1101,7 @@ def _refused_as_is(p, made: dict, raw) -> dict | None:
     """An earlier change with this very edit, made on this very version of the model, that ``check`` refused because
     the model it leaves does not compile: nothing it was judged on has changed (the edit and the files it applies to),
     so it would be refused again, word for word. A drafter that drafts the same thing pass after pass (a drifting
-    projection's redraft that drops the states the model's sensors read) is told so, and no change is made again."""
+    materialization's redraft that drops the states the model's sensors read) is told so, and no change is made again."""
     edit = made.get("edit") if isinstance(raw, dict) else None
     if not edit:
         return None
@@ -1149,7 +1149,7 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
         try:
             x = validate(p, spec, by, raw, data)
             got_b = _batch(p, spec, by, raw, x, data)
-            if got_b is not None:                    # several small changes to one projection: one change
+            if got_b is not None:                    # several small changes to one materialization: one change
                 raw, x, batched = got_b
                 title = x["title"]
                 pid = _id("made", by, run, now, json.dumps(raw, sort_keys=True, default=str))
@@ -1206,7 +1206,7 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
         pr.event(p, pid, "checked", x)
         for old in batched:                         # each batched: superseded by the one, which it follows
             pr.event(p, old, "superseded", {"why": f"batched into {pr.item_of(pid)} with the other small changes to "
-                                                   f"its projection", "batched_into": pid})
+                                                   f"its materialization", "batched_into": pid})
     return {"status": "proposed", "id": pid, "title": x["title"], "why": None,
             **({"batched": batched} if batched else {})}
 

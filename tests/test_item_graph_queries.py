@@ -20,7 +20,7 @@ from tests.ports import free_port
 
 MODEL = """
 name: graphs
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:

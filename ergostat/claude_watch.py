@@ -3,7 +3,7 @@
 A collector the owner names in their model (nothing watches anything of its own accord: invariant 12), run as a
 daemon: ``python -m ergostat.claude_watch --root DIR``. It reads Claude Code's transcripts folder **read-only** (it
 never writes there), each file from where it left off (its place kept in ``--state``), and prints events (the daemon
-protocol's own events, SPEC §9.7, ``{"event", "item", "data"}``) onto items of the built-in ``session`` projection.
+protocol's own events, SPEC §9.7, ``{"event", "item", "data"}``) onto items of the built-in ``session`` materialization.
 
 What Claude Code writes, beside each session's transcript ``<folder>/<session-id>.jsonl``:
 
@@ -598,7 +598,7 @@ class Watch:
     def correct(self, item: str, s: dict, static: dict) -> int:
         """What was sent when it started, corrected when it changes (a workflow's journal written at its end, a first
         timestamp read after the first look, a model read from the transcript): a ``session.progress`` with only the
-        changed fields (the session projection keeps each field's last value)."""
+        changed fields (the session materialization keeps each field's last value)."""
         sent = s.setdefault("static", {})
         changed = {k: v for k, v in static.items() if sent.get(k) != v}
         if not changed:
@@ -647,7 +647,7 @@ class Watch:
 
     @staticmethod
     def delta(s: dict, t: dict) -> dict:
-        """The session projection sums ``tokens_in`` and ``tokens_out`` (as a transcript's lines add them): each event
+        """The session materialization sums ``tokens_in`` and ``tokens_out`` (as a transcript's lines add them): each event
         carries what is new since the last one this item was given, never the running total again."""
         sent = s.setdefault("sent", {"tokens_in": 0, "tokens_out": 0})
         out = dict(t)

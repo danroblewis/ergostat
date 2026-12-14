@@ -1,8 +1,8 @@
-"""A rare kind of event of a written projection's objects (projinfer/heal.py, *A rare kind*): one object in fifty ends
+"""A rare kind of event of a written materialization's objects (projinfer/heal.py, *A rare kind*): one object in fifty ends
 with it, so it never moves the healer's score past the slack nor comes five to a window, yet its key's values are the
-projection's objects under way, beyond chance: added as a kind of event with its own state (a finished one when no
+materialization's objects under way, beyond chance: added as a kind of event with its own state (a finished one when no
 object acts after it). A rare kind whose key-like field only collides with the objects' keys by chance is never
-added. And the render farm (examples/modelling3-farm) offline: its job projection takes job.failed, and no failed job
+added. And the render farm (examples/modelling3-farm) offline: its job materialization takes job.failed, and no failed job
 stays rendering."""
 
 from __future__ import annotations
@@ -156,8 +156,8 @@ def test_a_rare_kind_colliding_with_its_keys_by_chance_is_not_added(tmp_path):
         assert hl.rare_kind(hl.body_of(RUN), mem) is None
 
 
-def test_the_render_farm_offline_its_job_projection_takes_failed_and_none_stays_rendering(tmp_path):
-    """examples/modelling3-farm's stream (farm_stream.py's simulation, run offline): the job projection as modelling2
+def test_the_render_farm_offline_its_job_materialization_takes_failed_and_none_stays_rendering(tmp_path):
+    """examples/modelling3-farm's stream (farm_stream.py's simulation, run offline): the job materialization as modelling2
     drafted it before any job failed (submitted, started, rendered); job.failed (one render in fifty) is added, and
     then every job still in started is rendering in the farm's own count."""
     p = _project(tmp_path)
@@ -250,9 +250,9 @@ def test_a_rare_kind_whose_change_the_model_superseded_is_proposed_again(tmp_pat
     monkeypatch.setattr(im.Evidence, "check", lambda self, ev: f"cited: {ev}")      # (what is tested is the healer)
     monkeypatch.setattr(im.Evidence, "supports", lambda self, ev, *a, **k: None)
     (tmp_path / "ergostat.yaml").write_text("name: t\nuses:\n  modelling:\n    use: modelling2\n    with: {accept: all}\n"
-                                            "projections:\n  run:\n" + textwrap.indent(RUN, "    "))
+                                            "materializations:\n  run:\n" + textwrap.indent(RUN, "    "))
     p = Project(mdl.load(tmp_path))
-    raw = {"kind": "structure", "parts": ["items.run"], "title": "projection run healed (new-kind)",
+    raw = {"kind": "structure", "parts": ["items.run"], "title": "materialization run healed (new-kind)",
            "edit": {"file": "ergostat.yaml", "replace": "    description: runs\n", "with": "    description: ci runs\n"},
            "reasons": [{"says": "a kind of event of its objects", "evidence": "https://example.org/note"}]}
     got = im.submit(p, "drift-checker", raw)
@@ -282,10 +282,10 @@ INSTANCE = textwrap.dedent("""\
 
 
 def test_a_state_its_objects_reach_later_that_it_does_not_have_is_a_drift_and_added(tmp_path):
-    """aws-sim (2026-12-05): the instance projection was written at 21 minutes, while its instances had only been
+    """aws-sim (2026-12-05): the instance materialization was written at 21 minutes, while its instances had only been
     pending and running; from 55 they were shut down and terminated, and the fold refused each such move (its state
-    is not one of the projection's), so the terminated stayed running and nothing drifted. A state value refused is
-    now part of the projection's score, and the healer adds the new states (the refusal read as the fold writes it)."""
+    is not one of the materialization's), so the terminated stayed running and nothing drifted. A state value refused is
+    now part of the materialization's score, and the healer adds the new states (the refusal read as the fold writes it)."""
     p = _project(tmp_path)
     comp = _comp(p, "instance")
     kind = comp(INSTANCE)

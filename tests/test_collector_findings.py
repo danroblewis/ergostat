@@ -1,5 +1,5 @@
 """A collector (a block only its daemon runs) is not asked for an output flow, and ergostat's built-in session
-projection is never a model's waiting finding: neither is the owner's to answer."""
+materialization is never a model's waiting finding: neither is the owner's to answer."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def test_a_collector_has_no_no_visible_effect_finding_but_a_scheduled_block_does
     assert "block.sweep" in nve
 
 
-def test_the_built_in_session_projection_is_never_a_waiting_finding(tmp_path: Path):
+def test_the_built_in_session_materialization_is_never_a_waiting_finding(tmp_path: Path):
     (tmp_path / "ergostat.yaml").write_text(YAML)
     m = mdl.load(tmp_path)
     assert SESSION in m.spec.items

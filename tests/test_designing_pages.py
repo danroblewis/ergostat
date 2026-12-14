@@ -60,7 +60,7 @@ def test_every_panel_key_and_says_format_is_named_in_section_1():
 
 
 # the page a panel's $WORDs say it is drawn on (spec/dashboards.py PAGES), checked as the owner's dashboard in its place
-PAGE_OF = (("$goal", "goal"), ("$agent", "agent"), ("$projection", "projection"), ("$item", "item"))
+PAGE_OF = (("$goal", "goal"), ("$agent", "agent"), ("$materialization", "materialization"), ("$item", "item"))
 
 
 def _dedent(t: str) -> str:

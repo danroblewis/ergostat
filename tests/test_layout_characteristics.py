@@ -73,7 +73,7 @@ def test_drawings_and_graphs_their_nodes_edges_layers_breadth_and_loops():
     farm = of("farm-overview/dynamics~0")
     assert (farm["nodes"], farm["loops"]) == (15, 12)
     assert farm["states"]["off"] == 1                # (a stuck loop: its word, never the model's attention list)
-    g = of("aws-agents/states")                    # an agent projection's states and moves
+    g = of("aws-agents/states")                    # an agent materialization's states and moves
     assert (g["nodes"], g["edges"], g["layers"], g["breadth"]) == (3, 1, 2, 2)
 
 
@@ -91,7 +91,7 @@ def test_a_log_a_document_a_distribution_a_pivot_points_and_a_schema():
     assert piv["hierarchy"] == ["rung", "name"] and piv["groups_per_level"] == [3] and piv["dims"]["rung"] == 3
     pts = of("aws/all | keep stock.routed-tickets, stock.unsolved-tickets | as points")
     assert pts["order"] == "time" and pts["points"] == 3 and pts["measures"][0]["unit"] == "tickets"
-    sch = of("farm/all | projection job | as schema")
+    sch = of("farm/all | materialization job | as schema")
     assert sch["fields"] == 5 and sch["states_declared"] == 5 and sch["rows"] == 5
 
 

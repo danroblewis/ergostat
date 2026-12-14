@@ -27,7 +27,7 @@ from . import rows as R
 from .parse import QueryError, Step
 
 KIND_ORDER = {"goal": 0, "stock": 1, "auxiliary": 2, "flow": 3, "controller": 4, "sensor": 5, "valve": 6, "block": 7,
-              "projection": 8, "parameter": 9}
+              "materialization": 8, "parameter": 9}
 WHY = ("named", "on its loops", "feeds or drains it", "a goal on it")
 
 
@@ -239,14 +239,14 @@ def forecast(st, s: Step) -> R.Rows:
 
 # ---- progress
 def _finished(a, ks: list[str]) -> dict[str, tuple[int, float | None]]:
-    """Each projection's items that finished in the window: how many, and when the last did (the transitions index)."""
+    """Each materialization's items that finished in the window: how many, and when the last did (the transitions index)."""
     out: dict[str, tuple[int, float | None]] = {}
     for k in ks:
         done = sorted(R.finished_of(a, k))
         if not done:
             continue
         p = {"k": k, "s0": a.since, "s1": a.until, **{f"f{j}": x for j, x in enumerate(done)}}
-        got = a.sql("select count(*), max(at) from transitions where projection = :k and at >= :s0 and at <= :s1 and "
+        got = a.sql("select count(*), max(at) from transitions where materialization = :k and at >= :s0 and at <= :s1 and "
                     f"to_state in ({', '.join(f':f{j}' for j in range(len(done)))})", p)
         if got and got[1]:
             out[k] = (int(got[1][0][0] or 0), got[1][0][1])
@@ -361,18 +361,18 @@ def _obj(v) -> dict:
     return {}
 
 
-def _projections_of(st) -> list[str]:
+def _materializations_of(st) -> list[str]:
     from . import algebra as A
-    from .answer import own_projection
-    ks = A.projections_covered(st.g, A.covered(st))
-    return [k for k in ks if own_projection(st.a.spec, k)]
+    from .answer import own_materialization
+    ks = A.materializations_covered(st.g, A.covered(st))
+    return [k for k in ks if own_materialization(st.a.spec, k)]
 
 
 def happened(st, s: Step) -> R.Rows:
     """``happened``: what happened to the slice's parts in the window, a row a happening (or a count of alike ones),
     grouped by part, each group in time."""
     if st.rows is not None:
-        raise QueryError("happened follows parts (a system, goals, a projection), not rows", s.at)
+        raise QueryError("happened follows parts (a system, goals, a materialization), not rows", s.at)
     from urllib.parse import quote as q
     a, g, sel = st.a, st.g, st.sel
     out: list[dict] = []
@@ -387,10 +387,10 @@ def happened(st, s: Step) -> R.Rows:
             else f"met again at {_num(r.get('value'))}", link=r.get("link"), bad=missed)
     for r in R.alarms(a, goals).rows:
         add(f"goal.{r['goal']}", r["time"], "alarm", r["alarm"], link=r.get("link"), bad=True)
-    # items: arrived, moved, finished, a row each kind and projection (the transitions index, grouped)
-    for k in _projections_of(st):
+    # items: arrived, moved, finished, a row each kind and materialization (the transitions index, grouped)
+    for k in _materializations_of(st):
         done = R.finished_of(a, k)
-        got = a.sql("select to_state, from_state is null, count(*), min(at), max(at) from transitions where projection "
+        got = a.sql("select to_state, from_state is null, count(*), min(at), max(at) from transitions where materialization "
                     "= :k and at >= :s0 and at <= :s1 group by 1, 2", {"k": k, "s0": a.since, "s1": a.until})
         arrived, moved, finished = [0, None], {}, {}
         for to, new, n, _t0, t1 in (got[1] if got else []):
@@ -400,8 +400,8 @@ def happened(st, s: Step) -> R.Rows:
                 finished[to] = (n, t1)
             else:
                 moved[to] = (n, t1)
-        part = f"projection.{k}"
-        link = f"/query?source=model&q={q(f'all | projection {k} | moved | as table', safe='')}"
+        part = f"materialization.{k}"
+        link = f"/query?source=model&q={q(f'all | materialization {k} | moved | as table', safe='')}"
         if arrived[0]:
             add(part, arrived[1], "arrived", f"{arrived[0]} arrived", arrived[0], link)
         if moved:
@@ -428,7 +428,7 @@ def happened(st, s: Step) -> R.Rows:
     blocks = sorted(g.nodes[p].name for p in sel.parts if g.nodes[p].kind == "block")
     if blocks:
         p = {"k": R.RUN, "s0": a.since, "s1": a.until, **{f"b{j}": f"{R.RUN}/{x}/%" for j, x in enumerate(blocks)}}
-        got = a.sql("select id, last from item_list where projection = :k and state = 'failed' and last >= :s0 and "
+        got = a.sql("select id, last from item_list where materialization = :k and state = 'failed' and last >= :s0 and "
                     "last <= :s1 and (" + " or ".join(f"id like :b{j}" for j in range(len(blocks))) + ")", p)
         by: dict[str, list] = {}
         for i, t in (got[1] if got else []):
@@ -439,8 +439,8 @@ def happened(st, s: Step) -> R.Rows:
                 f"/query?source=model&q={q(f'all | keep block.{b} | runs | as table', safe='')}", True)
     from ..spec.routes import href, kept_table
     t = kept_table(a.spec) if a.spec is not None else None
-    kinds = {"goal": "goal", "block": "agent", "projection": "projection"}
-    for r in out:                                   # (its words, and its page: a goal's, an agent's, a projection's list)
+    kinds = {"goal": "goal", "block": "agent", "materialization": "materialization"}
+    for r in out:                                   # (its words, and its page: a goal's, an agent's, a materialization's list)
         kind, _, name = r["part"].partition(".")
         r["about"] = f"{kind} {name}" if name else "the Inbox"
         r["page"] = (href(t, {"kind": kinds[kind], "name": name}) if t is not None and kind in kinds else

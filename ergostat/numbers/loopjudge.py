@@ -54,8 +54,8 @@ def _series(spec, stock: str) -> str | None:
 
 
 def records(p, spec, fam, since: float, until: float | None = None, n: int = MOST) -> list[dict]:
-    """The controller's records: its family's events (``[source, type]``), or those of them the model's projection
-    reads as its kind (``[source, type, "projection.kind"]``: a family dyninfer told apart by the model's kinds,
+    """The controller's records: its family's events (``[source, type]``), or those of them the model's materialization
+    reads as its kind (``[source, type, "materialization.kind"]``: a family dyninfer told apart by the model's kinds,
     ``record.kinds_of``)."""
     got = p.events.query(n=n if len(fam) == 2 else n * 20, source=fam[0], type=fam[1], since=since, until=until) or []
     if len(fam) == 2:
@@ -186,7 +186,7 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
     for f, sign, kb, *rest in ow.get("valves") or []:
         flow = rest[0] if rest and isinstance(rest[0], dict) else None
         got = _folded_moves(p, spec, flow, until, str(kb)) if flow else None
-        if got is not None:                          # (its moves as its projection folds them: each object's own)
+        if got is not None:                          # (its moves as its materialization folds them: each object's own)
             k_ = (str(flow), str(kb))
             if k_ in done:
                 continue                             # (one flow of several kinds of event: read once)
@@ -241,15 +241,15 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
 
 
 def _folded_moves(p, spec, flow: dict, until: float, word: str | None = None) -> list[tuple[float, dict]] | None:
-    """An owned valve's moves read by folding its projection over its families' events up to ``until``: ``[(time,
+    """An owned valve's moves read by folding its materialization over its families' events up to ``until``: ``[(time,
     the data of the event that moved the object)]``, the moves out of ``from`` (None: an object made) into ``to``
-    (None: an end, ``sink`` when said); None when the projection is not in the model (its kinds of event are read
+    (None: an end, ``sink`` when said); None when the materialization is not in the model (its kinds of event are read
     instead). A move is its object's own, whatever kind of event made it: a pod made by the change that overtook its
     ADDED in the record is still one pod made. ``word``: the path naming the object's owner (its ``app``); a move made
     by an event that does not say it (a pod first seen in a kubelet Event about it, before its own ADDED) is named by
     what the object's other events say, as dyninfer names an object by all its events (``loops.lives``)."""
     from ..spec import workbench as wb
-    kind = (spec.items or {}).get(str(flow.get("projection")))
+    kind = (spec.items or {}).get(str(flow.get("materialization")))
     if kind is None:
         return None
     evs = []
@@ -258,7 +258,7 @@ def _folded_moves(p, spec, flow: dict, until: float, word: str | None = None) ->
     evs.sort(key=lambda e: (float(e["time"]), e.get("seq") or 0))
     try:
         items, *_ = wb.fold_all(kind, evs, history=False)
-    except Exception:                                # noqa: BLE001  (a projection that cannot fold: its kinds read)
+    except Exception:                                # noqa: BLE001  (a materialization that cannot fold: its kinds read)
         return None
     data = {e["id"]: e.get("data") for e in evs}
     named: dict = {}                                 # (each object's word, from any of its events that says it)
@@ -469,8 +469,8 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
 
 
 def measured_since(p, spec, stock: str) -> float | None:
-    """When what ``stock`` reads last changed: the latest change written that touches the stock or the projection its
-    sensor counts (``items.NAME``; a projection healed to take a kind of event it missed, so that failed jobs stop
+    """When what ``stock`` reads last changed: the latest change written that touches the stock or the materialization its
+    sensor counts (``items.NAME``; a materialization healed to take a kind of event it missed, so that failed jobs stop
     counting as rendering). Its readings before then measured something else, and judge nothing of a loop on it."""
     st = spec.stocks.get(stock)
     refs = {f"stock.{stock}"} | {f"items.{(s.items or {}).get('kind')}" for s in (st.sensors.values() if st else ())

@@ -51,7 +51,7 @@ def test_the_fit_over_time_is_charted_from_its_events(tmp_path):
         g = copy.deepcopy(got)
         g["total"]["nmse"] = x
         ft.record(p, g, 3600, now=t0 + 1200 * i + 600)                       # (each mid-bucket)
-    r = _ask(p, {"source": "items", "projection": FIT, "field": "nmse", "agg": "last"}, since=3600.0,
+    r = _ask(p, {"source": "items", "materialization": FIT, "field": "nmse", "agg": "last"}, since=3600.0,
              until=until, points=3)[0]
     assert r["step"] == 1200 and _series(r)["nmse"] == pytest.approx([0.4, 0.2, 0.1])   # the fit then
 

@@ -21,7 +21,7 @@ reference is docs/SPEC.md §8 *Measured from items* and *Goal types*, §9.2 *An 
   `item_fields`/`item_list`. `variance:` is of a number field, not of a list (the GA's `individual.weights` vector
   needs its own scalar diversity field).
 - Built after (2026-12-02): `anneal` (an `anneal` block: a temperature cooled by `cool` per `each`, reheated by
-  `reheat` per `reheat-on` event), `champion` (a projection `GOAL-champion` folded from score events, its winner
+  `reheat` per `reheat-on` event), `champion` (a materialization `GOAL-champion` folded from score events, its winner
   replaced only by a better score on the same data; the goal holds its score when it has no measure), `drift` (a
   `cusum` block: the met goal is held met until Page's CUSUM on its measure passes `threshold`, `goal.drifted`). Type
   files may now say `let:` (values made from the params) and `adds: goal:` (keys the goal takes when it has none).
@@ -109,7 +109,7 @@ blocks:
   mutate:
     type: program
     goal: model-good
-    takes: {projection: model, at: evaluated, to: mutating}
+    takes: {materialization: model, at: evaluated, to: mutating}
     run: python3 mutate.py --sigma ${sigma}
 ```
 
@@ -140,9 +140,9 @@ block; this is the same thing said on the goal).
 | Type | What it adds | From |
 |---|---|---|
 | `anneal` | A temperature setting that cools by a factor per `each` and reheats by an amount on an event kind (new data) | iris_annealing |
-| `champion` | A winner field on a projection, replaced by a challenger only when both are scored on the same data | iris_hyperparameter_search's lesson |
+| `champion` | A winner field on a materialization, replaced by a challenger only when both are scored on the same data | iris_hyperparameter_search's lesson |
 | `drift` | Reopens the goal on a sustained shift in its measure (CUSUM), never on one noisy reading | modelling2 heal.py |
-| `funnel` | Successive halving over a projection's items: rungs, budgets, promotion of the best share | iris_hyperparameter_search |
+| `funnel` | Successive halving over a materialization's items: rungs, budgets, promotion of the best share | iris_hyperparameter_search |
 
 `funnel` waits for the modelling comparison (the `modelling_*` templates) to show whether halving earns its place.
 
@@ -197,8 +197,8 @@ reading: |                                # how to read it on the diagrams, like
 ```
 
 A plugin's `adds:` may hold any part a model may hold: **stocks, flows, auxiliaries, settings, blocks, and
-projections**. `champion` adds a projection of challengers and a winner field. `funnel` adds `trial` and `rung`
-projections, with their states and the events that move them. `drift` adds a sensor and nothing else.
+materializations**. `champion` adds a materialization of challengers and a winner field. `funnel` adds `trial` and `rung`
+materializations, with their states and the events that move them. `drift` adds a sensor and nothing else.
 
 ### How it plugs in
 
@@ -217,7 +217,7 @@ projections, with their states and the events that move them. `drift` adds a sen
   distinguishable from what the owner declared). The diagrams group it with its goal. Its page says which goal made
   it, and links there.
 - **Removing.** Deleting the section removes the parts. They are derived, never written into the owner's YAML (unlike
-  a projection modelling writes). Events a plugin's projection folded stay in the record, as any projection's do when
+  a materialization modelling writes). Events a plugin's materialization folded stay in the record, as any materialization's do when
   it is removed.
 - **Programs.** Built-in types use built-in blocks only, so nothing outside ergostat runs. An owner's type may name
   programs in its folder (`run: python3 ${dir}/step.py`), held to the same rules as any program block: rung shown,
@@ -227,7 +227,7 @@ projections, with their states and the events that move them. `drift` adds a sen
 
 ## The small pieces it needs
 
-- **A goal may measure items itself:** `share:`, `variance:`, `mean:` over a projection's field, with `over:` (last N,
+- **A goal may measure items itself:** `share:`, `variance:`, `mean:` over a materialization's field, with `over:` (last N,
   within a time). This replaces the windowed SQL auxiliaries every Iris model wrote.
 - **Settings:** stocks that a goal type owns, readable as `${NAME}` by blocks. Each step is an event, so a setting's
   history is in the record like anything else.
@@ -240,6 +240,6 @@ projections, with their states and the events that move them. `drift` adds a sen
 
 1. *Decided (owner, 2026-12-02):* nested, one section named by the type (`adapt: {...}`), not flat parameters.
 2. *Decided (owner, 2026-12-02):* goal types are plugins: one section on a goal, adding any parts it needs, stocks and
-   projections among them; not `uses:`. An owner's own are declared in a top-level `goal-types:` map, by name and path.
+   materializations among them; not `uses:`. An owner's own are declared in a top-level `goal-types:` map, by name and path.
 3. Build `adapt` alone first, and prove it by rewriting `iris_one_plus_one` and `iris_genetic` on it (a copy, never the
    originals)? Recommended: yes.

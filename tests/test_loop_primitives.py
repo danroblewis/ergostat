@@ -432,10 +432,10 @@ def test_variance_folds_a_list_element_by_element():
         aggregate(doc, "v", 1.0, "variance", acc)
 
 
-def test_a_list_field_folds_variance_in_a_projection(tmp_path):
+def test_a_list_field_folds_variance_in_a_materialization(tmp_path):
     from ergostat.spec import items as its
     text = """
-    projections:
+    materializations:
       population:
         query: type == 'child.born'
         key: gen
@@ -457,7 +457,7 @@ def test_a_list_field_folds_variance_in_a_projection(tmp_path):
 
 
 MEAN = """
-projections:
+materializations:
   flower:
     query: type == 'flower.scored'
     key: id

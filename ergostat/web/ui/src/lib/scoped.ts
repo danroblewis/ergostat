@@ -1,11 +1,11 @@
 import { nameAt, type RouteTable } from "./systemRoutes";
 
-/* What a system's dashboards show (SPEC §4f, Dashboards per system): the projections, goals and agents the system
+/* What a system's dashboards show (SPEC §4f, Dashboards per system): the materializations, goals and agents the system
    contains (spec/scope.py, carried in the route table), and of them the ancillary ones (contained, not defined there),
    drawn greyer with a title saying where each is defined. A panel with a `system` parameter is scoped so; one without
    shows every one. */
 
-export type Plural = "projections" | "goals" | "agents";
+export type Plural = "materializations" | "goals" | "agents";
 
 export type Scoped = {
   system: string;

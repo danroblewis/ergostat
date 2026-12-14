@@ -77,7 +77,7 @@ Sources: `R/` is `dev/records/`, `O/` is `docs/roadmap/overnight/`, `K/` is `dev
 | 23 | A free scripted stand-in for trying a model without spending | `dev/bin/fac.py` ("Free and scripted") | default | `$ERGOSTAT_CLAUDE=echo`, `ergostat/session_echo.py` |
 | 24 | An agent's seats (`at-once`) are shared by every block it runs, so one role can starve another | `ergostat.yaml` ("was 3, shared by every AI block, so planning got no slot while 3 implementors ran") | should be default | Documented (AGENT-GUIDE:910), but `check` is silent. Add a note when an agent's blocks' pools add up to more than its `at-once` (S) |
 | 25 | Long AI runs outlive an engine restart | `ergostat.yaml` ("outlive_engine: true # ... a version switch stops the engine, not the runs under way"); `R/runs-keep-going-without-the-engine.md` ("every restart ... ends all running agents, and their uncommitted work and tokens are lost") | should be default | Built, but `outlive_engine` is `False` by default (`spec/ir.py:1409`), and the guide names it only for daemons. Default it on for ai blocks, or recommend it in §3b (S doc, M default) |
-| 26 | A cap on rework rounds over an item's whole life (the kill rule), so a build-and-review loop cannot circle forever | `dev/README.md` ("`kill_after = 6` failed gates ... `build_hours = 12`"); `O/factory.md` ("the second failed gate parks the gap with where it stopped") | should be default | `lease.attempts` counts per take, not send-backs. Add `rework: {most: N, hours: H, to: STATE}` on a projection, parking with the reason (M) |
+| 26 | A cap on rework rounds over an item's whole life (the kill rule), so a build-and-review loop cannot circle forever | `dev/README.md` ("`kill_after = 6` failed gates ... `build_hours = 12`"); `O/factory.md` ("the second failed gate parks the gap with where it stopped") | should be default | `lease.attempts` counts per take, not send-backs. Add `rework: {most: N, hours: H, to: STATE}` on a materialization, parking with the reason (M) |
 | 27 | A retry limit on a counter the fold only sets, never sums, can never be reached | `O/build-failures-counted.md` ("the limit of 6 is unreachable ... 20 refused runs cost $17.95 in one hour") | should be default | Add a check note: a goal, limit or expr compares a field the kind's fold never adds up (M) |
 | 28 | Record the context each AI run was given, and how its work turned out | `O/factory.md`, `O/knowledge.md` ("each brief's recorded context lists the knowledge entry ids it carried") | default | `ergostat context RECIPE --budget N --outcomes` (`cli/context_cmd.py`) |
 | 29 | A reviewer AI is a fresh session given the definition and the work, never the doer's reasoning | `O/factory.md` ("a fresh session ... never the implementor's reasoning"); `dev/prompts/reviewer.md` ("deliberately disagreeable") | should be default | The modelling reviewer is built this way (`numbers/reviewer.py`), but no guide says it for a user's own AI-does, AI-judges loop. One AGENT-GUIDE paragraph (S) |
@@ -177,7 +177,7 @@ Sources: `R/` is `dev/records/`, `O/` is `docs/roadmap/overnight/`, `K/` is `dev
 | 103 | A lesson that can be checked becomes a program, not a prompt | `O/stray-files-gate.md` ("Checkable, so a program, not a lesson") | should be default | A paragraph in AGENT-GUIDE on the refactor path: a repeated reviewer finding gets a rule-rung check (S) |
 | 104 | A cheap rule check first; the AI review sampled and advisory, its agreement measured; a review that never catches is retired | `O/plan-review.md` ("Is it a simple check … a simple rule or linting check"); `R/plan-review-removed.md` ("costs about as much as writing the code and gives no value") | should be default | An AGENT-GUIDE pattern, with a measure of each gate's catches (S) |
 | 105 | Redefining a measure replaces its old readings, recorded with why | `R/cx-backfill-replace.md` ("Old and new readings left side by side would also be read… as rises and falls") | default (CLI), should be default (doc) | One line in AGENT-GUIDE (S) |
-| 106 | Read the status from indexed projections, never a scan of the record | `R/status-reads-the-projections.md` | default | `spec/projections.py` |
+| 106 | Read the status from indexed materializations, never a scan of the record | `R/status-reads-the-projections.md` | default | `spec/materializations.py` |
 | 107 | The event log indexes what it is asked (causedby, source) | `R/event-log-indexes-what-it-is-asked.md` ("its cost grows with the record") | default | `segments.py` |
 | 108 | A page left open must not grow, measured under throttling | `O/dynamics-open-dom-growth.md` ("`DOM nodes grew by 2717`") | should be default | The test (`tests/test_page_polling.py`) was deleted in 8c75b7e53 and not replaced. A React browser test that DOM nodes and listeners stay bounded over 30 refreshes (M) |
 | 109 | The page server drops requests whose client left and bounds its queue | `R/perf-web-requests-never-pile-up.md` ("/api/status gave nothing in 580 s") | default | `web/__init__.py` |
@@ -247,7 +247,7 @@ not told.
 
 ## 2. The should-be-defaults, by value to the owner
 
-The owner runs ergostat on a laptop with AI-agent blocks, daemons and the modelling subsystem drafting projections from
+The owner runs ergostat on a laptop with AI-agent blocks, daemons and the modelling subsystem drafting materializations from
 event feeds. The order below puts first what would have saved them pain this week.
 
 1. **A usage-limit stop is a pause** (6, M). Today a weekly-limit answer comes back as `subtype: success`. The run
@@ -302,7 +302,7 @@ After those ten, in order:
 
 On the **8-hour wait for a first model**: the factory's answers to a judge that waits for record are already defaults
 (72, 73: structure judged when the replay cannot tell, "needs about N more record" said). The rule tier drafts a
-projection's chain without AI. The rest of the wait is the drafter, which is AI and off until `ai: true`, and the
+materialization's chain without AI. The rest of the wait is the drafter, which is AI and off until `ai: true`, and the
 judge's horizon. The record has no further factory lesson that shortens it. What would help is 93: events stamped with
 their own time give the judge record at once rather than as it accrues.
 

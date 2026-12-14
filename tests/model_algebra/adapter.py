@@ -175,8 +175,8 @@ def essentials(a: dict) -> dict:
         if shape == "control":
             out["rows"] = [r.get("goal") for r in a.get("rows") or [] if isinstance(r, dict)]
         if shape == "process":
-            out["projections"] = sorted(str(x.get("name", x) if isinstance(x, dict) else x)
-                                        for x in a.get("projections") or [])
+            out["materializations"] = sorted(str(x.get("name", x) if isinstance(x, dict) else x)
+                                        for x in a.get("materializations") or [])
         return {k: v for k, v in out.items() if v is not None}
     if shape == "log":
         out["total"] = a.get("total")

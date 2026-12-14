@@ -1,6 +1,6 @@
-# modelling_oneplusone: projections improved by a (1+1) evolution strategy
+# modelling_oneplusone: materializations improved by a (1+1) evolution strategy
 
-`modelling_oneplusone` infers the projections a raw event record holds, as [modelling2](MODELLING2.md) does, with
+`modelling_oneplusone` infers the materializations a raw event record holds, as [modelling2](MODELLING2.md) does, with
 programs only (no AI, no money), and then keeps improving them with the oldest evolution strategy: **(1+1)-ES with
 Rechenberg's 1/5 success rule**. The step-size rule is a control loop that you can see on the modelling system's
 diagrams. It works the same way as `~/chirp/iris_one_plus_one`, which uses this strategy to train a classifier.
@@ -15,7 +15,7 @@ uses:
   modelling:
     use: modelling_oneplusone
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes modelling2's settings (`accept`, `fitness` 0.95, `coverage` 0.05, `backfill` 100000, `ignore-events`,
@@ -33,8 +33,8 @@ Then run `ergostat check`, and restart (or let the engine reload). Its state is 
 
 ## What you will see, and where
 
-Everything modelling2 shows: the projection pages (`ergostat.candidate`, `ergostat.key`, `ergostat.field`,
-`ergostat.unexplained`), the Inbox (with `accept:` left as owner), and the written projections in your `ergostat.yaml`,
+Everything modelling2 shows: the materialization pages (`ergostat.candidate`, `ergostat.key`, `ergostat.field`,
+`ergostat.unexplained`), the Inbox (with `accept:` left as owner), and the written materializations in your `ergostat.yaml`,
 each stamped `# inferred:`. The modelling system's diagrams (Dynamics, Blocks) also show the strategy's loop:
 
 - **Stocks**: `log-step-size` (ln sigma, the step size: a setting the controller steps, the sum of its steps);
@@ -120,7 +120,7 @@ while the goal is missed. This is integral action: Rechenberg's rule written as 
 carries the same ids under `data.for_order`. Suppose the search has keyed the orders but left payments out. In one
 generation the evolver tries *join*: payments become part of the order kind, keyed by `for_order`. The bits fall,
 because a payment is now predicted from its order's last event and time. The blunt share falls too, because fewer
-events are unexplained. So the child is kept and drafted, and the judge writes the order projection with its payment
+events are unexplained. So the child is kept and drafted, and the judge writes the order materialization with its payment
 step. A later child that keys payments by `data.host` instead also codes cheaply, since there are only three hosts.
 But its payments name none of the orders' objects, so its blunt share rises, and it is refused.
 
@@ -128,26 +128,26 @@ But its payments name none of the orders' objects, so its blunt share rises, and
 
 modelling2 decides each kind once from its tests: a key against chance, joins by inclusion dependencies, and
 variants validated on held-out time. It decides again only when the evidence has grown by a quarter. This template
-starts from the same decisions, then keeps searching the space of whole sets of projections around them, a small
+starts from the same decisions, then keeps searching the space of whole sets of materializations around them, a small
 random step at a time, under one global score and one blunt guard. Its search effort adapts to how often it succeeds.
 It can find a join or a key that modelling2's tests missed, and it can drop a kind that modelling2 kept, but it never
 moves to a set that explains the sample worse by either measure. Everything else (the fold, profiles, key items, the
-candidates' pages, the judge, the healer of written projections) is modelling2's, unchanged.
+candidates' pages, the judge, the healer of written materializations) is modelling2's, unchanged.
 
 **Stage 2 (stocks and flows)** is not built yet.
 
 ## The benchmark
 
-`research/projection-inference/bench/methods_oneplusone.py`, function `run(events, apply_to=None, budget_s=30.0,
+`research/materialization-inference/bench/methods_oneplusone.py`, function `run(events, apply_to=None, budget_s=30.0,
 seed=0, log=None, curve=None)`. `curve` receives the anytime curve: `seconds`, `evaluations`, `best` (the parent's
 bits), `blunt` and `sigma`.
 
 ```sh
-cd research/projection-inference/bench
+cd research/materialization-inference/bench
 uv run python bench.py run --method methods_oneplusone:run --suite tuning --conditions names --splits all
 ```
 
 ## Going back
 
-Change `use: modelling_oneplusone` back to `use: modelling2` (or `modelling`). The projections it wrote stay in
+Change `use: modelling_oneplusone` back to `use: modelling2` (or `modelling`). The materializations it wrote stay in
 your model. Its state folder, `<state>/modelling_oneplusone/`, is left where it is.

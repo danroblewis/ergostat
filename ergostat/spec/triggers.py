@@ -304,7 +304,7 @@ def check(c, spec) -> None:
             continue
         b.on = None
     emitted = {t for k in (getattr(spec, "items", None) or {}).values() for t in types_of(k)}
-    for b in spec.blocks.values():                   # a type a projection publishes (emit:) exists; one a letter off
+    for b in spec.blocks.values():                   # a type a materialization publishes (emit:) exists; one a letter off
         if b.on is None or not emitted:              # it is a typo (SPEC §5a, *Emitted events*)
             continue
         for t in b.on.events:
@@ -313,7 +313,7 @@ def check(c, spec) -> None:
             near = difflib.get_close_matches(t, sorted(emitted), n=1, cutoff=0.8)
             if near:
                 from .load import Problem
-                c.problems.append(Problem("finding", f"block {b.name}.on: {t} is published by no projection: did you "
+                c.problems.append(Problem("finding", f"block {b.name}.on: {t} is published by no materialization: did you "
                                           f"mean {near[0]} (its emit:)?", b.where, "unknown-event"))
     for cycle in loops(spec):
         c.err(f"block {cycle[0]}.on: its runs start themselves again, {' → '.join(cycle)} (each emits: a type the next "
@@ -351,7 +351,7 @@ def loops(spec) -> list[list[str]]:
 
 
 def counted(spec, r) -> list:
-    """The item sensors (``sensor: {projection: ...}``) that count a stock or an auxiliary from events: read again as
+    """The item sensors (``sensor: {materialization: ...}``) that count a stock or an auxiliary from events: read again as
     the record is written (engine ``_begin``), so a level on it moves as the events arrive, not at its every:."""
     table = spec.stocks if r.kind == "stock" else spec.auxiliaries if r.kind == "auxiliary" else {}
     x = table.get(r.name)
@@ -361,8 +361,8 @@ def counted(spec, r) -> list:
 def fed_types(spec, r, direction: str | None = None, seen: frozenset = frozenset()) -> set[str] | None:
     """The event types that move a level counted from events the way it is watched (``up``: those that put an item in a
     state it counts, or make one; ``down``: those that take one out; None: either), each named literally by its
-    projection (``on:``, or ``type == 'x'`` in a kind of event's ``when``), through an auxiliary's equation too (either
-    way: its sign is not read). None when none is known (a polled level, or a projection that names none): no edge in
+    materialization (``on:``, or ``type == 'x'`` in a kind of event's ``when``), through an auxiliary's equation too (either
+    way: its sign is not read). None when none is known (a polled level, or a materialization that names none): no edge in
     the trigger graph, its runs bounded by the depth and the breaker alone."""
     out: set[str] = set()
     for s in counted(spec, r):

@@ -1,5 +1,5 @@
 """What phase 3 left of the Design Bible's components (docs/roadmap/panels-consolidation.md), each drawn from its
-panel's query answer with no page error: C6 the Graph (a projection's states and moves, `projection P | moves | as
+panel's query answer with no page error: C6 the Graph (a materialization's states and moves, `materialization P | moves | as
 graph`, left to right or top to bottom, a node's click setting a variable a table reads), C7's filter bar and an item's
 history with what each event changed (`changes`), C1's sparkline (a model query's `show R over window`, and a series
 cell's range, bars and cut), actions, indicator and group cells, and C3's coarsen."""
@@ -30,18 +30,18 @@ dashboards:
     panels:
       - panel: graph
         title: Its states
-        query: {{model: "all | projection ticket | moves | as graph"}}
+        query: {{model: "all | materialization ticket | moves | as graph"}}
         draw: {{select: {{set: state, from: label}}}}
       - panel: table
         title: In that state
-        query: {{sql: "select id, state from item_list where projection = 'ticket' and (:state is null or state = :state) order by id"}}
+        query: {{sql: "select id, state from item_list where materialization = 'ticket' and (:state is null or state = :state) order by id"}}
       - panel: graph
         title: Downwards
-        query: {{model: "all | projection ticket | moves | as graph"}}
+        query: {{model: "all | materialization ticket | moves | as graph"}}
         draw: {{layout: down, edge: {{label: median time}}, counts: true}}
       - panel: log
         title: Its history
-        query: {{model: "all | projection ticket | items | where id = $item | events | as log"}}
+        query: {{model: "all | materialization ticket | items | where id = $item | events | as log"}}
         draw: {{changes: true, filter: [query, scope]}}
       - panel: log
         title: Ticket events
@@ -95,7 +95,7 @@ def panel(pg, title: str):
     return pg.locator(f"article.panel[aria-label='{title}']")
 
 
-def test_the_graph_draws_a_projection_s_states_and_a_click_sets_a_variable(browser, board):
+def test_the_graph_draws_a_materialization_s_states_and_a_click_sets_a_variable(browser, board):
     pg = opened(browser, board + "/left")
     g = panel(pg, "Its states")
     g.locator(".sg-edge[data-from=opened][data-to=working]").wait_for(state="attached", timeout=WAIT)

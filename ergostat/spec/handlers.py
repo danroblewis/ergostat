@@ -1,7 +1,7 @@
-"""A projection's handlers (SPEC §5a): what each event does to the item it belongs to.
+"""A materialization's handlers (SPEC §5a): what each event does to the item it belongs to.
 
-Events are facts; a projection's handlers say, per event type and per field, how that event changes its item, as an
-event-sourced projection does. A handler's value is one small expression (a YAML number, boolean or null is a constant
+Events are facts; a materialization's handlers say, per event type and per field, how that event changes its item, as an
+event-sourced materialization does. A handler's value is one small expression (a YAML number, boolean or null is a constant
 on its own): the event's parts (``data``, ``time``, ``type``, ``key``, ``source``), the field's value now
 (``current``), quoted text, numbers, ``true``/``false``/``null``, arithmetic, comparisons, ``and``/``or``/``not``,
 ``a if c else b``, and calls to the fold functions (the built-ins below and the model's own ``functions:``). It is
@@ -14,7 +14,7 @@ change nothing (an aggregate skips it, as ``append``, ``add``, ``union``... do);
 ``set(data.reason)``).
 
 The whole event applies or none of it: a fold function that raises, a type error, a ``state`` not among the
-projection's states refuses the event for that item (kept on the record, shown in the item's refused)."""
+materialization's states refuses the event for that item (kept on the record, shown in the item's refused)."""
 
 from __future__ import annotations
 
@@ -286,7 +286,7 @@ class Each(list):
 
 
 class Every(list):
-    """``every()`` in a key: the broadcast, one event applied to every object of the projection that exists when it
+    """``every()`` in a key: the broadcast, one event applied to every object of the materialization that exists when it
     comes (``every('done', ...)``: only those in these states; ``parts``: the key's values, None for each part that is
     ``every()``, the rest naming the objects it reaches: ``[data.run, every()]``). It names no object itself (empty)."""
 
@@ -629,7 +629,7 @@ class _ModelRefs(ast.NodeTransformer):
             raise BadExpr(str(e)) from None
         if ref.split(".")[0] in LIVE:
             raise BadExpr(f"{text} is a part's value now, which moves as ergostat runs, and a fold gives the same object "
-                          f"on every rebuild: a projection reads the model's declared numbers (param.NAME, "
+                          f"on every rebuild: a materialization reads the model's declared numbers (param.NAME, "
                           f"goal.NAME.setpoint, goal.NAME.band); read {text} in a block (${{{text}}} in run:, a takes "
                           f"where:) or a SQL sensor (:{text.replace('.', '_').replace('-', '_')})", "live-in-fold")
         if ref not in self.binding.values:
@@ -926,9 +926,9 @@ def evaluate(v: Value, env: dict):
         return None
 
 
-# ---- events: what a projection reads, and the item each belongs to
+# ---- events: what a materialization reads, and the item each belongs to
 def env_of(e: dict, kind=None) -> dict:
-    """The names an expression reads of event ``e``: ``data``, ``time`` (the event's own time when the projection
+    """The names an expression reads of event ``e``: ``data``, ``time`` (the event's own time when the materialization
     names it, ``time:``; else the recorded time), ``type``, ``key`` (its item), ``source``."""
     data = e.get("data") if isinstance(e.get("data"), dict) else {}
     return {"data": data, "time": own_time(kind, e, data), "type": e.get("type"), "key": e.get("item"),
@@ -936,7 +936,7 @@ def env_of(e: dict, kind=None) -> dict:
 
 
 def own_time(kind, e: dict, data: dict | None = None) -> float:
-    """The event's time by the projection's ``time:`` (an expression of it, as seconds or ISO 8601 text), else the
+    """The event's time by the materialization's ``time:`` (an expression of it, as seconds or ISO 8601 text), else the
     recorded time."""
     v = getattr(kind, "own_time", None) if kind is not None else None
     if v is None:
@@ -949,7 +949,7 @@ def own_time(kind, e: dict, data: dict | None = None) -> float:
 
 def keys_from(parts: list[Value], env: dict) -> list[str]:
     """The objects an event applies to: its key parts' values joined by ``/`` (``each(...)`` in a part: one for each
-    of its values); none when a part is missing (the event is not one of this projection's objects). ``every()`` in a
+    of its values); none when a part is missing (the event is not one of this materialization's objects). ``every()`` in a
     part: an Every, the broadcast (it names no object: every object it reaches, the other parts' values matched)."""
     vs = [evaluate(p, env) for p in parts]
     if any(isinstance(v, Every) for v in vs):
@@ -1031,14 +1031,14 @@ def value_of(kind, f: str, v: Value, fields: dict, acc: dict, env: dict, implici
 
 
 def _by_rule(f: str, x, fields: dict, acc: dict, kind, rule: str):
-    """A plain value folded by the projection's own rule for the field (a relation's, a pipeline's stages)."""
+    """A plain value folded by the materialization's own rule for the field (a relation's, a pipeline's stages)."""
     tmp = {f: copy.deepcopy(fields[f])} if f in fields else {}
     apply(tmp, rule_ops(tmp, f, x, rule, (kind.bounds or {}).get(f), acc))
     return tmp[f] if f in tmp else UNSET
 
 
 def _texted(v) -> str:
-    """A handler's value said as text, as the projection would write it: ``str(data.id)``."""
+    """A handler's value said as text, as the materialization would write it: ``str(data.id)``."""
     t = str(getattr(v, "text", "") or "...")
     return t if t.startswith("str(") else f"str({t})"
 
@@ -1076,7 +1076,7 @@ def _reads_item(ek) -> bool:
 
 
 def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None, str | None]:
-    """One plain-data event applied to object ``it`` by projection ``kind``: the first kind of event whose ``when:``
+    """One plain-data event applied to object ``it`` by materialization ``kind``: the first kind of event whose ``when:``
     holds takes it, and its entry's values fold into their fields. What changed ``(op, path, before, after, rule)``,
     why it was refused (and nothing changed), the state it moves to, and the kind of event that took it (None: none
     did, the remainder). The fold is by event time: a value folded by replace (or a state) older than the field's is

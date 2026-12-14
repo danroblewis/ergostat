@@ -131,10 +131,10 @@ class Server:
 
     def not_held(self, spec, args: dict) -> str | None:
         """A session of a resident of many (its sandbox names its ``holds``): an action whose arguments name an item
-        of the resident's projection it does not hold is refused (docs/proposals/re-entrant-residents.md 4.3). Items
-        of other projections pass: the valves the owner granted decide what may change them."""
+        of the resident's materialization it does not hold is refused (docs/proposals/re-entrant-residents.md 4.3). Items
+        of other materializations pass: the valves the owner granted decide what may change them."""
         holds = self.cfg.get("holds")
-        proj = self.cfg.get("projection")
+        proj = self.cfg.get("materialization")
         k = spec.items.get(proj) if proj and holds is not None else None
         if k is None:
             return None

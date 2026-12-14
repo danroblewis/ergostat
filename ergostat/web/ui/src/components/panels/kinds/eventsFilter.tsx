@@ -172,7 +172,7 @@ function QuerySays({ a }: { a: Queried }) {
           : `${a.total} event${a.total === 1 ? "" : "s"} match`}{a.shown < a.total ? `, the newest ${a.shown} shown` : ""}
         {again ? ` (each delivery counted: ${again} of the ${a.events.length} shown delivered more than once)` : ""}
         {` · ${how}${a.capped ? " (cut at the most it reads)" : ""}`}
-        {a.dropped ? ` · ${a.dropped} a projection now takes left out` : ""}
+        {a.dropped ? ` · ${a.dropped} a materialization now takes left out` : ""}
         {a.took_ms != null ? `, ${Math.round(a.took_ms)} ms` : ""}
       </p>
     </>

@@ -29,7 +29,7 @@ cross-item reads and `cycle:`, each README saying what moved out of Python and w
 | [Gain scheduling](#gain-scheduling) | one step size for every distance from the setpoint | a parameter `table:` (a lookup) in an auxiliary's equation, read by the block |
 | [Adapt: an outer loop on a setting](#adapt-an-outer-loop-on-a-setting) | a hand-written program that steps a step size, a temperature or a batch size | a goal's `adapt:` section (an `integral` block and its setting, read as `${NAME}`), a goal on `share:`, `mean:` or `variance:` |
 | [Anneal](#anneal-a-temperature-cooled-per-step-reheated-on-new-data) | a hand-written cooling schedule; a search that never explores again when new data comes | a goal's `anneal:` section (an `anneal` block and its temperature, read as `${NAME}`) |
-| [Champion](#champion-replace-the-winner-only-on-the-same-data) | a winner kept or lost on a luckier data set | a goal's `champion:` section (a projection folded from the score events; the goal holds the winner's score) |
+| [Champion](#champion-replace-the-winner-only-on-the-same-data) | a winner kept or lost on a luckier data set | a goal's `champion:` section (a materialization folded from the score events; the goal holds the winner's score) |
 | [Drift](#drift-reopen-a-met-goal-only-on-a-sustained-shift) | a met goal reopened, and a run started, on one noisy reading | a goal's `drift:` section (a `cusum` block: Page's test on its measure) |
 | [Combining goals with gates](#combining-goals-with-gates) | two loops fighting, or one acting when another says not to | an `expr` block over `goal.NAME.off` and `goal.NAME.error` |
 | [Stall supervision](#stall-supervision) | a loop that acts for ever against a setpoint it cannot reach (windup) | a goal's `stall: {by, within}`: it reads stuck and closes its gates until its data changes |
@@ -340,7 +340,7 @@ measures its items itself: `share: child.better` over the last 20. A block reads
 
 ```yaml
 name: adapt
-projections:
+materializations:
   child:
     query: type.startswith('child.')
     key: n
@@ -362,7 +362,7 @@ projections:
 stocks:
   children-waiting:
     unit: children
-    sensor: {projection: child, state: made}
+    sensor: {materialization: child, state: made}
 flows:
   children-made: {to: children-waiting, unit: children}
   children-settled: {from: children-waiting, unit: children}
@@ -390,7 +390,7 @@ blocks:
     affects: goal.one-fifth-success   # its children's scores are the goal's measure
   score:
     type: program
-    takes: {projection: child, at: made, to: settled}
+    takes: {materialization: child, at: made, to: settled}
     run: python3 score.py
     out: flow.children-settled
 ```
@@ -418,7 +418,7 @@ in one section, `anneal:` (SPEC §8, *Goal types*). It adds the setting `tempera
 
 ```yaml
 name: anneal
-projections:
+materializations:
   proposal:
     query: type.startswith('proposal.')
     key: n
@@ -472,7 +472,7 @@ blocks:
 ## Champion: replace the winner only on the same data
 
 A hyperparameter search keeps the best model seen. Comparing a challenger's score on today's data with the winner's on
-last week's keeps or loses a winner on a luckier data set. `champion:` keeps one winner, an item of the projection
+last week's keeps or loses a winner on a luckier data set. `champion:` keeps one winner, an item of the materialization
 `GOAL-champion` folded from the score events, and replaces it only by a challenger scored better **on the same data**
 as the winner's last score (replace-if-better). The winner scored again on new data moves to that data, so the next
 challengers are compared there. Without a measure of its own, the goal holds the winner's score:
@@ -507,7 +507,7 @@ blocks:
 - The item `best-model` of `best-model-champion` has `winner`, `score`, `scored_on`, `scores` (how many) and
   `replaced` (how many times a challenger won). A challenger scored on other data is not compared; score it again
   once the winner has been scored there.
-- With a measure of its own (`stock:`, `query:`), the goal keeps it, and the champion is only the projection.
+- With a measure of its own (`stock:`, `query:`), the goal keeps it, and the champion is only the materialization.
 
 ## Drift: reopen a met goal only on a sustained shift
 
@@ -550,8 +550,8 @@ blocks:
   reopens it.
 - `each: TYPE` steps it once per event of that type instead of once per reading, on the first reading at or after the
   event: for a measure that is a statistic of a batch (a window of events scored, a generation evaluated) read on the
-  clock, so the clock reading one bad batch again never adds to the sum. modelling2's `projections-hold` is one:
-  `drift: {threshold: 0.15, least: 1, each: ergostat.heal.scored}` on the worst written projection's fall under its
+  clock, so the clock reading one bad batch again never adds to the sum. modelling2's `materializations-hold` is one:
+  `drift: {threshold: 0.15, least: 1, each: ergostat.heal.scored}` on the worst written materialization's fall under its
   level (docs/MODELLING2.md).
 
 ## Combining goals with gates
@@ -811,7 +811,7 @@ goals:
   model-good:
     stock: flowers-wrong
     hold: "<= 6"
-projections:
+materializations:
   flower:
     query: key.startswith('flower/')
     fields:
@@ -833,7 +833,7 @@ blocks:
   ask-label:
     type: program
     run: python3 ask_label.py
-    takes: {projection: flower, at: unsure, to: [labelled]}
+    takes: {materialization: flower, at: unsure, to: [labelled]}
     pool: {now: block.labels-wanted, most: 8}   # as many labels at once as the controller says
     affects: [stock.flowers-wrong]
 ```
@@ -860,14 +860,14 @@ When to use which:
 - A goal-gated block on a count from events can be left on its `every:` and written `pacing: auto` (SPEC §9.3,
   *Pacing*): its gate is checked again as the count moves, its `every:` the heartbeat.
 
-The worked example: draft a new projection when 10 new unexplained events have come, and at most every 10 minutes
+The worked example: draft a new materialization when 10 new unexplained events have come, and at most every 10 minutes
 while any have come at all. The count of unexplained observations is folded from the record, so the drafter runs
 within a fraction of a second of the tenth, never on an idle clock, and the events it explains take items out of the
 count it rises on: a feedback loop, which `check` passes, not a cycle, which it refuses.
 
 ```yaml
 name: draft-on-ten
-projections:
+materializations:
   observation:
     query: key.startswith('observation/')
     fields:
@@ -883,7 +883,7 @@ projections:
 stocks:
   unexplained:
     unit: events
-    sensor: {projection: observation, state: unexplained, every: 1m}
+    sensor: {materialization: observation, state: unexplained, every: 1m}
 flows:
   arriving: {to: unexplained, unit: events}
   explaining: {from: unexplained, unit: events}
@@ -896,7 +896,7 @@ blocks:
 ```
 
 - `explain` says: *it runs when stock unexplained has risen by 10 since its last run began, and at most 10 minutes
-  apart while it moves at all; unexplained is counted from events (projection observation), so it is seen as they are
+  apart while it moves at all; unexplained is counted from events (materialization observation), so it is seen as they are
   recorded.*
 - The Blocks view draws an event-based sampler (Δ = 10) between the count and the block, and a block with `after:` a
   dead time, e^(−sτ), after it.

@@ -29,7 +29,7 @@ def project(tmp_path, mine: list[str], theirs: list[str], act: tuple = (None, No
     (tmp_path / "cand.py").write_text(program(theirs, act[1]))
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(f"""
         name: t
-        projections:
+        materializations:
           ticket:
             query: type.startswith('ticket.')
             fields:

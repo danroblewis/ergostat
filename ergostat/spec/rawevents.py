@@ -1,5 +1,5 @@
 """A sensor on a field of raw events (SPEC §6, *A field of raw events*): ``events: {source, type}``, events no
-projection takes, read straight off the record.
+materialization takes, read straight off the record.
 
 - on a stock (or an auxiliary), ``value: PATH``: the newest such event's number at PATH, a gauge's reading (the units
   a warehouse reports on hand);

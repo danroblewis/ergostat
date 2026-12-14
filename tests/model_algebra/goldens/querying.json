@@ -127,7 +127,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | states | show items now, median stay, p90 stay | as table",
+   "query": "$system | materialization task | states | show items now, median stay, p90 stay | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -155,7 +155,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | states | show items now, median stay, p90 stay | as table",
+   "rewrite": "$system | materialization task | states | show items now, median stay, p90 stay | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -163,7 +163,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table",
+   "query": "$system | materialization task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -200,7 +200,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table",
+   "rewrite": "$system | materialization task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -241,7 +241,7 @@
      "stocks",
      "flows",
      "goals",
-     "projections",
+     "materializations",
      "blocks",
      "parts",
      "rest",
@@ -475,7 +475,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection task | events | rate per minute by time, kind | as series",
+   "query": "all | materialization task | events | rate per minute by time, kind | as series",
    "kind": "runs",
    "today": {
     "shape": "series",
@@ -484,11 +484,11 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | projection task | events | rate per minute by time, kind | as series",
+   "rewrite": "all | materialization task | events | rate per minute by time, kind | as series",
    "rules": [],
    "verdict": "changes",
    "expect": "beyond",
-   "why": "a goal's or a projection's events include the events folded into its items (4.3, D3)",
+   "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)",
    "rewrite_today": "same"
   },
   {
@@ -511,7 +511,7 @@
      "flow",
      "goal",
      "parameter",
-     "projection",
+     "materialization",
      "sensor",
      "stock",
      "valve"
@@ -577,7 +577,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.model-change | items | first 1 | say level = 4, what = \"{title}\", state = \"{state}\" | as document",
+   "query": "all | materialization ergostat.model-change | items | first 1 | say level = 4, what = \"{title}\", state = \"{state}\" | as document",
    "kind": "runs",
    "today": {
     "shape": "document",
@@ -595,7 +595,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.model-change | items | first 1 | say level = 4, what = \"{title}\", state = \"{state}\" | as document",
+   "rewrite": "all | materialization ergostat.model-change | items | first 1 | say level = 4, what = \"{title}\", state = \"{state}\" | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -654,7 +654,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | where id = $session | follow task | show state, cluster | as table",
+   "query": "all | materialization session | items | where id = $session | follow task | show state, cluster | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -672,7 +672,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | where id = $session | follow task | show state, cluster | as table",
+   "rewrite": "all | materialization session | items | where id = $session | follow task | show state, cluster | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -718,7 +718,7 @@
     "total": 3,
     "columns": [
      "id",
-     "projection",
+     "materialization",
      "via",
      "from",
      "state",
@@ -842,7 +842,7 @@
     "ids": [
      "block.stopper",
      "goal.tasks-running-held",
-     "projection.task",
+     "materialization.task",
      "stock.tasks-pending"
     ]
    },
@@ -1005,7 +1005,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | focus on (chirp | projection task) | forecast | show says | as table",
+   "query": "chirp | focus on (chirp | materialization task) | forecast | show says | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -1030,7 +1030,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | focus on (chirp | projection task) | forecast | show says | as table",
+   "rewrite": "chirp | focus on (chirp | materialization task) | forecast | show says | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1068,7 +1068,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | items | where state = running | show why, waiting, next | first 20 | as table",
+   "query": "$system | materialization task | items | where state = running | show why, waiting, next | first 20 | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -1105,7 +1105,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | items | where state = running | show why, waiting, next | first 20 | as table",
+   "rewrite": "$system | materialization task | items | where state = running | show why, waiting, next | first 20 | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1237,7 +1237,7 @@
    "rewrite_today": "differs: parts, shape"
   },
   {
-   "query": "$system | projection task | states | where not finished | show items | as series",
+   "query": "$system | materialization task | states | where not finished | show items | as series",
    "kind": "runs",
    "today": {
     "shape": "series",
@@ -1246,7 +1246,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "$system | projection task | states | where not finished | show items | as series",
+   "rewrite": "$system | materialization task | states | where not finished | show items | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1254,7 +1254,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | states | show stage, items | as series",
+   "query": "$system | materialization task | states | show stage, items | as series",
    "kind": "runs",
    "today": {
     "shape": "series",
@@ -1263,7 +1263,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "$system | projection task | states | show stage, items | as series",
+   "rewrite": "$system | materialization task | states | show stage, items | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1271,7 +1271,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | states | show items now, median stay, p90 stay, arrivals | as table",
+   "query": "$system | materialization task | states | show items now, median stay, p90 stay, arrivals | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -1300,7 +1300,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | states | show items now, median stay, p90 stay, arrivals | as table",
+   "rewrite": "$system | materialization task | states | show items now, median stay, p90 stay, arrivals | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1308,7 +1308,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | items | where state = stopped | show took | as distribution",
+   "query": "$system | materialization task | items | where state = stopped | show took | as distribution",
    "kind": "runs",
    "today": {
     "shape": "distribution",
@@ -1331,7 +1331,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | items | where state = stopped | show took | as distribution",
+   "rewrite": "$system | materialization task | items | where state = stopped | show took | as distribution",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1339,7 +1339,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | items | where took > 1h | show state, took | sort -took | as table",
+   "query": "$system | materialization task | items | where took > 1h | show state, took | sort -took | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -1355,7 +1355,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "$system | projection task | items | where took > 1h | show state, took | sort -took | as table",
+   "rewrite": "$system | materialization task | items | where took > 1h | show state, took | sort -took | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1396,7 +1396,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | items | show events | as distribution",
+   "query": "$system | materialization task | items | show events | as distribution",
    "kind": "runs",
    "today": {
     "shape": "distribution",
@@ -1419,7 +1419,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | items | show events | as distribution",
+   "rewrite": "$system | materialization task | items | show events | as distribution",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1427,14 +1427,14 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | moves | as graph",
+   "query": "$system | materialization task | moves | as graph",
    "kind": "runs",
    "today": {
     "shape": "graph",
     "parts": 20
    },
    "unstable": [],
-   "rewrite": "$system | projection task | moves | as graph",
+   "rewrite": "$system | materialization task | moves | as graph",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1459,7 +1459,7 @@
      "p:task:stopped",
      "p:task:stopping"
     ],
-    "projections": [
+    "materializations": [
      "task"
     ]
    },
@@ -1653,7 +1653,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | made | where projection != session | show title, projection, state, events, last, run | as table",
+   "query": "all | where kind = block and name = $agent | made | where materialization != session | show title, materialization, state, events, last, run | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -1663,20 +1663,20 @@
     "total": 3,
     "columns": [
      "title",
-     "projection",
+     "materialization",
      "state",
      "events",
      "last",
      "run"
     ],
     "ids": [
-     "projection instance drafted",
-     "projection task drafted",
-     "projection volume drafted"
+     "materialization instance drafted",
+     "materialization task drafted",
+     "materialization volume drafted"
     ]
    },
    "unstable": [],
-   "rewrite": "all | block $agent | made | where projection != session | show title, projection, state, events, last, run | as table",
+   "rewrite": "all | block $agent | made | where materialization != session | show title, materialization, state, events, last, run | as table",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
    ],
@@ -1686,7 +1686,7 @@
    "rewrite_today": "differs: parts"
   },
   {
-   "query": "all | where kind = block and name = $agent | made | where projection != session | show projection, n | as pivot",
+   "query": "all | where kind = block and name = $agent | made | where materialization != session | show materialization, n | as pivot",
    "kind": "runs",
    "today": {
     "shape": "pivot",
@@ -1695,7 +1695,7 @@
     "rows": 3,
     "total": 3,
     "columns": [
-     "projection",
+     "materialization",
      "n"
     ],
     "ids": [
@@ -1703,7 +1703,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | block $agent | made | where projection != session | show projection, n | as pivot",
+   "rewrite": "all | block $agent | made | where materialization != session | show materialization, n | as pivot",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
    ],
@@ -2010,7 +2010,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table",
+   "query": "all | materialization ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -2032,7 +2032,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table",
+   "rewrite": "all | materialization ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2139,7 +2139,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | kinds | as table",
+   "query": "$system | materialization task | kinds | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -2162,7 +2162,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | kinds | as table",
+   "rewrite": "$system | materialization task | kinds | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2170,7 +2170,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | as schema",
+   "query": "$system | materialization task | as schema",
    "kind": "runs",
    "today": {
     "shape": "schema",
@@ -2213,7 +2213,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | as schema",
+   "rewrite": "$system | materialization task | as schema",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2302,7 +2302,7 @@
      "text"
     ],
     "ids": [
-     "stopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {projection: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough"
+     "stopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {materialization: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough"
     ]
    },
    "unstable": [],
@@ -2331,7 +2331,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | events | rate per minute by time, kind | as series",
+   "query": "$system | materialization task | events | rate per minute by time, kind | as series",
    "kind": "runs",
    "today": {
     "shape": "series",
@@ -2340,15 +2340,15 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "$system | projection task | events | rate per minute by time, kind | as series",
+   "rewrite": "$system | materialization task | events | rate per minute by time, kind | as series",
    "rules": [],
    "verdict": "changes",
    "expect": "beyond",
-   "why": "a goal's or a projection's events include the events folded into its items (4.3, D3)",
+   "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)",
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | moved | sum arrived, sum finished by time | as series",
+   "query": "$system | materialization task | moved | sum arrived, sum finished by time | as series",
    "kind": "runs",
    "today": {
     "shape": "series",
@@ -2357,7 +2357,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "$system | projection task | moved | sum arrived, sum finished by time | as series",
+   "rewrite": "$system | materialization task | moved | sum arrived, sum finished by time | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2365,7 +2365,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | projection task | items | count by state | as bars",
+   "query": "$system | materialization task | items | count by state | as bars",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -2383,7 +2383,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "$system | projection task | items | count by state | as bars",
+   "rewrite": "$system | materialization task | items | count by state | as bars",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2391,7 +2391,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.model-change | moved | where to = accepted | show time, title | as table",
+   "query": "all | materialization ergostat.model-change | moved | where to = accepted | show time, title | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -2407,7 +2407,7 @@
    "unstable": [
     "ids"
    ],
-   "rewrite": "all | projection ergostat.model-change | moved | where to = accepted | show time, title | as table",
+   "rewrite": "all | materialization ergostat.model-change | moved | where to = accepted | show time, title | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2415,7 +2415,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "query": "all | say name = Inbox, decisions waiting = count (all | materialization ergostat.inbox | items | where state = waiting) | as document",
    "kind": "runs",
    "today": {
     "shape": "document",
@@ -2432,7 +2432,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "rewrite": "all | say name = Inbox, decisions waiting = count (all | materialization ergostat.inbox | items | where state = waiting) | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2520,14 +2520,14 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | where kind = projection | drop where internal | associations | as graph",
+   "query": "$system | where kind = materialization | drop where internal | associations | as graph",
    "kind": "runs",
    "today": {
     "shape": "graph",
     "parts": 1
    },
    "unstable": [],
-   "rewrite": "$system | projections | drop internal | associations | as graph",
+   "rewrite": "$system | materializations | drop internal | associations | as graph",
    "rules": [
     "where kind = X -> the plural noun",
     "drop where internal -> drop internal"
@@ -2792,7 +2792,7 @@
      "p:task:stopped",
      "p:task:stopping"
     ],
-    "projections": [
+    "materializations": [
      "task"
     ]
    },
@@ -2801,7 +2801,7 @@
    "rules": [],
    "verdict": "changes",
    "expect": "differs",
-   "why": "as process draws the projections the slice covers, not those counting its stocks (5.4 item 8)",
+   "why": "as process draws the materializations the slice covers, not those counting its stocks (5.4 item 8)",
    "rewrite_today": "same"
   },
   {
@@ -2887,7 +2887,7 @@
     "columns": [
      "association",
      "role",
-     "projection",
+     "materialization",
      "way",
      "count",
      "cardinality",
@@ -2951,7 +2951,7 @@
     "total": 0,
     "columns": [
      "item",
-     "projection",
+     "materialization",
      "name",
      "state",
      "what",
@@ -2986,7 +2986,7 @@
     "total": 0,
     "columns": [
      "item",
-     "projection",
+     "materialization",
      "name",
      "state",
      "what",
@@ -3160,7 +3160,7 @@
      "from",
      "to",
      "event",
-     "projection",
+     "materialization",
      "arrived",
      "finished",
      "title"
@@ -3350,7 +3350,7 @@
      "other",
      "name",
      "title",
-     "projection",
+     "materialization",
      "state",
      "done",
      "waiting",
@@ -3446,7 +3446,7 @@
     "total": 3,
     "columns": [
      "id",
-     "projection",
+     "materialization",
      "via",
      "from",
      "state",
@@ -3762,7 +3762,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.model-change | moved | where to = accepted | as table",
+   "query": "all | materialization ergostat.model-change | moved | where to = accepted | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -3776,7 +3776,7 @@
      "from",
      "to",
      "event",
-     "projection",
+     "materialization",
      "arrived",
      "finished",
      "title"
@@ -3785,7 +3785,7 @@
    "unstable": [
     "ids"
    ],
-   "rewrite": "all | projection ergostat.model-change | moved | where to = accepted | as table",
+   "rewrite": "all | materialization ergostat.model-change | moved | where to = accepted | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -3793,7 +3793,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.unexplained | items | where state = sent-back | follow change | field review.findings",
+   "query": "all | materialization ergostat.unexplained | items | where state = sent-back | follow change | field review.findings",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -3810,7 +3810,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.unexplained | items | where state = sent-back | follow change | field review.findings",
+   "rewrite": "all | materialization ergostat.unexplained | items | where state = sent-back | follow change | field review.findings",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -3818,7 +3818,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | follow task",
+   "query": "all | materialization session | items | follow task",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -3837,7 +3837,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | follow task",
+   "rewrite": "all | materialization session | items | follow task",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -3923,7 +3923,7 @@
     "rows": 5,
     "total": 5,
     "columns": [
-     "projection",
+     "materialization",
      "item",
      "name",
      "title",
@@ -4128,7 +4128,7 @@
        "p:task:stopped",
        "p:task:stopping"
       ],
-      "projections": [
+      "materializations": [
        "ergostat.schedule",
        "session",
        "task"
@@ -4284,7 +4284,7 @@
      "p:task:stopped",
      "p:task:stopping"
     ],
-    "projections": [
+    "materializations": [
      "task"
     ]
    },
@@ -4809,7 +4809,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | as process",
+   "query": "chirp | materialization task | as process",
    "kind": "runs",
    "today": {
     "shape": "process",
@@ -4826,20 +4826,20 @@
      "p:task:stopped",
      "p:task:stopping"
     ],
-    "projections": [
+    "materializations": [
      "task"
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | as process",
+   "rewrite": "chirp | materialization task | as process",
    "rules": [],
    "verdict": "changes",
    "expect": "differs",
-   "why": "as process draws the projections the slice covers, not those counting its stocks (5.4 item 8)",
+   "why": "as process draws the materializations the slice covers, not those counting its stocks (5.4 item 8)",
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | as schema",
+   "query": "chirp | materialization task | as schema",
    "kind": "runs",
    "today": {
     "shape": "schema",
@@ -4882,7 +4882,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | as schema",
+   "rewrite": "chirp | materialization task | as schema",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4890,7 +4890,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | counted | as table",
+   "query": "chirp | materialization task | counted | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -4945,7 +4945,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | counted | as table",
+   "rewrite": "chirp | materialization task | counted | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4953,7 +4953,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | definition",
+   "query": "chirp | materialization task | definition",
    "kind": "runs",
    "today": {
     "shape": "document",
@@ -4969,7 +4969,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | definition",
+   "rewrite": "chirp | materialization task | definition",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4977,7 +4977,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | fields | as table",
+   "query": "chirp | materialization task | fields | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -5008,7 +5008,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | fields | as table",
+   "rewrite": "chirp | materialization task | fields | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5016,7 +5016,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | items | first 10",
+   "query": "chirp | materialization task | items | first 10",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -5044,7 +5044,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | items | first 10",
+   "rewrite": "chirp | materialization task | items | first 10",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5052,7 +5052,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | kinds | as table",
+   "query": "chirp | materialization task | kinds | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -5075,7 +5075,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | kinds | as table",
+   "rewrite": "chirp | materialization task | kinds | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5083,14 +5083,14 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | moves | as graph",
+   "query": "chirp | materialization task | moves | as graph",
    "kind": "runs",
    "today": {
     "shape": "graph",
     "parts": 20
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | moves | as graph",
+   "rewrite": "chirp | materialization task | moves | as graph",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5098,7 +5098,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | readers | as table",
+   "query": "chirp | materialization task | readers | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -5155,7 +5155,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | readers | as table",
+   "rewrite": "chirp | materialization task | readers | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5163,7 +5163,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | states | as table",
+   "query": "chirp | materialization task | states | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -5197,7 +5197,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | states | as table",
+   "rewrite": "chirp | materialization task | states | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5205,7 +5205,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | writers | as table",
+   "query": "chirp | materialization task | writers | as table",
    "kind": "runs",
    "today": {
     "shape": "table",
@@ -5235,7 +5235,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | writers | as table",
+   "rewrite": "chirp | materialization task | writers | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5289,7 +5289,7 @@
      "stocks",
      "flows",
      "goals",
-     "projections",
+     "materializations",
      "blocks",
      "parts",
      "rest",
@@ -5373,7 +5373,7 @@
        "p:task:stopped",
        "p:task:stopping"
       ],
-      "projections": [
+      "materializations": [
        "task"
       ]
      },
@@ -5567,13 +5567,13 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | items | as dynamics",
+   "query": "chirp | materialization task | items | as dynamics",
    "kind": "fails",
    "today": {
     "error": "as dynamics draws parts: it comes before the rows are expanded"
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | items | as dynamics",
+   "rewrite": "chirp | materialization task | items | as dynamics",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5581,13 +5581,13 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | stays",
+   "query": "chirp | materialization task | stays",
    "kind": "fails",
    "today": {
-    "error": "stays follows items: projection NAME | items | stays"
+    "error": "stays follows items: materialization NAME | items | stays"
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | stays",
+   "rewrite": "chirp | materialization task | stays",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5683,13 +5683,13 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | items | where events > soon",
+   "query": "chirp | materialization task | items | where events > soon",
    "kind": "fails",
    "today": {
     "error": "< > <= >= compare a number or a duration (5, 1.5, 30s, 5m, 2h, 1d), not 'soon'"
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | items | where events > soon",
+   "rewrite": "chirp | materialization task | items | where events > soon",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5716,7 +5716,7 @@
    "query": "$nope | as table",
    "kind": "fails",
    "today": {
-    "error": "$nope has no value here: the page has no word nope and the dashboard no variable nope (the page's words: system, projection, item, agent, goal, session; or a variable)"
+    "error": "$nope has no value here: the page has no word nope and the dashboard no variable nope (the page's words: system, materialization, item, agent, goal, session; or a variable)"
    },
    "unstable": [],
    "rewrite": "$nope | as table",
@@ -5757,13 +5757,13 @@
    "rewrite_today": "same"
   },
   {
-   "query": "chirp | projection task | items | show cluster | as distribution",
+   "query": "chirp | materialization task | items | show cluster | as distribution",
    "kind": "fails",
    "today": {
     "error": "as distribution spreads a number, and these rows hold none (id, cluster)"
    },
    "unstable": [],
-   "rewrite": "chirp | projection task | items | show cluster | as distribution",
+   "rewrite": "chirp | materialization task | items | show cluster | as distribution",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

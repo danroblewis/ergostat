@@ -21,7 +21,7 @@ from ergostat.store import Project
 T0 = 1_700_000_000.0
 RULES = {"c": "count", "m": "mean", "v": "variance", "s": "stdev", "r": "rms", "a": "append"}
 MODEL = """
-projections:
+materializations:
   reading:
     query: key.startswith('reading/')
     fields:
@@ -174,7 +174,7 @@ def _scratch(p) -> dict:
     for e in p.events.of_items(None):
         by.setdefault(e["item"], []).append(e)
     spec = p.model.spec
-    return _state(its.fold(id, evs, k) for id, evs in by.items() for k in its.projections_of(spec, id) or [None])
+    return _state(its.fold(id, evs, k) for id, evs in by.items() for k in its.materializations_of(spec, id) or [None])
 
 
 def _cold() -> None:

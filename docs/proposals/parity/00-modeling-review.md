@@ -196,7 +196,7 @@ names what prompted it and points at the record: a goal revision (2.1), a done-w
 diagnosis (2.6), an experiment's result (2.7), a residual or finding. It carries references, not
 copies (`decision/…`, `correction/…`, `message/…`, `finding:…`, a series and a span), and a
 question ("why does `candidate-failing` rise after each rollout?"). The improver's context is a
-projection recipe (§12j) built from the request: the referenced items, the neighbourhood's
+materialization recipe (§12j) built from the request: the referenced items, the neighbourhood's
 definitions, and the series for its span, plotted or tabled. The fit-goal loop stays as one source
 of requests among many.
 
@@ -264,7 +264,7 @@ No new page or panel: the Model page's review queue stays the list.
    stock or delay. *Measured:* `bench improve` recall with the product's own finders (no improver)
    ≥ the stand-in's 12/16, damage ≤ 2.
 4. **Requests and focus.** `ergostat.model-request` items from goals, corrections, messages,
-   findings; the neighbourhood projection recipe with series; the improver started per request.
+   findings; the neighbourhood materialization recipe with series; the improver started per request.
    *Done:* a correction in the-job about a missing delay produces a request, a session that sees only
    that neighbourhood, and a proposal there. *Measured:* tokens per proposal, proposals per request,
    share accepted; parity cases routed through it (F3).

@@ -25,7 +25,7 @@ failed run). By shape:
 | points | `series`, `points`, `order`, `measures` (x and y), `time` |
 | response | `has`, `points`, `poles`, `zeros`, `supported` |
 | graph | `nodes`, `edges`, `layers`, `breadth`, `density`, label characters |
-| dynamics, control, process | `nodes`, `edges`, `layers`, `breadth` (laid out left to right, a cycle's closing edge left out), `node_kinds`, `loops`, label characters; `causal_loops`, `rows` (loops), `projections` |
+| dynamics, control, process | `nodes`, `edges`, `layers`, `breadth` (laid out left to right, a cycle's closing edge left out), `node_kinds`, `loops`, label characters; `causal_loops`, `rows` (loops), `materializations` |
 | log | `events`, `total`, `types`, `items`, `dims`, `time`, events per hour |
 | document | `format`, `fields`, `chars`, `lines`, `label_chars` |
 
@@ -101,15 +101,15 @@ second:
 | farm-overview | 32 (8) | 269 |
 | farm-goals | 22 (5) | 210 |
 | aws-goals | 22 (4) | 207 |
-| farm-projection | 20 (1) | 200 |
+| farm-materialization | 20 (1) | 200 |
 | aws-tickets | 29 (10) | 194 |
 | aws-goal | 28 (8) | 116 |
 | aws-q-system | 10 (1) | 100 |
 | farm-q-system | 13 (6) | 92 |
-| aws-projection | 19 (9) | 85 |
-| farm-q-projection | 6 (0) | 48 |
+| aws-materialization | 19 (9) | 85 |
+| farm-q-materialization | 6 (0) | 48 |
 | aws-q-goal | 6 (1) | 33 |
-| aws-q-projection | 5 (2) | 24 |
+| aws-q-materialization | 5 (2) | 24 |
 
 Examples (aws-goal's loop, `$slice | as control`, 10 parts in 6 layers):
 

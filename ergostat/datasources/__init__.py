@@ -1,5 +1,5 @@
 """Ergostat's two data sources (SPEC §4e, *Data sources*; NOTES.md, 2026-11-25, the owner's decision): ``promql``, every
-metric, recorded in VictoriaMetrics (``promql.py``), and ``sql``, all item data, projected into SQLite (the item views:
+metric, recorded in VictoriaMetrics (``promql.py``), and ``sql``, all item data, materialized into SQLite (the item views:
 ``sql.py``, ``_itemviews.py``). There are no others, and none is declared: everything that is not an external system is
 stored in one of the two, and every built-in shortcut (item fields, item moves, items per state, events, metric series,
 a frequency response) is a query generator that writes a PromQL or SQL query and asks it of one of them
@@ -211,16 +211,16 @@ def values(name: str, text: str, since: float, until: float, seconds: float = MO
 
 def promql_words(spec, params: dict, window: float) -> dict[str, list[str]]:
     """The page's words as PromQL takes them (written in by ``_interpolate``'s rules, never spliced): each one asked
-    (``$projection``, ``$system``...), and those worked out from them (the Design Bible 5.2): ``$projection_metric``
-    (the projection's PromQL name: promnames.py), ``$system_stocks``, ``$system_flows`` (the metrics of the stocks and
+    (``$materialization``, ``$system``...), and those worked out from them (the Design Bible 5.2): ``$materialization_metric``
+    (the materialization's PromQL name: promnames.py), ``$system_stocks``, ``$system_flows`` (the metrics of the stocks and
     flows the system contains: spec/scope.py, a list for ``=~``), ``$system_blocks`` (its blocks' names) and
     ``$window`` (the page's window, for a range selector: ``[$window]``). A system that contains none of a kind gives
     that word no value, so a query naming it is refused saying so, never asked of every metric."""
     out = {k: [str(v)] for k, v in (params or {}).items() if v is not None}
     out["window"] = [f"{max(1, round(window))}s"]
-    if params.get("projection"):
+    if params.get("materialization"):
         from ..promnames import word
-        out["projection_metric"] = [word(params["projection"])]
+        out["materialization_metric"] = [word(params["materialization"])]
     system = params.get("system")
     if system is not None and spec is not None:
         from ..promnames import names_for
@@ -239,7 +239,7 @@ def query(spec, name: str, text: str, g, seconds: float = MOST_SECONDS, given: d
     ``given``: the dashboard's variables it may use, name to the values selected (``_interpolate``); ``store``: the
     project's measurements (for ``promql``); ``project``: the project asked of, given to the source in its window and
     while it answers (``ASKING``); ``public``: asked for a public reader; ``params``: the page's words (query/parse.py
-    PARAMS), bound as SQL parameters (``:projection``), written into PromQL by its rules (``promql_words``)."""
+    PARAMS), bound as SQL parameters (``:materialization``), written into PromQL by its rules (``promql_words``)."""
     src, mod = _source(name, store)
     params = params or {}
     chosen = {k: list(v) for k, v in (given or {}).items()}   # the variables as chosen (SQL binds them: sql.py _bound)

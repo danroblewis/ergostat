@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""A program the owner already had: tell the owner about each item of a projection that has newly entered a state,
-with its fields. ``notify_items.py PROJECTION STATE [FIELD ...]``, run as a program block with the action ``notify``:
-it lists the items (``$ERGOSTAT_CMD item --projection P --state S --json``), and for each not told of since it entered
+"""A program the owner already had: tell the owner about each item of a materialization that has newly entered a state,
+with its fields. ``notify_items.py MATERIALIZATION STATE [FIELD ...]``, run as a program block with the action ``notify``:
+it lists the items (``$ERGOSTAT_CMD item --materialization P --state S --json``), and for each not told of since it entered
 the state, asks for ``notify`` (``$ERGOSTAT_CMD act notify --arg text=...``), naming the fields given. What it told is
-kept in ``sim/state/told-PROJECTION.json``; an item that left the state and came back is told again."""
+kept in ``sim/state/told-MATERIALIZATION.json``; an item that left the state and came back is told again."""
 
 import json
 import os
@@ -17,11 +17,11 @@ STATE = Path(__file__).resolve().parent / "state"
 
 def main() -> int:
     if len(sys.argv) < 3:
-        print("notify_items.py PROJECTION STATE [FIELD ...]", file=sys.stderr)
+        print("notify_items.py MATERIALIZATION STATE [FIELD ...]", file=sys.stderr)
         return 2
     proj, state, fields = sys.argv[1], sys.argv[2], sys.argv[3:]
     cmd = shlex.split(os.environ.get("ERGOSTAT_CMD") or "ergostat")
-    got = subprocess.run([*cmd, "item", "--projection", proj, "--state", state, "--json", "-n", "50", "--since", "1d"],
+    got = subprocess.run([*cmd, "item", "--materialization", proj, "--state", state, "--json", "-n", "50", "--since", "1d"],
                          capture_output=True, text=True, timeout=60)
     if got.returncode != 0:
         print(got.stderr.strip() or "could not list the items", file=sys.stderr)

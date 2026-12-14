@@ -14,7 +14,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: iris
-projections:
+materializations:
   flower:
     query: type.startswith('flower.')
     fields:
@@ -34,7 +34,7 @@ projections:
 blocks:
   fit:
     type: program
-    takes: {projection: species, at: learning, where: {ready: true}}
+    takes: {materialization: species, at: learning, where: {ready: true}}
     pool: 2
     run: RUN
 """

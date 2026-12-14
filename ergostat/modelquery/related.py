@@ -2,8 +2,8 @@
 gaps 1 to 3): what ``follow`` and ``with`` follow, and an item's work (its sessions and runs) the item page's head
 counts.
 
-A relation is named from either side: by the field a projection declares (a session's ``task``), or by its inverse
-(a task's ``sessions``: SPEC §5a, *Relations*), which no projection declares and ergostat derives. Both are one
+A relation is named from either side: by the field a materialization declares (a session's ``task``), or by its inverse
+(a task's ``sessions``: SPEC §5a, *Relations*), which no materialization declares and ergostat derives. Both are one
 lookup of the links the item index keeps both ways (``item_links``, by the item and by the id it names). The runs that
 took an item are ``ergostat.run``'s ``item`` from the other side (``runs``), read from ``run_links``, which the index
 keeps past the cap on a block's runs, so an old item's runs are still found. Nothing here reads the record."""
@@ -20,8 +20,8 @@ MOST = 200              # the related items one step reads at most, in all; past
 
 @dataclass(frozen=True)
 class Way:
-    """One way projection ``k``'s items reach a relation's name: ``out`` along a relation it declares (``rel`` its name,
-    ``kinds`` the projections it names, empty for any), or ``in`` along another projection's (``source``) whose inverse
+    """One way materialization ``k``'s items reach a relation's name: ``out`` along a relation it declares (``rel`` its name,
+    ``kinds`` the materializations it names, empty for any), or ``in`` along another materialization's (``source``) whose inverse
     is that name."""
     side: str
     rel: str
@@ -31,7 +31,7 @@ class Way:
 
 def ways(spec, k: str | None, name: str) -> list[Way]:
     """Each way ``k``'s items reach the relation ``name``: the relation it declares of that name, and each relation of
-    another projection (or of its own) whose inverse is ``name`` and that names ``k`` (or any projection). None: ``k``
+    another materialization (or of its own) whose inverse is ``name`` and that names ``k`` (or any materialization). None: ``k``
     has no relation of that name either way."""
     items = getattr(spec, "items", None) or {}
     out: list[Way] = []
@@ -82,12 +82,12 @@ def runs_of(a, ids: list[str], most: int = MOST) -> list[tuple[str, str]]:
         return [(i, r) for i, r, _ in ix.runs_of(ids, most)]
 
 
-def projections_of(a, ids: list[str], prefer=()) -> dict[str, str]:
-    """Each of ``ids``' projection (the item index's; of several, one ``prefer`` names first)."""
+def materializations_of(a, ids: list[str], prefer=()) -> dict[str, str]:
+    """Each of ``ids``' materialization (the item index's; of several, one ``prefer`` names first)."""
     out: dict[str, str] = {}
     for j in range(0, len(ids), 500):
         inside, params = _in(ids[j:j + 500], "pid")
-        got = a.sql(f"select id, projection from item_list where id in ({inside})", params)
+        got = a.sql(f"select id, materialization from item_list where id in ({inside})", params)
         for i, k in (got[1] if got else []):
             if i not in out or (k in prefer and out[i] not in prefer):
                 out[i] = k
@@ -99,16 +99,16 @@ def _took_several(a, runs: list[str]) -> set[str]:
     out: set[str] = set()
     for j in range(0, len(runs), MOST):
         part = runs[j:j + MOST]
-        params = {"projection": RUN, **{f"r{i}": x for i, x in enumerate(part)}}
-        got = a.sql("select id from item_fields where projection = :projection and field = 'items' and id in ("
+        params = {"materialization": RUN, **{f"r{i}": x for i, x in enumerate(part)}}
+        got = a.sql("select id from item_fields where materialization = :materialization and field = 'items' and id in ("
                     + ", ".join(f":r{i}" for i in range(len(part))) + ")", params)
         out |= {r[0] for r in (got[1] if got else [])}
     return out
 
 
 def follow(a, rows: list[tuple[str, str | None]], name: str, most: int = MOST) -> tuple[list[tuple[str, str, str]], bool]:
-    """The items the relation ``name`` names from each of ``rows`` (``(id, projection)``), either way, one hop:
-    ``(from, id, projection)`` each, in the order found (a run the newest first), each id once. A row whose projection has
+    """The items the relation ``name`` names from each of ``rows`` (``(id, materialization)``), either way, one hop:
+    ``(from, id, materialization)`` each, in the order found (a run the newest first), each id once. A row whose materialization has
     no relation of that name reaches nothing. Returns them, and whether ``most`` cut them."""
     out: list[tuple[str, str, str]] = []
     seen: set[str] = set()
@@ -140,15 +140,15 @@ def follow(a, rows: list[tuple[str, str | None]], name: str, most: int = MOST) -
                 continue
             inside, params = _in(ids, "rid")
             if w.side == "out":
-                got = a.sql(f"select id, target from item_links where projection = :rk and relation = :rn and id in "
+                got = a.sql(f"select id, target from item_links where materialization = :rk and relation = :rn and id in "
                             f"({inside})", {"rk": k, "rn": w.rel, **params})
                 pairs = [(s, t) for s, t in (got[1] if got else [])]
-                ks = projections_of(a, list(dict.fromkeys(t for _, t in pairs)), w.kinds)
+                ks = materializations_of(a, list(dict.fromkeys(t for _, t in pairs)), w.kinds)
                 for s, t in pairs:
                     if not add(s, t, ks.get(t) or (w.kinds[0] if len(w.kinds) == 1 else "")):
                         return out, cut
             else:
-                got = a.sql(f"select target, id from item_links where projection = :rk and relation = :rn and target in "
+                got = a.sql(f"select target, id from item_links where materialization = :rk and relation = :rn and target in "
                             f"({inside}) order by id", {"rk": w.source, "rn": w.rel, **params})
                 for t, s in (got[1] if got else []):
                     if not add(t, s, w.source):
@@ -166,11 +166,11 @@ def follow(a, rows: list[tuple[str, str | None]], name: str, most: int = MOST) -
     return out, cut
 
 
-def work_of(a, ids: list[str], projection_of: dict[str, str] | None = None) -> dict[str, tuple[str, str]]:
+def work_of(a, ids: list[str], materialization_of: dict[str, str] | None = None) -> dict[str, tuple[str, str]]:
     """The work related to ``ids``: the runs that took them (``runs``), then the sessions of them and of those runs
-    (``sessions``), each id → (its projection, the relation it came by). One hop each, as ``with runs | with
+    (``sessions``), each id → (its materialization, the relation it came by). One hop each, as ``with runs | with
     sessions`` reads them."""
-    ks = projection_of if projection_of is not None else projections_of(a, ids)
+    ks = materialization_of if materialization_of is not None else materializations_of(a, ids)
     rows = [(i, ks.get(i)) for i in ids]
     runs, _ = follow(a, rows, "runs")
     got: dict[str, tuple[str, str]] = {i: (k, "runs") for _, i, k in runs}

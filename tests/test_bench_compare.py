@@ -1,4 +1,4 @@
-"""The projection-inference comparison harness (research/projection-inference/bench/compare.py): every shipped modelling
+"""The materialization-inference comparison harness (research/materialization-inference/bench/compare.py): every shipped modelling
 method known, never the dev record, one unit a process written as a JSON line at once, a run resumed, and a method's
 proposed-change counts carried into the table."""
 
@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import compare  # noqa: E402

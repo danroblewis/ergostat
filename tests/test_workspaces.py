@@ -36,7 +36,7 @@ def make_repo(d: Path) -> Path:
 
 MODEL = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -57,11 +57,11 @@ projections:
     show: [title]
 stocks:
   open-tickets:
-    sensor: {projection: ticket, state: open, every: 5s}
+    sensor: {materialization: ticket, state: open, every: 5s}
 flows:
   closed:
     from: open-tickets
-    sensor: {projection: ticket, entering: done, over: 10m}
+    sensor: {materialization: ticket, entering: done, over: 10m}
 workspaces:
   code:
     repo: product

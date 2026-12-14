@@ -28,7 +28,7 @@ ERGOSTAT = [sys.executable, "-m", "ergostat"]
 
 MODEL = """
 name: gated-check
-projections:
+materializations:
   ticket:
     id: ticket/*
     states: [open, review, done]
@@ -41,11 +41,11 @@ projections:
     show: [model, cost_usd, turns, workdir]
 stocks:
   open-tickets:
-    sensor: {projection: ticket, state: open, every: 1m}
+    sensor: {materialization: ticket, state: open, every: 1m}
 flows:
   reviewed:
     from: open-tickets
-    sensor: {projection: ticket, entering: review, over: 10m}
+    sensor: {materialization: ticket, entering: review, over: 10m}
 workspaces:
   code:
     repo: product

@@ -151,7 +151,7 @@ def test_a_runs_lease_end_is_folded_into_it_and_said_with_the_actions_it_asked(l
     from ergostat.spec import itemindex
     start = loop.events.add("agent.started", item="worker", data={"trigger": "lease"}, at=NOW - 100)
     loop.events.add(ENDED, item="ticket/7", source="ergostat", causedby=start["id"], at=NOW - 95,
-                    data={"projection": "ticket", "run": start["id"], "fence": 1, "how": "nack", "why": "not mine"})
+                    data={"materialization": "ticket", "run": start["id"], "fence": 1, "how": "nack", "why": "not mine"})
     loop.events.add("agent.ran", item="worker", causedby=start["id"], at=NOW - 94, data={"seconds": 6.0, "exit": 0})
     loop.events.add("ergostat.action.requested", item="ergostat.action/abc123", source="worker", at=NOW - 96,
                     data={"action": "deploy", "block": "worker", "run": start["id"], "class": "write"})

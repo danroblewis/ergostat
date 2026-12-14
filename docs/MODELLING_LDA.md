@@ -1,6 +1,6 @@
 # modelling_lda: modelling2 with discriminant analysis, its complexity chosen by a control loop
 
-`modelling_lda` infers the projections in the raw event record with programs only (no AI, no money), as
+`modelling_lda` infers the materializations in the raw event record with programs only (no AI, no money), as
 [modelling2](MODELLING2.md) does. It adds a **Gaussian discriminant model** of the events each kind of object
 produces. The model is learned by folding sums (n, Σx, Σxxᵀ) as events arrive. The loop controls the model's
 **complexity**, as iris_lda does: it climbs a ladder of rungs and goes up one rung only when the simpler model misses
@@ -93,11 +93,11 @@ there.
 
 ## How it differs from modelling2
 
-The projections come from the same inference, validation, judge and healer. modelling_lda differs in three ways:
+The materializations come from the same inference, validation, judge and healer. modelling_lda differs in three ways:
 
 - It spends the key search only on families its model is unsure of. A model that misses its goal is trusted with
   nothing, so every due family is searched until the goal is met.
 - Its model's complexity is chosen by a control loop.
 - It shows the prequential error, the train error and the rung.
 
-The bench method is `research/projection-inference/bench/methods_lda.py:run`.
+The bench method is `research/materialization-inference/bench/methods_lda.py:run`.

@@ -44,7 +44,7 @@ blocks:
 
 `check` and `within` are this proposal's additions to the contract (**Recommended**).
 
-The events (append-only, about the role's object `ergostat.ladder/ROLE`, a built-in projection):
+The events (append-only, about the role's object `ergostat.ladder/ROLE`, a built-in materialization):
 
 | Event | Data | When |
 |---|---|---|
@@ -201,7 +201,7 @@ records `ladder.moved` / `ladder.returned`.
 
 ## 9. What is built (2026-11-30) and what is left
 
-Built (`ergostat/ladder/`): `moving:` checked by `check` (`spec.py`); the `ergostat.ladder` projection and its events
+Built (`ergostat/ladder/`): `moving:` checked by `check` (`spec.py`); the `ergostat.ladder` materialization and its events
 (`core.py`); deciding without acting, shadow, approval and the retired check in the engine (`engine.py`: a candidate
 never runs on its own; its runs are recorded and charged; a shadow is sampled at random and yields below the budget's
 reserve); the readings, folded from the role's own events (`readings.py`) and read as the model query's block readings

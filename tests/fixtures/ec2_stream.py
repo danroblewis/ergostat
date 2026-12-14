@@ -5,7 +5,7 @@ an ergostat collector.
 Three ways to run it:
 
   batch   the whole stream at once, as files: events.jsonl (as delivered) and expected.json (each instance's true
-          final state, to score a projection against).
+          final state, to score a materialization against).
               python3 ec2_stream.py batch --instances 20 --days 3
 
   tick    one step of a fleet that lives on between runs (its state in --state): the simulation moves on from the

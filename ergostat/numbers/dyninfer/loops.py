@@ -1,14 +1,14 @@
 """Control loops and cascades from the stocks, the flows and the decision records (layers 4 and 5 of the layered
 baseline, docs/proposals/joint-structure-search.md, stage 1).
 
-**A controller** is a family of events no projection takes that its valves follow: a flow whose events come within
+**A controller** is a family of events no materialization takes that its valves follow: a flow whose events come within
 ``WINDOW`` seconds after one of the family's events (``LINKED`` of them or more, ``LIFT`` times what chance gives) is
 that controller's valve. Its period is how often it decides (the shortest gap its records keep, ``period``; said, and
 in its lag, as the gap its passes keep when it writes a burst of records a pass).
 
 **Its decisions** (rule 3 of the proposal: a loop's decisions are events a valve made, or a decision event that names a
 setting) are the valves' counts each period, and the numbers its records carry that are neither a reading of a stock
-(``structure.readings``: those are what it sensed; nor, object by object, a count of a projection's objects named
+(``structure.readings``: those are what it sensed; nor, object by object, a count of a materialization's objects named
 alike, ``counted``: a ReplicaSet's readyReplicas and the pods of its app) nor a constant (its setpoint, kept as the
 loop's) nor a value another controller handed it (its setpoint, set from outside: the cascade's link; nor a number of
 its own records equal to it, ``setpoint_paths``).
@@ -393,7 +393,7 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
     shared = None
     if memo is not None:
         # (what one sensor's fits read beyond the sensor: the decisions, their times, the source's and the setpoint's
-        # columns, the lags, the cut: a build of other projections fits a controller's same decisions on a stock it
+        # columns, the lags, the cut: a build of other materializations fits a controller's same decisions on a stock it
         # shares once)
         shared = ("fits", act["what"], tuple(ys), tuple(at), bool(act.get("level")), tuple(lags), cut, P,
                   tuple(src_col) if src_col is not None else None, tuple(sp_col) if sp_col is not None else None)
@@ -743,7 +743,7 @@ def handed_by_object(rec: Record, series: dict, found: dict) -> dict:
     each (a ReplicaSet's records carry its Deployment's spec.replicas, each named by its app; the Deployments' own
     records set them, the HPA moving each). Four Deployments' values interleaved are no one value held across them,
     so ``handed_values`` never matches them; here each object's is held apart (``KEYED_EQUAL`` of the inner's records,
-    ``LEAST`` at least, over ``KEYED_LEAST`` objects or more). The setter may be any family, a projection's too."""
+    ``LEAST`` at least, over ``KEYED_LEAST`` objects or more). The setter may be any family, a materialization's too."""
     words: dict = {}
 
     def words_of(fam):
@@ -817,7 +817,7 @@ END = 0.9              # a word an object's events carry once, as its last, in t
 
 
 def lives(rec: Record, rp: dict) -> tuple[dict, dict]:
-    """A projection's objects' lives and names: ``({object: end time or None}, {word path: {object: value}})``. An
+    """A materialization's objects' lives and names: ``({object: end time or None}, {word path: {object: value}})``. An
     object's end is the first of its events carrying a word that ends lives (``END``: once an object, its last event,
     never its first, carried by a fifth of the objects or more, three at least); its names, the first value of each
     word its events carry."""
@@ -849,8 +849,8 @@ def lives(rec: Record, rp: dict) -> tuple[dict, dict]:
 
 
 def counted(rec: Record) -> dict:
-    """``{family: {path: (projection, states, name path)}}``: the numbers a controller's records carry that read, object
-    by object, a count of a projection's objects named alike (a ReplicaSet's ``status.readyReplicas`` and the pods
+    """``{family: {path: (materialization, states, name path)}}``: the numbers a controller's records carry that read, object
+    by object, a count of a materialization's objects named alike (a ReplicaSet's ``status.readyReplicas`` and the pods
     with its ``app`` label, alive, in the states counted): read at each record's instant they track that count
     (``structure.TRACK_R`` and its slope, one for one, as a reading tracks a stock), over ``KEYED_LEAST`` objects or
     more. Such a number is what the controller saw, never its decision (its decision is what it moved: its valves)."""
@@ -864,7 +864,7 @@ def counted(rec: Record) -> dict:
         if not paths:
             continue
         wa = rec.words(fam)
-        for rp in rec.projections:
+        for rp in rec.materializations:
             end, names = lives(rec, rp)
             for ka, ma in wa.items():
                 A = set(ma.values())
@@ -934,7 +934,7 @@ def setpoint_paths(rec: Record, handed: dict) -> dict:
 OWNED = 0.5            # a flow whose moves, this share of them or more, come within a pass of a record naming the same
                        # object (by the words both carry), is that controller's valve: the objects it makes and ends
 OWNED_KIND = 0.8       # ... and its moves this share of their kind of event or more (a pod's ADDED: each one a pod made)
-FOLDED = True          # the judge reads an owned valve's moves by folding its projection (loopjudge._folded_moves), so a
+FOLDED = True          # the judge reads an owned valve's moves by folding its materialization (loopjudge._folded_moves), so a
                        # flow whose moves are a few of their kinds' events (each object's first: a pod made by a change
                        # its making was recorded after) is a valve too (off: OWNED_KIND, the judge reading its kinds)
 OWNED_EARLY = 5.0      # (s) ... a move stamped this much before the record at most (the watch stamps the ReplicaSet's
@@ -947,7 +947,7 @@ OWNED_END = True       # a pass's setpoint is its object's record up to OWNED_EA
 
 
 def _object_of(rp: dict) -> dict:
-    """``{event id: object}`` of a projection's objects' events."""
+    """``{event id: object}`` of a materialization's objects' events."""
     cache = rp.setdefault("_obj_of", {})
     if not cache:
         for o, xs in rp["objects"].items():
@@ -958,7 +958,7 @@ def _object_of(rp: dict) -> dict:
 
 def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: float) -> dict:
     """``{flow: name path}``: the flows a controller handed its setpoint object by object moves by the objects it owns
-    (a ReplicaSet's pods, created and deleted: each pod carries its ReplicaSet's ``app``). A flow of a projection whose
+    (a ReplicaSet's pods, created and deleted: each pod carries its ReplicaSet's ``app``). A flow of a materialization whose
     objects carry the words the controller's records name theirs by (``key``, the setpoint's own key), and whose moves
     come, ``OWNED`` of them, within one pass of a record naming the same object (``P`` after it, or ``OWNED_EARLY``
     before it), is the controller's valve even where its moves are not within ``window`` of a record (a ReplicaSet's
@@ -977,14 +977,14 @@ def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: 
     early = OWNED_EARLY
     out: dict = {}
     for fn, x in flows.items():
-        if fn in taken or x.get("kind") != "count" or not x.get("projection") or not x.get("eids"):
+        if fn in taken or x.get("kind") != "count" or not x.get("materialization") or not x.get("eids"):
             continue
         if x.get("from") is not None and x.get("to") is not None:
             continue                     # (it moves objects between states: not one that makes or ends them)
         if not FOLDED and any(n < OWNED_KIND * len(rec.by_fam.get(f, ())) for f, n in (x.get("fams") or {}).items()):
             continue                     # (its moves are a few of their kind's events: its kind of event is no record
             #                               of what it made, and the judge reads a valve by its kinds of event)
-        rp = next((p for p in rec.projections if p["name"] == x["projection"]), None)
+        rp = next((p for p in rec.materializations if p["name"] == x["materialization"]), None)
         if rp is None:
             continue
         _end, names = lives(rec, rp)
@@ -1007,8 +1007,8 @@ def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: 
             if n >= LEAST and hit >= OWNED * n and (best is None or hit / n > best[0]):
                 best = (hit / n, kb, hit)
         if best is not None:
-            out[fn] = (best[1], best[2], x["projection"])
-    # (the objects it owns are one kind: the projection whose moves follow its records most often)
+            out[fn] = (best[1], best[2], x["materialization"])
+    # (the objects it owns are one kind: the materialization whose moves follow its records most often)
     by: dict = {}
     for fn, (kb, hits, pj) in out.items():
         by[pj] = by.get(pj, 0) + hits
@@ -1021,7 +1021,7 @@ def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: 
     made = {flows[fn]["to"] for fn in got if flows[fn].get("from") is None and flows[fn].get("to")}
     kb0 = next(iter(got.values()))
     for fn, x in flows.items():
-        if (fn not in got and fn not in taken and x.get("projection") == top and x.get("to") is None
+        if (fn not in got and fn not in taken and x.get("materialization") == top and x.get("to") is None
                 and x.get("from") in made and all(FOLDED or n >= OWNED_KIND * len(rec.by_fam.get(f, ()))
                                                   for f, n in (x.get("fams") or {}).items())):
             got[fn] = kb0
@@ -1043,7 +1043,7 @@ def owned_passes(rec: Record, fam: tuple, key: str, flows: dict, owned: dict, si
     moves: dict = {}
     for fn, kb in owned.items():
         x = flows[fn]
-        rp = next((p for p in rec.projections if p["name"] == x["projection"]), None)
+        rp = next((p for p in rec.materializations if p["name"] == x["materialization"]), None)
         if rp is None:
             continue
         mb = lives(rec, rp)[1].get(kb) or {}
@@ -1430,17 +1430,17 @@ def actuation(model: dict, res: dict, flow: str, sensor: str) -> float:
     return total
 
 
-LIFECYCLE = 0.5         # a projection's events move its objects to another state at least this share of the time...
+LIFECYCLE = 0.5         # a materialization's events move its objects to another state at least this share of the time...
 LEAVE = 0.2             # ... and this share of its objects leave their first state: else it gets no stocks, nor senses
 
 
 def shares(rec: Record, proj: str) -> tuple[float, float] | None:
-    """A projection's later events that move its objects to another state, and its objects that ever leave their
+    """A materialization's later events that move its objects to another state, and its objects that ever leave their
     first state, as shares; None when none of its objects is in the record."""
-    p = next((x for x in rec.projections if x["name"] == proj), None)
+    p = next((x for x in rec.materializations if x["name"] == proj), None)
     if p is None:
         return None
-    orig = p.get("orig") or {}               # (a phase's states as the projection's own: record.phase)
+    orig = p.get("orig") or {}               # (a phase's states as the materialization's own: record.phase)
     objs = [[(t, orig.get(eid, s), eid) for t, s, eid in xs] for xs in p["objects"].values()] if orig else \
         list(p["objects"].values())
     after = sum(max(0, len(xs) - 1) for xs in objs)
@@ -1450,7 +1450,7 @@ def shares(rec: Record, proj: str) -> tuple[float, float] | None:
 
 
 def lifecycle(rec: Record, proj: str) -> tuple[bool, str]:
-    """Whether a projection's states are a lifecycle worth stocks: its events mostly move objects on (not an attribute
+    """Whether a materialization's states are a lifecycle worth stocks: its events mostly move objects on (not an attribute
     log whose "state" is only the kind of its last event: created, then updated again and again), and a fair share of
     its objects leave their first state. ``(ok, why)``."""
     got = shares(rec, proj)
@@ -1460,27 +1460,27 @@ def lifecycle(rec: Record, proj: str) -> tuple[bool, str]:
     if share < LIFECYCLE:
         return False, (f"its states are mostly the kind of its last event: {share:.0%} of its objects' later events move "
                        f"them to another state (an attribute log, not a lifecycle): no stocks of it; its objects are "
-                       f"counted by the projection itself")
+                       f"counted by the materialization itself")
     if leave < LEAVE:
         return False, (f"{leave:.0%} of its objects ever leave their first state: no stock would move; no stocks of it")
     return True, f"{share:.0%} of its later events move objects on, {leave:.0%} of its objects leave their first state"
 
 
 def sensed(rec: Record, stocks: dict) -> dict:
-    """The stocks a loop may sense: each but a count of a projection whose objects mostly never leave their first
-    state (``LEAVE``: it gets no stocks, ``lifecycle``). Such a projection's other states are a catch-all entered
-    again and again by another controller's records (the deployment projection's ``other``, the HPA's each minute):
-    a count of them echoes that controller, and is never in the model to be sensed. (A projection whose states are
+    """The stocks a loop may sense: each but a count of a materialization whose objects mostly never leave their first
+    state (``LEAVE``: it gets no stocks, ``lifecycle``). Such a materialization's other states are a catch-all entered
+    again and again by another controller's records (the deployment materialization's ``other``, the HPA's each minute):
+    a count of them echoes that controller, and is never in the model to be sensed. (A materialization whose states are
     the kind of its last event keeps its stocks as sensors: the customers seen through their requests, the record
     re-keyed by the search.)"""
     ok: dict = {}
     for x in stocks.values():
-        pj = (x.get("of") or {}).get("projection") if x.get("kind") == "count" else None
+        pj = (x.get("of") or {}).get("materialization") if x.get("kind") == "count" else None
         if pj is not None and pj not in ok:
             got = shares(rec, pj)
             ok[pj] = got is None or got[1] >= LEAVE
     return {n: x for n, x in stocks.items()
-            if not (x.get("kind") == "count" and not ok.get((x.get("of") or {}).get("projection"), True))}
+            if not (x.get("kind") == "count" and not ok.get((x.get("of") or {}).get("materialization"), True))}
 
 
 def infer(rec: Record, model: dict) -> dict:
@@ -1497,8 +1497,8 @@ def infer(rec: Record, model: dict) -> dict:
     prep: dict = {}                       # what each controller's sensor search saw: its null redoes it (``claims``)
     span = rec.span()
     sensors = {n: x["series"] for n, x in sensed(rec, stocks).items()}
-    firsts = set()                       # the state each projection's objects start in
-    for p in rec.projections:
+    firsts = set()                       # the state each materialization's objects start in
+    for p in rec.materializations:
         if p.get("first"):
             st = max(p["first"], key=p["first"].get)
             firsts.add(f"{p['name']}:{st}")
@@ -1743,7 +1743,7 @@ def taken(rec: Record, flows: dict, filled: set) -> set:
     so it echoes them; it is what is acted on, never the sensor. (Not what those moves drain: the waiting items are
     what the agents are called in for.)"""
     lent: set = set()
-    for p in rec.projections:
+    for p in rec.materializations:
         for label, order in (p.get("phases") or {}).items():
             if _slug(p["name"], label) in filled:
                 lent |= {eid for eid, s in (p.get("orig") or {}).items() if s in order[1:]}
@@ -1934,7 +1934,7 @@ def orient(rec: Record, model: dict, step: float) -> None:
     (``DECISION``): a field that counts what is drained moves against the action. Structure, as the sign is: the
     joint score holds each action's weight to it, so a loop flipped explains nothing. An orientation given is kept."""
     from .record import binned
-    firsts = {f"{p['name']}:{max(p['first'], key=p['first'].get)}" for p in rec.projections if p.get("first")}
+    firsts = {f"{p['name']}:{max(p['first'], key=p['first'].get)}" for p in rec.materializations if p.get("first")}
     for lp in (model.get("loops") or {}).values():
         o = dict(lp.get("orient") or {})
         sens, lag = lp["sensor"], float(lp.get("sensor_lag") or 0.0)

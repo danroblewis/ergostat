@@ -7,7 +7,7 @@ Built in round 2 of re-entrant-residents.md (its section 16): `ergostat/claude_w
 under `<session>/subagents/workflows/<run>/`, are subagents whose `parent` is the workflow, with `phase` and `label`);
 a subagent's `prompt` is the first line of its own first message, not looked up in the parent's `Agent` call; the
 whole projects folder is refused unless `--all` is given (so the owner can still choose it); `session.progress` says
-a running one's turns, tokens and cost (tokens as what is new since the last event, since the projection sums them);
+a running one's turns, tokens and cost (tokens as what is new since the last event, since the materialization sums them);
 times (`started_at`, `ended_at`) are seconds since the epoch; heads are 300 characters. Round 3 (the same day):
 `--transcripts DIR` (or `state`: the state folder's `sessions/`, which the engine reads into `claude.*` events) copies
 each watched file as it grows and names the copy as the item's `transcript`; a session ergostat itself started is
@@ -53,7 +53,7 @@ The meta has no field saying whether a subagent ran in the background; it is not
 A collector the owner names in their model (nothing watches anything of its own accord: invariant 12): a program block
 with a daemon, `python -m ergostat.claude_watch --root DIR`, new (`ergostat/claude_watch.py`). It reads the folder
 incrementally (each file's offset kept in its state, as `transcripts.json` does), never writes to it, and prints events
-(the daemon protocol's own events, SPEC §9.7) onto items of the built-in `session` projection.
+(the daemon protocol's own events, SPEC §9.7) onto items of the built-in `session` materialization.
 
 | Seen | Event | Item and fields |
 |---|---|---|
@@ -105,9 +105,9 @@ agents:
   watcher: {kind: program, description: "reads one Claude Code project folder, read-only"}
   sim: {kind: program, description: plays the fixture as if sessions were running}
 stocks:
-  subagents-running: {unit: sessions, sensor: {projection: session, state: running, where: {observed_as: subagent}, every: 30s}}
+  subagents-running: {unit: sessions, sensor: {materialization: session, state: running, where: {observed_as: subagent}, every: 30s}}
 flows:
-  subagents-finished: {from: subagents-running, sensor: {projection: session, entering: ran, where: {observed_as: subagent}}}
+  subagents-finished: {from: subagents-running, sensor: {materialization: session, entering: ran, where: {observed_as: subagent}}}
 blocks:
   play: {type: program, agent: sim, run: python3 sim/play.py, every: 5s}
   watch:
@@ -121,14 +121,14 @@ dashboards:
     nav: Subagents
     panels:
       - name: Running now, and spent
-        query: {model: "all | projection session | items | where observed_as = subagent | count, sum cost_usd by state | as table"}
+        query: {model: "all | materialization session | items | where observed_as = subagent | count, sum cost_usd by state | as table"}
         size: full
       - name: Subagents, newest first
-        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent, depth, agent_type, description, state, seconds, cost_usd | sort -started | as table"}
+        query: {model: "all | materialization session | items | where observed_as = subagent | show id, parent, depth, agent_type, description, state, seconds, cost_usd | sort -started | as table"}
         on: {click: link}
         size: full
       - name: Spent under each session
-        query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent | as bars"}
+        query: {model: "all | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars"}
         size: m
 ```
 

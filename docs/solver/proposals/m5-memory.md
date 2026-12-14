@@ -46,7 +46,7 @@ starting empty, − steps if kept, the old trace growing). It is what the archit
 weighs a new layout's gain against, in the same fixation currency. A panel never seen moves free.
 
 **Inputs added (facts, not rules).** `Page.trace` (description.ts): each panel's sightings, in visits ago. Nothing
-fills it yet; it is meant to be a projection folded from `panel.seen` (weight 0.3) and `panel.used` (weight 1) events
+fills it yet; it is meant to be a materialization folded from `panel.seen` (weight 0.3) and `panel.used` (weight 1) events
 (ARCHITECTURE §7, the owner's decision 7). Without it, a panel the remembered layout showed counts as one sighting a
 visit ago, so today R is small everywhere: the term is honest about knowing little.
 
@@ -128,7 +128,7 @@ breaker.
 
 ## What is left
 
-The `panel.seen` / `panel.used` events and the trace projection (the owner's decision 7); WM-2 (relational arity)
+The `panel.seen` / `panel.used` events and the trace materialization (the owner's decision 7); WM-2 (relational arity)
 and R-1/R-2 (gist retention, confusability) from memory.md, not built; the integration graph's other edges (shared
 axes, question pairs) for `m5.split`; m (the old place's pull) awaits the owner's decision on research-only data; the
 real gate is the owner's own counts: look-backs, wrong-place scrolls after a forced move, re-find steps.

@@ -1,10 +1,10 @@
-"""A projection's chain drafted from its record (SPEC §12e, *The chain from a projection*): the rule tier's answer to
-``projection-not-chained``, a program (invariant 5: the lowest rung that does the job), and the goals it suggests once
+"""A materialization's chain drafted from its record (SPEC §12e, *The chain from a materialization*): the rule tier's answer to
+``materialization-not-chained``, a program (invariant 5: the lowest rung that does the job), and the goals it suggests once
 the chain is written.
 
-**The chain.** For a projection with states whose items move: a **stock** per state where items wait or accumulate
+**The chain.** For a materialization with states whose items move: a **stock** per state where items wait or accumulate
 (every state the record shows items reach that is not where they leave the system), counting them
-(``{projection: K, state: S}``); a **flow** per move the items actually made (the item index's moves): from stock to
+(``{materialization: K, state: S}``); a **flow** per move the items actually made (the item index's moves): from stock to
 stock, an **inflow** from outside for the arrivals (items whose first state it is), and an **outflow** to outside for
 each move into a state where they leave (``final:``, or finished: declared, or inferred because no item has left it):
 those are outflows, not stocks (the owner may add a count of them). Each flow is measured by the move it carries, read
@@ -15,7 +15,7 @@ interrupts (``leased``) is measured only when entering or leaving tells it apart
 **Names**, in the model's words (MODELLING-WELL §4: one family): the stock ``<items>-<state>`` (``instances-running``),
 the flow ``<items>-<from>-to-<to>`` (``instances-running-to-stopping``), the arrivals ``<items>-arrived`` (into one
 state; ``<items>-arrived-<state>`` for each of several), all in one system named for the items (``instances``), or
-the projection's own system. Units: the projection's items (``instances``); flows per hour.
+the materialization's own system. Units: the materialization's items (``instances``); flows per hour.
 
 **Equations**, where they are mechanical: each flow out of a stock a first-order outflow, ``stock.X / X-time``, with
 ``X-time`` the mean time items stayed in the state (a first-order delay's mean residence time), and, for a state left
@@ -48,13 +48,13 @@ WINDOW = 7 * 86400.0      # the record the levels are read over (s), at most
 MOST_MOVES = 200_000      # the moves read for the levels, at most (the newest)
 LEASE_STATES = ("leased", "dead")
 LOSS = re.compile(r"(fail|error|dead|lost|reject|abort|crash|broken)")
-CODE = "projection-not-chained"
+CODE = "materialization-not-chained"
 NOTHING_ACTS = {"missing-feedback", "goal-without-loop"}   # a goal nothing acts on yet: measured, never a fault here
 GOALS = "chain-without-goal"
 
 
 class NoChain(Exception):
-    """Nothing to draft for the projection: why."""
+    """Nothing to draft for the materialization: why."""
 
 
 def items_word(kind: str) -> str:
@@ -88,7 +88,7 @@ def _index(p, spec: Spec):
 
 
 def record_of(p, spec: Spec, kind: str, now: float | None = None) -> dict:
-    """What the record says of a projection's items, from the item index: the moves (raw, as the sensors count them),
+    """What the record says of a materialization's items, from the item index: the moves (raw, as the sensors count them),
     how long items stayed in each state, each state's level over the record, and the items now in each."""
     from ..spec.finished import finish_of
     now = now or time.time()
@@ -224,7 +224,7 @@ def _section_edits(path: Path, sections: dict[str, list[list[str]]], quote: bool
 
 
 def ends_of(spec: Spec, kind: str, rec: dict) -> list[str]:
-    """Where the items leave the system: the projection's ``final:`` states and its finished ones."""
+    """Where the items leave the system: the materialization's ``final:`` states and its finished ones."""
     kd = spec.items[kind]
     return [s for s in kd.states if s in set(kd.final) | set(rec["finished"]) | set(kd.lost)]
 
@@ -235,25 +235,25 @@ def sensor_of(kind: str, a: str | None, b: str, moves: Counter, leased: bool) ->
     into = {x for (x, y) in moves if y == b}
     out = {y for (x, y) in moves if x == a} if a is not None else set()
     if into == {a}:
-        return f"{{projection: {kind}, entering: {b}}}", f"every item entering {b} comes {'from ' + a if a else 'from outside'}"
+        return f"{{materialization: {kind}, entering: {b}}}", f"every item entering {b} comes {'from ' + a if a else 'from outside'}"
     if a is not None and out == {b}:
-        return f"{{projection: {kind}, leaving: {a}}}", f"every item leaving {a} goes to {b}"
+        return f"{{materialization: {kind}, leaving: {a}}}", f"every item leaving {a} goes to {b}"
     if leased:
         return None, (f"items enter {b} from {', '.join(sorted(x or 'outside' for x in into))} and leave "
                       f"{a or 'outside'} for several states, through a lease's hold: no sensor counts this move alone")
-    return f"{{projection: {kind}, entering: {b}, from: {a or 'outside'}}}", \
+    return f"{{materialization: {kind}, entering: {b}, from: {a or 'outside'}}}", \
         f"items enter {b} from {', '.join(sorted(x or 'outside' for x in into))}: counted from {a or 'outside'} only"
 
 
 def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
     """The chain of ``kind`` as a proposal (``improve.submit``'s form, with ``chain``: what it rests on), or
-    ``NoChain`` with why. Its names are free in the model; it is written beside the projection."""
+    ``NoChain`` with why. Its names are free in the model; it is written beside the materialization."""
     kd = spec.items.get(kind)
     if kd is None:
-        raise NoChain(f"no projection {kind}")
+        raise NoChain(f"no materialization {kind}")
     states = [s for s in kd.states if s not in LEASE_STATES]
     if len(states) < 2:
-        raise NoChain(f"projection {kind} has {'one state' if states else 'no states'}: its items do not move "
+        raise NoChain(f"materialization {kind} has {'one state' if states else 'no states'}: its items do not move "
                       f"from state to state, so there is no chain to draw")
     rec = rec or record_of(p, spec, kind)
     leased = any(set(m) & set(LEASE_STATES) for m in rec["raw"])
@@ -290,7 +290,7 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
             continue
         stocks.append([f"  {stock[s]}:", f"    unit: {word}", f"    system: {system}",
                        f"    description: {word} in {s}, counted from the record",
-                       f"    sensor: {{projection: {kind}, state: {s}}}"])
+                       f"    sensor: {{materialization: {kind}, state: {s}}}"])
     flow_of: dict[tuple, str] = {}
     sensors: dict[str, str] = {}
     unmeasured: list[str] = []
@@ -367,12 +367,12 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
             lines.insert(at, f"    equation: {eqs[name]}")
     sections = {"stocks": stocks, "flows": flows, "parameters": params}
     if system not in (getattr(spec, "systems", None) or {}):
-        sections = {"systems": [[f"  {system}:", f"    description: the {word} of projection {kind}, as stocks and flows: "
+        sections = {"systems": [[f"  {system}:", f"    description: the {word} of materialization {kind}, as stocks and flows: "
                                  f"the states where they wait and the moves between them"]], **sections}
     path = _file(spec, kd)
     edits = _section_edits(path, sections)
     files = [ye.merge(edits).as_dict()]
-    ev = {"projection": kind, "system": system, "unit": word, "states": states, "ends": ends,
+    ev = {"materialization": kind, "system": system, "unit": word, "states": states, "ends": ends,
           "finished_from": rec["finished_from"], "stocks": stock, "flows": {f: list(m) for m, f in flow_of.items()},
           "moves": [[a, b, n] for (a, b), n in sorted(moves.items(), key=lambda x: -x[1])],
           "stays": times, "now": {s: rec["now"].get(s, 0) for s in waiting},
@@ -381,7 +381,7 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
           "sensors": sensors, "equations": eqs, "unmeasured": unmeasured, "notes": notes, "skipped": skipped,
           "leased": leased}
     n_moves = sum(moves.values())
-    said.append(f"projection {kind}: {n_moves} moves of its items in the record, between {len(reached)} states, and no "
+    said.append(f"materialization {kind}: {n_moves} moves of its items in the record, between {len(reached)} states, and no "
                 f"stock counts them: a stock for each state where they wait ({', '.join(waiting)}), a flow for each move "
                 f"they made ({len(flow_of)}), arrivals from outside, and outflows where they leave "
                 f"({', '.join(ends) or 'none'})")
@@ -394,8 +394,8 @@ def draft(p, spec: Spec, kind: str, rec: dict | None = None) -> dict:
 # ---- the goals, once the chain is written
 
 def chained_by_modelling(spec: Spec) -> dict[str, list[str]]:
-    """The projections whose states a chain of stocks counts, made by a model change (``inferred:``), with no goal on
-    any of its parts: ``{projection: its stocks}``."""
+    """The materializations whose states a chain of stocks counts, made by a model change (``inferred:``), with no goal on
+    any of its parts: ``{materialization: its stocks}``."""
     from ..spec import chains as ch
     out = {}
     held = {f"{g.of.kind}.{g.of.name}" for g in spec.goals.values()}
@@ -439,7 +439,7 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
         edits = _section_edits(path, sections)
         out.append({"kind": "control", "title": f"Goal {name}: {part} {title or hold} (suggested from the record)",
                     "parts": [part], "edit": {"files": [ye.merge(edits).as_dict()]}, "confidence": 0.6,
-                    "goal": {"projection": kind, "name": name, "part": part, "hold": hold, "suggested": suggested,
+                    "goal": {"materialization": kind, "name": name, "part": part, "hold": hold, "suggested": suggested,
                              **({"auxiliary": aux} if aux else {}), **({"level": level} if level else {})},
                     "reasons": [{"says": f"a goal worth holding on {kind}'s chain: {says}; the setpoint is the owner's "
                                          f"to set, suggested from the record{_over(suggested)} "
@@ -473,7 +473,7 @@ def goals(p, spec: Spec, kind: str, rec: dict | None = None) -> list[dict]:
         more = [[f"  {aux}:", "    unit: hours", *( [f"    system: {system}"] if system else []),
                  f"    description: how long the oldest {one} in {s} has been there",
                  f"    driven-by: +stock.{c.stock_of[s]}",
-                 f"    sensor: {{projection: {kind}, state: {s}, measure: oldest}}"]]
+                 f"    sensor: {{materialization: {kind}, state: {s}, measure: oldest}}"]]
         goal(g, f"auxiliary.{aux}", f"<= {ye.duration(h['p90_h'])}",            # a time: a duration, read in hours
              f"no {one} waits in {s} longer than 90% of the record's stays there ({ye.duration(h['p90_h'])})",
              {"p90_h": h["p90_h"], "median_h": h["median_h"], "stays": h["n"]}, more=more,

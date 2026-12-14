@@ -1,6 +1,6 @@
-/* The diagram the page's address names (?view=, around=, item=, projection=, open=; the Process view's projections=,
+/* The diagram the page's address names (?view=, around=, item=, materialization=, open=; the Process view's materializations=,
    by=, paths=): what the diagram panel with `controls: true` draws (AddressDiagram.tsx) and what the panels that read
-   the same diagram ask (legend, feedback-loops, control-loops, diagram-projections, with `views:`). Kept apart from
+   the same diagram ask (legend, feedback-loops, control-loops, diagram-materializations, with `views:`). Kept apart from
    the drawing so those panels do not bring ELK. */
 
 export type AddressView = "dynamics" | "blocks" | "process";
@@ -17,12 +17,12 @@ export function viewOf(q: URLSearchParams): AddressView {
  *  reads the address's diagram, so one answer serves them all (panels/shared.tsx). */
 export function graphParams(view: AddressView, system: string, q: URLSearchParams): Record<string, unknown> {
   const item = view !== "process" ? q.get("item") || "" : "";
-  const projection = view !== "process" && !item ? q.get("projection") || "" : "";
+  const materialization = view !== "process" && !item ? q.get("materialization") || "" : "";
   const open = q.get("open");
   return {
-    view, system, around: q.get("around") || "", item, projection,
+    view, system, around: q.get("around") || "", item, materialization,
     ...(open != null && view !== "process" ? { open } : {}),
-    ...(view === "process" ? { projections: q.get("projections") || "", by: q.get("by") || "", paths: q.get("paths") || "" } : {}),
+    ...(view === "process" ? { materializations: q.get("materializations") || "", by: q.get("by") || "", paths: q.get("paths") || "" } : {}),
   };
 }
 

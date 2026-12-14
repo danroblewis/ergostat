@@ -64,7 +64,7 @@ def p(tmp_path):
         name: sq
         stocks:
           queue: {unit: tickets}
-        projections:
+        materializations:
           ticket:
             query: key.startswith('ticket/')
             fields:
@@ -117,7 +117,7 @@ def index_file(p):
 
 
 def test_writes_attach_pragma_and_the_index_s_own_tables_are_refused(p):
-    assert rows(p, "select projection, count(*) as n from transitions group by projection") == [["ticket", 16]]
+    assert rows(p, "select materialization, count(*) as n from transitions group by materialization") == [["ticket", 16]]
     before = sqlite3.connect(index_file(p)).execute("select count(*) from moves").fetchone()
     for text in [
         "insert into transitions(id) values ('x')", "delete from item_spans", "update item_fields set value = 1",
@@ -214,26 +214,26 @@ def test_the_views_survive_an_index_layout_change(p, monkeypatch):
     assert set(before) == {"transitions", "item_fields", "item_spans", "item_list", "item_numbers", "item_labels",
                            "events", "ticket", "session",                       # (session: the built-in kind's own)
                            "item_stages", "stage_estimates", "item_progress",   # (the stages': tests/test_stages.py)
-                           "item_state_groups", "item_links", "association_counts", "projection_steps",
-                           "projection_events", *_itemviews.MODEL}                                   # (the model's: test_model_views)
+                           "item_state_groups", "item_links", "association_counts", "materialization_steps",
+                           "materialization_events", *_itemviews.MODEL}                                   # (the model's: test_model_views)
     assert {v: cols for v, (cols, _) in before.items() if v != "session" and v not in _itemviews.MODEL} == {
-        "item_links": ["id", "projection", "relation", "target", "facts"],
-        "association_counts": ["projection", "relation", "links", "from_linked", "to_linked", "from_most", "to_most"],
-        "projection_steps": ["projection", "from_state", "to_state", "n"],
-        "projection_events": ["projection", "kind", "at", "n"],
-        "transitions": ["id", "projection", "at", "from_state", "to_state", "event", "type"],
-        "item_list": ["id", "projection", "state", "first", "last", "entered", "events", "latest", "arrived"],
-        "item_numbers": ["id", "projection", "field", "at", "value", "delta"],
-        "item_labels": ["id", "projection", "label", "value"],
+        "item_links": ["id", "materialization", "relation", "target", "facts"],
+        "association_counts": ["materialization", "relation", "links", "from_linked", "to_linked", "from_most", "to_most"],
+        "materialization_steps": ["materialization", "from_state", "to_state", "n"],
+        "materialization_events": ["materialization", "kind", "at", "n"],
+        "transitions": ["id", "materialization", "at", "from_state", "to_state", "event", "type"],
+        "item_list": ["id", "materialization", "state", "first", "last", "entered", "events", "latest", "arrived"],
+        "item_numbers": ["id", "materialization", "field", "at", "value", "delta"],
+        "item_labels": ["id", "materialization", "label", "value"],
         "events": ["type", "source", "at", "n"],
-        "item_state_groups": ["id", "projection", "state_group"],
-        "item_fields": ["id", "projection", "field", "value"],
-        "item_spans": ["id", "projection", "state", "entered", "left", "entry", "reason"],
+        "item_state_groups": ["id", "materialization", "state_group"],
+        "item_fields": ["id", "materialization", "field", "value"],
+        "item_spans": ["id", "materialization", "state", "entered", "left", "entry", "reason"],
         "ticket": ["id", "state", "first", "last", "entered", "events", "arrived", "owner", "size"],
-        "item_stages": ["id", "projection", "span", "stage", "run", "run_kind", "state", "outcome", "started", "finished",
+        "item_stages": ["id", "materialization", "span", "stage", "run", "run_kind", "state", "outcome", "started", "finished",
                         "seconds"],
-        "stage_estimates": ["projection", "run_kind", "stage", "expected", "samples"],
-        "item_progress": ["id", "projection", "run", "run_kind", "stage", "note", "elapsed", "expected", "samples", "left"]}
+        "stage_estimates": ["materialization", "run_kind", "stage", "expected", "samples"],
+        "item_progress": ["id", "materialization", "run", "run_kind", "stage", "note", "elapsed", "expected", "samples", "left"]}
     assert len(before["item_spans"][1]) == len(SPANS) and len(before["item_fields"][1]) == 10
     path = index_file(p)
     c = sqlite3.connect(path, isolation_level=None)               # another layout: columns reordered and added, a table
@@ -318,11 +318,11 @@ def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_
     r = ask(p, "select id, first, last, entered, events, 3 as at from ticket order by id limit 2")
     assert [c["type"] for c in r.get("columns", [])] == ["text", "time", "time", "time", "number", "number"], r
     got = datasources.suggest("sql", "metrics", project=p)
-    assert got == {"suggestions": ["association_counts", "events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_projections",
+    assert got == {"suggestions": ["association_counts", "events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_materializations",
                                    "forecast_stages", "item_fields", "item_labels", "item_links", "item_list",
                                    "item_numbers", "item_progress", "item_spans", "item_stages", "item_state_groups",
-                                   "model_contains", "model_fields", "model_goals", "model_projections", "model_states",
-                                   "projection_events", "projection_steps", "session", "stage_estimates", "ticket",
+                                   "model_contains", "model_fields", "model_goals", "model_materializations", "model_states",
+                                   "materialization_events", "materialization_steps", "session", "stage_estimates", "ticket",
                                    "transitions"], "more": False}
     got = datasources.suggest("sql", "labels", "", "item_spans", project=p)
     assert got["suggestions"] == sorted(_itemviews.STABLE["item_spans"])
@@ -334,7 +334,7 @@ def test_item_list_says_its_own_time_arrival_beside_when_its_events_were_recorde
     when recorded; ``arrived`` and ``entered`` the events' own time (``time:``), so each compares with its own base."""
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
         name: own
-        projections:
+        materializations:
           box:
             query: key.startswith('box/')
             time: data.time
@@ -362,7 +362,7 @@ def test_a_text_that_passed_its_check_is_not_prepared_again_and_a_refused_one_al
     real = _itemviews._check
     monkeypatch.setattr(_itemviews, "_check", lambda *a, **k: built.append(a[2]) or real(*a, **k))
     _itemviews._PASSED.clear()
-    text = "select projection, count(*) as n from transitions group by projection"
+    text = "select materialization, count(*) as n from transitions group by materialization"
     assert rows(p, text) == [["ticket", 16]] and rows(p, text) == [["ticket", 16]]
     assert built.count(text) == 1
     for _ in range(2):

@@ -17,7 +17,7 @@ class LeaseError(ValueError):
 
 
 def _refused(p, spec, item: str, ev: dict) -> str | None:
-    it = its.one(p.events, spec, item, (ev.get("data") or {}).get("projection"))
+    it = its.one(p.events, spec, item, (ev.get("data") or {}).get("materialization"))
     return next((r["why"] for r in (it.refused if it else []) if r["event"] == ev["id"]), None)
 
 
@@ -35,16 +35,16 @@ def mine(env: dict | None = None) -> tuple[str, int, str]:
     return item, int(fence), run
 
 
-def projection_of(env: dict | None = None) -> dict:
-    """The projection whose item the run's lease is on (``ERGOSTAT_PROJECTION``), as a lease event names it."""
-    got = (os.environ if env is None else env).get("ERGOSTAT_PROJECTION")
-    return {"projection": got} if got else {}
+def materialization_of(env: dict | None = None) -> dict:
+    """The materialization whose item the run's lease is on (``ERGOSTAT_MATERIALIZATION``), as a lease event names it."""
+    got = (os.environ if env is None else env).get("ERGOSTAT_MATERIALIZATION")
+    return {"materialization": got} if got else {}
 
 
 def renew(p, spec, by: str = "ergostat", env: dict | None = None, id: str | None = None) -> dict:
     item, fence, run = mine(env)
     ev = again(p, p.events.add(RENEWED, item=item, source=by, causedby=run, id=id,      # id: a call's (calls/)
-                               data={**projection_of(env), "run": run, "fence": fence, "seen": "asked"}))
+                               data={**materialization_of(env), "run": run, "fence": fence, "seen": "asked"}))
     why = _refused(p, spec, item, ev)
     if why:
         raise LeaseError(why)
@@ -54,7 +54,7 @@ def renew(p, spec, by: str = "ergostat", env: dict | None = None, id: str | None
 def nack(p, spec, why: str, after: float | None = None, count: bool = True, by: str = "ergostat",
          env: dict | None = None, id: str | None = None) -> dict:
     item, fence, run = mine(env)
-    it = its.one(p.events, spec, item, projection_of(env).get("projection"))
+    it = its.one(p.events, spec, item, materialization_of(env).get("materialization"))
     lease = held(it.fields) if it else None
     end = {}
     if lease is not None and lease.get("fence") == fence:      # what it leaves the item as (SPEC §9.5)
@@ -63,7 +63,7 @@ def nack(p, spec, why: str, after: float | None = None, count: bool = True, by: 
         state = DEAD if count and n >= int(lease.get("max") or 1) else lease.get("back")
         end = {"item": item, "state": state, "terminal": terminal(spec, it.kind, state)}
     ev = again(p, p.events.add(ENDED, item=item, source=by, causedby=run, id=id,
-                               data={**projection_of(env), "run": run, "fence": fence, "how": "nack", "why": why, **({"after": after} if after else {}),
+                               data={**materialization_of(env), "run": run, "fence": fence, "how": "nack", "why": why, **({"after": after} if after else {}),
                                      **({} if count else {"count": False}), **end}))
     refused = _refused(p, spec, item, ev)
     if refused:
@@ -72,13 +72,13 @@ def nack(p, spec, why: str, after: float | None = None, count: bool = True, by: 
 
 
 def redrive(p, spec, item: str, why: str = "", to: str | None = None, by: str = "owner") -> dict:
-    k = its.projection_holding(p.events, spec, item)     # (one keyed by its events' data: no id glob tells it)
+    k = its.materialization_holding(p.events, spec, item)     # (one keyed by its events' data: no id glob tells it)
     it = its.one(p.events, spec, item, k.name if k else None)
     if it is None:
         raise LeaseError(f"nothing is recorded about {item}")
     if it.state != DEAD:
         raise LeaseError(f"{item} is {it.state or 'in no state'}: only a dead letter is redriven")
-    named = {"projection": k.name} if k is not None and k.open else {}   # (an open projection reads a lease it names)
+    named = {"materialization": k.name} if k is not None and k.open else {}   # (an open materialization reads a lease it names)
     ev = p.events.add(REDRIVEN, item=item, source=by, data={**named, "why": why, **({"to": to} if to else {})})
     refused = _refused(p, spec, item, ev)
     if refused:
@@ -93,6 +93,6 @@ def listing(p, spec) -> list[dict]:
         for it in its.project(p.events, spec, kind, transcript=False):
             lease = it.fields.get("lease")
             if isinstance(lease, dict):
-                out.append({"item": it.id, "projection": it.kind, "state": it.state, "held": bool(held(it.fields)),
+                out.append({"item": it.id, "materialization": it.kind, "state": it.state, "held": bool(held(it.fields)),
                             **{k: v for k, v in lease.items() if k != "history"}, "tries": len(lease.get("history") or [])})
     return sorted(out, key=lambda x: (not x["held"], x["state"] != DEAD, -(x.get("taken") or 0)))

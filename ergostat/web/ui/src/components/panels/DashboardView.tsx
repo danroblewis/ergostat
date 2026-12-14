@@ -373,7 +373,7 @@ function planAsks(panels: PanelDef[], base?: string): PanelDef[] {
   return [{ panel: "table", id: "solver-plan", query: { ...q, model: "$slice", bare: "plan" } } as PanelDef];
 }
 
-type PlanSection = { section: string; query: string; ask: string; projection?: string };
+type PlanSection = { section: string; query: string; ask: string; materialization?: string };
 /** A question the base query's kind offers (modelquery/candidates.py): its query, component and options, the line it
  *  answers, the purposes it serves, and the names it sets by a gesture (`on`, `sets`) or reads (`reads`). */
 type Offered = { id: string; says: string; query: string; panel: string; draw?: Record<string, unknown>; purpose?: string[];
@@ -430,9 +430,9 @@ function candidatesOf(first: Map<string, Result>, base: string | undefined, word
     if (!serves(SECTION_PURPOSE[sct.section], purpose)) continue;
     const n = seen.get(sct.section) || 0;
     seen.set(sct.section, n + 1);
-    if (n >= 2) continue;                                   // (two of a kind at most: the items of two projections)
+    if (n >= 2) continue;                                   // (two of a kind at most: the items of two materializations)
     const d = SLICE_DRAWN[sct.section] || { panel: "table" };
-    out.push({ panel: d.panel, id: `cand-${sct.section}${n ? `-${n + 1}` : ""}`, title: `${SECTION_WORDS[sct.section] || sct.section}${sct.projection ? `: ${sct.projection}` : ""}`,
+    out.push({ panel: d.panel, id: `cand-${sct.section}${n ? `-${n + 1}` : ""}`, title: `${SECTION_WORDS[sct.section] || sct.section}${sct.materialization ? `: ${sct.materialization}` : ""}`,
       size: "full", solverView: sct.section, ...(d.fit ? { fit: true } : {}), ...(d.draw ? { draw: d.draw } : {}),
       query: { ...words, model: sct.query.replace(/\s*\n\s*/g, " "), bare: sct.ask } } as PanelDef);
   }

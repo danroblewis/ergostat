@@ -66,8 +66,8 @@ def steps(d: Drawn, r: random.Random) -> list[Step]:
     valves = [b for b in d.blocks if b not in d.feeds]
     if valves:
         out.append(Step(f"block {r.choice(valves)}", "block"))
-    if d.projections:
-        out.append(Step(f"projection {r.choice(sorted(d.projections))}", "projection"))
+    if d.materializations:
+        out.append(Step(f"materialization {r.choice(sorted(d.materializations))}", "materialization"))
     return out
 
 

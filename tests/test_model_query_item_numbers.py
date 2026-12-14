@@ -73,6 +73,6 @@ def test_numbers_and_buckets_follow_one_items_row(busy):
     from ergostat.modelquery.parse import QueryError
     for step in ("numbers", "buckets"):
         with pytest.raises(QueryError, match=f"{step} follows one item"):
-            ask(busy, f"all | projection task | items | {step} | as table")
+            ask(busy, f"all | materialization task | items | {step} | as table")
         with pytest.raises(QueryError, match=f"{step} follows one item's row"):
-            ask(busy, f"all | projection task | {step} | as table")
+            ask(busy, f"all | materialization task | {step} | as table")

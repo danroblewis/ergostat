@@ -13,7 +13,7 @@ from ergostat.store import Project
 
 MODEL = """\
 name: traces-more
-projections:
+materializations:
   issue:
     query: key.startswith('issue/')
     fields:
@@ -28,7 +28,7 @@ projections:
         when: true
         '...': data
 stocks:
-  open-issues: {unit: issues, cumulative: true, sensor: {projection: issue, state: open, every: 1h}}
+  open-issues: {unit: issues, cumulative: true, sensor: {materialization: issue, state: open, every: 1h}}
 blocks:
   collector:
     type: program

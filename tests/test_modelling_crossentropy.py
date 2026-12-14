@@ -116,7 +116,7 @@ def test_new_data_reopens_a_settled_distribution():
     assert opened["ran"] == 1 and opened["stable"] == 1 < got["stable"]   # (its count started again)
 
 
-def test_the_key_finder_writes_the_projection_with_its_own_state(tmp_path, monkeypatch, capsys):
+def test_the_key_finder_writes_the_materialization_with_its_own_state(tmp_path, monkeypatch, capsys):
     p = project(tmp_path)
     for e in orders(40):
         p.events.add(e["type"], source=e["source"], at=e["time"], data=e["data"])

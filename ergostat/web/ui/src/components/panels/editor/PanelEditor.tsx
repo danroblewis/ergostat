@@ -47,7 +47,7 @@ export function EditorFrame({ heading, onCancel, children }: { heading: string; 
    kind's name, a select of every kind to change it, one sentence on what that kind shows and how, then a form of its
    own options, each drawn from the kind's declared schema (GET /api/panel-kinds, from spec/dashboards.py KINDS, ABOUT
    and OPTIONS; tests/test_panel_kinds_schema.py checks every kind has both): text, a number, a flag, a duration, a
-   name (`$system`, `$projection`, `$item`, `$agent` or `$goal` take it from the page's address), a list
+   name (`$system`, `$materialization`, `$item`, `$agent` or `$goal` take it from the page's address), a list
    (comma-separated, as the address writes it) or one of its words. Under the form, the panel drawn from that same
    declaration, as the page draws it (its `$WORD`s filled from the page's address): what is seen here is what is
    saved. Its YAML, as the model will hold it, is the advanced view, editable too. The kind select lists every kind;
@@ -163,7 +163,7 @@ export function KindHead({ kind, schema, onKind, results, draw, query }: { kind:
 }
 
 /** The page's words a model query may name as variables, beside the dashboard's own (and a repeated copy's `$row`). */
-const MODEL_WORDS = ["system", "item", "agent", "goal", "projection", "session", "row"];
+const MODEL_WORDS = ["system", "item", "agent", "goal", "materialization", "session", "row"];
 
 /** A diagram's model query: the query box (components/query), and beneath it its answer's shape and size and what it
  *  compiled (ModelNotes), asked as the panel asks it. */

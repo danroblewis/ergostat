@@ -101,7 +101,7 @@ part before or after the session is deterministic and could be a `program` block
 | `researcher` | dev/model/knowledge.yaml (`dev/bin/research.py`) | the source check (a path at the sha, a URL opened), unsourced and dead-letter, the finding proposed | the session's report |
 | `pipeline-manager` | dev/model/manager.yaml (`dev/bin/manager.py`) | the brief assembled from the triggers, and each `manage.py` call run through its own checks | the session's reading of the pipeline and its calls |
 | `modeller` | modelling template (`modelling ai`) | grouping the requests (near each other, failed ones alone), the spend check, holding answers to the rule tier's checks | one call per group |
-| `drafter` | modelling template (`modelling draft`) | trying each draft on the record and reviewing it, proposing it for the owner | drafting the projections |
+| `drafter` | modelling template (`modelling draft`) | trying each draft on the record and reviewing it, proposing it for the owner | drafting the materializations |
 | `redesigner` | modelling template (`modelling redesign`) | when it is due (`--when`), the change set checked and written on approval | the proposal for a system |
 | `model-reviewer` | modelling template (`modelling review`) | which changes are due a review, `--most`, applying pass/back/reject | the senior modeller's reading |
 | `query-drafter` | modelling template (`modelling query`) | running each tried query and checking it against the kind chosen | drafting the query |

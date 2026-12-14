@@ -14,9 +14,9 @@ that the index answers exactly (every part of the expression one of those, on an
 the ones shown; otherwise the expression is evaluated on the candidates (at most ``EVALUATE_MOST``, the newest first).
 A query no part of which the index can answer is a scan (``scanned: true``), of the newest ``SCAN_MOST`` events.
 
-``unexplained()``: the events no projection takes, from the postings the unexplained events' tally writes as it reads
+``unexplained()``: the events no materialization takes, from the postings the unexplained events' tally writes as it reads
 each new event (``mark_unexplained``, numbers/unexplained.py); the Events dashboard's answer (``listed``) holds only
-the candidates it shows against the model's projections again. ``listed`` is ``GET /api/events?query=``: plain words a
+the candidates it shows against the model's materializations again. ``listed`` is ``GET /api/events?query=``: plain words a
 full-text search (``as_query``), the page's scope words terms of the query (SPEC §5a, *The Events dashboard's query*).
 
 The answer: the matching events, newest first (``limit``, at most ``LIMIT_MOST``), the total, how it was answered,
@@ -61,9 +61,9 @@ create table if not exists unexplained_state (key text primary key, value);
 SEP = "\x1f"               # between an event's texts in its text row (a searched text never holds it: no match spans two)
 RESET = "delete from ev; delete from post; delete from paths; delete from meta; insert into txt(txt) values('delete-all');"
 UNEXPLAINED_RESET = "delete from unexplained; delete from unexplained_state;"   # (a record made again; else kept)
-UNEXPLAINED_UNINDEXED = ("not counted: the events no projection takes are counted by modelling's events loop, and it has "
+UNEXPLAINED_UNINDEXED = ("not counted: the events no materialization takes are counted by modelling's events loop, and it has "
                          "not run here (its drafting off, ai: false, or not yet), so none is known, not none is unexplained")
-RECHECK_MOST = 5000        # unexplained() candidates held against the projections in one answer, at most
+RECHECK_MOST = 5000        # unexplained() candidates held against the materializations in one answer, at most
 WALK_MOST = 20_000         # events an Events page's answer reads to fill its page, at most
 _LOCK = threading.RLock()   # also held through a query: one connection, shared by the server's threads
 
@@ -309,7 +309,7 @@ class Index:
         return {r[0] for r in self.db.execute("select seq from ev")}
 
     def unexplained(self) -> set[int]:
-        """The events the unexplained events' tally (numbers/unexplained.py) found no projection takes."""
+        """The events the unexplained events' tally (numbers/unexplained.py) found no materialization takes."""
         return {r[0] for r in self.db.execute("select seq from unexplained")}
 
     def unexplained_by_source(self, since: float, until: float) -> dict:
@@ -434,7 +434,7 @@ def bind(text: str, given: dict | None) -> tuple[str, dict]:
             name = m.group(1)
             if name not in given:
                 raise QueryError(f"query: ${name} has no value here: the page has no word {name} and the dashboard no "
-                                 f"variable {name} (the page's words: system, projection, item, agent, goal, session; "
+                                 f"variable {name} (the page's words: system, materialization, item, agent, goal, session; "
                                  "or a variable)")
             vs = [str(v) for v in given[name]]
             consts[f"__var_{name}"] = vs[0] if len(vs) == 1 else None if not vs else vs
@@ -448,7 +448,7 @@ def bind(text: str, given: dict | None) -> tuple[str, dict]:
 
 def compile_query(text: str, given: dict | None = None):
     """A query's expression (handlers.Value); QueryError when it is not one. ``unexplained()``: the events no
-    projection takes (the unexplained events' tally's postings). ``given``: a dashboard's variables (name → the values
+    materialization takes (the unexplained events' tally's postings). ``given``: a dashboard's variables (name → the values
     chosen), each ``$NAME`` of the text a value of its parse (``bind``)."""
     from .spec.handlers import BadExpr, compile_value
     if not isinstance(text, str) or not text.strip():
@@ -727,7 +727,7 @@ def mark_unexplained(events, seqs: list[int], upto: int, again: bool = False) ->
 
 
 def _recheck(spec, e: dict) -> str | None:
-    """The tally's rule, held now: None while the event is still unexplained; ``taken`` when a projection takes it
+    """The tally's rule, held now: None while the event is still unexplained; ``taken`` when a materialization takes it
     now (or it is ergostat's own), ``ignored`` when the owner's ignore-events ignores its group."""
     from .numbers import unexplained as ux
     if ux.own(e) or ux.why(spec, e) is None:
@@ -833,7 +833,7 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
     them), past its newest ``offset`` (a page further back: the log's ``page``), within the scope, the types in
     ``skip`` (globs) left out; read through the index, never a scan of the
     record (a query no part of which is indexed: the newest ``SCAN_MOST`` evaluated). With ``unexplained()``, each
-    candidate shown is held again against the model's projections (``spec``): one a projection now takes drops out
+    candidate shown is held again against the model's materializations (``spec``): one a materialization now takes drops out
     (its posting taken out), at most ``RECHECK_MOST`` held an answer."""
     import fnmatch
     asked = as_query(text)
@@ -861,7 +861,7 @@ def listed(events, text: str, *, spec=None, n: int = 80, since=None, until=None,
                     said = _recheck(spec, e)
                     if said is not None:
                         dropped += 1
-                        if said == "taken":            # a projection takes it now: no longer a candidate
+                        if said == "taken":            # a materialization takes it now: no longer a candidate
                             taken.append(e["seq"])
                         continue
                 if passed < offset:

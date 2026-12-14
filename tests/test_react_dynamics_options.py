@@ -2,7 +2,7 @@
 proposal 3): diagram panels from model queries, each with one option, drawn with no page error and the option's
 drawing there: the readable stock and flow (level and unit apart, the flow's label in short lines with its rung word
 and block, a filled pipe head, a bowtie valve), loops marked, an SD array by a field from a query beside the model
-query's own answer (the flow's rate by source), a dashed frame for a projection with no chain yet, Level 1 (levels only, the chain's prefix cut), and a snake
+query's own answer (the flow's rate by source), a dashed frame for a materialization with no chain yet, Level 1 (levels only, the chain's prefix cut), and a snake
 whose rows turn back."""
 
 from __future__ import annotations
@@ -29,11 +29,11 @@ FLOWS = ("pending", "activating", "running", "deactivating", "stopping", "deprov
 
 def model_text() -> str:
     """chirp: task's chain of seven stocks, a failure flow that skips four, a goal on tasks-pending held by a program,
-    and volume, a projection that counts nothing yet."""
-    stocks = "".join(f"  tasks-{s}:\n    system: chirp\n    unit: tasks\n    sensor: {{projection: task, state: {s}}}\n"
+    and volume, a materialization that counts nothing yet."""
+    stocks = "".join(f"  tasks-{s}:\n    system: chirp\n    unit: tasks\n    sensor: {{materialization: task, state: {s}}}\n"
                      for s in STATES)
     flows = ("  tasks-started:\n    system: chirp\n    to: tasks-provisioning\n"
-             "    sensor: {projection: task, entering: provisioning}\n")
+             "    sensor: {materialization: task, entering: provisioning}\n")
     flows += "".join(f"  tasks-to-{b}:\n    system: chirp\n    from: tasks-{a}\n    to: tasks-{b}\n"
                      for a, b in zip(STATES, FLOWS))
     flows += "  tasks-stopped:\n    system: chirp\n    from: tasks-deprovisioning\n"
@@ -42,7 +42,7 @@ def model_text() -> str:
 systems:
   chirp:
     description: what arrives, waits, runs and stops
-projections:
+materializations:
   task:
     query: key.startswith('task/')
     fields:
@@ -135,7 +135,7 @@ def site(tmp_path_factory):
         server.server_close()
 
 
-def test_the_answer_says_each_valve_s_block_and_the_projections_with_no_chain(site):
+def test_the_answer_says_each_valve_s_block_and_the_materializations_with_no_chain(site):
     p, _ = site
     now = time.time()
     got = answer(Live(p), p, "chirp | as dynamics", {"system": "chirp"}, now - 3600, now, 60, time.monotonic() + 10)
@@ -145,7 +145,7 @@ def test_the_answer_says_each_valve_s_block_and_the_projections_with_no_chain(si
     assert blocks["flow:tasks-stopped"] is None                      # a disturbance: no block moves it
     started = next(n for n in got["nodes"] if n["id"] == "flow:tasks-started")         # its arrivals, by collector
     assert [x["value"] for x in started["by"]["source"]] == ["ec2-feed", "ebs-feed"]
-    assert [x["projection"] for x in got["pending"]] == ["volume"]   # task counts its stocks; volume nothing yet
+    assert [x["materialization"] for x in got["pending"]] == ["volume"]   # task counts its stocks; volume nothing yet
     assert "not drafted" in got["pending"][0]["says"]
 
 

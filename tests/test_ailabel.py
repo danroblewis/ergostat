@@ -14,7 +14,7 @@ import pytest
 from ergostat.numbers import ailabel as al
 from ergostat.numbers import dyninfer
 
-BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+BENCH = Path(__file__).resolve().parent.parent / "research" / "materialization-inference" / "bench"
 sys.path.insert(0, str(BENCH))
 
 import dyngen  # noqa: E402
@@ -22,13 +22,13 @@ import dyngen  # noqa: E402
 
 def _model(case: str = "fulfil", seed: int = 7, n: int = 5000):
     recs, _key, _dyn = dyngen.make(case, seed, n)
-    events, projections = [], {}
+    events, materializations = [], {}
     for i, (t, src, typ, data, of) in enumerate(recs):
         eid = f"e{i:06d}"
         events.append({"id": eid, "time": dyngen.T0 + t, "type": typ, "source": src, "item": None, "data": data})
         for ty, o, s in of:
-            projections.setdefault(ty, {}).setdefault(eid, {})[str(o)] = s
-    ps = [{"name": ty, "members": m} for ty, m in projections.items()]
+            materializations.setdefault(ty, {}).setdefault(eid, {})[str(o)] = s
+    ps = [{"name": ty, "members": m} for ty, m in materializations.items()]
     cut = events[int(len(events) * 0.6) - 1]["time"]
     return dyninfer.infer(events, ps, cut)
 

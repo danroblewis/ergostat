@@ -93,8 +93,8 @@ def stock_rows(m: dict) -> dict:
     out = {}
     for i, (n, s) in enumerate(sorted((m.get("stocks") or {}).items()), 1):
         of = s.get("of") or {}
-        what = (f"objects of {of['projection']} in {'/'.join(of.get('states') or [])}" if of.get("projection")
-                and of.get("states") else f"the sum of {of.get('sum')} over {of.get('projection')}" if of.get("sum")
+        what = (f"objects of {of['materialization']} in {'/'.join(of.get('states') or [])}" if of.get("materialization")
+                and of.get("states") else f"the sum of {of.get('sum')} over {of.get('materialization')}" if of.get("sum")
                 else f"a reading: {of.get('reading')}" if of.get("reading") else s.get("kind") or "a level")
         lv = _levels(s.get("series"), _span(m)) if s.get("series") is not None else None
         out[n] = {"id": f"S{i}", "name": n, "what": what, **({"lo": _num(lv[0]), "med": _num(lv[1]), "hi": _num(lv[2])}

@@ -1,6 +1,6 @@
 """Every AI session's conversation, kept (SPEC §12h, §5a): a ``claude -p`` that ergostat starts (an ``ai`` block's own,
 or one of the modelling tiers' calls: the AI tier, the drafter, the reviewer, the redesigner) is given a session id
-chosen here (``--session-id``), and its run records it as an item of the built-in projection ``session`` (or the one
+chosen here (``--session-id``), and its run records it as an item of the built-in materialization ``session`` (or the one
 the model declares for ``session/*``), with no YAML: ``session.started`` (caused by the run, its role, model, session
 id and ``transcript``), then ``session.ran`` or ``session.failed`` (its cost, turns, time, what it said last).
 

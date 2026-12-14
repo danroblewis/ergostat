@@ -46,7 +46,7 @@ export function useLastLayout(page: string | null, band: string | null): ModelRe
   return got;
 }
 
-export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string;
+export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; materialization?: string;
   /** its configuration's draw options (a slice's events: compact, changes), as the page draws it: the vocabulary reads them */
   draw?: Record<string, unknown> }
 export interface ModelInput { page: string; chrome?: number; layout?: "bands" | "masonry"; answers?: Record<string, unknown>; drew_nothing?: string[]; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;

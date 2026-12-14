@@ -237,7 +237,7 @@
 "state": "proposed",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | where state = placed | sort first | show id, size, first | first 5 | as table",
+"text": "all | materialization order | items | where state = placed | sort first | show id, size, first | first 5 | as table",
 "name": "Oldest waiting orders",
 "why": "You said you care most about how long the oldest order waits, so this lists the longest-waiting unpacked orders with their sizes.",
 "proposed_by": "companion"
@@ -322,7 +322,7 @@
 "state": "looked",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | where size = large | show id, state | as table",
+"text": "all | materialization order | items | where size = large | show id, state | as table",
 "words": "order \u00b7 items \u00b7 where size = large",
 "dwell": 25.0,
 "looked": 1,
@@ -393,7 +393,7 @@
 "state": "proposed",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | where state = placed | show id, size | as table",
+"text": "all | materialization order | items | where state = placed | show id, size | as table",
 "name": "Unpacked orders by size",
 "why": "You asked whether large orders sit unpacked longer, and this lists the orders still waiting with their sizes.",
 "proposed_by": "companion"
@@ -458,7 +458,7 @@
 "state": "looked",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | show id, size, state | as table",
+"text": "all | materialization order | items | show id, size, state | as table",
 "words": "order \u00b7 items",
 "dwell": 25.0,
 "looked": 1,
@@ -484,7 +484,7 @@
 "role": "user",
 "line": 5,
 "uuid": "450ee528-89b7-497e-9334-2fb2079ef658",
-"text": "Turn 1 of companion (woken by: event).\n\n## Items you are responsible for: 1\n- ergostat.query/cefc60a6fadb23a5 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n\n## Also happened\n- 15:03:05 ergostat.remark.said ergostat.remark/fb35a9f120 from owner {\"text\": \"The large orders seem to sit unpacked much longer than the small ones. Is the packer starving them?\", \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
+"text": "Turn 1 of companion (woken by: event).\n\n## Items you are responsible for: 1\n- ergostat.query/cefc60a6fadb23a5 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n\n## Also happened\n- 15:03:05 ergostat.remark.said ergostat.remark/fb35a9f120 from owner {\"text\": \"The large orders seem to sit unpacked much longer than the small ones. Is the packer starving them?\", \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
 }
 ]
 },
@@ -503,7 +503,7 @@
 "name": "mcp__actions__query",
 "line": 25,
 "input": {
-"text": "all | projection order | states"
+"text": "all | materialization order | states"
 }
 }
 ]
@@ -542,7 +542,7 @@
 "line": 32,
 "input": {
 "name": "Unpacked orders by size",
-"query": "all | projection order | items | where state = placed | show id, size | as table",
+"query": "all | materialization order | items | where state = placed | show id, size | as table",
 "why": "You asked whether large orders sit unpacked longer, and this lists the orders still waiting with their sizes."
 }
 }
@@ -569,7 +569,7 @@
 "tool_use_id": "toolu_015haiariGyPLwnC7W7RyovQ",
 "error": false,
 "line": 33,
-"text": "{\n \"id\": \"ergostat.action/086410f847\",\n \"action\": \"propose-query\",\n \"args\": {\n  \"name\": \"Unpacked orders by size\",\n  \"why\": \"You asked whether large orders sit unpacked longer, and this lists the orders still waiting with their sizes.\",\n  \"query\": \"all | projection order | items | where state = placed | show id, size | as table\"\n },\n \"state\": \"ran\",\n \"exit\": 0,\n \"output\": \"{\\\"says\\\": \\\"proposed Unpacked orders by size\\\"}\"\n}"
+"text": "{\n \"id\": \"ergostat.action/086410f847\",\n \"action\": \"propose-query\",\n \"args\": {\n  \"name\": \"Unpacked orders by size\",\n  \"why\": \"You asked whether large orders sit unpacked longer, and this lists the orders still waiting with their sizes.\",\n  \"query\": \"all | materialization order | items | where state = placed | show id, size | as table\"\n },\n \"state\": \"ran\",\n \"exit\": 0,\n \"output\": \"{\\\"says\\\": \\\"proposed Unpacked orders by size\\\"}\"\n}"
 }
 ]
 },
@@ -627,7 +627,7 @@
 "role": "user",
 "line": 43,
 "uuid": "b498d008-ef82-43d0-b56e-e12f71bb4728",
-"text": "Turn 2 of companion (woken by: event).\n\n## Items you are responsible for: 2\n- ergostat.query/cefc60a6fadb23a5 [looked] unhandled for 1 turn(s); you said last: done (Proposed a query listing the orders still waiting, with their sizes, to test your remark that large orders sit unpacked longer.)\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n- ergostat.query/21b9594bc4a6f923 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\", \"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n  since your last turn: 15:03:30 ergostat.query.looked from ergostat {\"source\": \"model\", \"text\": \"all | projection order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\"}\n  since your last turn: 15:03:32 query.named from namer {\"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n\n## Also happened\n- 15:04:10 ergostat.remark.said ergostat.remark/736ab00e60 from owner {\"text\": \"That proposal about the backlog was useful, but I care more about how long the oldest order waits.\", \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
+"text": "Turn 2 of companion (woken by: event).\n\n## Items you are responsible for: 2\n- ergostat.query/cefc60a6fadb23a5 [looked] unhandled for 1 turn(s); you said last: done (Proposed a query listing the orders still waiting, with their sizes, to test your remark that large orders sit unpacked longer.)\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n- ergostat.query/21b9594bc4a6f923 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\", \"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n  since your last turn: 15:03:30 ergostat.query.looked from ergostat {\"source\": \"model\", \"text\": \"all | materialization order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\"}\n  since your last turn: 15:03:32 query.named from namer {\"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n\n## Also happened\n- 15:04:10 ergostat.remark.said ergostat.remark/736ab00e60 from owner {\"text\": \"That proposal about the backlog was useful, but I care more about how long the oldest order waits.\", \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
 }
 ]
 },
@@ -646,7 +646,7 @@
 "name": "mcp__actions__query",
 "line": 47,
 "input": {
-"text": "all | projection order | items | first 3"
+"text": "all | materialization order | items | first 3"
 }
 }
 ]
@@ -685,7 +685,7 @@
 "line": 53,
 "input": {
 "name": "Oldest waiting orders",
-"query": "all | projection order | items | where state = placed | sort first | show id, size, first | first 5 | as table",
+"query": "all | materialization order | items | where state = placed | sort first | show id, size, first | first 5 | as table",
 "why": "You said you care most about how long the oldest order waits, so this lists the longest-waiting unpacked orders with their sizes."
 }
 }
@@ -705,7 +705,7 @@
 "tool_use_id": "toolu_01U3o5HoP6WgbY3B4GDt2TTd",
 "error": false,
 "line": 54,
-"text": "{\n \"id\": \"ergostat.action/64ea419350\",\n \"action\": \"propose-query\",\n \"args\": {\n  \"name\": \"Oldest waiting orders\",\n  \"why\": \"You said you care most about how long the oldest order waits, so this lists the longest-waiting unpacked orders with their sizes.\",\n  \"query\": \"all | projection order | items | where state = placed | sort first | show id, size, first | first 5 | as table\"\n },\n \"state\": \"ran\",\n \"exit\": 0,\n \"output\": \"{\\\"says\\\": \\\"proposed Oldest waiting orders\\\"}\"\n}"
+"text": "{\n \"id\": \"ergostat.action/64ea419350\",\n \"action\": \"propose-query\",\n \"args\": {\n  \"name\": \"Oldest waiting orders\",\n  \"why\": \"You said you care most about how long the oldest order waits, so this lists the longest-waiting unpacked orders with their sizes.\",\n  \"query\": \"all | materialization order | items | where state = placed | sort first | show id, size, first | first 5 | as table\"\n },\n \"state\": \"ran\",\n \"exit\": 0,\n \"output\": \"{\\\"says\\\": \\\"proposed Oldest waiting orders\\\"}\"\n}"
 }
 ]
 },
@@ -1039,7 +1039,7 @@
 "state": "proposed",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | where state = placed | sort first | show id, size, first | first 5 | as table",
+"text": "all | materialization order | items | where state = placed | sort first | show id, size, first | first 5 | as table",
 "name": "Oldest waiting orders",
 "why": "You said you care most about how long the oldest order waits, so this lists the longest-waiting unpacked orders with their sizes.",
 "proposed_by": "companion"
@@ -1124,7 +1124,7 @@
 "state": "looked",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | where size = large | show id, state | as table",
+"text": "all | materialization order | items | where size = large | show id, state | as table",
 "words": "order \u00b7 items \u00b7 where size = large",
 "dwell": 25.0,
 "looked": 1,
@@ -1195,7 +1195,7 @@
 "state": "proposed",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | where state = placed | show id, size | as table",
+"text": "all | materialization order | items | where state = placed | show id, size | as table",
 "name": "Unpacked orders by size",
 "why": "You asked whether large orders sit unpacked longer, and this lists the orders still waiting with their sizes.",
 "proposed_by": "companion"
@@ -1260,7 +1260,7 @@
 "state": "looked",
 "fields": {
 "source": "model",
-"text": "all | projection order | items | show id, size, state | as table",
+"text": "all | materialization order | items | show id, size, state | as table",
 "words": "order \u00b7 items",
 "dwell": 25.0,
 "looked": 1,
@@ -1286,7 +1286,7 @@
 "role": "user",
 "line": 5,
 "uuid": "831250da-79c1-40c0-bacf-ae5b08c465c2",
-"text": "Turn 1 of namer (woken by: event).\n\n## Items you are responsible for: 1\n- ergostat.query/cefc60a6fadb23a5 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
+"text": "Turn 1 of namer (woken by: event).\n\n## Items you are responsible for: 1\n- ergostat.query/cefc60a6fadb23a5 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
 }
 ]
 },
@@ -1383,7 +1383,7 @@
 "role": "user",
 "line": 37,
 "uuid": "27e1e7b5-35ce-47e1-99ba-09db6a757437",
-"text": "Turn 2 of namer (woken by: event).\n\n## Items you are responsible for: 2\n- ergostat.query/cefc60a6fadb23a5 [looked] unhandled for 1 turn(s); you said last: done (Named the owner's order items query (id, size, state) with a three-word name; the name-query valve ran.)\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n  since your last turn: 15:02:37 query.named from namer {\"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n- ergostat.query/21b9594bc4a6f923 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\"}\n  since your last turn: 15:03:30 ergostat.query.looked from ergostat {\"source\": \"model\", \"text\": \"all | projection order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
+"text": "Turn 2 of namer (woken by: event).\n\n## Items you are responsible for: 2\n- ergostat.query/cefc60a6fadb23a5 [looked] unhandled for 1 turn(s); you said last: done (Named the owner's order items query (id, size, state) with a three-word name; the name-query valve ran.)\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n  since your last turn: 15:02:37 query.named from namer {\"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n- ergostat.query/21b9594bc4a6f923 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\"}\n  since your last turn: 15:03:30 ergostat.query.looked from ergostat {\"source\": \"model\", \"text\": \"all | materialization order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
 }
 ]
 },
@@ -1490,7 +1490,7 @@
 "role": "user",
 "line": 56,
 "uuid": "d1c920c8-4f97-4195-ba75-ab14209eeb74",
-"text": "Turn 3 of namer (woken by: event).\n\n## Items you are responsible for: 3\n- ergostat.query/cefc60a6fadb23a5 [looked] unhandled for 2 turn(s); you said last: done (Already named last turn by the name-query valve; the record now confirms query.named from namer. No further action.)\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n- ergostat.query/21b9594bc4a6f923 [looked] unhandled for 1 turn(s); you said last: done (Named the owner's large-orders query (id, state) with a four-word name; the name-query valve ran.)\n  fields: {\"source\": \"model\", \"text\": \"all | projection order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\", \"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n  since your last turn: 15:03:32 query.named from namer {\"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n- ergostat.query/e8fb65d896dcc3f8 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | goals | show name, state, value | as table\", \"words\": \"goals\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511880.8396292, \"by\": \"owner\"}\n  since your last turn: 15:04:40 ergostat.query.looked from ergostat {\"source\": \"model\", \"text\": \"all | goals | show name, state, value | as table\", \"words\": \"goals\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511880.8396292, \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
+"text": "Turn 3 of namer (woken by: event).\n\n## Items you are responsible for: 3\n- ergostat.query/cefc60a6fadb23a5 [looked] unhandled for 2 turn(s); you said last: done (Already named last turn by the name-query valve; the record now confirms query.named from namer. No further action.)\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | show id, size, state | as table\", \"words\": \"order \\u00b7 items\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511755.8522618, \"by\": \"owner\", \"name\": \"Order sizes and states\", \"named_by\": \"namer\"}\n- ergostat.query/21b9594bc4a6f923 [looked] unhandled for 1 turn(s); you said last: done (Named the owner's large-orders query (id, state) with a four-word name; the name-query valve ran.)\n  fields: {\"source\": \"model\", \"text\": \"all | materialization order | items | where size = large | show id, state | as table\", \"words\": \"order \\u00b7 items \\u00b7 where size = large\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511810.7598479, \"by\": \"owner\", \"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n  since your last turn: 15:03:32 query.named from namer {\"name\": \"Large orders by state\", \"named_by\": \"namer\"}\n- ergostat.query/e8fb65d896dcc3f8 [looked] NEW to you\n  fields: {\"source\": \"model\", \"text\": \"all | goals | show name, state, value | as table\", \"words\": \"goals\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511880.8396292, \"by\": \"owner\"}\n  since your last turn: 15:04:40 ergostat.query.looked from ergostat {\"source\": \"model\", \"text\": \"all | goals | show name, state, value | as table\", \"words\": \"goals\", \"dwell\": 25.0, \"looked\": 1, \"last_looked\": 1796511880.8396292, \"by\": \"owner\"}\n\nEnd with one status line for every item above (done, waiting or declined), as your instructions say."
 }
 ]
 },

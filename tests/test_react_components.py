@@ -21,23 +21,23 @@ dashboards:
   parts:
     title: Every component
     panels:
-      - {panel: table, query: {preset: projection-schema, projection: ticket}, size: full}
+      - {panel: table, query: {preset: materialization-schema, materialization: ticket}, size: full}
       - panel: table
         title: Tickets
-        query: {sql: "select id, state, last, events from item_list where projection = :projection order by id",
-                projection: ticket}
+        query: {sql: "select id, state, last, events from item_list where materialization = :materialization order by id",
+                materialization: ticket}
         draw: {columns: [{name: id, format: link, to: item}, {name: state, format: text},
                          {name: last, format: ago}, {name: events, format: bar}]}
       - panel: stat
         title: Tickets by state
-        query: {sql: "select state, count(*) as n from item_list where projection = 'ticket' group by state"}
+        query: {sql: "select state, count(*) as n from item_list where materialization = 'ticket' group by state"}
         draw: {value: n, label: state}
-      - {panel: bars, query: {preset: projection-stays, projection: ticket}}
+      - {panel: bars, query: {preset: materialization-stays, materialization: ticket}}
       - {panel: spans, query: {preset: item-state-timeline, item: ticket/1}}
-      - {panel: document, query: {preset: projection-definition, projection: ticket}}
+      - {panel: document, query: {preset: materialization-definition, materialization: ticket}}
       - {panel: log, title: Its events, query: {events: "type.startswith('ticket')", n: 20}, draw: {fold: true}}
       - {panel: decisions, query: {preset: inbox-decisions}, repeat: row, none_is_answer: true}
-      - {panel: time-chart, query: {preset: projection-events, projection: ticket}}
+      - {panel: time-chart, query: {preset: materialization-events, materialization: ticket}}
 """
 
 

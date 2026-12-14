@@ -41,7 +41,7 @@ def span(sec: float) -> str:
 
 
 def seen_words(spec, r: Ref) -> str:
-    """How soon a level is seen to move: as the events are recorded (counted from a projection), at its sensor's
+    """How soon a level is seen to move: as the events are recorded (counted from a materialization), at its sensor's
     reading (polled: no sooner), or as what its equation reads is."""
     from .triggers import counted
     if spec is None:
@@ -49,7 +49,7 @@ def seen_words(spec, r: Ref) -> str:
     got = counted(spec, r)
     if got:
         kinds = ", ".join(dict.fromkeys(str(s.items.get("kind")) for s in got))
-        return f"{r.name} is counted from events (projection {kinds}), so it is seen as they are recorded"
+        return f"{r.name} is counted from events (materialization {kinds}), so it is seen as they are recorded"
     x = spec.measured(r.kind).get(r.name) if r.kind in ("stock", "auxiliary") else None
     sensors = list((getattr(x, "sensors", None) or {}).values())
     if sensors:

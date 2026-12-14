@@ -1,5 +1,5 @@
 """Which items a session's words are about: each text of an AI agent's session (the assistant's words, its thinking,
-the user's and the owner's messages) given the projection items it refers to, each with how that was found and how
+the user's and the owner's messages) given the materialization items it refers to, each with how that was found and how
 sure it is. Always inferred, never exact (invariant 11): a tool call's items are known by ids (modelquery/answer.py
 ``_acted``); what a text is about is read from its words and their context, and can be wrong.
 
@@ -43,7 +43,7 @@ SHORT = 60             # characters of a field (not a title) whose words name th
 
 # Kinds whose words echo the session's own (a claim is made of the very words of the status line that made it; a run,
 # an action, an ask of what the agent wrote): said by id only, never by their words. The owner's messages and remarks,
-# queries, goals and every projection of the model are said by their words too.
+# queries, goals and every materialization of the model are said by their words too.
 ECHO = ("ergostat.claim", "ergostat.run", "ergostat.action", "ergostat.episode", "ergostat.daemon", "ergostat.resident",
         "ergostat.agent", "ergostat.ask", "ergostat.decision", "ergostat.session", "session")
 ID = re.compile(r"(?<![\w./-])([a-z][\w.-]*/[\w.@:+-]+(?:/[\w.@:+-]+)*)", re.I)
@@ -103,7 +103,7 @@ class Index:
             iid = str(d.get("id") or "")
             if not iid:
                 continue
-            kind = str(d.get("kind") or d.get("projection") or iid.split("/", 1)[0])
+            kind = str(d.get("kind") or d.get("materialization") or iid.split("/", 1)[0])
             key = iid.split("/", 1)[1] if "/" in iid else iid
             fields = d.get("fields") if isinstance(d.get("fields"), dict) else {}
             name = str(d.get("name") or next((fields[f] for f in NAME_FIELDS if isinstance(fields.get(f), str)

@@ -1,4 +1,4 @@
-"""The modelling_active template's programs (docs/MODELLING_ACTIVE.md): projections inferred from the raw event record
+"""The modelling_active template's programs (docs/MODELLING_ACTIVE.md): materializations inferred from the raw event record
 by programs only, as modelling2 infers them (its parts: ``numbers/projinfer``), with another strategy for spending the
 expensive work: active learning by uncertainty sampling over statistics kept as folds (``numbers/projinfer_active``).
 Its state is its own (``<state>/modelling_active/infer.db``), never modelling2's.

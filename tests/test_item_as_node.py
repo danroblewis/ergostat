@@ -33,13 +33,13 @@ stocks:
   open-tickets:
     unit: tickets
     description: the tickets not solved yet
-    sensor: {projection: ticket, state: [new, open], every: 1m}
+    sensor: {materialization: ticket, state: [new, open], every: 1m}
 goals:
   open-held:
     description: at most five tickets wait
     stock: open-tickets
     hold: "<= 5"
-projections:
+materializations:
   ticket:
     description: a ticket a customer opened
     query: key.startswith('ticket/')
@@ -50,7 +50,7 @@ projections:
       subject: text
       queue: text
     relations:
-      requester: {projection: user, inverse: tickets}
+      requester: {materialization: user, inverse: tickets}
     events:
       opened: {when: "type == 'ticket.opened'", subject: data.subject, requester: data.requester, state: set('new')}
       taken: {when: "type == 'ticket.taken'", state: set('open')}
@@ -122,7 +122,7 @@ def test_lineage_says_per_field_who_set_it_from_which_event_and_run_and_why(desk
     assert list(by)[0] == "state"                                  # (its state first)
 
 
-def test_writers_of_an_item_and_of_a_projection(desk):
+def test_writers_of_an_item_and_of_a_materialization(desk):
     w = {r["writer"]: r for r in rows(ask(desk, "all | item $item | items | writers | as table", {"item": "ticket/9"}))}
     assert set(w) == {"feed", "router", "owner"}
     assert w["feed"]["kind"] == "collector" and w["feed"]["types"] == ["ticket.opened"] and w["feed"]["events"] == 1
@@ -130,14 +130,14 @@ def test_writers_of_an_item_and_of_a_projection(desk):
     assert w["router"]["runs"] == 1 and w["router"]["fields"] == ["queue"] and w["router"]["declared"] == \
         "emits ticket.routed"
     assert w["owner"]["kind"] == "person" and w["owner"]["moves"] == 1
-    # a projection's: its moves in the window by source, and its newest items' events
-    pw = {r["writer"]: r for r in rows(ask(desk, "all | projection ticket | writers | as table"))}
+    # a materialization's: its moves in the window by source, and its newest items' events
+    pw = {r["writer"]: r for r in rows(ask(desk, "all | materialization ticket | writers | as table"))}
     assert pw["owner"]["moves"] == 5 + 3 and pw["feed"]["moves"] == 5 and pw["router"]["events"] == 5
     with pytest.raises(QueryError, match="follows its row"):
         ask(desk, "all | item $item | writers", {"item": "ticket/9"})
 
 
-def test_readers_narrow_what_counts_the_projection_to_what_counts_this_item_now(desk):
+def test_readers_narrow_what_counts_the_materialization_to_what_counts_this_item_now(desk):
     open_ = rows(ask(desk, "all | item $item | items | readers | as table", {"item": "ticket/9"}))
     kinds = {(r["kind"], r["name"]): r for r in open_}
     assert kinds[("stock", "open-tickets")]["now"] is True and "counts it now (open)" in \
@@ -148,11 +148,11 @@ def test_readers_narrow_what_counts_the_projection_to_what_counts_this_item_now(
         assert goal["stuck at"]                                   # (an open loop says where: nothing acts for it)
     done = rows(ask(desk, "all | item $item | items | readers | as table", {"item": "ticket/0"}))
     assert done == []                                             # (solved: nothing counts it now)
-    proj = rows(ask(desk, "all | projection ticket | readers | as table"))
-    assert {r["name"] for r in proj} >= {"open-tickets", "open-held"}      # (a projection's: what counts its items)
+    proj = rows(ask(desk, "all | materialization ticket | readers | as table"))
+    assert {r["name"] for r in proj} >= {"open-tickets", "open-held"}      # (a materialization's: what counts its items)
 
 
-def test_next_from_its_projection_s_known_moves(desk):
+def test_next_from_its_materialization_s_known_moves(desk):
     got = rows(ask(desk, "all | item $item | items | next | as table", {"item": "ticket/9"}))
     assert [(r["state"], r["share"], r["moves"]) for r in got] == [("solved", 1.0, 3)]
     assert got[0]["from"] == "open"
@@ -171,7 +171,7 @@ def test_causes_and_caused_follow_causedby_through_runs(desk):
     down = {r["item"] for r in rows(ask(desk, "all | item $item | items | caused | as table", {"item": "ticket/9"}))}
     assert "note/1" in down
     up = rows(ask(desk, "all | item $item | items | causes | as table", {"item": "note/1"}))
-    assert [r["item"] for r in up] == ["ticket/9"] and up[0]["projection"] == "ticket" and up[0]["name"] == "help 9"
+    assert [r["item"] for r in up] == ["ticket/9"] and up[0]["materialization"] == "ticket" and up[0]["name"] == "help 9"
 
 
 def test_neighbours_as_a_table_and_a_graph(desk):
@@ -188,26 +188,26 @@ def test_neighbours_as_a_table_and_a_graph(desk):
 def test_each_step_follows_one_item_s_row(desk):
     for s in ("next", "lineage", "causes", "caused", "neighbours"):
         with pytest.raises(QueryError, match="follows one item"):
-            ask(desk, f"all | projection ticket | {s}")
+            ask(desk, f"all | materialization ticket | {s}")
         with pytest.raises(QueryError, match="follows one item"):
-            ask(desk, f"all | projection ticket | items | {s}")
+            ask(desk, f"all | materialization ticket | items | {s}")
 
 
 # ---- story 6, built with it: representative fields (declared or inferred), link pairs, the list's order, the fault
 
 def test_a_list_says_its_representative_fields_and_puts_the_oldest_open_first(desk):
-    got = rows(ask(desk, "all | projection ticket | items | where state = $state | show id, name, state, its fields "
+    got = rows(ask(desk, "all | materialization ticket | items | where state = $state | show id, name, state, its fields "
                          "| as table", {"state": "open"}))
     assert [r["id"] for r in got] == ["ticket/3", "ticket/9"]      # (open: the oldest still open first)
     assert "subject" not in got[0] and "queue" in got[0]          # (its name is its subject: not again)
     assert got[0]["name"] == "help 3"
-    newest = rows(ask(desk, "all | projection ticket | items | show id | as table"))
+    newest = rows(ask(desk, "all | materialization ticket | items | show id | as table"))
     assert newest[0]["id"] == "ticket/9"                           # (no state chosen: the newest first)
 
 
 def test_representative_fields_are_inferred_when_none_is_declared_and_said_so(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent("""
-        projections:
+        materializations:
           job:
             query: key.startswith('job/')
         """))
@@ -215,7 +215,7 @@ def test_representative_fields_are_inferred_when_none_is_declared_and_said_so(tm
     for n in range(10):
         p.events.add("job.seen", item=f"job/{n}", at=NOW - 100 + n,
                      data={"what": f"backup of disk {n}", "kind": "nightly", "hash": f"{n:040x}"})
-    got = ask(p, "all | projection job | items | show id, its fields | as table")
+    got = ask(p, "all | materialization job | items | show id, its fields | as table")
     names = [c["name"] for c in got["columns"]]
     assert "what" in names and "kind" not in names and "hash" not in names      # (varies, reads as words)
     assert any("inferred" in n for n in got.get("notes") or [])
@@ -237,7 +237,7 @@ def test_a_fault_is_named_by_what_failed_and_says_what_to_do():
     assert faults.do_of("accept-all/request/1", {"entry": "ergostat.inbox/request/1"}) == \
         {"text": "Answer it in the Inbox", "to": "/item/ergostat.inbox/request/1"}
     assert faults.do_of("block/router/costs", {})["to"] == "/agents/router"
-    assert faults.do_of("emit", {"projection": "deploy"})["to"] == "/deploy"
+    assert faults.do_of("emit", {"materialization": "deploy"})["to"] == "/deploy"
     assert faults.do_of("schedules", {}) is None                  # (nothing to do but wait: it clears itself)
 
 

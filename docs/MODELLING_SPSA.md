@@ -1,6 +1,6 @@
 # modelling_spsa: modelling2's structure, relaxed and tuned by simultaneous perturbation
 
-`modelling_spsa` infers the projections the raw event record holds exactly as [modelling2](MODELLING2.md) does
+`modelling_spsa` infers the materializations the raw event record holds exactly as [modelling2](MODELLING2.md) does
 (programs only, no AI, no money; its fold, profiler, candidates, validator, writer, judge and healer), and adds one
 loop: the inference's *structure* (its thresholds and its discrete choices) is made real numbers and improved by
 **SPSA**, simultaneous perturbation stochastic approximation (Spall), as `~/chirp/iris_spsa` trains its classifier.
@@ -16,7 +16,7 @@ uses:
   modelling:
     use: modelling_spsa
     with:
-      accept: all                 # write each projection the judge passes, at once (leave it out: each waits in the Inbox)
+      accept: all                 # write each materialization the judge passes, at once (leave it out: each waits in the Inbox)
 ```
 
 It takes modelling2's settings but `fitness` (here a weight the method tunes, starting at modelling2's 0.95):
@@ -35,7 +35,7 @@ It takes modelling2's settings but `fitness` (here a weight the method tunes, st
 | `margin` | 0.01 | the share of modelling2's loss a structure must be under before it is run instead of modelling2's |
 
 Then `ergostat check`, and restart (or let the engine reload). Going back: change the `use:` line. Its state is
-modelling2's (`<state>/modelling2/infer.db`) plus `<state>/modelling2/relax-spsa.json`; the projections it wrote stay.
+modelling2's (`<state>/modelling2/infer.db`) plus `<state>/modelling2/relax-spsa.json`; the materializations it wrote stay.
 
 ## How it works, in plain words
 
@@ -43,11 +43,11 @@ modelling2's key search decides, among other things: which field keys each kind 
 tests against chance, or another that passed too), whether two kinds of event are about the same objects (a join, an
 inclusion dependency between their keys' values), and it compares numbers with thresholds (the key and join tests'
 false discovery rates, the effect a key needs beyond chance, how much of one side's values a join needs, the share of
-its events a projection must take). Here each of those is a real number, a *weight* `theta`
+its events a materialization must take). Here each of those is a real number, a *weight* `theta`
 (`ergostat/numbers/relax.py`):
 
 - 5 thresholds (`fitness`, `key-fdr`, `key-gain`, `join-fdr`, `join-overlap`), each through a sigmoid into its range;
-- 2 switches (`state-by-score`: a projection's state field chosen by the score; `template-split`: an id mined from a
+- 2 switches (`state-by-score`: a materialization's state field chosen by the score; `template-split`: an id mined from a
   message template keys a class only when none of its own fields does), on when the weight is positive;
 - a key choice for each of the largest 4 classes with an alternative: a softmax over the search's own key and up to
   two other fields that passed; the largest weight is the key (a forced key);
@@ -56,8 +56,8 @@ its events a projection must take). Here each of those is a real number, a *weig
 So 10 to 25 weights. At the start they round to modelling2's own structure exactly. The **loss** of a set of weights is
 the bounded sample's description length, in bits an event, under its rounding: modelling2's search run on the sample
 with those thresholds and choices, scored by projinfer's shared score of a structure ([the score every strategy climbs](MODELLING2.md#the-score-every-strategy-climbs), `score.judge`):
-each projection it finds costing its prior, every event coded in one *prequential* code (fitted on the first half of
-the events' time, scored window by window after), each event no projection takes its raw code, each event breaking an
+each materialization it finds costing its prior, every event coded in one *prequential* code (fitted on the first half of
+the events' time, scored window by window after), each event no materialization takes its raw code, each event breaking an
 invariant (a key of few values, records, objects born twice, two of modelling2's lifecycles merged, kinds whose objects
 never meet, constraints broken on held-out time) charged as unexplained and more; plus 4 bits for each of
 `infer.validate`'s violations (two starts, events after a finished state, a transition seen once, an attribute
@@ -97,7 +97,7 @@ loss measured once; a regulator asked to learn again needs its gain back (the Ir
 
 ## What you will see, and where
 
-Everything modelling2 shows (its projections pages, `/ergostat.unexplained`, its stocks, goals and blocks), and on the
+Everything modelling2 shows (its materializations pages, `/ergostat.unexplained`, its stocks, goals and blocks), and on the
 modelling system's diagrams:
 
 - stocks `perturbations-due` (the step's perturbed structures not yet scored; 1 when the schedule is due to restart),
@@ -109,7 +109,7 @@ modelling system's diagrams:
 
 ## How it differs from modelling2
 
-The same programs make and write the projections; modelling2 runs them at fixed thresholds and makes each choice by
+The same programs make and write the materializations; modelling2 runs them at fixed thresholds and makes each choice by
 its own rule, once. modelling_spsa keeps measuring, on the sample, whether other thresholds and choices describe the
 record in fewer bits, and runs the best. It costs two searches on the bounded sample a step (about half a second each
 on 3,000 events), only while it has not rested.

@@ -1,24 +1,24 @@
-"""Cleanup of the written projections (modelling2's tidying; SPEC §12e2, *Cleanup*): what the healer does not do.
-The healer (``heal.py``) watches each projection against its own level when written, so one poor from the start is
-never seen; and it only ever adds. This module holds each projection to **fixed bars**, and finds what should go or
+"""Cleanup of the written materializations (modelling2's tidying; SPEC §12e2, *Cleanup*): what the healer does not do.
+The healer (``heal.py``) watches each materialization against its own level when written, so one poor from the start is
+never seen; and it only ever adds. This module holds each materialization to **fixed bars**, and finds what should go or
 be joined:
 
-- **Health against fixed bars** (``health``): the projection folded over the sample (bounded, never the record):
+- **Health against fixed bars** (``health``): the materialization folded over the sample (bounded, never the record):
   its *keyed share* (of the events it reads, the share an object takes), its *invariant breaks* (events refused, moves
   out of a finished state, objects born twice, classes whose objects never meet: ``score.blunt``), and *what it
   explains* (its keyed events that break nothing). Under a bar it is **poor**, with the reasons in words; one whose
   objects are not objects at all (one object, a record an event, a key of a few values: ``score.blunt``'s) **explains
   nothing**.
-- **Similar pairs** (``similar``): two projections whose objects' ids are mostly the same (half of the fewer's, five
+- **Similar pairs** (``similar``): two materializations whose objects' ids are mostly the same (half of the fewer's, five
   at least) and whose fields or kinds of event overlap. **The same object** when they read the same kinds of event,
   or when an attribute agrees on the shared ids (nine in ten: the same customer, the same total) and none disagrees:
   a lifecycle written in two halves; proposed as a **merge** (``merged``), which must pass the blunt invariant
-  check (``merge_check``: the merged kind breaks no more invariants than the two apart) and the projection
+  check (``merge_check``: the merged kind breaks no more invariants than the two apart) and the materialization
   simulation. **Different objects sharing an id** (a CI run and the rollout named by its number: no attribute in
   common): proposed as a **relation** (``related``; docs/proposals/associations.md: a role, a cardinality), never
   a merge.
 
-Standard library only; the projection language is read through compiled kinds and ``spec.workbench.fold_all``."""
+Standard library only; the materialization language is read through compiled kinds and ``spec.workbench.fold_all``."""
 
 from __future__ import annotations
 
@@ -29,11 +29,11 @@ from . import flat
 from . import heal as hl
 from . import score as sc
 
-BAR_KEYED = 0.8          # the least share of the events it reads a projection keys
+BAR_KEYED = 0.8          # the least share of the events it reads a materialization keys
 BAR_BREAKS = 0.1         # the most share of the events it reads that break an invariant
 BAR_EXPLAINS = 0.5       # the least share of the events it reads that it explains (keyed, breaking nothing)
-LEAST_READ = 20          # events read before a projection is held to the bars
-SHARED_LEAST = 5         # ids two projections share before they are a pair
+LEAST_READ = 20          # events read before a materialization is held to the bars
+SHARED_LEAST = 5         # ids two materializations share before they are a pair
 OVERLAP = 0.5            # ... and the share of the fewer's ids that is
 AGREE = 0.9              # an attribute agreeing on this share of the shared ids (five compared at least): one object's
 DISAGREE = 0.5           # an attribute of one name differing on this share of them: two objects
@@ -47,7 +47,7 @@ def family(e: dict) -> str:
 
 
 def folded(kind, evs: list[dict]) -> dict:
-    """The projection over the events: its objects, the events each holds, which it read and which it keyed."""
+    """The materialization over the events: its objects, the events each holds, which it read and which it keyed."""
     from ...spec import workbench as wb
     items, by_key, took, _rem, _unk = wb.fold_all(kind, evs, history=False)
     obj = {}
@@ -72,7 +72,7 @@ def _pct(x: float) -> str:
 
 
 def health(name: str, kind, evs: list[dict], f: dict | None = None) -> dict:
-    """The projection held to the fixed bars on ``evs``: ``{read, keyed, objects, keyed_share, breaks, explained,
+    """The materialization held to the fixed bars on ``evs``: ``{read, keyed, objects, keyed_share, breaks, explained,
     parts, nothing, poor: [reasons], enough}``. ``enough`` False under ``LEAST_READ`` events read: no judgement."""
     f = f or folded(kind, evs)
     read, keyed = len(f["read"]), len(f["obj"])
@@ -166,7 +166,7 @@ def varying(body: dict, f: dict) -> set[str]:
 
 
 def similar(a: dict, b: dict) -> dict | None:
-    """Two projections (each ``{name, body, fold}``) as a pair, or None: ``{shared, overlap, families, fields,
+    """Two materializations (each ``{name, body, fold}``) as a pair, or None: ``{shared, overlap, families, fields,
     agree: [(fa, fb, share)], disagree: [field], same, why}``."""
     ia = {str(k): it for k, it in a["fold"]["items"].items()}
     ib = {str(k): it for k, it in b["fold"]["items"].items()}
@@ -207,12 +207,12 @@ def similar(a: dict, b: dict) -> dict | None:
             "lifecycles": [lifecycle(a["fold"]["items"]), lifecycle(b["fold"]["items"])]}
 
 
-DUP_SHARE = 0.5          # a projection whose keyed events are this share or more another's ...
+DUP_SHARE = 0.5          # a materialization whose keyed events are this share or more another's ...
 DUP_ONE = 0.9            # ... its objects (this share of them, ``SHARED_LEAST`` at least) each the other's one object
 
 
 def duplicate(a: dict, b: dict) -> str | None:
-    """Whether projection ``a`` (``{name, body, fold}``) holds ``b``'s objects again, under another key or as a part of
+    """Whether materialization ``a`` (``{name, body, fold}``) holds ``b``'s objects again, under another key or as a part of
     them (the pods keyed by their address, beside the pods keyed by name; the running pods alone): most of the events
     it keys (``DUP_SHARE``) are ``b``'s, and its objects (``DUP_ONE`` of them, and ``OVERLAP`` of ``b``'s) each hold
     events of one object of ``b``'s, an object no other of its own does: one object each, ``a`` the lesser copy; both
@@ -272,8 +272,8 @@ def merged(keep: dict, drop: dict, agree: list) -> dict:
     return out
 
 
-APART = 0.1              # a kind of event of the dropped projection whose objects are this share of the kept one's or
-                         # less names other objects (an app, where the kept projection's are its pods): not merged in
+APART = 0.1              # a kind of event of the dropped materialization whose objects are this share of the kept one's or
+                         # less names other objects (an app, where the kept materialization's are its pods): not merged in
 APART_LEAST = 3          # ... of this many objects at least (an app's four names, none a pod's)
 NARROW_VALUES = 8        # the most values of an attribute that tells a kind's objects apart (an Event's involved kind)
 SAFE_PATH = re.compile(r"^data(\.[A-Za-z_][A-Za-z0-9_]*)+$")
@@ -290,8 +290,8 @@ def _shared(a: str, b: str) -> int:
 
 
 def own_narrowed(body: dict, fold: dict) -> tuple[dict, list[str]] | None:
-    """A projection whose kinds of event that set no state name other objects besides its own lifecycle's (a pods
-    projection's Events, keyed by the object they involve: its pods, and the ReplicaSets and nodes they are about,
+    """A materialization whose kinds of event that set no state name other objects besides its own lifecycle's (a pods
+    materialization's Events, keyed by the object they involve: its pods, and the ReplicaSets and nodes they are about,
     each of which would enter its first state and be counted as a pod; an app's records keyed by the app's name):
     its body with those kinds narrowed as a merge would take them (``narrowed``), by a field saying what kind of object
     each event is about alone (``KIND_LEAVES``: its ``involvedObject.kind``), its own lifecycle's objects (those a kind
@@ -324,11 +324,11 @@ KIND_LEAVES = ("kind", "objecttype", "resourcetype", "entity")   # a field sayin
 
 
 def narrowed(keep_fold: dict, drop: dict, drop_fold: dict, kinds_only: bool = False) -> tuple[dict, set, list[str]]:
-    """``drop``'s body as a merge into the kept projection takes it: only what names the kept projection's objects,
-    ``(body, the event ids left out, what was left out, in words)``. A merge joins two projections whose ids are mostly
+    """``drop``'s body as a merge into the kept materialization takes it: only what names the kept materialization's objects,
+    ``(body, the event ids left out, what was left out, in words)``. A merge joins two materializations whose ids are mostly
     shared, but a kind of event of the dropped one may name other objects too: a cluster's Events name the pods the
-    kept projection holds, and also the ReplicaSets, nodes and Deployments they are about (merged whole, each such
-    object would enter the kept projection's first state, and its count of pods would count them). Of each kind of
+    kept materialization holds, and also the ReplicaSets, nodes and Deployments they are about (merged whole, each such
+    object would enter the kept materialization's first state, and its count of pods would count them). Of each kind of
     event the dropped one reads (``SHARED_LEAST`` objects or more):
 
     - one whose objects (``APART_LEAST`` or more) are ``APART`` of the kept one's or fewer names none of them (an
@@ -339,7 +339,7 @@ def narrowed(keep_fold: dict, drop: dict, drop_fold: dict, kinds_only: bool = Fa
       several such fields, the one that leaves the most out, then the one beside the path naming the object.
 
     A kind of event none of whose events the sample holds is left out too (nothing says its objects are the kept
-    one's). The events left out are no part of the merge: the record keeps them, for a projection of their own."""
+    one's). The events left out are no part of the merge: the record keeps them, for a materialization of their own."""
     import copy
     keep_ids = {str(k) for k in keep_fold["items"]}
     obj, took = drop_fold["obj"], drop_fold["took"]
@@ -353,7 +353,7 @@ def narrowed(keep_fold: dict, drop: dict, drop_fold: dict, kinds_only: bool = Fa
     left, said = set(), []
     for kn in [k for k, ev in evs.items() if isinstance(ev, dict) and k not in by_kind]:
         del evs[kn]                                  # (no object of it in the sample: nothing says they are the kept
-        said.append(f"{kn} (none of its events sampled)")   # one's; its events come to a projection of their own)
+        said.append(f"{kn} (none of its events sampled)")   # one's; its events come to a materialization of their own)
     for kn, es in sorted(by_kind.items()):
         if kn not in evs or not isinstance(evs[kn], dict):
             continue
@@ -461,7 +461,7 @@ def related(body: dict, other: str, card: str, stamp: str) -> tuple[dict, str]:
         if isinstance(ev, dict) and isinstance(ev.get(kf), str):
             ev[name] = dr.texted(ev[kf])
     out.setdefault("fields", {})[name] = None
-    out.setdefault("relations", {})[name] = {"projection": other, "precedence": False, "role": "shares its id with",
+    out.setdefault("relations", {})[name] = {"materialization": other, "precedence": False, "role": "shares its id with",
                                              "cardinality": card, "inferred": stamp}
     return out, name
 
@@ -472,7 +472,7 @@ def cardinality(a: dict, b: dict) -> str:
 
 
 def born_first(a: dict, b: dict) -> str:
-    """Which of the two projections' objects come first on most shared ids (``a`` or ``b``): the later one names the
+    """Which of the two materializations' objects come first on most shared ids (``a`` or ``b``): the later one names the
     earlier (a rollout named by its run)."""
     ia = {str(k): it for k, it in a["fold"]["items"].items()}
     ib = {str(k): it for k, it in b["fold"]["items"].items()}

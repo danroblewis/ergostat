@@ -1,22 +1,22 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AppLink, ErrorNote, Loading, Page } from "./components";
-import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, projectionHref, scopeHref } from "./lib/hrefs";
+import { agentHref, dashboardHref, diagramHref, goalHref, itemHref, materializationHref, scopeHref } from "./lib/hrefs";
 import { kindOf } from "./lib/designs";
 import { AGENT, GOAL, type PageName } from "./lib/pages";
-import { idOf, isProjection, keyOf, projectionsOfId } from "./lib/routes";
+import { idOf, isMaterialization, keyOf, materializationsOfId } from "./lib/routes";
 import { PAGED, resolve, type RouteTable } from "./lib/systemRoutes";
-import { keptDrop, keptGet, keptSet, newProjectionKey } from "./lib/kept";
+import { keptDrop, keptGet, keptSet, newMaterializationKey } from "./lib/kept";
 import { ownOf, useDashboards, type DashboardListed } from "./state/dashboards";
 
 /* Every address but the server's, read one segment at a time from the top level by lib/systemRoutes.ts (the same rules
    as spec/routes.py, over GET /api/route-table): in each scope a segment is a dashboard (the model's, or a default:
-   overview, diagrams, goals, agents, query, inbox), a projection the scope contains (its list; under it, its items), a goal
+   overview, diagrams, goals, agents, query, inbox), a materialization the scope contains (its list; under it, its items), a goal
    or an agent under goals/ and agents/, or a subsystem. A deeper address of a thing also at a higher scope redirects
    (replace) to the top-most; a system's own address (/, /factory) to its Overview. ?builtin=1 draws ergostat's own
    page where the model's dashboard replaces it. Old addresses (/record, /diagram, /agent/NAME, /item/ID of one
-   projection, /PROJECTION of a projection not at the top level, /items/NAME, /d/NAME, /loops) lead to their new ones;
-   /item/ID stays the page of an id no projection sees, or several see. A new dashboard (the nav bar's +) is drawn
+   materialization, /MATERIALIZATION of a materialization not at the top level, /items/NAME, /d/NAME, /loops) lead to their new ones;
+   /item/ID stays the page of an id no materialization sees, or several see. A new dashboard (the nav bar's +) is drawn
    wherever it was asked for, until it is saved under its name in that scope. */
 
 const Overview = lazy(() => import("./pages/overview"));
@@ -25,9 +25,9 @@ const Goals = lazy(() => import("./pages/goals"));
 const Goal = lazy(() => import("./pages/goals/GoalPage"));
 const Agents = lazy(() => import("./pages/agents"));
 const Agent = lazy(() => import("./pages/agents/AgentPage"));
-const Projection = lazy(() => import("./pages/items/ProjectionPage"));
+const Materialization = lazy(() => import("./pages/items/MaterializationPage"));
 const Item = lazy(() => import("./pages/items/ItemPage"));
-const Proposed = lazy(() => import("./pages/items/ProposedProjection"));
+const Proposed = lazy(() => import("./pages/items/ProposedMaterialization"));
 const Query = lazy(() => import("./pages/query"));
 const MakeGoal = lazy(() => import("./pages/query/MakeGoal"));
 const SavedQuery = lazy(() => import("./pages/query/SavedQueryPage"));
@@ -69,7 +69,7 @@ export default function Resolve() {
 
   if (!table || !list) return failed ? <Page title="ergostat"><ErrorNote error="The server does not answer the page's addresses (GET /api/route-table)." /></Page> : <Loading />;
   const at = resolve(table, pathname);
-  if (q.get("workbench") && q.get("proposal")) {               // a drafted projection, opened in the workbench
+  if (q.get("workbench") && q.get("proposal")) {               // a drafted materialization, opened in the workbench
     return <Proposed key={`${q.get("workbench")}:${q.get("proposal")}`} name={q.get("workbench")!} proposal={q.get("proposal")!} />;
   }
   if ((state as any)?.newDashboard || q.get("new") === "dashboard") {   // (at its own address: ?new=dashboard)
@@ -80,46 +80,46 @@ export default function Resolve() {
       onSaved={(name) => navigate(`${table.scopes[system]?.path.replace(/\/$/, "") || ""}/${encodeURIComponent(localOf(name, system))}`)}
       onCancel={() => navigate(-1)} />;
   }
-  // the nav bar's + after the projections: until saved. Kept in the browser too (lib/kept.ts): a change to the address's
+  // the nav bar's + after the materializations: until saved. Kept in the browser too (lib/kept.ts): a change to the address's
   // query (a search, the window) replaces the history entry without its state, and a reload drops it
   const st = state as any;
-  const ask = st?.newProjection ? { name: String(st.newProjection), system: String(st.system || ""), at: st.at }
-    : keptGet<{ name: string; system: string; at: unknown }>(newProjectionKey(pathname));
-  if (ask && !(at?.kind === "projection" && at.name === ask.name)) {
-    if (st?.newProjection) keptSet(newProjectionKey(pathname), ask);
-    const done = () => keptDrop(newProjectionKey(pathname));
-    return <Projection key={`new:${ask.name}:${ask.at}`} projection={ask.name} system={ask.system} creating
+  const ask = st?.newMaterialization ? { name: String(st.newMaterialization), system: String(st.system || ""), at: st.at }
+    : keptGet<{ name: string; system: string; at: unknown }>(newMaterializationKey(pathname));
+  if (ask && !(at?.kind === "materialization" && at.name === ask.name)) {
+    if (st?.newMaterialization) keptSet(newMaterializationKey(pathname), ask);
+    const done = () => keptDrop(newMaterializationKey(pathname));
+    return <Materialization key={`new:${ask.name}:${ask.at}`} materialization={ask.name} system={ask.system} creating
       onCreated={() => { done(); navigate(pathname, { replace: true }); }} onCancel={() => { done(); navigate(-1); }} />;
   }
-  if (ask) keptDrop(newProjectionKey(pathname));                   // saved: the model has it now
+  if (ask) keptDrop(newMaterializationKey(pathname));                   // saved: the model has it now
   const system = at?.scope ?? "";
   const own = <OwnLink pathname={pathname} search={search} />;
   // drawn in place of one of ergostat's pages (`page`): its Save offers every such page in the project too (`pages:`),
-  // and an item's page (`item`: its projection and key) this item alone
+  // and an item's page (`item`: its materialization and key) this item alone
   const declared = (name: string, bind: Record<string, string>, resettable = true, page?: PageName, every = false,
-    item?: { projection: string; key: string }) =>
+    item?: { materialization: string; key: string }) =>
     <Declared key={`${name}:${JSON.stringify(bind)}`} name={name} bind={{ system, ...bind }} resettable={resettable}
-      level={page ? { page, from: `its own dashboard, ${name}`, own: false, projection: bind.projection, system: system || undefined,
+      level={page ? { page, from: `its own dashboard, ${name}`, own: false, materialization: bind.materialization, system: system || undefined,
         ...(every ? { one: page === "agent" || page === "goal" ? `Save for every ${page}` : `Save as the dashboard ${name} (every ${page} page)` } : {}),
         ...(item ? { item: { ...item, own: false } } : {}) } : undefined}
       actions={resettable ? () => own : undefined} />;   // (a dashboard of the owner's own, in no page's place: no own page to link)
-  // an item with a page of its own (its projection's `dashboards: items: KEY:`): drawn over everything else (lib/designs pageLevels)
-  const itsOwn = (projection: string, key: string) => !builtin && !!items[projection]?.[key];
+  // an item with a page of its own (its materialization's `dashboards: items: KEY:`): drawn over everything else (lib/designs pageLevels)
+  const itsOwn = (materialization: string, key: string) => !builtin && !!items[materialization]?.[key];
   // its kind's (`dashboards: kinds: KIND:`, a built-in's `pages: P: kinds:`: every Inbox entry of a kind's): drawn under
-  // the item's own and over the projection's own show dashboard (lib/designs pageLevels)
-  const itsKind = (projection: string, key: string) => { const k = kindOf(key); return !builtin && !!k && !!kinds[projection]?.[k]; };
+  // the item's own and over the materialization's own show dashboard (lib/designs pageLevels)
+  const itsKind = (materialization: string, key: string) => { const k = kindOf(key); return !builtin && !!k && !!kinds[materialization]?.[k]; };
   const template = (page: string) => list.find((d) => d.page === page);
-  /** An item's page: its own, its kind's, its projection's own show dashboard, the `page: item` dashboard, else the
+  /** An item's page: its own, its kind's, its materialization's own show dashboard, the `page: item` dashboard, else the
    *  design's (ItemPage, lib/designs pageLevels). */
   const itemPage = (name: string, id: string) => {
-    const key = keyOf(name, id), one = { projection: name, key };
+    const key = keyOf(name, id), one = { materialization: name, key };
     // a query looked at or kept: a dashboard of its answer's panels (pages/query/SavedQueryPage.tsx)
     if (name === "ergostat.query" && !builtin && !itsOwn(name, key)) return <SavedQuery key={id} id={id} system={system} />;
-    if (itsOwn(name, key) || itsKind(name, key)) return <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
+    if (itsOwn(name, key) || itsKind(name, key)) return <Item key={`${name}:${id}`} id={id} materialization={name} system={system} />;
     const mine = !builtin && ownOf(list, name, "show");
-    if (mine) return declared(mine.name, { item: id, projection: name }, true, "item", false, one);
+    if (mine) return declared(mine.name, { item: id, materialization: name }, true, "item", false, one);
     const t = !builtin && template("item");
-    return t ? declared(t.name, { item: id, projection: name }, true, "item", true, one) : <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
+    return t ? declared(t.name, { item: id, materialization: name }, true, "item", true, one) : <Item key={`${name}:${id}`} id={id} materialization={name} system={system} />;
   };
   // (an address the route table does not name: an old one, or an item of one of ergostat's own no scope holds, drawn
   // as any item's page is)
@@ -138,21 +138,21 @@ export default function Resolve() {
         if (s in table.scopes) return go(diagramHref({ system: s }), rest.size ? `?${rest}` : "");
       }
       const mine: DashboardListed | undefined = list.find((d) => d.name === at.name && d.declared);
-      if (at.projection) {                                         // the model's dashboard named as a projection there
-        return builtin ? <Projection key={at.projection} projection={at.projection} system={system} />
-          : declared(at.name, { projection: at.projection }, true, "projection");
+      if (at.materialization) {                                         // the model's dashboard named as a materialization there
+        return builtin ? <Materialization key={at.materialization} materialization={at.materialization} system={system} />
+          : declared(at.name, { materialization: at.materialization }, true, "materialization");
       }
       if (mine && !(builtin && DEFAULT_PAGES[local])) return declared(at.name, {}, !!DEFAULT_PAGES[local], DEFAULT_PAGES[local] ? local as PageName : undefined);
       const page = DEFAULT_PAGES[local];
       return page ? page(system) : <NothingHere pathname={pathname} />;
     }
-    case "projection": {
+    case "materialization": {
       const name = at.name;
       if (PAGED[name]) return go(scopeHref(system, PAGED[name][0]));   // ergostat.goal's list: Goals; ergostat.agent's: Agents
       const mine = !builtin && ownOf(list, name, "list");
-      if (mine) return declared(mine.name, { projection: name }, true, "projection");
-      const t = !builtin && template("projection");
-      return t ? declared(t.name, { projection: name }, true, "projection", true) : <Projection key={name} projection={name} system={system} />;
+      if (mine) return declared(mine.name, { materialization: name }, true, "materialization");
+      const t = !builtin && template("materialization");
+      return t ? declared(t.name, { materialization: name }, true, "materialization", true) : <Materialization key={name} materialization={name} system={system} />;
     }
     case "item": {
       const name = at.name, id = at.id!;
@@ -165,12 +165,12 @@ export default function Resolve() {
     }
     case "goal": {
       const t = !itsOwn(GOAL, at.name) && !builtin && template("goal");
-      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }, true, "goal", true, { projection: GOAL, key: at.name })
+      return t ? declared(t.name, { goal: at.name, item: `${GOAL}/${at.name}` }, true, "goal", true, { materialization: GOAL, key: at.name })
         : <Goal key={at.name} name={at.name} system={system} />;
     }
     case "agent": {
       const t = !itsOwn(AGENT, at.name) && !builtin && template("agent");
-      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }, true, "agent", true, { projection: AGENT, key: at.name })
+      return t ? declared(t.name, { agent: at.name, item: `${AGENT}/${at.name}` }, true, "agent", true, { materialization: AGENT, key: at.name })
         : <Agent key={at.name} name={at.name} system={system} />;
     }
   }
@@ -186,9 +186,9 @@ const PERSPECTIVES: Record<string, string> = {
   focus: "$system | focus on ($system | goals stuck, correcting)",
 };
 
-/** An old address, at its new one where it has one; /item/ID (an id no projection, or several, see) drawn here. */
+/** An old address, at its new one where it has one; /item/ID (an id no materialization, or several, see) drawn here. */
 function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams, hash: string,
-  itemPage: (projection: string, id: string) => ReactNode): ReactNode | null {
+  itemPage: (materialization: string, id: string) => ReactNode): ReactNode | null {
   const parts = pathname.split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const [head = "", ...rest] = parts;
   const go = (to: string, keep = search) => <Navigate replace to={joined(to, keep) + hash} />;
@@ -225,25 +225,25 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
   if (head === "agents" && rest.length === 1) return <Agent key={rest[0]} name={rest[0]} />;   // one the model has not: said
   if (head === "d" && rest.length) return go(dashboardHref(rest.join("/")));
   if (head === "items") {
-    const k = rest[0] || q.get("projection");
-    return k ? go(projectionHref(k), without("projection")) : go(scopeHref("", "overview"), "");
+    const k = rest[0] || q.get("materialization");
+    return k ? go(materializationHref(k), without("materialization")) : go(scopeHref("", "overview"), "");
   }
   if (head === "item" && rest.length) {
     const id = rest.join("/");
     const remote = q.has("remote");
-    const ks = remote ? [] : projectionsOfId(id);
-    const there = ks.length === 1 ? itemHref(id, undefined, ks[0].name) : null;   // an item of one projection: there
+    const ks = remote ? [] : materializationsOfId(id);
+    const there = ks.length === 1 ? itemHref(id, undefined, ks[0].name) : null;   // an item of one materialization: there
     if (there && !there.startsWith("/item/")) return go(there);
     if (!remote && id.startsWith("ergostat.query/")) return itemPage("ergostat.query", id);   // (a saved query: its dashboard)
-    return <Item key={id} id={id} projection={ks.length === 1 ? ks[0].name : undefined} />;
+    return <Item key={id} id={id} materialization={ks.length === 1 ? ks[0].name : undefined} />;
   }
-  if (head in t.projections) {                     // a projection's old top-level address: the scope that holds it
-    const to = rest.length ? itemHref(idOf(head, rest.join("/")), undefined, head) : projectionHref(head);
+  if (head in t.materializations) {                     // a materialization's old top-level address: the scope that holds it
+    const to = rest.length ? itemHref(idOf(head, rest.join("/")), undefined, head) : materializationHref(head);
     if (to !== pathname) return go(to);
   }
-  if (isProjection(head)) {                        // one of ergostat's own that no scope holds: its pages here
+  if (isMaterialization(head)) {                        // one of ergostat's own that no scope holds: its pages here
     return rest.length ? itemPage(head, idOf(head, rest.join("/")))
-      : <Projection key={head} projection={head} />;
+      : <Materialization key={head} materialization={head} />;
   }
   return null;
 }
@@ -251,7 +251,7 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
 function NothingHere({ pathname }: { pathname: string }) {
   return (
     <Page title="Nothing here">
-      <p className="muted">The model names nothing at {pathname}: no dashboard, no projection, no system and no page of
+      <p className="muted">The model names nothing at {pathname}: no dashboard, no materialization, no system and no page of
         ergostat's. <AppLink to={scopeHref("", "overview")}>The overview</AppLink></p>
     </Page>
   );

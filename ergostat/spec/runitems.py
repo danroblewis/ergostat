@@ -1,4 +1,4 @@
-"""``ergostat.run``, the built-in projection of runs (SPEC §9.1, *A run is an object*): one object per run of a machine
+"""``ergostat.run``, the built-in materialization of runs (SPEC §9.1, *A run is an object*): one object per run of a machine
 block, ``ergostat.run/<block>/<run id>``, folded from the events every run already writes (``agent.started``, and its
 ``agent.ran`` or ``agent.failed``, caused by it), so nothing more is written per run than the end's ``said``.
 
@@ -37,9 +37,9 @@ KEPT = 200                          # each block's newest runs the item index ke
 
 
 def run_kind(sessions=("session",)) -> ItemKind:
-    """``sessions``: the projections its AI sessions are items of (the built-in ``session``, or the one the model
+    """``sessions``: the materializations its AI sessions are items of (the built-in ``session``, or the one the model
     declares for ``session/*``). ``item``: the item a run took (its start's ``item``), a relation to an item of any
-    projection (no projection named: ``kinds`` empty), its inverse ``runs`` the runs that took an item, for every block
+    materialization (no materialization named: ``kinds`` empty), its inverse ``runs`` the runs that took an item, for every block
     (the owner, 2026-11-30); the index keeps it past the cap on a block's runs (``itemindex.run_links``). ``items``: the
     items a run took when it took several (a resident's round, its turns given several), each kept in ``run_links`` too,
     so each item's ``runs`` counts it."""

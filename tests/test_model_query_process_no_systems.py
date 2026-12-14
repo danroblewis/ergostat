@@ -1,6 +1,6 @@
 """`all | as process` on a model that declares no systems (the owner, 2026-12-03: "Is it possible to make a process
-diagram? I have tried and I'm not seeing one", on examples/modelling3-farm): every projection's map but ergostat's own,
-as on a model with systems; `projection P | as process` still draws P's alone, and the bare slice's Process section
+diagram? I have tried and I'm not seeing one", on examples/modelling3-farm): every materialization's map but ergostat's own,
+as on a model with systems; `materialization P | as process` still draws P's alone, and the bare slice's Process section
 is planned."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from ergostat.web.server import Live
 NOW = time.time()
 MODEL = """\
 name: plain
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -58,10 +58,10 @@ def ask(pl, text, bare=False):
 
 
 def names(got) -> list[str]:
-    return sorted(str(x.get("name", x) if isinstance(x, dict) else x) for x in got.get("projections") or [])
+    return sorted(str(x.get("name", x) if isinstance(x, dict) else x) for x in got.get("materializations") or [])
 
 
-def test_all_as_process_draws_every_projection_with_no_systems(plain):
+def test_all_as_process_draws_every_materialization_with_no_systems(plain):
     got = ask(plain, "all | as process")
     assert got["shape"] == "process"
     assert {"job", "node"} <= set(names(got)), names(got)       # (and the built-in session's, as with systems)
@@ -69,12 +69,12 @@ def test_all_as_process_draws_every_projection_with_no_systems(plain):
     assert got["nodes"], "its states drawn"
 
 
-def test_one_projection_still_draws_alone(plain):
-    assert names(ask(plain, "all | projection job | as process")) == ["job"]
+def test_one_materialization_still_draws_alone(plain):
+    assert names(ask(plain, "all | materialization job | as process")) == ["job"]
 
 
 def test_the_bare_slice_has_its_process_section(plain):
     plan = ask(plain, "all", bare="plan")
     assert "process" in [s["section"] for s in plan["sections"]], plan["absent"]
     sec = ask(plain, "all\n| as process", bare="process")
-    assert {"job", "node"} <= set(names(sec)) and sec["cut_line"] == f"{len(names(sec))} projections"
+    assert {"job", "node"} <= set(names(sec)) and sec["cut_line"] == f"{len(names(sec))} materializations"

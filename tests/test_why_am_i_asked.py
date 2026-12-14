@@ -113,7 +113,7 @@ def test_runs_say_which_failed_and_a_run_s_log_is_its_file_s_end(site):
 
 
 def test_a_goal_s_items_say_which_its_stock_counts(site):
-    """Gap 8: after a goal, its stock's projection's items, counted those in the states its sensor counts."""
+    """Gap 8: after a goal, its stock's materialization's items, counted those in the states its sensor counts."""
     got = rows(ask(site, "all | about $item | where kind = goal | items | where counted | show id, state, entered "
                          "| sort entered | first 25 | as table", {"item": STUCK}))
     assert got and {r["state"] for r in got} == {"running"}

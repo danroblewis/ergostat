@@ -16,7 +16,7 @@ def register(bs) -> None:
     r = ps.add_parser("run", help="ask every case under every variant, judge, write the scorecard")
     r.add_argument("--cases", required=True, metavar="FILE", help="the cases (JSON lines or a JSON list)")
     r.add_argument("--variant", action="append", default=[], metavar="NAME=FILE",
-                   help="a starting context, as plain text (repeat; 'none' for no context). Any projection is a file: "
+                   help="a starting context, as plain text (repeat; 'none' for no context). Any materialization is a file: "
                         "ergostat bench parity context ..., ergostat context ... > FILE")
     r.add_argument("--out", required=True, metavar="DIR", help="answers.jsonl, scorecard.md, scorecard.json; a run "
                                                                "again on the same DIR runs only what is missing")

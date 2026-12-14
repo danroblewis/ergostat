@@ -292,7 +292,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
   // the page as the assistant is told it: each section the slice view arranged (its query and its place), else the one
   // answer drawn
   const pageSections: PageSection[] = useMemo(() => (slice
-    ? arranged.map(({ s, cell }) => ({ section: s.section, heading: s.section + (s.projection ? ` of ${s.projection}` : ""),
+    ? arranged.map(({ s, cell }) => ({ section: s.section, heading: s.section + (s.materialization ? ` of ${s.materialization}` : ""),
       query: s.query, size: cell.size }))
     : text.trim() ? [{ section: "answer", heading: `the answer, ${kindWords}`, query: text, source }] : []),
   [slice, arranged, text, source, kindWords]);
@@ -329,7 +329,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
           ))}
         </legend>
         <QueryEditor key={source} source={EDITOR[source]} value={typed} label="Query" placeholder={PLACEHOLDER[source]}
-          variables={source === "model" ? ["system", "item", "agent", "goal", "projection", "session"] : undefined}
+          variables={source === "model" ? ["system", "item", "agent", "goal", "materialization", "session"] : undefined}
           values={bind} answered={source === "model" ? answeredOf(text, result) : null}
           problems={result?.error && source === "model" && Array.isArray(result.error_span)
             ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
@@ -398,7 +398,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
       {goaling && goalAction?.(asked, () => setGoaling(false))}
       <Assistant system={system} source={source} query={text} sections={pageSections} onOn={setAssistantOn}
         trace={slice ? `The slice view's arrangement, in reading order (its first arrangement, or the one moved by hand in this browser): ${
-          arranged.map(({ s, cell }, i) => `${i + 1}. ${s.section}${s.projection ? ` of ${s.projection}` : ""}, ${cell.size}${cell.tall ? ", taller" : ""}`).join("; ")}` : undefined} />
+          arranged.map(({ s, cell }, i) => `${i + 1}. ${s.section}${s.materialization ? ` of ${s.materialization}` : ""}, ${cell.size}${cell.tall ? ", taller" : ""}`).join("; ")}` : undefined} />
       </div>
       {choice && <Canvas system={system} choice={choice} onChoice={openCanvas} api={canvasApi} queued={queued} onQueued={() => setQueued([])}
         onIntoBox={intoBox} onClose={closeCanvas}

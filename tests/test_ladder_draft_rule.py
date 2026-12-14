@@ -33,7 +33,7 @@ def project(tmp_path, ladder: str = "draft", accept: str = "owner", programs: st
         name: t
         uses:
           modelling: {{use: modelling, with: {{ladder: {ladder}, accept: {accept}, drafted-programs: {programs}}}}}
-        projections:
+        materializations:
           ticket:
             query: type.startswith('ticket.')
             fields:

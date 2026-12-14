@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A render farm, simulated live, second by second (the dynamics bench's `farm` case, research/projection-inference/
+"""A render farm, simulated live, second by second (the dynamics bench's `farm` case, research/materialization-inference/
 bench/dyngen.py, on a faster clock so that modelling3 has decisions to learn from within the hour).
 
 The system (the truth modelling3 should find; README.md says it in words, truth.json as data):

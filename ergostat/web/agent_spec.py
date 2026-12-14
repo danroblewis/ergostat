@@ -268,7 +268,7 @@ def _compiled(b) -> dict:
             out[k] = dataclasses.asdict(getattr(b, k))
     if b.takes is not None:
         t = out["takes"]
-        out["takes"] = {"projection": t.pop("kind"), **t}      # as the model writes it (takes: {projection: K, ...})
+        out["takes"] = {"materialization": t.pop("kind"), **t}      # as the model writes it (takes: {materialization: K, ...})
         out["pool"] = b.pool
     return out
 

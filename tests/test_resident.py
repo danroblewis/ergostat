@@ -25,7 +25,7 @@ FAKE = Path(__file__).with_name("resident_fake_claude.py")
 
 MODEL = """
 name: t
-projections:
+materializations:
   change:
     query: key.startswith('change/')
     fields:
@@ -49,7 +49,7 @@ projections:
         state: set('rejected')
 stocks:
   ready-changes:
-    sensor: {projection: change, state: ready, every: 1m}
+    sensor: {materialization: change, state: ready, every: 1m}
 goals:
   ready-merged:
     stock: ready-changes
@@ -83,7 +83,7 @@ def fill(py, root, resident, stall) -> str:
             .replace("@STALL@", stall))
 
 
-def project(tmp_path, resident="{items: {projection: change, states: [requested, ready]}, gap: 1s}", stall="",
+def project(tmp_path, resident="{items: {materialization: change, states: [requested, ready]}, gap: 1s}", stall="",
             budget="") -> Project:
     root = tmp_path / "m"
     root.mkdir(exist_ok=True)
@@ -171,7 +171,7 @@ def test_resident_compiles_with_its_daemon_and_object(tmp_path):
     p = project(tmp_path)
     spec = p.model.spec
     b = spec.blocks["integrator"]
-    assert b.resident.projection == "change" and b.resident.states == ("requested", "ready")
+    assert b.resident.materialization == "change" and b.resident.states == ("requested", "ready")
     assert b.params["daemon"] == "resident.integrator"
     assert "ergostat.resident.wrapper integrator" in spec.daemons["resident.integrator"].run
     assert spec.daemons["resident.integrator"].concurrency == 1
@@ -179,8 +179,8 @@ def test_resident_compiles_with_its_daemon_and_object(tmp_path):
 
 
 @pytest.mark.parametrize("resident, says", [
-    ("{items: {projection: nope}}", "no projection"),
-    ("{items: {projection: change, states: [lost]}}", "not among"),
+    ("{items: {materialization: nope}}", "no materialization"),
+    ("{items: {materialization: change, states: [lost]}}", "not among"),
     ("{handoff: 5}", "handoff"),
     ("{turns-an-hour: 0}", "turns-an-hour"),
     ("{bogus: 1}", "bogus"),
@@ -308,7 +308,7 @@ def test_readings_queue_and_the_api_say_what_waits_owner_first(tmp_path):
     qrows = ask_model(p, "all | where kind = block and name = integrator | queue | as table")
     assert [r["kind"] for r in qrows] == ["message", "item", "item"]
     code, data = get(p, "integrator")
-    assert code == 200 and len(data["queue"]) == 3 and data["config"]["projection"] == "change"
+    assert code == 200 and len(data["queue"]) == 3 and data["config"]["materialization"] == "change"
     assert get(p, "nope")[0] == 404
 
 
@@ -376,7 +376,7 @@ def test_a_question_goes_to_the_inbox_and_the_item_comes_back_until_answered(tmp
     fake.rules(sleep=0.2, rules={"change/1": {"ask": "Merge {item} although its suite is flaky?"},
                                  "ready": {"act": "merge", "args": {"change": "{item}"},
                                            "status": {"is": "done", "state": "merged"}}})
-    p = project(tmp_path, resident="{items: {projection: change, states: [requested, ready]}, gap: 1s}")
+    p = project(tmp_path, resident="{items: {materialization: change, states: [requested, ready]}, gap: 1s}")
     e = start(p)
     try:
         ready(p, "change/1")
@@ -433,7 +433,7 @@ def test_handoff_writes_its_state_and_a_fresh_session_starts_from_it_and_a_resta
     fake.rules(sleep=0.1, context_start=8000, context_step=3000, note="I keep change/1 canonical over change/9.",
                rules={"ready": {"act": "merge", "args": {"change": "{item}"},
                                 "status": {"is": "done", "state": "merged"}}})
-    p = project(tmp_path, resident="{items: {projection: change, states: [requested, ready]}, gap: 1s, "
+    p = project(tmp_path, resident="{items: {materialization: change, states: [requested, ready]}, gap: 1s, "
                                    "handoff: 10000}")   # (8000 + 3000 a turn: the first turn's end hands off; its successor's do not)
     e = start(p)
     try:
@@ -472,7 +472,7 @@ def test_a_resident_that_never_acts_is_caught_by_its_goals_stall(tmp_path, fake)
     """It answers every turn and does nothing: its items stay (their turns unhandled grow, given again at each wake)
     and stall: on the goal it serves reads stuck, saying why."""
     fake.rules(sleep=0.1, rules={"ready": {"status": {"is": "waiting", "on": "nothing", "says": "later"}}})
-    p = project(tmp_path, resident="{items: {projection: change, states: [requested, ready]}, gap: 1s}",
+    p = project(tmp_path, resident="{items: {materialization: change, states: [requested, ready]}, gap: 1s}",
                 stall="stall: {by: 1, within: 6s}")
     e = start(p)
     try:
@@ -523,7 +523,7 @@ def test_the_ai_hold_refuses_a_turn(tmp_path, fake):
 
 def test_turns_an_hour_bounds_a_resident_that_spins(tmp_path, fake):
     fake.rules(sleep=0.05, rules={"ready": {"status": {"is": "declined", "says": "no"}}})
-    p = project(tmp_path, resident="{items: {projection: change, states: [ready]}, gap: 1s, turns-an-hour: 2}")
+    p = project(tmp_path, resident="{items: {materialization: change, states: [ready]}, gap: 1s, turns-an-hour: 2}")
     e = start(p)
     try:
         for i in range(1, 5):

@@ -17,7 +17,7 @@ agents:
     model: sonnet
     description: "a Claude Code session, resident, that proposes queries and layouts for you"
 
-projections:
+materializations:
   order:
     description: an order in the shop, from placed to packed
     query: key.startswith('order/')
@@ -33,29 +33,29 @@ stocks:
   orders-waiting:
     unit: orders
     description: orders placed and not yet packed
-    sensor: {projection: order, state: placed, every: 10s}
+    sensor: {materialization: order, state: placed, every: 10s}
   proposals-waiting:
     unit: queries
     description: queries and layouts the companion proposed that you have not accepted or dismissed yet
-    sensor: {projection: ergostat.query, state: proposed, every: 10s}
+    sensor: {materialization: ergostat.query, state: proposed, every: 10s}
 
 flows:
   ordering:
     to: orders-waiting
     description: "a disturbance: customers' orders, which no valve of ours controls (measured by its sensor)"
-    sensor: {projection: order, entering: placed}
+    sensor: {materialization: order, entering: placed}
   packing:
     from: orders-waiting
     description: orders packed (the packer's valve)
-    sensor: {projection: order, entering: packed}
+    sensor: {materialization: order, entering: packed}
   proposing:
     to: proposals-waiting
     description: proposals made (the companion's valve)
-    sensor: {projection: ergostat.query, entering: proposed}
+    sensor: {materialization: ergostat.query, entering: proposed}
   answering:
     from: proposals-waiting
     description: "your answers, accepted or dismissed on the page: a disturbance to the companion (no valve of ours)"
-    sensor: {projection: ergostat.query, leaving: proposed}
+    sensor: {materialization: ergostat.query, leaving: proposed}
 
 goals:
   orders-moving:
@@ -106,7 +106,7 @@ blocks:
     description: names each query you look at 20 seconds or more that has no name (else the query's own words)
     prompt: prompts/namer.md
     resident:
-      items: {projection: ergostat.query, states: [looked]}
+      items: {materialization: ergostat.query, states: [looked]}
       handoff: 40000
       gap: 10s
       turns-an-hour: 30
@@ -120,7 +120,7 @@ blocks:
     description: proposes queries and layouts from the queries you look at and what you say on the page (Say…)
     prompt: prompts/companion.md
     resident:
-      items: {projection: ergostat.query, states: [looked, saved]}
+      items: {materialization: ergostat.query, states: [looked, saved]}
       handoff: 80000
       gap: 30s
       turns-an-hour: 12

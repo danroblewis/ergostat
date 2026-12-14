@@ -1,4 +1,4 @@
-"""A projection's fields (SPEC §5a): what an object is, each field's type and how values from events fold into it.
+"""A materialization's fields (SPEC §5a): what an object is, each field's type and how values from events fold into it.
 
 ``fields: {NAME: {type, values, fold, description}}``. A type is ``text``, ``number``, ``integer``, ``boolean``, ``time``,
 ``duration``, ``map`` or ``list of T`` (left out: any value); ``values: [a, b, ...]`` lists the only values a field may
@@ -96,7 +96,7 @@ def seconds(v) -> float | None:
 
 
 def narrowest(values) -> str | None:
-    """The narrowest type every one of these values fits, as ``type:`` says it (``projection try`` and ``review`` say it
+    """The narrowest type every one of these values fits, as ``type:`` says it (``materialization try`` and ``review`` say it
     of a field with none, the judge asks for it): integer before number; boolean; time for ISO 8601 text; text; map;
     ``list of T`` (T its members' narrowest, ``list`` when they have none or mix). None when there are no values, or
     they mix kinds no type holds (left ``any``)."""

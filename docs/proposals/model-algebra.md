@@ -9,7 +9,7 @@
 > guide; [model-query.md](../bible/proposals/model-query.md), the design and its history) and on this week's fixes
 > ([control-queries.md](control-queries.md)). Where this page says "today", it means the code in
 > `ergostat/modelquery/` at `bdc68adb8`. Every number was measured on Story 1's fixture (`tests/fixtures/story1`,
-> the AWS simulators' example with its drafted `task` projection) in a scratch `ERGOSTAT_HOME`, or counted over the
+> the AWS simulators' example with its drafted `task` materialization) in a scratch `ERGOSTAT_HOME`, or counted over the
 > 261 distinct model queries saved in the page designs, the presets, the templates and the examples. A query
 > marked `# proposed` does not run yet. One marked `# runs today` does.
 
@@ -42,13 +42,13 @@ The owner's answers to the open questions are recorded in section 19.
    filter to change the chart type. We might also want to include union rules, which would be like combining
    subsystems. A grammar of modeling systems."
 2. **The data is events and metrics with structure over them.** "`all` refers to all of the events and metrics data
-   we have including all of the structure around them; `all | projections` refers to the subset of events and metrics
+   we have including all of the structure around them; `all | materializations` refers to the subset of events and metrics
    that have structure, which includes the structures; `all | goals` a subset of events and metrics and structures
    that have goals related to them; `all | goal some-specific-goal` the set of events and metrics and structures
    related to that goal."
 3. **No `as` is the whole composition.** "What would a raw query for `all` show ... there is no one format for it, so
-   it might return a dynamics diagram, control diagram, process diagram, all of the projection items into their
-   tables grouped by projections, every related metric, etc. `all | subsystem asdf | goal some-goal` would show that
+   it might return a dynamics diagram, control diagram, process diagram, all of the materialization items into their
+   tables grouped by materializations, every related metric, etc. `all | subsystem asdf | goal some-goal` would show that
    large composition but only in subsystem asdf and only related to some-goal, and `... | as control` would only show
    the control diagram."
 4. **Narrowing never grows the answer.** "A longer query with more filters should have less content."
@@ -66,7 +66,7 @@ The owner's answers to the open questions are recorded in section 19.
    there are some cases where we would expand the model based on what's in it, but when we find things that expand
    the model we need to be suspicious, those are probably anti-patterns sneaking in."
 3. **Plural nouns, not `where kind = X`.** The owner has "never liked" `where` clauses: `all | goals`, `all |
-   blocks`. `all | projection task` stays, meaning the submodel of everything related to that projection.
+   blocks`. `all | materialization task` stays, meaning the submodel of everything related to that materialization.
 4. **Coverage is an algebra.** "I might use a feature like this to check how interrelated two systems are: if they
    have their own projections that are based on a lot of the same events, or if they share a lot of metrics, they
    might have flows in common as well, or if they use stocks from a parent system ... there's an algebra part to this
@@ -82,12 +82,12 @@ The owner's answers to the open questions are recorded in section 19.
 
 | stage | what it holds | where | steps that work on it |
 |---|---|---|---|
-| a selection | `Selection` (select.py): a set of part ids, plus drawing flags (`folded`, `open_`, `dropped_edges`, `internal`), plus what the steps named (`goals`, `item`, `projections`) | `_select` | the select steps, `where`, `show` |
+| a selection | `Selection` (select.py): a set of part ids, plus drawing flags (`folded`, `open_`, `dropped_edges`, `internal`), plus what the steps named (`goals`, `item`, `materializations`) | `_select` | the select steps, `where`, `show` |
 | rows | `Rows` (rows.py): a `kind` (one of about thirty: `items`, `runs`, `events`, `states` ...), typed columns, the rows | `_expand`, then `_where`, `_show`, `_sort`, `_first` | the expand steps, then the shape steps |
 | an answer | one of the Bible's shapes, made by its handler | `as_drawing`, `HANDLERS` | `as` |
 
 The data a selection covers is never part of the selection. Each expand step finds it again, each in its own way:
-`items` goes through the `counts` edge to a projection, `events` uses block names as event sources, `runs` goes
+`items` goes through the `counts` edge to a materialization, `events` uses block names as event sources, `runs` goes
 through blocks, and `steps` through goals. So "what `goal X` covers" exists today, but it is spread over thirty code
 paths instead of being said once.
 
@@ -108,7 +108,7 @@ Each query was run on Story 1 through `modelquery.answer.answer`, the function `
 | `all \| as control` | 69 nodes, 6 loop rows | every control loop, every system open (this week's fix) |
 | `all \| goal tasks-running-held \| as control` | 11 nodes, 1 row, `layout: row` | the goal's loop alone |
 | `all \| goal tasks-running-held \| as table` | 9 parts | the loop's parts |
-| `all \| projection task \| as table` | 20 parts | the projection, the stocks and flows that count it, the blocks that take its items and the flows they move |
+| `all \| materialization task \| as table` | 20 parts | the materialization, the stocks and flows that count it, the blocks that take its items and the flows they move |
 | `all \| goal model-fits \| goal tasks-running-held \| as control` | nothing drawn | two narrowing steps intersect |
 | `all \| goal tasks-running-held \| keep stock.tasks-pending` | **error**: "not among the parts the steps before left" | a narrowing step that empties the slice is an error |
 | `all \| keep stock.tasks-pending \| goal tasks-running-held` | 0 rows | the same two steps in the other order: empty, no error |
@@ -117,8 +117,8 @@ Each query was run on Story 1 through `modelquery.answer.answer`, the function `
 | `all \| costs` and `all \| goal tasks-running-held \| costs` | 2 rows each, the same | `costs` ignores the selection |
 | `all \| events \| as log` | 18,128 events | the record holds 18,162: the 45 of source `ergostat` and the 6 of the session hook (`claude`) are reached by no part |
 | `all \| goal tasks-running-held \| events \| as log` | 32 events, **2.2 s** | the events of its two blocks (`stopper`, the implied `keep-tasks-running-held`); `all \| keep block.ecs-feed \| events` takes 8 ms. Not looked into |
-| `all \| projection task \| items \| where state = running \| readers` | **error**: "readers follows one item" | `readers` takes one item only |
-| `all \| goal tasks-running-held \| as process` | 10 nodes of `all`'s 16 | the process view picks the projection counting the loop's stock, not the parts |
+| `all \| materialization task \| items \| where state = running \| readers` | **error**: "readers follows one item" | `readers` takes one item only |
+| `all \| goal tasks-running-held \| as process` | 10 nodes of `all`'s 16 | the process view picks the materialization counting the loop's stock, not the parts |
 | `$system \| loops \| as table` against `all \| goal X \| loops \| as control` | rows of feedback loops against a widened drawing | `loops` means two things, chosen by the step after it |
 
 **What surprised me.** Four things, none of them visible from the guide:
@@ -129,7 +129,7 @@ Each query was run on Story 1 through `modelquery.answer.answer`, the function `
 - `all` does not cover all the data. `all | events` reaches only events whose source is a block of the model, and
   `all | sessions` is every session only because of an equality test against the whole graph (`sel.parts ==
   set(g.nodes)`).
-- Selecting an item or a projection, and every drawing, go through `web/server.py` (`_subset`, `drawn`). Part of the
+- Selecting an item or a materialization, and every drawing, go through `web/server.py` (`_subset`, `drawn`). Part of the
   language is answered by the web server's code.
 
 ## 3. One type: the slice
@@ -145,7 +145,7 @@ A slice is a description, not data. It has four fields:
 | **time** | a window `[since, until]`, and the moment it is read *as of* (now, or a past time) | the request's `since`, `until`, `past` |
 | **lens** | how it will be drawn: systems folded or opened, edge kinds left out | `folded`, `open_`, `dropped_edges` |
 
-A slice may also have a **focus**: the one part its last naming step named (`goal X`, `projection P`, `block B`, `item
+A slice may also have a **focus**: the one part its last naming step named (`goal X`, `materialization P`, `block B`, `item
 I`). The focus is the part a one-row answer (`as document`) and a goal's steps (`crossings`, `parts`) are about, as
 `goal X | as document` already answers "the goal's own row" today.
 
@@ -170,7 +170,7 @@ data(slice) = cover(structure) ∩ restriction ∩ time
 | the owner's phrase | the query (section 7's words) | what it covers |
 |---|---|---|
 | `all` | `all` | every part, every event, every series |
-| `all \| projections` | `all \| projections` | the projections, every event they fold, their items and their series: the data that has structure |
+| `all \| materializations` | `all \| materializations` | the materializations, every event they fold, their items and their series: the data that has structure |
 | `all \| goals` | `all \| goals` | the goal parts and what each covers: their own events and r, y, e, u |
 | `all \| goal some-specific-goal` | `all \| goal tasks-running-held` | the goal's loop and everything its parts cover (4.3) |
 
@@ -219,15 +219,15 @@ Each cell below says what is covered and the index that answers it. Nothing in t
 
 | part | events | items | readings | runs, sessions |
 |---|---|---|---|---|
-| `stock` | those folded into its items | the items of the projection that `counts` it, while they are in the states it counts, within the window | its sensors' series | none |
-| `flow` | the moves it counts (`transitions` of its projection between its states) | the items that made those moves | its sensor's series; else the rate as `how` says it | none |
+| `stock` | those folded into its items | the items of the materialization that `counts` it, while they are in the states it counts, within the window | its sensors' series | none |
+| `flow` | the moves it counts (`transitions` of its materialization between its states) | the items that made those moves | its sensor's series; else the rate as `how` says it | none |
 | `auxiliary`, `parameter` | none | none | its sensor's series, if any | none |
 | `sensor` | its `sensor.*` events (refused, failing) | none | its series (by its part's name; a sensor with `metrics:`, its own series by `ergostat_sensor`) | its runs if it is a `run` sensor |
 | `controller` | its decisions (`valve.opened` of its valves) | none | none | none |
 | `valve` | its openings (`valve.opened`, by `item`) | none | `ergostat_valve_position{valve=…}` | none |
 | `block` | those it recorded (`source` is it or starts `it/`), and those about it (`key` is it); not the events of the items it made (`made \| events` reads those) | the items its runs made (`made`) | `ergostat_run_cost_usd{block=…}`, `ergostat_block_output{block=…}` | its runs; its AI sessions |
 | `goal` | its own events (`goal.*` about it: crossings, alarms) | its item in `ergostat.goal` | its r, y, e, u (literal r; y its sensor's series; u its valve's) | none of its own |
-| `projection` | the events it folds (its kinds and its remainder) | all its items | `PROJECTION_items`, `PROJECTION_transitions_total` | none |
+| `materialization` | the events it folds (its kinds and its remainder) | all its items | `MATERIALIZATION_items`, `MATERIALIZATION_transitions_total` | none |
 | `budget` | none | none | the spend of the blocks it covers | none |
 | `daemon` | its `daemon.*` events | its item in `ergostat.daemon` | its cpu and memory | none |
 | `system.C` (a box) | the cover of everything inside C (4.4) | the same | the same | the same |
@@ -236,8 +236,8 @@ Each cell below says what is covered and the index that answers it. Nothing in t
 
 - **Events** by source come from `ev(source, time)` in `eventquery.db`. By item they come from `events(item, seq)`
   and from the item index's `item_events(rid, seq)`.
-- **A projection's events** are counted per minute in `kind_events`.
-- **Items** come from `item_list` by `(projection, state)`, and their spans from `item_spans`.
+- **A materialization's events** are counted per minute in `kind_events`.
+- **Items** come from `item_list` by `(materialization, state)`, and their spans from `item_spans`.
 - **A flow's moves** come from `transitions`. `run_links` gives runs by item.
 - **Readings** are a PromQL selector per part, each named in the model. rows.py already writes these as `compiled`.
 - **Totals** come from the count tables (`kind_events`, `event_counts`, `steps`, `stays`), never from counting rows
@@ -261,7 +261,7 @@ Its cover is the union of theirs:
 - **its blocks' runs:** the runs and sessions of `stopper` and `keep-tasks-running-held` (`| runs` reads these today:
   4 runs).
 
-`all | goal tasks-running-held | events` is then the union of the stock's items' events (the events its projection
+`all | goal tasks-running-held | events` is then the union of the stock's items' events (the events its materialization
 folds into them: decided, D3), the blocks' events and the goal's own events. `where via = block` right after
 `events` keeps the blocks' own, as the work log's `via` does. Today it is only the blocks' events (the 32 above). This is the main change a reader would
 see. Because it reads more, it is bounded as section 14 says.
@@ -282,7 +282,7 @@ This is data reaching past the structure drawn, so section 6 audits it as a wide
 
 Three kinds of data are covered by no part:
 
-- **events no projection takes**: the record's `unexplained()` postings (eventquery.py), the set modelling's
+- **events no materialization takes**: the record's `unexplained()` postings (eventquery.py), the set modelling's
   `unexplained-events` stock counts;
 - **events of a source no block is**: in Story 1, the engine's own (`source: ergostat`, 45) and the session hook's
   (`claude`, 6);
@@ -296,7 +296,7 @@ After any narrowing step, the slice covers only what its parts cover.
 ### 4.6 Defined and inferred; events and metrics
 
 - **Invariant 11.** Each datum carries the provenance of the part that covers it: a row of `items` says whether its
-  projection was declared or inferred, and a series says whether its flow was. When two parts cover one datum, it is
+  materialization was declared or inferred, and a series says whether its flow was. When two parts cover one datum, it is
   *declared* if either of them is.
 - **Invariant 10.** A slice points into both stores and merges neither. Its events and items resolve to the record
   and the item index (SQL, the events language), and its readings resolve to PromQL selectors. A conversion produces
@@ -345,7 +345,7 @@ The steps as proposed, with today's spelling where it differs:
 | `loop NAME` | narrowing | Slice → Slice | ∩ a feedback loop |
 | `loops through …` (today `… \| loops` before a drawing) | narrowing | Slice → Slice | ∩ every loop through the parts named (section 6) |
 | `item ID` | narrowing | Slice → Slice | ∩ what it passed through; restriction ∩ {ID} (4.7) |
-| `projection NAME` | narrowing | Slice → Slice | ∩ its submodel (7.2) |
+| `materialization NAME` | narrowing | Slice → Slice | ∩ its submodel (7.2) |
 | `block NAME`, `budget NAME`, `keep A, B` | narrowing | Slice → Slice | ∩ the parts named |
 | `about ENTRY` | narrowing | Slice → Slice | ∩ what the entry names and its goals' loops |
 | `where TEST` (on parts) | narrowing | Slice → Slice | comparisons the words cannot say (7.4) |
@@ -358,9 +358,9 @@ The steps as proposed, with today's spelling where it differs:
 | `as ( … )` | viewing | Slice → several answers | the fork, Query page only (9.8) |
 | `against` | converting | Slice or Rows → the same, then and now | later (9.9) |
 | `with REL` | widening | Rows(items) → Rows(items) | section 6 |
-| `follow FIELD` | converting | Rows(items) → Rows(items of another projection) | a join along a declared relation |
+| `follow FIELD` | converting | Rows(items) → Rows(items of another materialization) | a join along a declared relation |
 | `neighbours`, `causes`, `caused`, `relations`, `readers`, `writers`, `lineage`, `next`, `associations` | converting | Rows(items) → Rows | rows about other things; the slice does not grow |
-| `items`, `states`, `moves`, `fields`, `kinds`, `counted` | converting | Slice → Rows | from the projections the slice covers |
+| `items`, `states`, `moves`, `fields`, `kinds`, `counted` | converting | Slice → Rows | from the materializations the slice covers |
 | `runs`, `sessions`, `made`, `compared` | converting | Slice → Rows | from the blocks |
 | `steps`, `funnel`, `parts`, `decisions`, `crossings`, `alarms`, `proposals` | converting | Slice → Rows | from the goals (the focus, when there is one) |
 | `events` | converting | Slice → Log; Rows(items, runs, sessions, made) → Log | |
@@ -385,13 +385,13 @@ The steps as proposed, with today's spelling where it differs:
 5. **`events` on a slice reads only blocks as sources.** *Do:* use the slice's cover (4.2).
 6. **`all | sessions` is "every session" by an equality test.** *Do:* let the cover rule give it.
 7. **`readers` takes one item.** *Do:* allow up to `MOST_IDS` (50) items, as `sessions` does.
-8. **`as process` picks projections, not parts.** *Do:* draw the projections the slice covers, always. For `all`
-   that is every projection, unless the query says `drop internal`.
+8. **`as process` picks materializations, not parts.** *Do:* draw the materializations the slice covers, always. For `all`
+   that is every materialization, unless the query says `drop internal`.
 9. **`all | as dynamics` folds modelling, while `all | as control` opens it.** *Do:* `all` is opened in all three
    views, and `fold modelling` folds it.
 10. **`goal X` from a start that does not hold X answers empty with no word.** *Do:* keep it empty, with a note naming
     the system that holds X.
-11. **`item`, `projection` and the drawings call into `web/server.py`.** *Do:* move `_subset` and `drawn` under
+11. **`item`, `materialization` and the drawings call into `web/server.py`.** *Do:* move `_subset` and `drawn` under
     `modelquery/`, or into a module both import, so the property tests can call the language without the web server.
 
 ## 6. Widening is the exception
@@ -433,12 +433,12 @@ Every step and rule that adds something the steps before did not select:
 | `goal X` | the loop's long way round and the blocks filling its roles | not widening (input ∩ the loop) | kept: the loop is defined by the model |
 | a view's start adding a part's sensors, controller and valves (`_view`) | the roles of what the system contains | not widening | the start defines the slice; nothing before it to grow |
 | a box covers its inside (4.4) | data of parts not drawn | **kept, watched** | totals that add up (`costs` does it today); `drop (all \| system C)` leaves C's data out |
-| `as process` drawing the projection counting a selected stock | a projection not selected | **kept, as a view** | a view draws the slice's cover; that projection is the stock's cover |
+| `as process` drawing the materialization counting a selected stock | a materialization not selected | **kept, as a view** | a view draws the slice's cover; that materialization is the stock's cover |
 | a goal's cover including its stock's items' events (4.3) | events of parts' items | not widening | the cover is defined per part; it never grows the structure |
 | the old implicit whole-loop drawing of `as control` | other goals' loops | **gone** (2026-12-03) | already removed by this week's fix |
 
 After the audit, `WIDENING` is `with`, the group at the start, and a group after a pipe with a widening member. The two watched rules, a box's cover and the
-process view's projection, are kept with their reasons and listed in the guard test's message, so they are never
+process view's materialization, are kept with their reasons and listed in the guard test's message, so they are never
 mistaken for precedent.
 
 ## 7. Words for parts: plural nouns
@@ -449,7 +449,7 @@ A plural noun keeps the parts of its kind. Each is a narrowing step:
 
 | noun | today |
 |---|---|
-| `goals`, `blocks`, `stocks`, `flows`, `sensors`, `valves`, `controllers`, `auxiliaries`, `parameters`, `projections`, `systems`, `budgets`, `daemons` | `where kind = goal`, `where kind = block`, ... |
+| `goals`, `blocks`, `stocks`, `flows`, `sensors`, `valves`, `controllers`, `auxiliaries`, `parameters`, `materializations`, `systems`, `budgets`, `daemons` | `where kind = goal`, `where kind = block`, ... |
 | `goals, blocks` | `where kind in (goal, block)` |
 
 None of these words is a step name today, so none collides (`parts` stays the goal step it is; `items` stays a
@@ -463,7 +463,7 @@ slice's focus:
 | step | its result set (the input ∩ ...) |
 |---|---|
 | `goal X` | X's control loop: its stock, sensors, controller, valves, the flows of the stock and the blocks along it (the long way round too), the goal, and the blocks filling those roles (select.py `goal_loop`) |
-| `projection P` | P itself; each stock and flow that counts it (`counted_in`); each block that takes its items, and the flows those blocks move (spec/footprint.py `kind_footprint`, graph.py `touched`). Story 1's `task`: 20 parts. Its data is all of P's items and the events it folds, plus what those parts cover (4.2) |
+| `materialization P` | P itself; each stock and flow that counts it (`counted_in`); each block that takes its items, and the flows those blocks move (spec/footprint.py `kind_footprint`, graph.py `touched`). Story 1's `task`: 20 parts. Its data is all of P's items and the events it folds, plus what those parts cover (4.2) |
 | `block B` *(new)* | B and the roles it fills (its `fills` edges: the sensors, controllers and valves it acts as) |
 | `item I` | what I passed through, and the restriction `{I}` |
 | `loop R1` | a feedback loop's parts |
@@ -481,7 +481,7 @@ A property test reads as words after the noun, all of which must hold:
 all | goals stuck | as control                                      # proposed: where kind = goal and state = stuck
 all | blocks ai failing | show name, failing | as table             # proposed: where kind = block and rung = ai and failing
 all | goals stuck, correcting | show name, stuck at | as table       # proposed: state in (stuck, correcting)
-all | projections not internal | as table                           # proposed: where kind = projection and not internal
+all | materializations not internal | as table                           # proposed: where kind = materialization and not internal
 all | blocks in $system | as table                                  # proposed: where kind = block and scope = $system
 ```
 
@@ -524,8 +524,8 @@ Over the 261 saved queries, 178 have a `where`, 211 `where` steps in all:
 
 | today | count | proposed |
 |---|---|---|
-| `where kind = X` alone (on parts) | 61 (goal 36, block 10, projection 7, flow 3, stock 3, budget, system, daemon 1 each) | `goals`, `blocks`, ... |
-| `where kind = X and name = …` | 38 (`$agent`, `$row`, literal names) | `block $agent`, `projection ergostat.inbox`, ...: the singular (7.2) |
+| `where kind = X` alone (on parts) | 61 (goal 36, block 10, materialization 7, flow 3, stock 3, budget, system, daemon 1 each) | `goals`, `blocks`, ... |
+| `where kind = X and name = …` | 38 (`$agent`, `$row`, literal names) | `block $agent`, `materialization ergostat.inbox`, ...: the singular (7.2) |
 | `where kind = X and scope = $system …` | 16 | `blocks in $system …`; first checked against `$system \| blocks` (7.6) |
 | `where kind = X and` a rung, `daemon`, `alarm`, `failing`, `ladder` ... | 18 | words: `blocks daemon`, `blocks alarm`; an `exception ~ …` pattern stays a `where` (4) |
 | `where id = $row` | 3 | `keep $row` |
@@ -565,7 +565,7 @@ For any slices `s`, any narrowing steps `n`, `m`, any viewing step `v`, and any 
 
 `⏎` stands for the newline between a group's members (section 9). `FIXED` and `WALKING` are the lists of 20.2. L3, L7
 and L9 hold for the steps that are an
-intersection with a fixed set: the nouns and words, `goal`, `keep`, `where`, `drop`, `loop`, `item`, `projection`,
+intersection with a fixed set: the nouns and words, `goal`, `keep`, `where`, `drop`, `loop`, `item`, `materialization`,
 `block`, `budget`, `about`, `in (…)`. They do not hold for the walking steps (`around`, `connecting`, `path`), whose
 result depends on what is left. Those satisfy L1 and L2 only.
 
@@ -584,14 +584,14 @@ A new test file, `tests/test_model_algebra_laws.py`, generalises today's table-d
 - 3 to 12 stocks spread over them, chained by flows, some flows across systems;
 - 0 to 4 goals, each on a stock, with a sensor, the implied controller and a valve block. Sometimes a second goal
   shares the stock, or a block is shared by two goals: the cases that broke this week;
-- 0 to 3 projections, each counting one or two stocks by state, two of them sometimes taking the same events (for
+- 0 to 3 materializations, each counting one or two stocks by state, two of them sometimes taking the same events (for
   `overlap`, section 10).
 
 Each model is written as YAML and loaded through the ordinary loader, so `check` must pass it. A model that fails is
 redrawn, never tested.
 
-**The record generator** makes 200 to 2,000 events from two feed blocks, folding items through the projections'
-states over two hours. A tenth of them are of a type no projection takes (the complement), and there are a few runs.
+**The record generator** makes 200 to 2,000 events from two feed blocks, folding items through the materializations'
+states over two hours. A tenth of them are of a type no materialization takes (the complement), and there are a few runs.
 It is built with the helpers `tests/fixtures/story1/build.py` uses.
 
 **The query generator** builds:
@@ -694,14 +694,14 @@ A narrowing step may take its values from a query, `in (…)` where a name goes:
 
 ```
 all | goal in (all | goals stuck) | as control                                          # proposed
-all | goal in (all | projection task | readers | goals) | as control                    # proposed
-all | goal in (all | projection task | items | where state = running | readers | goals) | as control   # proposed
+all | goal in (all | materialization task | readers | goals) | as control                    # proposed
+all | goal in (all | materialization task | items | where state = running | readers | goals) | as control   # proposed
 ```
 
-The owner's example, `all | goal in (all | projection ticket | items | where age > 1d | readers) | as control`, is the
+The owner's example, `all | goal in (all | materialization ticket | items | where age > 1d | readers) | as control`, is the
 third, with Story 1's names (`task` for `ticket`; items carry `took`, not `age`). Its inner query fails today with
 "readers follows one item" (5.4, item 7). The second query's inner part runs today as
-`all | projection task | readers | where kind = goal | as table` (3 rows).
+`all | materialization task | readers | where kind = goal | as table` (3 rows).
 
 - **What the inner query may return:** a slice, or rows whose `id` names parts (`readers`, `counted`, `attention`, a
   parts table), or rows of items (`item in (…)`, which narrow the restriction). The step keeps the values of its own
@@ -870,24 +870,24 @@ The cover of a slice (section 4) is a set of data, so the operations on sets app
 | **the overlap** | the data two slices both cover: `C(a) ∩ C(b)` | `(a ⏎ b) \| shared`, `(a ⏎ b) \| overlap` |
 | **a share** | `\|C(a) ∩ C(b)\| ÷ \|C(a) ∪ C(b)\|` per kind of data (Jaccard) | `(a ⏎ b) \| overlap` |
 
-Projections explain events (they fold them), and the sensors on stocks, flows and auxiliaries explain series. That is
-why the complement is not `s | drop projections`: dropping the projection parts leaves the blocks, whose cover still
+Materializations explain events (they fold them), and the sensors on stocks, flows and auxiliaries explain series. That is
+why the complement is not `s | drop materializations`: dropping the materialization parts leaves the blocks, whose cover still
 holds the events they recorded (4.2).
 
 ### 10.2 The complement: `unexplained`, the named special case
 
 ```
-all | unexplained | events | as log                   # proposed: events no projection takes (invariant 7)
+all | unexplained | events | as log                   # proposed: events no materialization takes (invariant 7)
 all | unexplained | as series                         # proposed: series no part reads
-tasks | unexplained | events | as table               # proposed: what tasks' blocks send that no projection in tasks takes
+tasks | unexplained | events | as table               # proposed: what tasks' blocks send that no materialization in tasks takes
 ```
 
 - **`all | unexplained`** is the residual: the record's `unexplained()` postings, and the free series. Today
   `all | events | where unexplained | as log` gives the event half (9,357 of Story 1's events), but only among
   events whose source is a block. Modelling's goal `events-explained` holds the count of `all | unexplained | events`
   at 0. That count is its stock `unexplained-events`, kept incrementally.
-- **`S | unexplained`** for a system is new: what S's own blocks emit that no projection *in S* takes. When a
-  projection elsewhere takes it, S depends on another system to explain its own data. The coupling below measures
+- **`S | unexplained`** for a system is new: what S's own blocks emit that no materialization *in S* takes. When a
+  materialization elsewhere takes it, S depends on another system to explain its own data. The coupling below measures
   exactly that.
 
 ### 10.3 The overlap: how coupled two systems are
@@ -897,11 +897,11 @@ fact of the graph:
 
 | sign | how it is found | from |
 |---|---|---|
-| their projections fold the same events | `E(a's projections) ∩ E(b's projections)` | the item index: an event folded by two projections |
+| their materializations fold the same events | `E(a's materializations) ∩ E(b's materializations)` | the item index: an event folded by two materializations |
 | they read the same metrics | `R(a) ∩ R(b)` by series name | the model's selectors: names, no store read |
 | a flow between them | a `flow` edge from a part of one to a part of the other | the graph (spec/scope.py already finds what crosses) |
 | one uses the other's stocks | an `information` or `signal` edge from b's stock into a (a parent's stock in a child's equation or goal) | the graph: scope.py's "brought in by an edge, ancillary" |
-| one explains the other's data | `(a \| unexplained) ∩ C(b's projections)` | 10.2 |
+| one explains the other's data | `(a \| unexplained) ∩ C(b's materializations)` | 10.2 |
 
 **`overlap`** converts a group to rows: one row for each pair of members and each sign, with counts and shares.
 
@@ -914,11 +914,11 @@ fact of the graph:
 
 | a | b | sign | a's | b's | shared | share | parts |
 |---|---|---|---|---|---|---|---|
-| tasks | modelling | events folded by both | ... | ... | ... | ... | the pairs of projections |
+| tasks | modelling | events folded by both | ... | ... | ... | ... | the pairs of materializations |
 | tasks | modelling | series read by both | | | | | the parts reading them |
 | tasks | modelling | flows between | | | 2 | | `flow.…` |
 | tasks | modelling | stocks used across | | | | | `stock.…` |
-| tasks | modelling | explained by the other | | | | | the projections |
+| tasks | modelling | explained by the other | | | | | the materializations |
 
 *(The table shows the answer's form. The numbers depend on phase 6 and are left out rather than made up.)*
 
@@ -943,10 +943,10 @@ The coverage algebra is that analysis, extended from edges to data:
 ### 10.5 What it costs
 
 - **Series and graph signs** are computed from names and edges: milliseconds, the model's size.
-- **Events folded by two projections** cannot be counted by joining two projections' `item_events` at query time,
-  because that grows with the record. The item index already notes an item "seen by several projections". The
-  proposal is a small count table, kept as events fold, `(projection a, projection b, minute) → shared events`. Its
-  cost per event is the number of projections that take it, squared, usually 1. `overlap` then reads counts in the
+- **Events folded by two materializations** cannot be counted by joining two materializations' `item_events` at query time,
+  because that grows with the record. The item index already notes an item "seen by several materializations". The
+  proposal is a small count table, kept as events fold, `(materialization a, materialization b, minute) → shared events`. Its
+  cost per event is the number of materializations that take it, squared, usually 1. `overlap` then reads counts in the
   window. The shared events themselves (`shared | events`) are read a page at a time, the newest first, through the
   index.
 - **`S | unexplained`** for a system reads the unexplained postings by the system's block sources, through the same
@@ -967,7 +967,7 @@ Three narrowing steps on the slice's time are proposed:
 
 ```
 all | goal tasks-running-held | during 6h | show r, y | as series             # proposed
-all | projection task | since start | states                                  # proposed
+all | materialization task | since start | states                                  # proposed
 all | as of 2026-12-02T09:00 | goals | show state                             # proposed
 ```
 
@@ -1016,9 +1016,9 @@ components drawing one rendering of the slice:
 |---|---|---|---|
 | Dynamics | `as dynamics` | Diagram | a stock, flow or auxiliary |
 | Control | `as control` | Diagram | a goal, or a role (sensor, controller, valve) |
-| Process | `as process` | Diagram | a projection it covers |
+| Process | `as process` | Diagram | a materialization it covers |
 | Parts | `as table` of its parts, by kind | Table | any part |
-| Items | `projection P \| items \| as table`, one per projection it covers | Table | a projection it covers |
+| Items | `materialization P \| items \| as table`, one per materialization it covers | Table | a materialization it covers |
 | Readings | `as series` | Time chart | a part with a series |
 | Events | `events \| as log` | Log | a block, an item, or events it covers |
 | Runs | `runs \| as table` | Table | a block |
@@ -1036,12 +1036,12 @@ So:
 ⏎ table ⏎ items | table ⏎ series ⏎ events | log ⏎ runs | table)` (9.8), the eight sections above, run under the
 **exploring bounds** of 12.3. One honest difference from writing that fork by hand: the bounds come from the context.
 A section in the bare view is shallower than the same `as X` on its own (50 rows, not 500), and the Items section is
-repeated once per projection the slice covers. `as X` picks one member and drops the rest, which is D8: `as` changes
+repeated once per materialization the slice covers. `as X` picks one member and drops the rest, which is D8: `as` changes
 no rendering, it computes less. `as (a ⏎ b)` picks several, under the same exploring bounds.
 
 **How it is asked.** The bare slice is answered as the list of its sections' queries: `Q | as dynamics`,
 `Q | as control`, ... one request each, through the same engine, cache and budget as any query (query/engine.py). It
-adds no new endpoint and no new answer shape. A section whose query has no data (a slice with no projection has no
+adds no new endpoint and no new answer shape. A section whose query has no data (a slice with no materialization has no
 Process) is left out, as a `quiet` panel is today. Sections are asked in parallel and drawn as each arrives, the
 diagrams first (invariant 9). Since each section is an ordinary cached query, narrowing the text and going back asks
 nothing twice.
@@ -1054,15 +1054,15 @@ graph, never from reading what is not shown (section 14):
 | section | its limit in a bare slice | said as | to see more |
 |---|---|---|---|
 | Dynamics, Control | 120 parts drawn; past that, systems folded to boxes, largest first, until it fits | "120 of 840 parts drawn: 3 systems folded" | `\| system S`, `\| open S`, or `\| as dynamics` (whose own limit is today's) |
-| Process | 6 projections, the most items first | "6 of 25 projections" | `\| projection P \| as process` |
+| Process | 6 materializations, the most items first | "6 of 25 materializations" | `\| materialization P \| as process` |
 | Parts | 50 rows | "first 50 of 170 parts" | a noun: `\| goals`, `\| blocks ai` |
-| Items | 6 projections × 20 items, newest first | "first 20 of 1,240 task items" | `\| projection task \| items \| where …` |
+| Items | 6 materializations × 20 items, newest first | "first 20 of 1,240 task items" | `\| materialization task \| items \| where …` |
 | Readings | 12 series over the page's window, at the page's points | "12 of 143 series" | `\| stocks`, `\| goal X \| show r, y \| as series` |
 | Events | newest 50 | "newest 50 of 18,162 events" | `\| keep block.ecs-feed \| events`, `\| during 1h` |
 | Runs | newest 20 | "newest 20 of 3,400 runs" | `\| block B \| runs` |
 
 **Narrowing from there.** Each section's line is followed by the step that would narrow it, written as text the
-reader can click to append (`| goals stuck`, `| projection task | items`). A click edits the query box, so the page
+reader can click to append (`| goals stuck`, `| materialization task | items`). A click edits the query box, so the page
 never holds a state the text does not say. The box's completion offers the same steps. Each section's heading appends
 its own `| as X`, which keeps that section and drops the rest. The iterative path the owner describes is always one
 click or one step: narrow the slice, or pick its rendering.
@@ -1100,7 +1100,7 @@ budget is a test in phase 7, measured on the parallel sections.
   current.json designs it, its panels written from `$slice` (12.6). Addresses remain queries (12.6), but the page an
   address shows is the designed one, not the bare rendering.
 - **No address falls back to the bare rendering.** Every address resolves to a page that exists: a default dashboard,
-  a projection's list or item page, a goal's or an agent's page (spec/routes.py), and an address that resolves to
+  a materialization's list or item page, a goal's or an agent's page (spec/routes.py), and an address that resolves to
   nothing is an error, as today. The bare rendering is reached from any page by **Open as a query**, which opens the
   Query page with `$slice`'s text. A designed page is what someone decided to show, and the bare rendering is for
   exploring, so the two do not substitute for each other.
@@ -1116,7 +1116,7 @@ Every address is read in a system (spec/routes.py), and every one maps onto the 
 | `/tasks/goals` | `tasks \| goals` |
 | `/tasks/goals/tasks-running-held` | `tasks \| goal tasks-running-held` |
 | `/tasks/agents`, `/tasks/agents/stopper` | `tasks \| blocks`, `tasks \| block stopper` |
-| `/tasks/task`, `/tasks/task/ID` | `tasks \| projection task`, `tasks \| item ID` |
+| `/tasks/task`, `/tasks/task/ID` | `tasks \| materialization task`, `tasks \| item ID` |
 | `/ergostat.inbox/change/KEY` | `all \| item ergostat.inbox/change/KEY` |
 
 The routing rules already make this sound. A goal is addressed under `goals/` only in a scope that contains it, and a
@@ -1306,7 +1306,7 @@ total is read from a count table, never by counting.
 ### 14.3 Cost must not grow with the record
 
 The owner's ergostats slow down after ten hours on a long record, and that is a bug. Every cover in 4.2 is an indexed
-read by a key the model gives (a source, an item, a projection and state, a metric name) and by time. Four places need
+read by a key the model gives (a source, an item, a materialization and state, a metric name) and by time. Four places need
 watching:
 
 - **`all | events` since the start**: the newest page first, the total from `event_counts`, never a count of the
@@ -1328,9 +1328,9 @@ an incremental reader**, a number the engine already keeps as events fold:
 | the query | compiles to |
 |---|---|
 | `all \| keep stock.X \| show level` | X's sensor's series |
-| `all \| projection P \| states \| where state = S \| show items now` | the count per state (`P_items{state=S}`) |
-| `all \| projection P \| items \| where state = S \| count` *(proposed `count`)* | the same count |
-| `all \| projection P \| items \| show took \| p90` *(proposed)* | the item index's `stays` buckets |
+| `all \| materialization P \| states \| where state = S \| show items now` | the count per state (`P_items{state=S}`) |
+| `all \| materialization P \| items \| where state = S \| count` *(proposed `count`)* | the same count |
+| `all \| materialization P \| items \| show took \| p90` *(proposed)* | the item index's `stays` buckets |
 | `all \| unexplained \| events \| count` *(proposed)* | the unexplained tally modelling keeps |
 
 `check` refuses a query it cannot compile, and says why. The judge, replay and simulation need the same queries
@@ -1344,7 +1344,7 @@ an incremental reader**, a number the engine already keeps as events fold:
    ```yaml
    auxiliaries:
      tasks-running-long:                                   # proposed
-       query: {model: "all | projection task | items | where state = running and took > 1h | count"}
+       query: {model: "all | materialization task | items | where state = running and took > 1h | count"}
    goals:
      few-long-running:
        auxiliary: tasks-running-long
@@ -1399,7 +1399,7 @@ is renamed (the owner's rule for `pages: true`, NOTES.md). The old `loops` listi
 | 3. Coverage explicit | `Selection` grows a restriction and a time (3.1); one `cover(part, kind)` per row of 4.2; `unexplained` | data laws pass on counted events, items, series; the benchmark holds on a ten-times record; the 2.2 s explained |
 | 4. Time | `during`, `since start`, `between`, `as of` | a panel with `since start` on a 1 h page reads since the start; L1 holds for time |
 | 5. Groups | groups at the start and after a pipe, `in (…)`, `drop (…)`, `goal X, Y`, `goal in (…)` (9.1 to 9.7); the type check of 20.2 | L5 to L7 and L9 pass; the mixed, conversion and time-in-member errors said as 9.7 writes them; the owner's sub-query example runs on Story 1; every old query parses to the same tree |
-| 6. The coverage algebra | `overlap`, `shared`, `S \| unexplained`; the projection-pair count table | on a generated model with two projections built to share a known number of events, `overlap` says that number; its time does not grow with the record |
+| 6. The coverage algebra | `overlap`, `shared`, `S \| unexplained`; the materialization-pair count table | on a generated model with two materializations built to share a known number of events, `overlap` says that number; its time does not grow with the record |
 | 7. Pages and panels | the bare slice view on the Query page and in the panel editor (12.2 to 12.4), as the fixed fork; `as (…)` (9.8); `$slice` for designed pages; Open as a query; named panels with kinds inferred from their `as`; `check` requiring `as` in a panel | the latency budget of 12.4 holds for bare `all` on Story 1 and on a ten-times record; every section's line says its count and narrowing step; L10 holds; `check` refuses `as (…)` in a panel; every address in `tests/fixtures/route_cases.json` has a `$slice`; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
 | 8. The YAML | `count` and its kin; the incremental compiler; auxiliaries from model queries, then goals over items | `check` refuses what it cannot compile, with why; an auxiliary's value equals the panel answer of the same query over a replay |
 | 9. `against` | comparison of a slice with itself at another time, then with another slice (9.9) | a table, a series and a drawing each say what changed, on Story 1 at two moments built to differ by a known set |
@@ -1435,10 +1435,10 @@ after a pipe (D9 to D11), then the last six (D12 to D17), and the aggregates and
 | D12 | words after the noun, or a step a word | "take the recommendations" | words after the noun: `goals stuck`, `blocks ai failing` | 7.3 |
 | D13 | `where kind = …` as an alias | (the same) | an alias for good, answered the same; `check` suggests the noun | 7.4 |
 | D14 | what `block B` gives | (the same) | the block and the roles it fills, not the loops of the goals it acts for | 7.2 |
-| D15 | `overlap`'s signs | (the same) | the five signs of 10.3; the events sign waits for the projection-pair count table, never a sample | 10.3, 10.5 |
+| D15 | `overlap`'s signs | (the same) | the five signs of 10.3; the events sign waits for the materialization-pair count table, never a sample | 10.3, 10.5 |
 | D16 | panels' keys | (the same) | `name:` required and `kind:` optional, inferred from the `as`; `title:` and `panel:` read for one release; the Bible's 4.3 amended | 13 |
-| D17 | the bare slice's limits and budget | (the same) | as 12.3 and 12.4 (50 rows, 20 items in each of 6 projections, 12 series, 50 events, 20 runs, 120 drawn parts; 1 s for bare `all`), tuned later from `ergostat.ask` | 12.3, 12.4 |
-| D18 | aggregations (owner, 2026-12-04: "maybe you can spec it out and do it, I don't care") | (approved with the spec) | `count`, `rate`, `sum`, `mean`, `min`, `max`, `p50`, `p90`, joined by commas, `by` columns and `time [D]`: converting steps, Rows or Slice → Rows(aggregate); pushed down to the item index, the projections' count table and the transitions index; otherwise over the rows read, a cut said | 21.2 |
+| D17 | the bare slice's limits and budget | (the same) | as 12.3 and 12.4 (50 rows, 20 items in each of 6 materializations, 12 series, 50 events, 20 runs, 120 drawn parts; 1 s for bare `all`), tuned later from `ergostat.ask` | 12.3, 12.4 |
+| D18 | aggregations (owner, 2026-12-04: "maybe you can spec it out and do it, I don't care") | (approved with the spec) | `count`, `rate`, `sum`, `mean`, `min`, `max`, `p50`, `p90`, joined by commas, `by` columns and `time [D]`: converting steps, Rows or Slice → Rows(aggregate); pushed down to the item index, the materializations' count table and the transitions index; otherwise over the rows read, a cut said | 21.2 |
 | D19 | a literal row | (the same) | `say C = V, …`: one row from a slice (none when it is empty), each row re-said from rows; values a word, a text with `{$var}`, `{$var or words}`, `{column}`, `count (Q)`, `(Q)` | 21.3 |
 | D20 | a test of absence | (the same) | `has` and `lacks`, parts or `(Q)`: the slice whole or nothing; `WALKING` | 21.4 |
 | D21 | each move as a row | (the same) | `moved`: a slice's moves in the window, or items' whole history; `moves` keeps its meaning | 21.5 |
@@ -1461,12 +1461,12 @@ proposed decision, numbered after D17, with a recommendation.
   loops through)" where the query is written; take it out of the laws by that list, not by known.py. After the
   release, `loops` before a drawing is an error naming `loops through (…)`, and `loops` as a listing waits one more
   release for `feedback` (16). No saved query uses the widening form (16), so nothing a page draws changes.
-- **P19. The focus for a table of its own row (known.py `ALGEBRA_NEW`).** `all | projection P | show name, title | as
-  table` is P's submodel (about 20 parts), while the case expects P's one row, as `where kind = projection and name =
+- **P19. The focus for a table of its own row (known.py `ALGEBRA_NEW`).** `all | materialization P | show name, title | as
+  table` is P's submodel (about 20 parts), while the case expects P's one row, as `where kind = materialization and name =
   P` gave. *Recommended:* a singular selects its submodel (7.2), and only a one-row rendering (`as document`), a
   reading (`as series`) or a step that reads only the focus hands it the focus (16); `as table` stays the submodel's
-  parts, so the case is changed to expect the submodel, and one row is written `projection P | as document` or
-  `projections | where name = P | as table`. migrate.py keeps leaving the 5 saved tables in their old words (D13
+  parts, so the case is changed to expect the submodel, and one row is written `materialization P | as document` or
+  `materializations | where name = P | as table`. migrate.py keeps leaving the 5 saved tables in their old words (D13
   keeps that form an alias for good), so no page changes. Making `as table` a focus rendering would make `goal X | as
   table` one row instead of the loop the Goals page lists, which 12.8's `parts | table` member relies on.
 - **P20. `chirp | keep where kind = stock` (known.py `ALGEBRA_GOLDENS`).** A parse error in today's grammar and in
@@ -1515,7 +1515,7 @@ What an implementer needs, and whether this doc gives it:
 | the bare view's sections, bounds and budget | 12.2 to 12.4 | here; the layout as a text mockup, waiting for the owner: [story 11](../stories/11-the-whole-slice-on-the-query-page.md) (and 12.8's dashboard building: [story 12](../stories/12-building-a-dashboard-on-the-query-page.md)) |
 | the error messages | 9.6 to 9.8, 12.5, 13.1 | the new ones here; **next**: one list, each with its place, in QUERYING.md's section 5 style |
 | the migration rewrites | 7.5, 13.3, 16 | counted here; **next**: the rewrite script's rules, one per row, each with a before and after test |
-| the projection-pair count table | 10.5 | **next**: its schema in the item index (`spec/itemindex.py`) and its fold |
+| the materialization-pair count table | 10.5 | **next**: its schema in the item index (`spec/itemindex.py`) and its fold |
 | the incremental compiler's forms | 14.4 | the forms here; **next**, with phase 8 |
 | the open questions | 18 | none: all decided (19) |
 
@@ -1541,10 +1541,10 @@ steps      = step { "|" step } ;
 
 nouns      = NOUN { "," NOUN } { quality } ;
 NOUN       = "goals" | "blocks" | "stocks" | "flows" | "sensors" | "valves" | "controllers" | "auxiliaries"
-           | "parameters" | "projections" | "systems" | "budgets" | "daemons" ;
+           | "parameters" | "materializations" | "systems" | "budgets" | "daemons" ;
 quality    = [ "not" ] word { "," word } | "in" system ;          (* a value of one property, or a yes-or-no reading *)
 
-singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" ) ( names | "in" sub ) ;
+singular   = ( "goal" | "materialization" | "block" | "item" | "loop" | "budget" | "system" ) ( names | "in" sub ) ;
 select     = "keep" parts
            | "connecting" parts [ along ]
            | "path" part "to" part [ along ]
@@ -1595,7 +1595,7 @@ cond, order, columns, column, path, name, system, word, int, duration, moment, v
 
 ### 20.2 The type rules
 
-Types: **Slice**; **Rows(k)**, rows of kind *k* (`items(P)` for one projection's items, `items(*)` for several);
+Types: **Slice**; **Rows(k)**, rows of kind *k* (`items(P)` for one materialization's items, `items(*)` for several);
 **Log**; **Answer(s)**, an answer of shape *s*; **Fork**, a list of Answers. A query's type is its last step's
 output. A step whose input type is not one it takes is an error at the step, naming what it follows (as today:
 "stays follows items").
@@ -1608,7 +1608,7 @@ output. A step whose input type is not one it takes is an error at the step, nam
 | `time` | Slice | Slice | before any conversion; the first replaces the page's window, the rest narrow it |
 | `unexplained` | Slice | Slice | narrows the data only |
 | `shared` | Slice (a group's) | Slice | the input is a union of two or more members |
-| `items`, `states`, `moves`, `fields`, `kinds`, `counted` | Slice | Rows(items(P)), Rows(states) ... | `moves`, `fields`, `kinds`: one projection covered, else an error naming them |
+| `items`, `states`, `moves`, `fields`, `kinds`, `counted` | Slice | Rows(items(P)), Rows(states) ... | `moves`, `fields`, `kinds`: one materialization covered, else an error naming them |
 | `readers`, `writers` | Slice, or Rows(items(P)) of at most 50 | Rows(readers), Rows(writers) | |
 | `runs`, `sessions`, `made`, `compared` | Slice (its blocks); `sessions` also Rows(items) | Rows(runs) ... | |
 | `steps`, `funnel`, `parts`, `decisions`, `crossings`, `alarms`, `proposals` | Slice (its goals; the focus when there is one) | Rows(…) | |
@@ -1616,7 +1616,7 @@ output. A step whose input type is not one it takes is an error at the step, nam
 | `overlap` | Slice (a group's) | Rows(overlap) | two or more members |
 | `against` | Slice or Rows | the same type | its `as` decides the drawing (9.9) |
 | `events` | Slice, or Rows(items, runs, sessions, made) | Log | |
-| `follow F` | Rows(items(P)) | Rows(items(P′)) | F a relation of P, either way, reaching one projection |
+| `follow F` | Rows(items(P)) | Rows(items(P′)) | F a relation of P, either way, reaching one materialization |
 | `with R` | Rows(items) | Rows(items(*)) | widening; at most 200 added |
 | `stays`, `spans`, `compare`, `placed`, `refused`, `numbers`, `buckets`, `field`, `next`, `lineage`, `causes`, `caused`, `neighbours`, `relations`, `associations` | Rows(items(P)) | Rows(…) | the one-item steps: at most 50 ids |
 | `count`, `sum C` ... | Rows | Rows(one row) | the *stat* profile |
@@ -1656,7 +1656,7 @@ key inside a field, and three limits of the engine.
 | 4 | an item's numeric field over time | `numbers` (it already was: `item $item \| items \| numbers \| as series`), and `as series` of any rows with a time | 21.6 |
 | 5 | each move into a state, with its time and from-state | `moved` | 21.5 |
 | 6 | a key inside a field as a column; a key whose name another field holds | `show review.round` (a column path); the second: not built (21.9) | 21.7 |
-| 7 | a projection's id pattern as routes write it, for one keyed by its fields | the `id pattern` reading, fixed | 21.8 |
+| 7 | a materialization's id pattern as routes write it, for one keyed by its fields | the `id pattern` reading, fixed | 21.8 |
 | 8 | counts of parts by kind in one row | `say … stocks = count (stocks)`, or `count by kind` for a row each | 21.3 |
 | 9 | a spans lane named by a field | not built (21.9) | 21.9 |
 | 10 | a union always adds `via`; a union's member cannot end in a conversion; `$slice` has no value in a sub-query | fixed in the engine | 21.10 |
@@ -1685,8 +1685,8 @@ length (the window's, with no `time`), per second unless `per minute` or `per ho
 
 ```query
 chirp | blocks | runs | count by time, outcome | as time-chart          # runs started a step, by how they ended
-all | projection task | events | rate per minute by time, kind | as series  # a projection's events by kind
-all | projection ergostat.inbox | items | count by state | as bars
+all | materialization task | events | rate per minute by time, kind | as series  # a materialization's events by kind
+all | materialization ergostat.inbox | items | count by state | as bars
 all | blocks | runs | count, sum cost, p90 took by block | as table
 chirp | count by kind | as table                                          # the system's parts, counted by kind
 ```
@@ -1695,8 +1695,8 @@ chirp | count by kind | as table                                          # the 
 
 - after `items`, the aggregation is asked of the item index itself (`group by` over `item_list`, the fields by their
   index), so it counts every item the `where` steps before it keep, never only the first 500;
-- after `events` of a slice that covers projections, `count` and `rate` by `time` and `kind` read the projections'
-  count table (`projection_events`: the events each kind of event took, a row a minute), never an event;
+- after `events` of a slice that covers materializations, `count` and `rate` by `time` and `kind` read the materializations'
+  count table (`materialization_events`: the events each kind of event took, a row a minute), never an event;
 - after `moved`, it is asked of the transitions index (`group by` over `transitions`) in the window;
 - otherwise it reads the rows the conversion before it read, each conversion bounded as it is (500 runs, 50 events
   ...). When that conversion was cut (it says its total, and read fewer), the answer says so in its notes: "counted
@@ -1730,7 +1730,7 @@ it begins with a start, or the input slice's steps when it begins with a step, a
 all | say name = Overview, level = 1 | as document
 all | say name = "{$system or every system}: its loops", level = 2 | as document
 chirp | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as document
-all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document
+all | say name = Inbox, decisions waiting = count (all | materialization ergostat.inbox | items | where state = waiting) | as document
 all | item $item | items | say level = 4, what = "{title}", state = "{state}", round = "{review.round}" | as document
 ```
 
@@ -1757,27 +1757,27 @@ all | has block.fixer | lacks block.drafter | say says = "Modelling's drafting i
 
 ### 21.5 `moved`: each move as a row
 
-**Type.** Slice → Rows(moved): every move in the window of the projections the slice covers (the focus's when there is
+**Type.** Slice → Rows(moved): every move in the window of the materializations the slice covers (the focus's when there is
 one), newest first, at most 500, its total counted. Rows(items(P)) of at most 50 → Rows(moved): every move each item
 made, its whole history, oldest first. A converting step; `moves` stays what it is, a count of each move from one
 state to another.
 
-**Columns.** `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `projection`,
+**Columns.** `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `materialization`,
 `arrived` and `finished` (1 or 0: it arrived, it moved into a finished state, so `sum arrived, sum finished by time`
 draws arrivals beside finishes), `title` (the item's title, name, question or summary, as `made` says one).
 
 ```query
 all | item $item | items | moved | as table
-all | projection ergostat.model-change | moved | where to = accepted | as table
-all | projection task | moved | sum arrived, sum finished by time | as series
+all | materialization ergostat.model-change | moved | where to = accepted | as table
+all | materialization task | moved | sum arrived, sum finished by time | as series
 ```
 
-**Cost.** The transitions index by projection and time (a slice), or by the items' ids (items); a `where` on `to`,
+**Cost.** The transitions index by materialization and time (a slice), or by the items' ids (items); a `where` on `to`,
 `from` or `item` right after it, and an aggregation, are asked of the index, never of the 500 rows.
 
 ### 21.6 `as series` of rows with a time
 
-`as series` drew parts' readings, a projection's states, events counted by block, an item's `numbers` and `buckets`,
+`as series` drew parts' readings, a materialization's states, events counted by block, an item's `numbers` and `buckets`,
 and costs. It now draws **any rows with a time and a number**: an aggregation by `time` (a line for each measure, and
 for each value of its other groups), or rows whose first shown column is a time and whose other shown columns are
 numbers (a line a column, each over the rows' own times: `block $agent | sessions | show started, cost | as series`,
@@ -1793,23 +1793,23 @@ PATH` stays what it is, a list or map field's elements as rows of their own.
 
 ### 21.8 The `id pattern` reading
 
-A projection's `id pattern` is now its items' id as routes write it (`task/*`) whether it is declared or made from
-its key fields, not only the declared one. `projections | where name = $projection | show key fields, id pattern, objects`
+A materialization's `id pattern` is now its items' id as routes write it (`task/*`) whether it is declared or made from
+its key fields, not only the declared one. `materializations | where name = $materialization | show key fields, id pattern, objects`
 is the head a schema's caption reads. Beside it, `key fields` is the key's fields as a list, none when each event's own
 item is its key (`key` says that in words, which a caption's key would draw as a field's name).
 
 ### 21.9 Not built, and why
 
-- **A key whose name another field holds** (a model change's `drafted`, a map keyed by the projection's name). Taking
+- **A key whose name another field holds** (a model change's `drafted`, a map keyed by the materialization's name). Taking
   the text out is easy (`field drafted.*`, each entry as `key` and `value`), but the panels that need it draw a diff
-  against the projection's YAML as it stood, written as a whole `projections:` document, which `definition` does not
-  write (it answers the projection's own body). Both sides need building together; until then the draft panels stay
+  against the materialization's YAML as it stood, written as a whole `materializations:` document, which `definition` does not
+  write (it answers the materialization's own body). Both sides need building together; until then the draft panels stay
   SQL.
 - **A spans lane named by a field** (`spans by source`). `spans` reads at most 24 items, a lane each; the one panel
   that wants it draws every `ergostat.unexplained` item's stays in the window, lanes by source, which is an
   aggregation of stays, not spans. It stays SQL until stays can be grouped.
 - **A state's lane by who acts in it** (the draft over time: drafter, judge, model-reviewer, you). A mapping the
-  model does not hold; it belongs in the projection's definition (a `lanes:` beside its states), not in the language.
+  model does not hold; it belongs in the materialization's definition (a `lanes:` beside its states), not in the language.
 - **Text composed of a count and a list** ("none takes the 41 events ec2-feed, ecs-feed recorded"), a correlated
   sub-query (each session's model changes made while it ran: 9.5 forbids them), and a value made of two fields
   (`coalesce`). Each stays SQL with its `why:`.
@@ -1840,20 +1840,20 @@ the part that still holds, a union's): every page head (`say`, `count (Q)`, `(Q)
 modelling's loops' repeat (`has`, `lacks`), runs by outcome and events by kind over time (the aggregations), the
 schema captions' head (`id pattern`), an item's moves (`moved`), the written marks ("written: {title or a model
 change}", `moved` and `say`), an item's count over time (`numbers`), a session's cost and turns (`as series` of rows),
-and the two sums a projection's events come to (a union of two `say` rows). Of the presets, `projection-events` and
-`projection-arrivals` are model queries, and `projection-schema`'s head; its rows and `projection-stays` stay SQL
+and the two sums a materialization's events come to (a union of two `say` rows). Of the presets, `materialization-events` and
+`materialization-arrivals` are model queries, and `materialization-schema`'s head; its rows and `materialization-stays` stay SQL
 (each field's spread over the newest 2,000 objects; each state's longest stay), as their `why:` says.
 
 **Left, with why** (13; one, `item-state-timeline`, is a preset that is itself a model query):
 
 | panel | why it stays |
 |---|---|
-| current, Overview: No projection yet | a sentence made of a count and a list of the sources that recorded the events (text composed of two aggregates) |
+| current, Overview: No materialization yet | a sentence made of a count and a list of the sources that recorded the events (text composed of two aggregates) |
 | current, Agent: What it knows | the resident's item is named by the page's agent (`ergostat.resident/NAME`): `item` takes an id as written |
 | current, Agent: Its AI sessions | a session's state and model: `sessions` has neither column |
 | v1, Agent: Its sessions | each session's model changes made while it ran: a correlated sub-query (9.5) |
 | v1, Agent: Its daemon | the daemon's object found by the agent's `daemon` field: a lookup by another item's value |
-| v1, Session: its head | the id without its projection's prefix, the cost in dollars, the block from `role` or `block` (text made of fields) |
+| v1, Session: its head | the id without its materialization's prefix, the cost in dollars, the block from `role` or `block` (text made of fields) |
 | v1, Model change: The draft over time; v2, Goal: What acted on its changes | a state's lane by who acts in it: a mapping the model does not hold (21.9) |
-| v1, v4, Model change: The draft; v5, Unexplained: Its draft | a key named by another field, and the projection's YAML as a whole document (21.9) |
+| v1, v4, Model change: The draft; v5, Unexplained: Its draft | a key named by another field, and the materialization's YAML as a whole document (21.9) |
 | v3, Goal: each item's journey | a lane by a field over every item's stays (21.9) |

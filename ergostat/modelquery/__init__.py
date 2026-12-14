@@ -29,7 +29,7 @@ def _name(v: str) -> str:
 
 def from_address(address: str, system: str | None = None, model=None) -> str:
     """A Diagrams address (``/diagrams?view=blocks&around=…``, ``/SYSTEM/diagrams``) as the model query it is
-    (section 7): its ``system`` the start, ``around`` (``loop/NAME``: ``goal NAME``), ``item``, ``projection``,
+    (section 7): its ``system`` the start, ``around`` (``loop/NAME``: ``goal NAME``), ``item``, ``materialization``,
     ``open`` and ``internal=hide`` steps, ``view`` its ``as``. ``model``: to name ``around``'s part by its kind; with it,
     any other page's address is its page's slice (``/tasks/goals/X``: ``tasks | goal X``, docs/proposals/model-algebra.md
     12.6: slices.py)."""
@@ -60,10 +60,10 @@ def from_address(address: str, system: str | None = None, model=None) -> str:
             steps.append(f"around {part if '.' in part else 'stock.' + _name(part)} within {int(depth) if depth.isdigit() else 1}")
     if q.get("item"):
         steps.append(f"item {_name(q['item'])}")
-    elif q.get("projection"):
-        steps.append(f"projection {_name(q['projection'])}")
-    if view == "process" and q.get("projections"):
-        steps += [f"projection {_name(k)}" for k in q["projections"].split(",") if k][:1]
+    elif q.get("materialization"):
+        steps.append(f"materialization {_name(q['materialization'])}")
+    if view == "process" and q.get("materializations"):
+        steps += [f"materialization {_name(k)}" for k in q["materializations"].split(",") if k][:1]
     if q.get("open") is not None and view != "process":
         opened = [x for x in q["open"].split(",") if x and x != "-"]
         steps.append("open all" if "*" in opened else f"open {', '.join(map(_name, opened))}" if opened else "fold all")

@@ -37,7 +37,7 @@ fact (a field of `PanelFacts`, a form a component offers, what a candidate is ab
 what its row here says, and the search's method (`solve.ts`'s search is abstracted and replaceable).
 
 **A test of a rule:** would you write it for any page of any model? A rule that names a panel, a kind of page, a
-projection, a model or an example, or that says "X comes first" or "Y is never folded", is if/then behaviour for the
+materialization, a model or an example, or that says "X comes first" or "Y is never folded", is if/then behaviour for the
 case in front of you: give the solver the fact that makes X matter instead, and let the terms place it.
 
 ## The terms (soft: minimised, in demerits)
@@ -188,7 +188,7 @@ with `none_is_answer: true` (spec/dashboards.py `OPTIONS`): a fact about its ans
 written, never a special case in the solver. Today it covers:
 
 - the Inbox page's `decisions` panel ("Waiting for you", `lib/designs/current.json`): "Nothing waits for you.";
-- the Inbox projection's own question `waiting` (modelquery/candidates.py `OWN["ergostat.inbox"]`), the same;
+- the Inbox materialization's own question `waiting` (modelquery/candidates.py `OWN["ergostat.inbox"]`), the same;
 - the Goals page's `attention` panel: "Nothing needs attention: no goal is stuck or correcting, nothing to tidy."
 
 Not covered, on purpose: "No readings in the window yet", "Not measurable yet", "Nothing chosen" and the like, which say
@@ -269,7 +269,7 @@ with a suggestion of the general rule or fact it could become.
    head, and the first adds put it on the page before anything is weighed; `candidates.py` `PURPOSE` marks only "Its
    work done" `lead=True` with a hand-set importance of 3.2 (and "over the window" 2.4). That is the outcome written
    in. *Suggest:* drop the hard rule and the hand-set numbers; make "serves the page's purpose" a fact of a candidate
-   (it answers the system's purpose question, read from the model's purpose projections), let importance follow from
+   (it answers the system's purpose question, read from the model's purpose materializations), let importance follow from
    it by the same general rule as every panel, and let `position` put it first because it matters most.
 2. **`important-stays`: importance 2 or more is never folded.** A threshold on a placeholder number (`solve.ts`,
    `givens`) decides presence outside the objective. *Suggest:* remove it; `omitted` already prices folding by
@@ -288,8 +288,8 @@ with a suggestion of the general rule or fact it could become.
    ranking. *Suggest:* importance from facts about the answer, not its component: whether it asks for a decision,
    whether it shows something off (an exception's salience), how much it says (`info`, already measured), its scope
    in the model (the whole system or one part), with one general rule combining them, proposed and reviewed.
-5. **"Ergostat's own items after the world's"** (`facts.ts`, a regex on `projection ergostat.` × 0.8): a named
-   special case. *Suggest:* a fact, the projection is the model's own or ergostat's (`answer.own_projection` already
+5. **"Ergostat's own items after the world's"** (`facts.ts`, a regex on `materialization ergostat.` × 0.8): a named
+   special case. *Suggest:* a fact, the materialization is the model's own or ergostat's (`answer.own_materialization` already
    knows), feeding the general importance rule of 4.
 6. **Prose is cut three times:** importance × 0.4 (`facts.ts`), folded from the start (`solve.ts` `proseFolded`), and
    cheap to fold in `omitted` (× 0.15). *Suggest:* one place: the fact `prose` and its information value, with
@@ -307,10 +307,10 @@ with a suggestion of the general rule or fact it could become.
 9. **Hand-ordered question lists and a cut-off** (`candidates.py` `RULES`, `MOST = 24`): the list's order is each
    candidate's YAML order, the solver's last tie-break, and a kind's questions past the 24th are silently dropped.
    *Suggest:* ties broken by a fact (or by id), never by list position; no cut by position (bound the search instead).
-10. **One named projection's questions** (`candidates.py` `OWN["ergostat.inbox"]`). *Suggest:* questions by what a
-    projection is (a fact: it holds decisions waiting for the owner), not by its name.
+10. **One named materialization's questions** (`candidates.py` `OWN["ergostat.inbox"]`). *Suggest:* questions by what a
+    materialization is (a fact: it holds decisions waiting for the owner), not by its name.
 11. **The page's section rules** (`DashboardView.tsx` `candidatesOf`): `SECTION_PURPOSE` (which sections serve which
-    purpose, by hand), "two of a kind at most" (a third projection's items never offered), and a perspective's
+    purpose, by hand), "two of a kind at most" (a third materialization's items never offered), and a perspective's
     answer never offered its slice's sections. *Suggest:* the sections offered as facts with their scope; `redundancy`,
     `coverage` and `length` choose among them.
 

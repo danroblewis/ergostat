@@ -2,7 +2,7 @@
 summarise what a query has, and the ones the design sets still needed.
 
 - the aggregations (21.2): ``count``, ``rate``, ``sum C``, ``mean C``, ``min C``, ``max C``, ``p50 C``, ``p90 C``,
-  joined by commas, ``by`` columns and ``time [D]``; asked of the item index, the projections' count table or the
+  joined by commas, ``by`` columns and ``time [D]``; asked of the item index, the materializations' count table or the
   transitions index where the rows came from one (``sql_aggregate``), else over the rows read, a cut said;
 - ``say`` (21.3), a row of words, or each row re-said; ``has`` and ``lacks`` (21.4), the slice whole or nothing;
 - ``moved`` (21.5), each move as a row; and ``as series`` of rows with a time (21.6).
@@ -252,7 +252,7 @@ def sql_aggregate(st, s: Step, expr: dict[str, str], types: dict, base: str, par
             else:
                 merged[k] = v
         out = list(merged.items())
-    src = R.Rows(of, src_cols, [])                   # (what it counted: a projection's items, by its name; a move)
+    src = R.Rows(of, src_cols, [])                   # (what it counted: a materialization's items, by its name; a move)
     return finish(st, s, out, src, gr)
 
 
@@ -279,14 +279,14 @@ def columns_named(s: Step) -> list[tuple[str, tuple[int, int]]]:
     return []
 
 
-# ---- events of projections, counted by the kind of event that took them (the count table)
+# ---- events of materializations, counted by the kind of event that took them (the count table)
 def events_counted(st, s: Step, ks: list[str]) -> R.Rows:
-    """``events | count by time, kind`` on a slice covering projections: the projections' count table
-    (``projection_events``, a row a minute, a kind each: the remainder ``(the remainder)``), never an event."""
+    """``events | count by time, kind`` on a slice covering materializations: the materializations' count table
+    (``materialization_events``, a row a minute, a kind each: the remainder ``(the remainder)``), never an event."""
     inside = ", ".join(f":ev_k{i}" for i in range(len(ks))) or "null"
     params = {f"ev_k{i}": k for i, k in enumerate(ks)}
-    expr = {"kind": f"coalesce(e.kind, '{R.REMAINDER}')", "projection": "e.projection"}
-    base = f"projection_events e where e.projection in ({inside}) and e.at > :since - 60 and e.at <= :until"
+    expr = {"kind": f"coalesce(e.kind, '{R.REMAINDER}')", "materialization": "e.materialization"}
+    base = f"materialization_events e where e.materialization in ({inside}) and e.at > :since - 60 and e.at <= :until"
     # (a count is the sum of each minute's n: the measures are asked as sums of n, not rows)
     gr = None
     p = dict(params)
@@ -311,18 +311,18 @@ def events_counted(st, s: Step, ks: list[str]) -> R.Rows:
                 key[i] = min(gr.n - 1, max(0, int(key[i] or 0)))
         k = tuple(key)
         out[k] = [(x or 0) + int(y or 0) for x, y in zip(out.get(k, [0] * len(row[n:])), row[n:], strict=True)]
-    st.a.note("counted from the projections' count table: the events each kind of event took, a minute at a time")
-    return finish(st, s, list(out.items()), R.Rows("events", [R.col("kind"), R.col("projection")], []), gr)
+    st.a.note("counted from the materializations' count table: the events each kind of event took, a minute at a time")
+    return finish(st, s, list(out.items()), R.Rows("events", [R.col("kind"), R.col("materialization")], []), gr)
 
 
 # ---- moved (21.5): each move as a row
-MOVED_EXPR = {"from": "t.from_state", "to": "t.to_state", "item": "t.id", "projection": "t.projection",
+MOVED_EXPR = {"from": "t.from_state", "to": "t.to_state", "item": "t.id", "materialization": "t.materialization",
               "event": "t.type", "time": "t.at"}
 
 
 def _moved_where(c, b, params: dict) -> str | None:
     """A ``where`` right after ``moved`` as SQL over the transitions, when it tests only its columns (``to``, ``from``,
-    ``item``, ``event``, ``projection``) by =, != or in; else None (then it is tested on the rows read)."""
+    ``item``, ``event``, ``materialization``) by =, != or in; else None (then it is tested on the rows read)."""
     if c.op in ("and", "or"):
         xs = [_moved_where(x, b, params) for x in c.args]
         return None if any(x is None for x in xs) else "(" + f" {c.op} ".join(xs) + ")"
@@ -350,12 +350,12 @@ def _moved_where(c, b, params: dict) -> str | None:
 
 
 def moved(st, s: Step, steps: list[Step], i: int, ks: list[str], ids: list[str] | None) -> tuple[R.Rows, int]:
-    """``moved``: a slice's moves in the window (its projections', newest first, at most 500, its total counted), or
+    """``moved``: a slice's moves in the window (its materializations', newest first, at most 500, its total counted), or
     items' whole history (oldest first); a ``where`` on its columns right after it, and an aggregation, asked of the
     transitions index. Returns the rows and how many steps after it it took."""
     a, b = st.a, st.b
     params: dict = {f"mv_k{j}": k for j, k in enumerate(ks)}
-    wheres = [f"t.projection in ({', '.join(f':mv_k{j}' for j in range(len(ks))) or 'null'})"]
+    wheres = [f"t.materialization in ({', '.join(f':mv_k{j}' for j in range(len(ks))) or 'null'})"]
     if ids is not None:
         params.update({f"mv_i{j}": x for j, x in enumerate(ids[:R.MOST_IDS])})
         wheres.append(f"t.id in ({', '.join(f':mv_i{j}' for j in range(len(ids[:R.MOST_IDS]))) or 'null'})")
@@ -377,7 +377,7 @@ def moved(st, s: Step, steps: list[Step], i: int, ks: list[str], ids: list[str] 
     expr = {**MOVED_EXPR, "arrived": "(case when t.from_state is null then 1 else 0 end)",
             "finished": f"(case when t.to_state in ({fin}) then 1 else 0 end)" if done else "0"}
     cols = [R.col("time", "time", "time"), R.col("item", role="link"), R.col("from", role="dim"),
-            R.col("to", role="dim"), R.col("event", role="dim"), R.col("projection", role="dim"),
+            R.col("to", role="dim"), R.col("event", role="dim"), R.col("materialization", role="dim"),
             R.col("arrived", "number", "measure"), R.col("finished", "number", "measure"), R.col("title", cls=COMPUTED)]
     nxt = steps[j] if j < len(steps) else None
     base = "transitions t where " + " and ".join(wheres)
@@ -387,13 +387,13 @@ def moved(st, s: Step, steps: list[Step], i: int, ks: list[str], ids: list[str] 
             return got, took + 1
     order = "t.at asc" if ids is not None else "t.at desc"
     text = (f"select {expr['time']}, {expr['item']}, {expr['from']}, {expr['to']}, {expr['event']}, "
-            f"{expr['projection']}, {expr['arrived']}, {expr['finished']} from {base} order by {order} "
+            f"{expr['materialization']}, {expr['arrived']}, {expr['finished']} from {base} order by {order} "
             f"limit {MOVED_MOST}")
     got = a.sql(text, params)
-    names = ["time", "item", "from", "to", "event", "projection", "arrived", "finished"]
+    names = ["time", "item", "from", "to", "event", "materialization", "arrived", "finished"]
     rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]
     _titles(a, rows)
-    out = R.Rows("moved", cols, rows, projection=ks[0] if len(ks) == 1 else None)
+    out = R.Rows("moved", cols, rows, materialization=ks[0] if len(ks) == 1 else None)
     if len(rows) >= MOVED_MOST:
         c = a.sql(f"select count(*) from {base}", params)
         if c and c[1]:
@@ -550,8 +550,8 @@ def test_step(st, s: Step) -> None:
     sel.parts = set()
     sel.narrowed = True
     sel.restriction = set()
-    sel.goals, sel.projections = [], []
-    sel.projection = sel.item = sel.focus = None
+    sel.goals, sel.materializations = [], []
+    sel.materialization = sel.item = sel.focus = None
     if st.order is not None:
         st.order = []
 

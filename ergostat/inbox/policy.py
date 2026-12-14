@@ -130,7 +130,7 @@ def owners(p, spec, e: dict) -> str | None:
 def resets(p, block: str, now: float) -> tuple[int, float]:
     """How many times policy reset ``block``'s breaker in the 24 hours before ``now``, since the owner's own last reset,
     and the cool-down its next reset waits (``WINDOW`` doubled for each); read from its newest ``RESETS`` resets alone."""
-    from ..spec.projections import query
+    from ..spec.materializations import query
     n = 0
     for x in reversed(query(p, "trigger.reset", n=RESETS, item=block)):     # (newest first)
         if not (x.get("data") or {}).get("policy") or x["time"] < now - DAY:
@@ -148,7 +148,7 @@ def cooling(p, spec, e: dict, now: float) -> float | None:
 
 
 def tried(p, eid: str) -> int:
-    from ..spec.projections import query
+    from ..spec.materializations import query
     from .history import item_of
     return len(query(p, TRIED, n=TRIES + 1, item=item_of(eid)))
 

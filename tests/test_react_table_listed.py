@@ -1,4 +1,4 @@
-"""A table of a projection's items as a list (the Design Bible C1: `page`, `sortable`, `search`, `finished: hide`,
+"""A table of a materialization's items as a list (the Design Bible C1: `page`, `sortable`, `search`, `finished: hide`,
 `address: true`): its page says how many there are, its finished items are left out until "show", and its sort,
 search, page and finished are kept in the page's address, so a link or a reload draws the same list.
 
@@ -27,7 +27,7 @@ dashboards:
     panels:
       - panel: table
         title: Tickets
-        query: {model: "all | projection ticket | items | show id, state, last | as table"}
+        query: {model: "all | materialization ticket | items | show id, state, last | as table"}
         draw: {page: 1, sortable: true, search: true, finished: hide, address: true}
 """
 

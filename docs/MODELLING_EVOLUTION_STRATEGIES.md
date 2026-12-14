@@ -17,7 +17,7 @@ uses:
   modelling:
     use: modelling_evolution_strategies
     with:
-      accept: all          # write each projection the judge passes (else it waits for you in the Inbox)
+      accept: all          # write each materialization the judge passes (else it waits for you in the Inbox)
       # seed: 0            # the draws' seed: a search is the same given its seed and its sample
       # pairs: 6           # mirrored pairs a generation
       # sigma: 1.5         # the step size it starts from (the step-sizer moves it)
@@ -47,7 +47,7 @@ The Dynamics, Blocks and Process diagrams have all of modelling2's stocks, flows
 | goal `pairs-informative` | informative-share at or over `informative`: held by the **step-sizer** |
 | goal `search-settled` | search-open at 0: held by the **improver** |
 | flows `step-size-grown`, `step-size-shrunk`, `generations-run` | the step size's moves; the generations as they run |
-| projection `es-generation` | one item a generation: each member scored (`es-generation.scored`, its fitness) folded into `fitness_mean`, `fitness_sd` (`mean`, `stdev`), `fitness_best`, `members`; then its update (`es-generation.updated`: sigma, the informative share, the loss, the step's norm) |
+| materialization `es-generation` | one item a generation: each member scored (`es-generation.scored`, its fitness) folded into `fitness_mean`, `fitness_sd` (`mean`, `stdev`), `fitness_best`, `members`; then its update (`es-generation.updated`: sigma, the informative share, the loss, the step's norm) |
 
 So the method's own state is on the page: the step size as a stock, each generation an object with its history, the
 fitness spread as a fold of the members, the two loops holding it.
@@ -118,7 +118,7 @@ little (its values follow the kinds of event); whichever codes the later events 
 | a generation of antithetic pairs | the same: `pairs` mirrored pairs |
 | `lr`, `sigma` | `alpha`, `sigma` (sigma held by the step-sizer) |
 | the goal (at most 5% misclassified) | `search-settled` (no better structure in `patience` generations) and modelling2's own goals |
-| the generation projection (mean fitness, stdev) | `es-generation` (`fitness_mean`, `fitness_sd` folded from its members) |
+| the generation materialization (mean fitness, stdev) | `es-generation` (`fitness_mean`, `fitness_sd` folded from its members) |
 
 ## How it differs from modelling2
 
@@ -131,11 +131,11 @@ search is open.
 
 ## The bench
 
-`research/projection-inference/bench/methods_evolution_strategies.py` (`run(events, apply_to=None, budget_s=60,
+`research/materialization-inference/bench/methods_evolution_strategies.py` (`run(events, apply_to=None, budget_s=60,
 seed=0, log=None, curve=None)`): the same pipeline under a wall-clock budget, the step-size loop run inline after each
 generation, the anytime curve `(seconds, evaluations, best bits)` told to `curve`:
 
 ```sh
-cd research/projection-inference/bench
+cd research/materialization-inference/bench
 uv run python bench.py run --method methods_evolution_strategies:run --only shared-101,numeric-101
 ```

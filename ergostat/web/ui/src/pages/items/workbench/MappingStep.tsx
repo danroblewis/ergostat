@@ -60,9 +60,9 @@ function valueAt(e: QEvent, path: JsonPath): unknown {
   return v;
 }
 
-/** The record one event makes by the draft (POST /api/projections/fold). */
+/** The record one event makes by the draft (POST /api/materializations/fold). */
 function Made({ e, kind, fold }: { e: QEvent; kind: string; fold: (evs: QEvent[]) => Record<string, unknown> | null }) {
-  const got = useSend<any>("projections/fold", fold([e]), 500);
+  const got = useSend<any>("materializations/fold", fold([e]), 500);
   const r = got.data;
   let body;
   if (got.error) body = <p className="note lvl-error small">{got.error}</p>;

@@ -18,13 +18,13 @@ TO_ONE = ("1:1", "N:1")
 
 
 def kinds_reading(kinds: dict) -> dict:
-    """The projections with a computed field that reads another item: name → its ItemKind."""
+    """The materializations with a computed field that reads another item: name → its ItemKind."""
     return {n: k for n, k in (kinds or {}).items() if getattr(k, "computed_late", None)}
 
 
 def fill(ix, items: list, kinds: dict | None = None) -> list:
     """Each item's computed fields that read another item, worked out now over the item index ``ix`` and written into
-    its fields (null: left out). ``kinds``: the projections that have such fields (``kinds_reading``)."""
+    its fields (null: left out). ``kinds``: the materializations that have such fields (``kinds_reading``)."""
     kinds = kinds_reading(ix.kinds) if kinds is None else kinds
     mine = [it for it in items if it.kind in kinds]
     if not mine:

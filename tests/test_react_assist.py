@@ -31,7 +31,7 @@ SAID = {"questions": ["Which tasks stopped with an error in the last hour?", "Ho
 
 PAGE = {"dashboard": {"title": "Stopped tasks", "panels": [
     {"title": "Tasks by state", "source": "model", "kind": "table", "size": "m",
-     "query": "all | projection task | states | as table"},
+     "query": "all | materialization task | states | as table"},
     {"title": "The reviewer and its candidate", "source": "model", "kind": "table", "size": "m",
      "query": "all | where kind = block and ladder | show name, ladder phase, agreement said | as table"}]}}
 

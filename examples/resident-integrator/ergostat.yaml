@@ -13,7 +13,7 @@ agents:
     model: sonnet
     description: one Claude Code session, resident, filling the integrator's role
 
-projections:
+materializations:
   change:
     description: a change to the factory's code, from its request to merged, sent back or rejected
     query: key.startswith('change/')
@@ -62,52 +62,52 @@ stocks:
   ready-changes:
     unit: changes
     description: changes whose suite passed, waiting to be merged
-    sensor: {projection: change, state: ready, every: 1m}
+    sensor: {materialization: change, state: ready, every: 1m}
   requested-changes:
     unit: changes
     description: requests no builder has taken
-    sensor: {projection: change, state: requested, every: 1m}
+    sensor: {materialization: change, state: requested, every: 1m}
   failed-changes:
     unit: changes
     description: changes whose suite failed, not yet sent back
-    sensor: {projection: change, state: failed, every: 1m}
+    sensor: {materialization: change, state: failed, every: 1m}
   building-changes:
     unit: changes
     description: changes a builder is turning into a branch
-    sensor: {projection: change, state: building, every: 1m}
+    sensor: {materialization: change, state: building, every: 1m}
 
 flows:
   requests:
     to: requested-changes
     description: requests arriving from the requesters
-    sensor: {projection: change, entering: requested, from: outside}
+    sensor: {materialization: change, entering: requested, from: outside}
   builds:
     from: requested-changes
     to: building-changes
     description: requests a builder took
-    sensor: {projection: change, entering: building}
+    sensor: {materialization: change, entering: building}
   suites-passed:
     from: building-changes
     to: ready-changes
     description: branches whose suite passed
-    sensor: {projection: change, entering: ready}
+    sensor: {materialization: change, entering: ready}
   suites-failed:
     from: building-changes
     to: failed-changes
     description: branches whose suite failed
-    sensor: {projection: change, entering: failed}
+    sensor: {materialization: change, entering: failed}
   merges:
     from: ready-changes
     description: ready changes merged into main (the integrator's valve)
-    sensor: {projection: change, entering: merged}
+    sensor: {materialization: change, entering: merged}
   sent-back:
     from: failed-changes
     description: changes sent back to their requesters to rebase or fix
-    sensor: {projection: change, entering: sent-back}
+    sensor: {materialization: change, entering: sent-back}
   rejections:
     from: ready-changes
     description: changes closed for good (duplicates)
-    sensor: {projection: change, entering: rejected}
+    sensor: {materialization: change, entering: rejected}
 
 goals:
   ready-merged:
@@ -169,7 +169,7 @@ blocks:
     description: the integrator, a resident agent (one long-lived Claude Code session)
     prompt: prompts/integrator.md
     resident:
-      items: {projection: change, states: [requested, ready, failed]}
+      items: {materialization: change, states: [requested, ready, failed]}
       handoff: 40000                 # low, to show a handoff in a short run (a real one: 150000, the default)
       gap: 15s
       turns-an-hour: 40

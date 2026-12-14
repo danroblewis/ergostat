@@ -20,7 +20,7 @@ T0 = 1_700_000_000.0
 U = T0 + 1000.0                       # the moment travelled to
 
 MODEL = """
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:
@@ -257,10 +257,10 @@ def test_an_item_of_no_kind_changed_since_has_no_links_and_the_rest_answers(tmp_
         monkeypatch.setattr(its, "late_cap", lambda ix, kind=None: 0)
     g = pr.build(ev, spec, ["ticket"], U, T0 - 10, until=U)
     assert (made[0].whole is not None) == (mode == "whole")
-    assert mode == "whole" or (None, "misc/1") in made[0].folded            # (by item: its projection, none, and its id)
+    assert mode == "whole" or (None, "misc/1") in made[0].folded            # (by item: its materialization, none, and its id)
     by = by_id(g)
     m = by["misc/1"]
-    assert m["projection"] is None and m["links"] == {} and m["status"] == "unblocked"
+    assert m["materialization"] is None and m["links"] == {} and m["status"] == "unblocked"
     assert by["ticket/a"]["links"] == {"blocked_by": ["misc/1"]} and by["ticket/a"]["inverse"] == {}
     assert by["ticket/a"]["status"] == "blocked" and by["ticket/a"]["waiting"] == ["misc/1"]
     assert by["ticket/z"]["status"] == "unblocked" and by["ticket/z"]["inverse"] == {}

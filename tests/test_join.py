@@ -14,7 +14,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: t
-projections:
+materializations:
   epic:
     query: key.startswith('epic/')
     fields:
@@ -47,11 +47,11 @@ projections:
     relations: {parent: epic}
 stocks:
   underway:
-    sensor: {projection: epic, state: underway, every: 1h}
+    sensor: {materialization: epic, state: underway, every: 1h}
 flows:
   shipped:
     from: underway
-    sensor: {projection: epic, entering: shipped, over: 1h}
+    sensor: {materialization: epic, entering: shipped, over: 1h}
 """
 
 
@@ -103,8 +103,8 @@ def test_a_parent_moves_once_all_its_children_reach_the_state(tmp_path):
         assert wait_for(lambda: state(p, "epic/1") == "shipped"), "the last child's move ships it"
         shipped = p.events.query(n=1, item="epic/1", type=JOINED)[-1]
         assert shipped["causedby"] == last["id"], "caused by the move that completed it"
-        assert shipped["data"]["joined"] == {"projection": "epic", "to": "shipped", "children": "parent", "all": ["done"],
-                                             "n": 3}                    # (the projection it moves: SPEC §5a, *Join*)
+        assert shipped["data"]["joined"] == {"materialization": "epic", "to": "shipped", "children": "parent", "all": ["done"],
+                                             "n": 3}                    # (the materialization it moves: SPEC §5a, *Join*)
     finally:
         e.close()
 
@@ -159,7 +159,7 @@ def test_a_join_is_checked(tmp_path):
     (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(bad))
     _, problems = read(tmp_path / "ergostat.yaml")
     said = "\n".join(x.message for x in problems if x.level == "error")
-    assert "no projection names epic by a relation 'epic_of'" in said
+    assert "no materialization names epic by a relation 'epic_of'" in said
     assert "'gone' is not a state of epic" in said
     assert "children: (a relation), all: or any:" in said
 

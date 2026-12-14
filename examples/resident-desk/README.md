@@ -16,9 +16,9 @@ decides.
 
 ## The model, in plain words
 
-- **Tickets** (projection `ticket`): open, working, blocked, resolved, reopened. Each says its `topic`, its `origin`
+- **Tickets** (materialization `ticket`): open, working, blocked, resolved, reopened. Each says its `topic`, its `origin`
   (`customer` or `lead`) and, for the lead's, its `milestone`.
-- **Milestones** (projection `milestone`): planned, working, closed. A milestone's tickets are its members: the page
+- **Milestones** (materialization `milestone`): planned, working, closed. A milestone's tickets are its members: the page
   counts them (1 of 2 resolved).
 - **Stocks and flows.** `tickets-open` fills from three flows: `tickets-from-customers` (a disturbance: nothing of ours
   controls it), `tickets-from-lead` (the lead's valve: to the desk's loop, another loop's valve, never a disturbance)

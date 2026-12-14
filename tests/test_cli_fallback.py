@@ -21,7 +21,7 @@ from ergostat.store import Project
 
 MODEL = """
 name: rz
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -36,7 +36,7 @@ projections:
         when: true
         '...': data
 stocks:
-  waiting: {unit: jobs, sensor: {projection: job, state: new, every: 1s}}
+  waiting: {unit: jobs, sensor: {materialization: job, state: new, every: 1s}}
 goals:
   few:
     stock: waiting
@@ -158,7 +158,7 @@ def test_the_fallback_is_the_repositorys_and_never_runs_anything(tmp_path, capsy
 GLOBBED = """
 name: rz
 include: [parts/*.yaml, plain.yaml]
-projections:
+materializations:
   job:
     query: key.startswith('job/')
     fields:
@@ -170,8 +170,8 @@ projections:
 def test_includes_are_settled_from_the_snapshot_never_the_disk(tmp_path):
     d = _repo(tmp_path, GLOBBED)
     (d / "parts").mkdir()
-    (d / "parts" / "a.yaml").write_text("stocks:\n  a: {unit: jobs, sensor: {projection: job, state: new, every: 1s}}\n")
-    (d / "parts" / "b.yaml").write_text("stocks:\n  b: {unit: jobs, sensor: {projection: job, state: done, every: 1s}}\n")
+    (d / "parts" / "a.yaml").write_text("stocks:\n  a: {unit: jobs, sensor: {materialization: job, state: new, every: 1s}}\n")
+    (d / "parts" / "b.yaml").write_text("stocks:\n  b: {unit: jobs, sensor: {materialization: job, state: done, every: 1s}}\n")
     (d / "plain.yaml").write_text("goals:\n  few: {stock: a, hold: '<= 5'}\n")
     was = set(_kept(d).model.stocks)
     (d / "parts" / "c.yaml").write_text("stocks:\n  c: {unit: jobs}\n")    # a file the glob now matches

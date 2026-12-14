@@ -1,5 +1,5 @@
 """The event record as dyninfer reads it: one pass over the events, each kept as its time, its family (source and
-type) and its numeric values (every number under ``data``, by path), and the projections' members folded into each
+type) and its numeric values (every number under ``data``, by path), and the materializations' members folded into each
 object's moves. Values only: no field's name is ever read for its meaning, so the inference is the same name-blind.
 
 ``Series`` is a level kept as its changes (sorted times and the running level after each), read at any time by bisection:
@@ -10,14 +10,14 @@ from __future__ import annotations
 import math
 from bisect import bisect_right
 
-LEAST_STATES = 2                 # a projection with fewer distinct states holds no stock (it is about no change)
+LEAST_STATES = 2                 # a materialization with fewer distinct states holds no stock (it is about no change)
 CLOCK = 300.0                    # the time scale the thresholds in seconds were set for: work that waits minutes
 LEAST_EXITS = 10                 # exits from a state before its dwell says anything of the record's time scale
 LEFT = 0.2                       # a state left by fewer of its entries than this is an end, not a stay
 SCALE_MIN = 0.01                 # the record's clock read at most this many times faster than ``CLOCK``
 
 
-def dwell_scale(projections: list[dict], cut: float) -> tuple[float, float | None]:
+def dwell_scale(materializations: list[dict], cut: float) -> tuple[float, float | None]:
     """The record's own time scale against the one dyninfer's thresholds in seconds assume (``CLOCK``): the slowest
     median dwell of a state (``LEAST_EXITS`` stays at least, up to ``cut``), over ``CLOCK``, at most
     1. A render farm run ten times faster holds its renders 36 s, not six minutes: a state held under a minute is then
@@ -35,9 +35,9 @@ def dwell_scale(projections: list[dict], cut: float) -> tuple[float, float | Non
     living hours by the seconds a pod waits to be registered as a target."""
     import statistics
     slowest = None
-    end = cut if cut is not None else max((xs[-1][0] for p in projections for xs in p["objects"].values() if xs),
+    end = cut if cut is not None else max((xs[-1][0] for p in materializations for xs in p["objects"].values() if xs),
                                           default=None)
-    for p in projections:
+    for p in materializations:
         stays: dict[str, list[float]] = {}
         open_: dict[str, list[float]] = {}
         entries: dict[str, int] = {}
@@ -235,18 +235,18 @@ def binned(times: list[float], qty: list[float] | None, t0: float, step: float, 
     return out
 
 
-REST = True            # a projection's kind holding objects' events and others alike: the others a family of their own
+REST = True            # a materialization's kind holding objects' events and others alike: the others a family of their own
 REST_LEAST = 24        # ... of this many events at least
 
 
-def kinds_of(events: list[dict], projections: list[dict]) -> dict:
-    """``{event id: "projection.kind"}`` for the events of a family (source and type) the model's projections read as
-    several kinds of event (``kinds``: an event's kind, as the projection's fold took it): Kubernetes' one watch stream
+def kinds_of(events: list[dict], materializations: list[dict]) -> dict:
+    """``{event id: "materialization.kind"}`` for the events of a family (source and type) the model's materializations read as
+    several kinds of event (``kinds``: an event's kind, as the materialization's fold took it): Kubernetes' one watch stream
     holds its pods, its Deployments, its autoscalers and the controllers' Events, and a controller's decisions (an
     autoscaler's rescales) are a family of their own only when told from the rest. A family read as one kind, or none,
     is left whole. The kinds are the model's own, never a field's name read here."""
     label: dict = {}
-    for p in projections:
+    for p in materializations:
         for eid, k in (p.get("kinds") or {}).items():
             if k:
                 label.setdefault(eid, f"{p.get('name')}.{k}")
@@ -259,15 +259,15 @@ def kinds_of(events: list[dict], projections: list[dict]) -> dict:
     return {e["id"]: label[e["id"]] for e in events if e["id"] in label and (e.get("source"), e.get("type")) in split}
 
 
-BORROWED_ONCE = 0.9              # a family another projection's objects each see once (a step of their lifecycle)...
-BORROWED_MANY = 0.5              # ... that this share of this projection's objects see again and again
+BORROWED_ONCE = 0.9              # a family another materialization's objects each see once (a step of their lifecycle)...
+BORROWED_MANY = 0.5              # ... that this share of this materialization's objects see again and again
 HOME = 0.8                       # the share of entries into the borrowed states from one state of its own: their home
 
 
-def phase(rp: dict, projections: list[dict], members: dict, fam: dict) -> None:
-    """A projection's states set by events it borrows (``rp["phases"]``, its objects' moves merged in place): a family
-    that is a step of another projection's objects' lives (each of them sees it once: an item started, then done)
-    while this projection's objects see it again and again (each agent starts and finishes many items) is about the
+def phase(rp: dict, materializations: list[dict], members: dict, fam: dict) -> None:
+    """A materialization's states set by events it borrows (``rp["phases"]``, its objects' moves merged in place): a family
+    that is a step of another materialization's objects' lives (each of them sees it once: an item started, then done)
+    while this materialization's objects see it again and again (each agent starts and finishes many items) is about the
     other's objects, naming this one. The states only such events set (an agent's ``started``, ``done``) are its
     activity within a phase it entered by an event of its own (``on``), never a stock of their own: the phase is one
     state, ``on+started+done``, which objects enter and leave as the phase's states say. Each move keeps the states it
@@ -277,7 +277,7 @@ def phase(rp: dict, projections: list[dict], members: dict, fam: dict) -> None:
     objs = rp["objects"]
     if len(rp["states"]) < 3 or len(objs) < 2:
         return
-    seen: dict = {}                              # family -> object -> times, in this projection
+    seen: dict = {}                              # family -> object -> times, in this materialization
     for o, xs in objs.items():
         for _, _, eid in xs:
             f = fam.get(eid)
@@ -287,7 +287,7 @@ def phase(rp: dict, projections: list[dict], members: dict, fam: dict) -> None:
     for f, per in seen.items():
         if len(per) < 2 or sum(1 for k in per.values() if k >= 2) < BORROWED_MANY * len(per):
             continue
-        for q in projections:
+        for q in materializations:
             if q["name"] == name:
                 continue
             mine = members.get(q["name"]) or {}
@@ -338,12 +338,12 @@ def phase(rp: dict, projections: list[dict], members: dict, fam: dict) -> None:
 
 
 class Record:
-    """The events (time order), their families and numbers, and the projections' objects' moves.
+    """The events (time order), their families and numbers, and the materializations' objects' moves.
 
     ``cut``: the newest time inference may learn from (None: all of it). What is after it is observed (a stock's level
     is what the events say it was) but never fitted."""
 
-    def __init__(self, events: list[dict], projections: list[dict], cut: float | None = None):
+    def __init__(self, events: list[dict], materializations: list[dict], cut: float | None = None):
         evs = sorted(events, key=lambda e: float(e["time"]))
         self.times: list[float] = []
         self.fam: dict[str, tuple] = {}
@@ -351,7 +351,7 @@ class Record:
         self.nums: dict[str, dict[str, float]] = {}
         self.by_fam: dict[tuple, list[str]] = {}
         self.data: dict[str, dict] = {}            # each event's data (a reference, never copied): its words, read
-        sub = kinds_of(evs, projections)           # by what keys a value per object (``loops.handed_values``)
+        sub = kinds_of(evs, materializations)           # by what keys a value per object (``loops.handed_values``)
         for e in evs:
             eid, t = e["id"], float(e["time"])
             f = (e.get("source"), e.get("type"))
@@ -369,11 +369,11 @@ class Record:
         self.t0 = self.times[0] if self.times else 0.0
         self.t1 = self.times[-1] if self.times else 0.0
         self.cut = self.t1 if cut is None else float(cut)
-        self.projections: list[dict] = []          # the stateful ones: {"name", "objects": {obj: [(t, state, eid)]}}
+        self.materializations: list[dict] = []          # the stateful ones: {"name", "objects": {obj: [(t, state, eid)]}}
         object_fams: set = set()
-        lives: set = set()                         # the events of the objects of a projection with states
+        lives: set = set()                         # the events of the objects of a materialization with states
         own: dict = {}
-        for p in projections:
+        for p in materializations:
             objs: dict = {}
             states: set = set()
             for eid, of in (p.get("members") or {}).items():
@@ -389,15 +389,15 @@ class Record:
                 continue
             for xs in objs.values():
                 xs.sort(key=lambda x: (x[0], x[2]))
-            self.projections.append({"name": str(p.get("name")), "objects": objs, "states": sorted(states)})
+            self.materializations.append({"name": str(p.get("name")), "objects": objs, "states": sorted(states)})
             own[str(p.get("name"))] = p.get("members") or {}
             for eid, of in (p.get("members") or {}).items():
                 if eid in self.fam and any(s is not None for s in (of or {}).values()):
                     object_fams.add(self.fam[eid])
             lives.update(e for e in (p.get("members") or {}) if e in self.fam)
         if REST:
-            # (a kind of a projection's that takes objects' events and records no object's life is made of alike, a
-            #  Deployment projection's catch-all `other`: the pods' Events and the HPAs' records; the records apart, a
+            # (a kind of a materialization's that takes objects' events and records no object's life is made of alike, a
+            #  Deployment materialization's catch-all `other`: the pods' Events and the HPAs' records; the records apart, a
             #  family of their own, so a controller among them is read as one)
             for f in [f for f in self.by_fam if len(f) == 3 and f in object_fams]:
                 rest = [e for e in self.by_fam[f] if e not in lives]
@@ -409,9 +409,9 @@ class Record:
                 for e in rest:
                     self.fam[e] = g
         self.object_fams = object_fams
-        for rp in self.projections:
-            phase(rp, self.projections, own, self.fam)
-        self.scale, self.slowest_dwell = dwell_scale(self.projections, self.cut)
+        for rp in self.materializations:
+            phase(rp, self.materializations, own, self.fam)
+        self.scale, self.slowest_dwell = dwell_scale(self.materializations, self.cut)
         self.other_fams = [f for f in self.by_fam if f not in object_fams]
 
     def secs(self, s: float) -> float:

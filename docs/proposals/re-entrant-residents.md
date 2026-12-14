@@ -64,9 +64,9 @@ blocks:
     agent: desk-ai
     prompt: prompts/desk.md
     resident:
-      items: {projection: ticket, states: [open, working, blocked, reopened], with: [milestone]}
+      items: {materialization: ticket, states: [open, working, blocked, reopened], with: [milestone]}
       sessions:
-        by: topic           # one | item | a field the projection declares (here: one session per topic)
+        by: topic           # one | item | a field the materialization declares (here: one session per topic)
         most: 3             # sessions holding items at once; more items wait for a session
         items-each: 2       # items one session holds at once; a full key opens a second session (login-2)
         warm: 20s           # its process kept open after a turn (the prompt cache lives about 5 minutes)
@@ -113,15 +113,15 @@ the session is **taken up again** (`--resume` its id, the same transcript); past
 resume it) a fresh session for the key starts, given the old session's last handoff note and what it last said of the
 item.
 
-**`with:`** names relations of the item's projection (SPEC §5a, *Relations*: a declared field, or its derived inverse).
-Each held item is given with its related items, briefly: id, state, the fields its projection shows, and for a group,
+**`with:`** names relations of the item's materialization (SPEC §5a, *Relations*: a declared field, or its derived inverse).
+Each held item is given with its related items, briefly: id, state, the fields its materialization shows, and for a group,
 its progress (`spec/grouptally.py`: done, in progress, waiting, of the total). The lead below holds milestones `with:
 [tickets]` (the inverse of the ticket's `milestone`); the desk holds tickets `with: [milestone]`. **A member's change
 is news for its holder** (4.2): when ticket/4 is resolved, the session holding milestone/1 takes a turn on that wake.
 
 **Refused by `check`** (`bad-resident`): `sessions:` keys it does not know; `items-each` with `by: item` other than 1;
-`by:` a field the projection does not declare in `fields:` (a field reached only through `'...': data` is not
-declared); `with:` a name that is no relation of the projection either way; `sessions:` without `items:` (nothing to
+`by:` a field the materialization does not declare in `fields:` (a field reached only through `'...': data` is not
+declared); `with:` a name that is no relation of the materialization either way; `sessions:` without `items:` (nothing to
 share out).
 
 ## 4. How it runs
@@ -180,7 +180,7 @@ In order, as built, for its own items only:
    (`ticket/3`). A message about the block itself, for a resident of many sessions: section 13, question 2;
 2. **the Inbox's answers** to its own questions (asks carry its session);
 3. **the goals** its block serves;
-4. **its items**, each with its fields, its `with:` members (each member's state and the fields its projection shows,
+4. **its items**, each with its fields, its `with:` members (each member's state and the fields its materialization shows,
    with what happened to the member since this session's last turn), what happened to the item since **this
    session's** last turn (the "since" mark is the session's own `seq`, 5.1), turns unhandled, what the session said of
    it last, and one of five marks:
@@ -201,7 +201,7 @@ their state and results, act only through your valves".
 A line in the prompt is not a bound. Each session's MCP config names a sandbox file of its own
 (`sandbox/resident-NAME-KEY.json`, as the one file is today), rewritten at each turn with its `holds`. The actions
 server (`actions/server.py`, `call`) then refuses an action whose arguments name an item of the resident's own
-projection (`items.projection`) that this session does not hold: "refused: ticket/2 is held by another session of
+materialization (`items.materialization`) that this session does not hold: "refused: ticket/2 is held by another session of
 desk". Arguments naming other items (the lead's members, a milestone a desk ticket belongs to) pass as today: those
 are read, and the valves the owner granted decide what may change them. So two sessions of one block never act on the
 same item: one controller per actuator, as the textbook asks.
@@ -273,7 +273,7 @@ The lead's YAML:
     agent: lead-ai
     prompt: prompts/lead.md
     resident:
-      items: {projection: milestone, states: [planned, working], with: [tickets]}
+      items: {materialization: milestone, states: [planned, working], with: [tickets]}
       sessions: {by: item, most: 2, warm: 20s, idle: 2m}
       handoff: 60000
       gap: 20s
@@ -327,7 +327,7 @@ Every piece of state that belongs to **one** session lives on that session's ite
 which never overlap (turns are one after another): so there is no map on a shared object that two sessions could
 overwrite.
 
-Each session stays an item of the built-in `session` projection, its id `session/NAME-KEY-<sid8>`: `KEY` is a slug of
+Each session stays an item of the built-in `session` materialization, its id `session/NAME-KEY-<sid8>`: `KEY` is a slug of
 the key's value (lowercase letters, digits and `-`, at most 24 characters; a second session of the key `login-2`), left
 out for `by: one` so the integrator's ids are unchanged. No `#`, space or slash, so its page link and the message
 router's id pattern (`messages/route.py`, `ID`) both work. Its fields:
@@ -344,7 +344,7 @@ router's id pattern (`messages/route.py`, `ID`) both work. Its fields:
 The new event types `hold.assigned` `{item, holder, role, key, holds, held}` and `hold.released` `{item, holder, role,
 why: left | rekeyed | failed, holds, held}` fold onto the **holder's** item (the event's key is the holder's id). They
 name a holder, not a session: today only session items fold them; a person or a program holding items later needs
-only its projection to fold the same two types (4.6). `session.turned` and `session.handoff` are new types on the
+only its materialization to fold the same two types (4.6). `session.turned` and `session.handoff` are new types on the
 session item that change no state (it stays `running`).
 
 `assign.py` is pure and knows nothing of Claude: its input is the items now in the block's states (id and key field),
@@ -352,10 +352,10 @@ the block's holders (id, key, state, `holds`, `held`, when it last held anything
 `most`, `items-each`, `idle`, `keep`) and the time; its output is a list of moves (`assign`, `release` with why,
 `wait`, `start`, `take up again`, `end`). The wrapper turns each move into its events.
 
-The built-in `session` projection gains two **relations** (spec/ir.py `session_kind`), compiled per model:
+The built-in `session` materialization gains two **relations** (spec/ir.py `session_kind`), compiled per model:
 
-- `holds`, folding by `replace`, its kinds the projections the model's residents hold (`items.projection` of each
-  resident block: `ticket`, `milestone` in the example), its inverse `held_by` on each of those projections. So an
+- `holds`, folding by `replace`, its kinds the materializations the model's residents hold (`items.materialization` of each
+  resident block: `ticket`, `milestone` in the example), its inverse `held_by` on each of those materializations. So an
   item's page finds the sessions that hold it (`follow held_by`), and its work log (`with sessions`) includes them.
 - `parent`, a session (its inverse `subagents`): used by [claude-code-watch.md](claude-code-watch.md); here only
   declared.
@@ -441,7 +441,7 @@ many shows no chat on its agent page: its sessions' pages do.
 **Checked today** (the parser, `modelquery.parse`, at this commit): every query in this section and in section 8 parses
 except those using the new step `turns`, which is new code. Section 8's model, with `sessions:` and `with:` taken out
 (they are the new keys) and the `turns` panel left out, passes `ergostat check` at this commit (2 stocks, 6 flows, 8
-sensors, 2 goals, 4 blocks, 3 agents; no errors, the craft notes of the integrator example), so its projections, flows with `where:`, the relation's fold,
+sensors, 2 goals, 4 blocks, 3 agents; no errors, the craft notes of the integrator example), so its materializations, flows with `where:`, the relation's fold,
 actions and the other panels are known good. The selection is written `all | blocks | where name = $agent and resident`, as `check` now asks (`current.json` still
 has the older `where kind = block and ...` three times, which answers the same). Answers need the new columns and relations; the stage-3 test asks each of
 them of `/api/query`.
@@ -451,7 +451,7 @@ them of `/api/query`.
 | Box | Component | Query | New code |
 |---|---|---|---|
 | Its conversation | C18 Transcript, `send: {about: session, when: running, placeholder: "Say something to this session"}` | as today (`$slice \| items \| events \| as transcript`) | none: the option exists (built for story 13); the session page now configures it |
-| What it holds | C1 Table, `quiet: true`, B1 | `$slice \| items \| follow holds \| show id, projection, state, last \| as table` | the relation (5.1) |
+| What it holds | C1 Table, `quiet: true`, B1 | `$slice \| items \| follow holds \| show id, materialization, state, last \| as table` | the relation (5.1) |
 
 A message sent there is an `ergostat.message` about `session/...`; routing (messages/route.py) adds the resident block
 that holds that session as a target, so it wakes the block and is given to that session alone.
@@ -494,7 +494,7 @@ agents:
   desk-ai: {kind: ai, model: sonnet, description: "Claude Code sessions, resident, one per topic"}
   lead-ai: {kind: ai, model: sonnet, description: "Claude Code sessions, resident, one per milestone"}
 
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -505,7 +505,7 @@ projections:
       result: text
       milestone: {fold: replace}      # one milestone per ticket: what grouptally counts
     relations:
-      milestone: {projection: milestone, group: true, inverse: tickets}
+      milestone: {materialization: milestone, group: true, inverse: tickets}
     events:
       opened:   {when: type == 'ticket.opened', '...': data, state: set('open')}
       started:  {when: type == 'ticket.started', '...': data, state: set('working')}
@@ -526,19 +526,19 @@ projections:
       closed:  {when: type == 'milestone.closed', '...': data, state: set('closed')}
 
 stocks:
-  tickets-open: {unit: tickets, sensor: {projection: ticket, state: [open, working, blocked, reopened], every: 30s}}
-  milestones-open: {unit: milestones, sensor: {projection: milestone, state: [planned, working], every: 30s}}
+  tickets-open: {unit: tickets, sensor: {materialization: ticket, state: [open, working, blocked, reopened], every: 30s}}
+  milestones-open: {unit: milestones, sensor: {materialization: milestone, state: [planned, working], every: 30s}}
 flows:
   tickets-from-customers: {to: tickets-open, description: "a disturbance: no valve of ours controls it",
-                           sensor: {projection: ticket, entering: open, where: {origin: customer}}}
+                           sensor: {materialization: ticket, entering: open, where: {origin: customer}}}
   tickets-from-lead: {to: tickets-open, description: "the lead's open-ticket valve",
-                      sensor: {projection: ticket, entering: open, where: {origin: lead}}}
-  reopens: {to: tickets-open, description: "a disturbance: customers reopening", sensor: {projection: ticket, entering: reopened}}
-  resolutions: {from: tickets-open, sensor: {projection: ticket, entering: resolved}}
+                      sensor: {materialization: ticket, entering: open, where: {origin: lead}}}
+  reopens: {to: tickets-open, description: "a disturbance: customers reopening", sensor: {materialization: ticket, entering: reopened}}
+  resolutions: {from: tickets-open, sensor: {materialization: ticket, entering: resolved}}
   milestones-planned: {to: milestones-open, description: "the owner's command input",
-                       sensor: {projection: milestone, entering: planned}}
+                       sensor: {materialization: milestone, entering: planned}}
   milestones-closed: {from: milestones-open, description: "closed by the tracker, only when every ticket is resolved",
-                      sensor: {projection: milestone, entering: closed}}
+                      sensor: {materialization: milestone, entering: closed}}
 
 goals:
   tickets-answered: {stock: tickets-open, hold: "<= 2", stall: {by: 1, within: 15m}}
@@ -579,7 +579,7 @@ dashboards:
         draw: {lane: {column: key, link: session}, label: items, range: window}
         size: full
       - name: Milestones and their tickets
-        query: {model: "all | projection ticket | items | show milestone, id, state, topic, origin, result | sort milestone | as table"}
+        query: {model: "all | materialization ticket | items | show milestone, id, state, topic, origin, result | sort milestone | as table"}
         draw: {group: [milestone], group_head: "{milestone}"}
         size: full
 
@@ -675,7 +675,7 @@ owner's first idea and are not cut.
 
 ## 12. Invariants
 
-- **1, work not tasks:** nothing here is a ticket type; `ticket` and `milestone` are the example's own projections.
+- **1, work not tasks:** nothing here is a ticket type; `ticket` and `milestone` are the example's own materializations.
 - **2, three roles:** each resident is a controller; its valves are its `actions:`; the tracker is the plant.
 - **3, agents fill roles:** the block is the role; each session is the AI agent filling it, once per key.
 - **4, the rung shown:** every resident block says its agent's kind, and for many sessions how many and by what.
@@ -724,7 +724,7 @@ invariants; **B**, on buildability and fit with the code. Each finding, and what
 | Finding | Answer |
 |---|---|
 | A1, B5: per-session state would be overwritten on the resident's shared object | Fixed: per-session state moved onto each session's item, written only by that session's turns, which never overlap (5.1); the object keeps the block's sums and, for `by: one`, its fields as built (5.2). `holds` and `held` are written whole on each change, folded by `replace`. A test runs two sessions over three rounds and checks each one's marks (10). The existing *What it knows* panel: unchanged for `by: one`, quiet for many (5.2) |
-| A2: a session could act on another's items | Fixed: a sandbox file per session listing its `holds`; the actions server refuses an argument naming an item of the resident's projection the session does not hold (4.3); tested |
+| A2: a session could act on another's items | Fixed: a sandbox file per session listing its `holds`; the actions server refuses an argument naming an item of the resident's materialization the session does not hold (4.3); tested |
 | A3: not a cascade; no inflow to `milestones-open`; the outer loop measured its own valve | Fixed: called a supervisor that generates load, two loops coupled through a stock (4.5); `milestones-planned` added as a command input; the tracker closes a milestone only when every member is resolved, so `milestones-closed` measures the plant (4.5, 8) |
 | A4, B4: the disturbance flow counted the lead's tickets; the lead's flow unmeasured; undeclared moves; a goal and a flow shared a name | Fixed: `origin: customer` and `origin: lead`, `where:` on two sensors; `blocked` is in the stock (and in the desk's states); reopens a flow of their own; the goal renamed `milestones-delivered` (8) |
 | A5, B2: `by: topic` on an undeclared field | Fixed: `topic`, `origin`, `title` declared; `check`'s rule says a field reached only through `'...': data` is not declared (3, 8) |
@@ -746,7 +746,7 @@ invariants; **B**, on buildability and fit with the code. Each finding, and what
 | B8: the *process* column stitched two stores | Dropped; the live file feeds only *Now* (5.4, 6.1) |
 | B9: wrong queries in the watch example | Fixed in claude-code-watch.md (no `stays` spans; `parent_id`; `sort -started`) |
 | B10: the example test waited out the scenario; timers | Fixed: the wrapper takes a clock; the example test does not play the scenario; the fan-out test is compressed (10) |
-| B11: does a built-in relation reach `ticket`? | Fixed: `holds` is compiled per model with the residents' projections as its kinds, its inverse `held_by` on each; tested (5.1, 10) |
+| B11: does a built-in relation reach `ticket`? | Fixed: `holds` is compiled per model with the residents' materializations as its kinds, its inverse `held_by` on each; tested (5.1, 10) |
 | B12: several answers to one message | Decided: the first answers it, the rest are told it is answered and what they say is kept on their turn (13 q2) |
 | B14: processes on this Mac | Capped and counted (4.7, 11 stage 5) |
 | B15: no story; the Bible review empty | Story 15 written; both reviews' points on the page recorded in the Bible proposal's section 5 |
@@ -786,7 +786,7 @@ Transcript's send box; SPEC §9.3; `examples/resident-desk` with its README, sta
   page has it). The chat panel shows only for a resident of one session (`sharing = one`); *What it knows* only for one
   (its SQL leaves out a resident whose object has `live`).
 - *The session page's "What it holds"* reads `field holds`, not `follow holds`: every session's page has the panel,
-  and a `follow` of a relation the session projection lacks (in a model with no resident of many) is refused, never
+  and a `follow` of a relation the session materialization lacks (in a model with no resident of many) is refused, never
   quiet. `follow held_by` from a ticket works where the relation exists (tested).
 - *A round that takes no turn costs nothing.* Such a run ended with no AI usage and was charged its whole reserve
   ($0.60) on the day's budget, so a few wakes with nothing new refused the next real turn. The engine now records
@@ -852,7 +852,7 @@ with its targeted tests passing in the container.
 **Stage 6: Claude Code watched** ([claude-code-watch.md](claude-code-watch.md), its own status). `python -m
 ergostat.claude_watch --root DIR` reads one Claude Code project folder read-only and prints session items for each
 session, each subagent (its `parent`: the session, or at depth 2 the subagent that spawned it) and each workflow run
-(its phases; its agents under it). The session projection's `parent` relation (inverse `subagents`) is now built in
+(its phases; its agents under it). The session materialization's `parent` relation (inverse `subagents`) is now built in
 for every model, not only one with a resident of many, so the watcher's items follow from any session's page (its new
 panel *Its subagents*). `examples/claude-code-watch` plays a made-up folder; its README says how to point it at the
 owner's own. Checked read-only on this machine's own folder: one session, 425 subagents, three workflows in the last

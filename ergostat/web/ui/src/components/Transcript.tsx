@@ -3,7 +3,7 @@ import { Marked } from "marked";
 import { apiGet, apiSend, isPublic } from "../lib/api";
 import { stamp } from "../lib/format";
 import { itemHref } from "../lib/hrefs";
-import { projectionsOfId } from "../lib/routes";
+import { materializationsOfId } from "../lib/routes";
 import type { RecordEvent } from "./events";
 import { ItemLink } from "./links";
 import { Button } from "./ui";
@@ -54,7 +54,7 @@ const CONTROLS = ["expand", "thinking", "raw"];
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** An id of a kind the model knows (ergostat.model-change/b41e07, session/e02b): a link to its page. */
 const ID = /\b[a-z][a-z0-9_.-]*\/[A-Za-z0-9_.:@-]+(?:\/[A-Za-z0-9_.:@-]+)*/g;
-const known = (s: string) => s.length <= 200 && projectionsOfId(s).length > 0;
+const known = (s: string) => s.length <= 200 && materializationsOfId(s).length > 0;
 
 /** Markdown a session said: what it says is the model's or a tool's, so HTML in it is shown as text, a link only to
  *  http(s) or the page's own addresses, and (links: ids) an id in code a link to its page. */

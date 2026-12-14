@@ -1,5 +1,5 @@
 """A sensor's block keeps a near-golden shape (layout.sensorLines, bdSize): the owner, 2026-12-02, on a sensor whose line
-"projection: model, updated, leased, evaluated, perturbed, saved, every 2s" made the Blocks diagram very wide. Its lines
+"materialization: model, updated, leased, evaluated, perturbed, saved, every 2s" made the Blocks diagram very wide. Its lines
 are wrapped so its box is near 1.6 wide to 1 high, never cut and never a long thin strip. Run in node from the page's
 own source."""
 
@@ -18,7 +18,7 @@ ESBUILD = UI / "node_modules" / ".bin" / "esbuild"
 pytestmark = pytest.mark.skipif(not ESBUILD.exists() or not shutil.which("node"),
                                 reason="the page's node_modules (esbuild) or node is not installed")
 
-LONG = "projection: model, updated, leased, evaluated, perturbed, saved, every 2s"
+LONG = "materialization: model, updated, leased, evaluated, perturbed, saved, every 2s"
 
 
 def test_a_long_sensor_line_wraps_to_a_near_golden_box(tmp_path):

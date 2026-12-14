@@ -22,7 +22,7 @@ from ergostat.store import Project
 
 BODY = """
 name: t
-projections:
+materializations:
   ticket:
     query: key.startswith('ticket/')
     fields:
@@ -43,7 +43,7 @@ stocks:
 blocks:
   worker:
     type: program
-    takes: {projection: ticket, at: ready{faults}}
+    takes: {materialization: ticket, at: ready{faults}}
     lease: {attempts: 1}
     run: {run}
 """

@@ -114,9 +114,9 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   `examples/aws-sim` with AI off, screenshotted at 1280 wide in light and dark beside the mockup. How, in full:
   [docs/DESIGNING-PAGES.md](docs/DESIGNING-PAGES.md); the components: [docs/DESIGN-BIBLE.md](docs/DESIGN-BIBLE.md);
   the model query: [docs/bible/proposals/model-query.md](docs/bible/proposals/model-query.md).
-- **What the owner cares about is an object**: a projection folded from events, with a page, a history, and a query on
+- **What the owner cares about is an object**: a materialization folded from events, with a page, a history, and a query on
   the Events page. Not a JSON file, a log line, an in-memory table, or a view stitched from several stores; not one
-  thing split across several projections the owner must cross-reference.
+  thing split across several materializations the owner must cross-reference.
 - **"For you" is decisions** the owner answers on the page (the Inbox). Faults, status and "not measurable yet" are
   kept apart, and something that is not broken is never shown as failing. A goal that stays off says where its loop
   is stuck.

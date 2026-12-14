@@ -42,7 +42,7 @@ an action set, never a URL), as `send:` added `message` (transcript-send.md).
   `ergostat.textlink.corrected`, item the session, data `{event, message | thinking, item, says}`, `by` the viewer
   (`acting(who)`). `says: undo` removes the viewer's latest correction of that text and item (an event too: the record
   is append-only; the latest wins, as now).
-- Nothing else: no new store, no projection. The linker already reads these events (`chatlink.corrections`) and the
+- Nothing else: no new store, no materialization. The linker already reads these events (`chatlink.corrections`) and the
   margin's `refers` applies them: a link said wrong is not drawn, one said right is drawn as `refers to, you said`
   (upright: declared), confidence 1. A thinking's link is corrected by its index, as a message's is (built round 9).
 
