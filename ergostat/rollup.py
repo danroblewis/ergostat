@@ -31,7 +31,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import mirror
+from . import mirror, oldwords
 from .spec.itemnumbers import history_of
 from .spec.items import SNAPSHOT, TRANSCRIPT_TYPES, field_of, fold, materializations_of
 from .store import KEPT  # (an item holding an operating state's events is never rolled up: operating/trips.py)
@@ -106,7 +106,7 @@ class Archive:
                         continue
                     for line in text.splitlines():
                         if f'"item":{json.dumps(item)}' in line:
-                            e = json.loads(line)
+                            e = oldwords.read(line)
                             if e.get("item") == item:
                                 seen[e["id"]] = e
         return sorted(seen.values(), key=lambda e: (e.get("seq") or 0, e["time"]))

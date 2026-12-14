@@ -321,8 +321,8 @@ def test_an_answer_with_a_time_column_is_series_and_the_editor_is_offered_views_
     assert got == {"suggestions": ["association_counts", "events", "forecast_group_by", "forecast_groups", "forecast_items", "forecast_materializations",
                                    "forecast_stages", "item_fields", "item_labels", "item_links", "item_list",
                                    "item_numbers", "item_progress", "item_spans", "item_stages", "item_state_groups",
-                                   "model_contains", "model_fields", "model_goals", "model_materializations", "model_states",
-                                   "materialization_events", "materialization_steps", "session", "stage_estimates", "ticket",
+                                   "materialization_events", "materialization_steps", "model_contains", "model_fields", "model_goals",
+                                   "model_materializations", "model_states", "session", "stage_estimates", "ticket",
                                    "transitions"], "more": False}
     got = datasources.suggest("sql", "labels", "", "item_spans", project=p)
     assert got["suggestions"] == sorted(_itemviews.STABLE["item_spans"])

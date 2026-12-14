@@ -109,7 +109,7 @@ def test_the_page_s_words_are_bound_never_written_in(p):
         source_params({"table": "x"}, "query a")
     with pytest.raises(BadQuery, match="a text of at most"):
         source_params({"item": ["a", "b"]}, "query a")
-    assert source_params({"n": 25, "materialization": "ticket"}, "q") == (("n", 25), ("materialization", "ticket"))
+    assert source_params({"n": 25, "materialization": "ticket"}, "q") == (("materialization", "ticket"), ("n", 25))
     r = ask(p, "select :slice as s", {"slice": "tasks | goal x' or 1=1 --"})
     assert r["rows"] == [["tasks | goal x' or 1=1 --"]], r      # (the page's address, $slice: bound, a value only)
     assert set(PARAMS) == {"system", "materialization", "item", "agent", "goal", "session", "field", "state", "n", "offset", "q", "sort", "finished",

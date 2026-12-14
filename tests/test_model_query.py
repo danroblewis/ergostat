@@ -672,7 +672,7 @@ def test_items_carry_the_fields_a_materialization_declares_typed_as_declared(ux)
     assert "order by" in sql["text"] and sql["text"].index("is null") < sql["text"].index("l.last desc")   # asked sorted
     with pytest.raises(QueryError) as e:                         # a materialization that declares its fields: those only
         ask(ux, "chirp | materialization task | items | show colour")
-    assert "not a field of task" in e.value.reason and "cost" in e.value.reason and e.value.at == (39, 45)
+    assert "not a field of task" in e.value.reason and "cost" in e.value.reason and e.value.at == (44, 50)
 
 
 def test_a_built_in_materializations_items_carry_its_fields_and_where_is_asked_of_the_source(ux):
