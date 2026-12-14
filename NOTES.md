@@ -130,7 +130,8 @@ a disturbance is added to the model.
 - **Parameter**: a number an equation names. Every number says where it comes from (its
   **provenance**): declared, estimated from the record, or not known yet.
 - **Replay**: the model run over the record, each stock integrated from its flows and every input
-  without an equation taken as measured. **Projection**: the same, forward from now. **Fit**: how
+  without an equation taken as measured. **Projection**: the same, forward from now, and since 2026-12-13
+  only that: what the model says the future may be, never a fold of events (a **materialization**, below). **Fit**: how
   well the replay follows the readings (R², MAPE, Theil's U_M, U_S, U_C).
 - **Proposal**: a change to the model the record supports, with its reason, the fit before and
   after, and its edit. The owner accepts or dismisses it; nothing estimated changes the model by
@@ -365,10 +366,12 @@ a disturbance is added to the model.
 ## Records
 
 - **Event**: something that happened. Append-only, never edited.
-- **Materialization** (2026-11-26, the owner's decision; was "kind of item"): a way of looking at a set of events, declared
+- **Materialization** (2026-12-13, the owner's decision; was "projection", itself 2026-11-26 in place of "kind of
+  item"; a projection is now only the model run forward in time, above): a way of looking at a set of events, declared
   under `materializations:`. It folds the events whose ids it matches into its own table of the SQLite cache, kept up to
   date as events come in; people and dashboards query those tables. Several materializations may look at the same events.
-  Never "kind" for a materialization.
+  Never "kind" nor "projection" for a materialization. The old word is still read in what was written before (a model
+  file's `projections:`, a saved query, an address, a recorded event), in one place, `ergostat/oldwords.py`.
 - **Item**: one id's row of a materialization: the fold of that id's events (a materialization's items). An event's `item` field
   (a printed line may say `key`, the same) is the id it is about.
 - **Handlers** (2026-11-27, the owner's design): each value an expression (`add(1)`, `data.reason`, `set('done')`)

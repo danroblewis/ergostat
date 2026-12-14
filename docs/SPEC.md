@@ -2484,6 +2484,13 @@ materializations may read the same events. It is event sourcing: events are fact
 they are read. Turning a log into a materialization is a person's work (an AI agent may draft, reviewed the same way), and
 the workbench (below) makes it quick and checkable.
 
+**The old word.** A materialization was called a projection until 2026-12-13. What was written before is still read
+(`ergostat/oldwords.py`): a model file's `projections:` and `projection:` (`check` says a note, `old-word`; both words in
+one file are an error, `both-words`; `ergostat check --migrate-queries --write` rewrites the keys), the words of a saved
+query and the SQL views' old names, `/api/projection...` and a page's `?projection=`, `--projection`,
+`ERGOSTAT_PROJECTION`, and ergostat's own events recorded with the old names, which are read as the new and never
+rewritten. A projection is now only the model run forward in time.
+
 ```yaml
 functions: [folds.py]                  # top level, main file only: Python files whose functions a materialization may call
 materializations:

@@ -1,7 +1,7 @@
 /* An address from before "projection" was renamed "materialization" (2026-12-13; ergostat/oldwords.py is the server's
    half): a bookmark or a link in old text. Resolve.tsx sends it to its new one, and nothing else here knows the old word. */
 
-const KEYS: Record<string, string> = { projection: "materialization", projections: "materializations" };
+const KEYS: Record<string, string> = { projection: "materialization", projections: "materializations", projectionname: "materializationname" };
 
 /** The address this one is now, or null when it says no old word: /projections/NAME, ?projection=, ?projections=, and
  *  the steps of a model query in ?q=. `taken`: the model itself names something "projections". */

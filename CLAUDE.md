@@ -84,8 +84,8 @@ commit.
 ## Words
 
 Use the terms in `NOTES.md` and no others for the same things: work, item, sensor, controller,
-valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "task", "worker" or
-"machine" for these.
+valve, disturbance, residual, agent, rung, retired, owner, Supervisor, materialization (a fold of events; a
+"projection" is only the model run forward in time). Never "task", "worker" or "machine" for these.
 
 ## The page
 
