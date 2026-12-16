@@ -188,7 +188,7 @@ export const familyOf = (kind: string, draw: Rec = {}): string | undefined => {
 };
 
 /** The general components: each draws any table answer by its defaults. */
-export const GENERAL = ["table", "stat", "bars", "time-chart", "xy", "distribution", "heatmap", "document"];
+export const GENERAL = ["table", "stat", "bars", "time-chart", "xy", "distribution", "heatmap", "document", "datasheet"];
 
 /** What a special component needs, in words, and how to ask for it. */
 const NEEDS: Record<string, { shapes: string[]; needs: string; ask: string }> = {
@@ -236,12 +236,13 @@ export function cannot(kind: string, label: string, results: Result[], draw: Rec
     else if (kind === "bars") { if (isTable(r) || isSeries(r) || r.shape === "distribution") continue; }
     else if (kind === "time-chart") { if (isSeries(r) || (Array.isArray(r.series) && r.x?.type === "time")) continue; }
     else if (kind === "document") { if (isTable(r) || r.shape === "document") continue; }
+    else if (kind === "datasheet") { if (isTable(r) || r.shape === "schema") continue; }
     else if (NEEDS[kind]) {
       if (NEEDS[kind].shapes.includes(String(r.shape)) && profiled(kind, r, draw)) continue;
       return `${label} needs ${NEEDS[kind].needs}; this answer is ${what(r)}: ${NEEDS[kind].ask}.`;
     } else continue;                                      // (a kind that draws no query: not ours to say)
     const needs = kind === "time-chart" ? "values over time, or a table with a time column" : kind === "bars" ? "a table, or values over time"
-      : kind === "document" ? "rows of text" : "a table, or values over time";
+      : kind === "document" ? "rows of text" : kind === "datasheet" ? "a table (a row a thing), or a schema" : "a table, or values over time";
     return `${label} needs ${needs}; this answer is ${what(r)}.`;
   }
   return null;

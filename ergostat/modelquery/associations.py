@@ -135,11 +135,21 @@ def _scope(start: str | None, system: str) -> tuple[str, str | None]:
 def graph(a, g, rows: Rows, start: str | None) -> dict:
     """The S5 graph of the associations' rows: a node a materialization (its name, how many items and how many open, its
     key, its system, its states: "" for one with none), an edge an association with its columns as fields (words as
-    text); a subsystem one level in grouped, a deeper one folded into one node ("N kinds of thing")."""
+    text); a subsystem one level in grouped, a deeper one folded into one node ("N kinds of thing").
+
+    The entity-relationship diagram (C6 ``node.datasheet``, 2026-12-16): each kind's node carries its datasheet
+    (``nodes.sheets``: its fields, each said in a few words, those that are relations left out: they are its edges);
+    each edge runs from what a relation names to the kind naming it (a question before the hypotheses answering it: the
+    relation's declared direction, which ``precedence:`` says of its items too), so the layers follow the relations,
+    and carries its fan-out (``fan``: parents linked → children; ``each``: the median a parent and the range); the
+    nodes are given in the order their writers first wrote (a tie-break of input order, never a pinned place)."""
     from ..datasources._frames import _graph
     from ..query.graphs import panel
     items = getattr(a.spec, "items", None) or {} if a.spec is not None else {}
     names = list(dict.fromkeys([*rows.of, *(x for r in rows.rows for x in (r["from"], r["to"]))]))
+    first = _first_written(a, names)
+    given = {p: j for j, p in enumerate(names)}
+    names.sort(key=lambda p: (first.get(p, float("inf")), given[p]))
     folded: dict[str, list[str]] = {}
     where: dict[str, str] = {}                         # a materialization → its node's id
     group: dict[str, str] = {}
@@ -157,6 +167,7 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
     read = READINGS["materialization"]
     nums = {f: [] for f in NODE_FIELDS}
     words = {f: [] for f in ("name", "key", "system", "states", "says", "link")}
+    sheets: list[dict | None] = []
     for i in ids:
         if i.startswith("system."):
             sysname, ps = i[len("system."):], folded[i[len("system."):]]
@@ -168,6 +179,7 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
             words["states"].append("")
             words["says"].append(f"{len(ps)} kind{'' if len(ps) == 1 else 's'} of thing")
             words["link"].append(f"/{quote(sysname)}/diagrams")
+            sheets.append(None)
             continue
         p = i[len("materialization."):]
         node = g.nodes.get(i)
@@ -186,7 +198,20 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
         words["says"].append(f"{fmt(o)} {many}, " + ("no states" if not states else f"{fmt(op)} open")
                              if o is not None else ("no states" if not states else ""))
         words["link"].append(f"/items/{quote(p, safe='')}")
+        sheets.append(node_sheet(a, p, o))
     es = rows.rows
+    for r in es:
+        r.update(fan_out(a, r))
+        rel = (getattr(items.get(r["from"]), "relations", None) or {}).get(r["relation"])
+        left, _, right = str(r.get("cardinality") or "").partition(":")
+        # (what the relation names first: precedence: says so; a many-to-one names its one, a one-to-many is it; a
+        #  one-to-one orders nothing, drawn the way it is declared)
+        named_first = bool(getattr(rel, "precedence", False)) or (left not in ("", "1") and right == "1")
+        orders = named_first or (left == "1" and right not in ("", "1"))
+        r["flip"] = named_first
+        r["orders"] = "yes" if orders else ""
+        r["says"] = f"{r['role']} {'◂' if named_first else '▸'}"
+        r["source end"], r["target end"] = (r["to end"], r["from end"]) if named_first else (r["from end"], r["to end"])
     eids = [f"{r['from']}.{r['relation']}->{r['to']}" for r in es]
     text = lambda name: {"name": name, "type": "text", "values": [r.get(name) for r in es]}    # noqa: E731
     full = {"kind": "model",
@@ -195,32 +220,126 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
                       "group": [group[i] for i in ids],
                       "fields": [*({"name": f, "values": nums[f]} for f in NODE_FIELDS),
                                  *({"name": f, "type": "text", "values": words[f]} for f in words)]},
-            "edges": {"id": eids, "source": [where[r["from"]] for r in es], "target": [where[r["to"]] for r in es],
+            # (each edge from what its relation names to the kind naming it: the named first, as the relation says)
+            "edges": {"id": eids, "source": [where[r["to"] if r["flip"] else r["from"]] for r in es],
+                      "target": [where[r["from"] if r["flip"] else r["to"]] for r in es],
                       "relation": [r["role"] or r["relation"] for r in es],
                       "evidence": ["inferred" if r["declared"] == "inferred" else "declared" for r in es],
                       "n": [r["links"] for r in es],
                       "confidence": [None for _ in es],
                       "fields": [{"name": "links", "values": [r["links"] for r in es]},
                                  *(text(c) for c in ("role", "inverse", "cardinality", "from end", "to end", "source",
-                                                     "declared", "most", "relation", "link", "from", "to"))]},
+                                                     "declared", "most", "relation", "link", "from", "to", "fan",
+                                                     "each", "says", "orders", "source end", "target end"))]},
             "semantics": {"paths_real": False}, "time": {"mode": "snapshot"},
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     out = panel(_graph(full), {})
+    if any(sheets) and isinstance(out.get("nodes"), dict):
+        by = dict(zip(ids, sheets, strict=True))      # (the answer's nodes in its own order: each its datasheet)
+        out["nodes"]["sheets"] = [by.get(x) for x in out["nodes"].get("id", [])]
     kinds = sum(1 for i in ids if i.startswith("materialization.")) + sum(len(v) for v in folded.values())
     inferred = sum(1 for r in es if r["declared"] == "inferred")
     out["said"] = [*out.get("said", []), f"{kinds} kind{'' if kinds == 1 else 's'} of thing, {len(es)} "
-                   f"association{'' if len(es) == 1 else 's'}" + (f", {inferred} inferred" if inferred else "")]
+                   f"association{'' if len(es) == 1 else 's'}" + (f", {inferred} inferred" if inferred else "")
+                   + ("; each edge: the parents linked → their children, and the median a parent (its range)"
+                      if any(r.get("fan") for r in es) else "")]
     out["draw"] = DRAWN                               # (how it is drawn unless the panel says: its options' defaults)
     return out
 
 
+MOST_BOX_FIELDS = 60      # a box's fields sent, at most (the first SHOWN_BOX_FIELDS drawn, the rest opened in place)
+SHOWN_BOX_FIELDS = 6
+
+
+def node_sheet(a, p: str, objects) -> dict | None:
+    """A kind's datasheet as its box draws it: what it is (its description), how many items and its key, then its
+    fields (the key first, then its state, then those it shows, then the rest it declares, then those its items hold
+    that it does not declare: inferred), each said in a few words (datasheet.field_said), never a relation's field (an
+    edge) or a lease."""
+    from . import rows as R
+    from .datasheet import field_said
+    try:
+        sc = a.reading(f"materialization.{p}", "schema", R.schema, a, p)
+    except Exception:                                  # (a kind the index cannot say: its box its words alone)
+        return None
+    kind = (getattr(a.spec, "items", None) or {}).get(p)
+    rels = set(getattr(kind, "relations", None) or {}) | set(R.relation_targets(a.spec, p))
+    key = [str(x) for x in (sc.get("key") or [])]
+    shown = [str(x) for x in (getattr(kind, "show", None) or ())]
+    declared = [str(x) for x in (getattr(kind, "declared", None) or {})]
+    fs = {f["name"]: f for f in sc.get("fields") or [] if f["name"] not in rels and f["name"] != "lease"}
+    rank = {n: i for i, n in reversed(list(enumerate([*key, "state", *shown, *declared])))}   # (each at its first place)
+    order = sorted(fs, key=lambda n: (rank.get(n, len(rank)), n))
+    n_items = sc.get("items")
+    out = []
+    for n in order[:MOST_BOX_FIELDS]:
+        f = fs[n]
+        said = field_said(f, n_items)
+        out.append({"name": n, "word": said["type word"], "held": said["held"], "fill": said["fill"],
+                    "inferred": said["inferred"], "description": f.get("description")})
+    facts = [x for x in (f"{fmt(n_items if n_items is not None else objects)} items" if (n_items if n_items is not None
+                                                                                          else objects) is not None
+                         else None, f"key {', '.join(key)}" if key else None) if x]
+    return {"description": sc.get("description"), "facts": facts, "fields": out, "count": len(order),
+            "shown": SHOWN_BOX_FIELDS, "relations": sorted(rels & set(sc_names(sc)))}
+
+
+def sc_names(sc: dict) -> list[str]:
+    return [f["name"] for f in sc.get("fields") or []]
+
+
+def fan_out(a, r: dict) -> dict:
+    """An association's fan-out, from its links in the item index (one grouped query, a row a parent: bounded by the
+    objects held, never the record): the parent is what the relation names (a question its hypotheses name), or the
+    item naming many (a 1:N relation); ``fan`` the parents linked (of all) → the children, ``each`` the median children a
+    parent and their range, said as a median."""
+    card = str(r.get("cardinality") or "")
+    if not r.get("links"):
+        return {"fan": None, "each": None}
+    left, _, right = card.partition(":")
+    by_source = left == "1" and right not in ("", "1")          # (1:N: the item naming many is the parent)
+    col_ = "id" if by_source else "target"
+    got = a.sql(f"select {col_}, count(distinct {'target' if by_source else 'id'}) from item_links "
+                "where materialization = :materialization and relation = :relation group by 1",
+                {"materialization": r["from"], "relation": r["relation"]})
+    counts = sorted(int(c or 0) for _p, c in (got[1] if got else []))
+    if not counts:
+        return {"fan": None, "each": None}
+    parents_all = _objects(a, r["from"] if by_source else r["to"])
+    kids = a.sql(f"select count(distinct {'target' if by_source else 'id'}) from item_links "
+                 "where materialization = :materialization and relation = :relation",
+                 {"materialization": r["from"], "relation": r["relation"]})
+    children = int(kids[1][0][0] or 0) if kids and kids[1] else sum(counts)
+    linked = len(counts)
+    lead = f"{fmt(linked)} of {fmt(parents_all)}" if parents_all and linked < parents_all else fmt(linked)
+    med = counts[len(counts) // 2] if len(counts) % 2 else (counts[len(counts) // 2 - 1] + counts[len(counts) // 2]) / 2
+    lo, hi = counts[0], counts[-1]
+    if lo == hi:
+        each = f"{fmt(lo)} : 1 each" if lo == 1 and card == "1:1" else f"{fmt(lo)} each"
+    else:
+        each = f"{fmt(med)} each ({fmt(lo)}–{fmt(hi)})"
+    return {"fan": f"{lead} → {fmt(children)}", "each": each}
+
+
+def _first_written(a, names: list[str]) -> dict[str, float]:
+    """When each kind's first item arrived (the item index's earliest ``arrived``): the order its writers first wrote,
+    given to the layout as input order (a tie-break within a layer), never a place."""
+    if not names:
+        return {}
+    ps = {f"k{j}": n for j, n in enumerate(names)}
+    got = a.sql("select materialization, min(arrived) from item_list where materialization in ("
+                + ", ".join(f":{k}" for k in ps) + ") group by materialization", ps)
+    return {str(p): float(t) for p, t in (got[1] if got else []) if t is not None}
+
+
 # The ER diagram's drawing, carried by its answer as the defaults of C6's options (a panel's own `draw:` over them, as a
-# document's answer carries its format): left to right, each kind with what it says and its key, each association
-# with its role, its cardinality, where its links come from and how many, its ends' words, dashed when only inferred,
-# linked to its links, grouped by system.
-DRAWN = {"layout": "right", "counts": False, "node": {"lines": ["{says}", "key {key}"]},
-         "edge": {"text": ["{role} ▸", ["{cardinality} · {source} · {links|number}", "{source} · {links|number}"]],
-                  "ends": {"from": "from end", "to": "to end"}, "dashed": "declared", "link": "link"},
+# document's answer carries its format): left to right, each kind a box of its datasheet (its fields, six of them, the
+# rest opened in place), each association from what it names to the kind naming it, with its role, its fan-out and
+# its ends' words, dashed when only inferred, linked to its links, grouped by system.
+DRAWN = {"layout": "right", "counts": False, "node": {"lines": ["{says}", "key {key}"], "datasheet": {"of": "fields"}},
+         "edge": {"text": ["{says}", ["{fan}", "{cardinality} · {source} · {links|number}"], ["{each}", ""]],
+                  "ends": {"from": "source end", "to": "target end"}, "dashed": "declared", "link": "link",
+                  "orders": "orders"},
          "group": "group"}
 
 

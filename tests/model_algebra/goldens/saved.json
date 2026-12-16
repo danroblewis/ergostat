@@ -278,7 +278,11 @@
      "from",
      "unit",
      "holds",
-     "not its type"
+     "not its type",
+     "type word",
+     "held",
+     "fill",
+     "inferred"
     ],
     "ids": [
      "account",
@@ -5200,7 +5204,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table",
+   "query": "($slice; all | blocks; ergostat | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: lists > ergostat.ladder > panels > query"
    ],
@@ -5234,7 +5238,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table",
+   "rewrite": "($slice; all | blocks; ergostat | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5242,7 +5246,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | blocks) | blocks | where ladder | show agreement share | as series",
+   "query": "($slice; all | blocks; ergostat | blocks) | blocks | where ladder | show agreement share | as series",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: lists > ergostat.ladder > panels > query"
    ],
@@ -5254,7 +5258,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "($slice; all | blocks) | blocks | where ladder | show agreement share | as series",
+   "rewrite": "($slice; all | blocks; ergostat | blocks) | blocks | where ladder | show agreement share | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5440,7 +5444,72 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | as schema",
+   "query": "($slice; all | systems quiet) | systems quiet | show name, quiet | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "quiet"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | systems quiet) | systems quiet | show name, quiet | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all) | inbox | where state = waiting | sort asked | as decisions",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
+   ],
+   "page": "inbox",
+   "today": {
+    "shape": "table",
+    "parts": 64,
+    "of": "inbox",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "state",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
+     "title",
+     "verbs",
+     "root"
+    ],
+    "ids": [
+     "ergostat.inbox/change/c9d2e1",
+     "ergostat.inbox/change/d4e8a7"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all) | inbox | where state = waiting | sort asked | as decisions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | as schema",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > rows"
    ],
@@ -5468,7 +5537,11 @@
      "from",
      "unit",
      "holds",
-     "not its type"
+     "not its type",
+     "type word",
+     "held",
+     "fill",
+     "inferred"
     ],
     "ids": [
      "ai_model",
@@ -5490,7 +5563,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | as schema",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | as schema",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5498,7 +5571,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table",
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
@@ -5544,7 +5617,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5552,7 +5625,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph",
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
@@ -5562,7 +5635,7 @@
     "parts": 1
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5570,7 +5643,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series",
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
@@ -5582,7 +5655,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5590,7 +5663,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
@@ -5616,7 +5689,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5624,7 +5697,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars",
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
@@ -5648,7 +5721,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5656,7 +5729,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series",
+   "query": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
@@ -5668,7 +5741,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series",
+   "rewrite": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5676,7 +5749,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | as schema",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | as schema",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query > rows"
    ],
@@ -5704,7 +5777,11 @@
      "from",
      "unit",
      "holds",
-     "not its type"
+     "not its type",
+     "type word",
+     "held",
+     "fill",
+     "inferred"
     ],
     "ids": [
      "change",
@@ -5723,7 +5800,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | as schema",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | as schema",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5731,7 +5808,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
    ],
@@ -5766,7 +5843,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5774,7 +5851,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
    ],
@@ -5784,7 +5861,7 @@
     "parts": 1
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5792,7 +5869,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
    ],
@@ -5804,7 +5881,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5812,7 +5889,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
    ],
@@ -5838,7 +5915,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5846,7 +5923,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
    ],
@@ -5872,7 +5949,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5880,7 +5957,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series",
+   "query": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
    ],
@@ -5892,7 +5969,7 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series",
+   "rewrite": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5900,7 +5977,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table",
+   "query": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
    ],
@@ -5930,7 +6007,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table",
+   "rewrite": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5938,7 +6015,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table",
+   "query": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
    ],
@@ -5964,7 +6041,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rewrite": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5972,7 +6049,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
+   "query": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
    ],
@@ -5982,7 +6059,7 @@
     "parts": 1
    },
    "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
+   "rewrite": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5990,11 +6067,224 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | systems quiet) | systems quiet | show name, quiet | as table",
+   "query": "(all; ergostat) | blocks | drop ($slice) | show name, system, rung | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > says > query"
    ],
-   "page": "goals",
+   "page": "agents",
+   "today": {
+    "shape": "table",
+    "parts": 15,
+    "of": "parts",
+    "rows": 15,
+    "total": 15,
+    "columns": [
+     "id",
+     "name",
+     "system",
+     "rung"
+    ],
+    "ids": [
+     "block.drafter",
+     "block.ebs-feed",
+     "block.ec2-feed",
+     "block.ecs-feed",
+     "block.fixer",
+     "block.improver",
+     "block.judge",
+     "block.keep-events-explained",
+     "block.keep-model-fits",
+     "block.keep-requests-handled",
+     "block.model-reviewer",
+     "block.modeller",
+     "block.query-drafter",
+     "block.rds-feed",
+     "block.redesigner"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | blocks | drop ($slice) | show name, system, rung | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
+   ],
+   "page": "agents",
+   "today": {
+    "shape": "table",
+    "parts": 15,
+    "of": "parts",
+    "rows": 15,
+    "total": 15,
+    "columns": [
+     "id",
+     "name",
+     "system",
+     "rung",
+     "runs in window",
+     "cost in window"
+    ],
+    "ids": [
+     "block.drafter",
+     "block.ebs-feed",
+     "block.ec2-feed",
+     "block.ecs-feed",
+     "block.fixer",
+     "block.improver",
+     "block.judge",
+     "block.keep-events-explained",
+     "block.keep-model-fits",
+     "block.keep-requests-handled",
+     "block.model-reviewer",
+     "block.modeller",
+     "block.query-drafter",
+     "block.rds-feed",
+     "block.redesigner"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 0,
+    "of": null,
+    "rows": 0,
+    "total": null,
+    "columns": [
+     "id",
+     "ladder phase",
+     "moving to",
+     "agreement said",
+     "skipped",
+     "held",
+     "ladder outcomes",
+     "decision cost"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | where ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent and resident | queue | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > queue"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "queue",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "arrived",
+     "kind",
+     "type",
+     "item",
+     "text",
+     "from",
+     "id",
+     "priority",
+     "session",
+     "block"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | where kind = block and name = $agent and resident | queue | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent and resident | sessions | sort -last turn, -started | first 1 | events | as transcript",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > transcript"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "log",
+    "parts": 0,
+    "total": 0,
+    "events": 0
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | where resident | sessions | sort -last turn, -started | first 1 | events | as transcript",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 0,
+    "of": null,
+    "rows": 0,
+    "total": null,
+    "columns": [
+     "id",
+     "knows",
+     "unhandled",
+     "waiting on",
+     "turns",
+     "handoffs"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | where resident | show knows, unhandled, waiting on, turns, handoffs | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent and resident | show name | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > reachable"
+   ],
+   "page": "agent",
    "today": {
     "shape": "table",
     "parts": 0,
@@ -6003,55 +6293,570 @@
     "total": 0,
     "columns": [
      "id",
-     "name",
-     "quiet"
+     "name"
     ],
     "ids": []
    },
    "unstable": [],
-   "rewrite": "($slice; all | systems quiet) | systems quiet | show name, quiet | as table",
+   "rewrite": "(all; ergostat) | where kind = block and name = $agent and resident | show name | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "the steps keep their meaning",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all) | inbox | where state = waiting | sort asked | as decisions",
+   "query": "(all; ergostat) | where kind = block and name = $agent | compared | where agreed = $compared | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
    ],
-   "page": "inbox",
+   "page": "agent",
    "today": {
     "shape": "table",
-    "parts": 174,
-    "of": "inbox",
+    "parts": 1,
+    "of": "compared",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "time",
+     "item",
+     "incumbent",
+     "candidate",
+     "agreed",
+     "differed",
+     "incumbent run",
+     "candidate run",
+     "role",
+     "by",
+     "phase"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | compared | where agreed = $compared | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | episodes | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "episodes",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "block",
+     "started",
+     "ended",
+     "kind",
+     "why",
+     "woke",
+     "did",
+     "produced",
+     "value",
+     "was",
+     "rung",
+     "failed"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | where kind = block and name = $agent | episodes | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | loops | as control",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.episode > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.run > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "control",
+    "parts": 16,
+    "nodes": [
+     "blk:drafter",
+     "blk:judge",
+     "blk:keep-events-explained",
+     "dist:flow.unexplained-arrived",
+     "gen:stock.pending-changes",
+     "gen:stock.unexplained-events",
+     "out:stock.unexplained-events",
+     "proc:stock.changes-testing",
+     "proc:stock.passed-changes",
+     "proc:stock.pending-changes",
+     "proc:stock.unexplained-events",
+     "psum:stock.changes-testing",
+     "psum:stock.passed-changes",
+     "psum:stock.pending-changes",
+     "psum:stock.unexplained-events",
+     "ref:events-explained",
+     "sen:stock.changes-testing",
+     "sen:stock.passed-changes",
+     "sen:stock.pending-changes",
+     "sen:stock.unexplained-events",
+     "sum:events-explained"
+    ],
+    "loops": [
+     "events-explained"
+    ],
+    "rows": [
+     "events-explained"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | loops through ((all; ergostat) | where kind = block and name = $agent) | as control",
+   "rules": [
+    "Q | loops (before a drawing) -> loops through (Q)"
+   ],
+   "verdict": "changes",
+   "expect": "within",
+   "why": "loops before a drawing widens today; loops through narrows (5.4 item 1, 6.2)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "made",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "item",
+     "title",
+     "name",
+     "about",
+     "materialization",
+     "state",
+     "events",
+     "first",
+     "last",
+     "run"
+    ],
+    "ids": [
+     "ergostat.model-change/3a11c0",
+     "ergostat.model-change/7f3a9c",
+     "ergostat.model-change/b41e07"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | made | where materialization != session | show materialization, item, title, name | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "made",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "materialization",
+     "item",
+     "title",
+     "name"
+    ],
+    "ids": [
+     "ergostat.model-change"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | made | where materialization != session | show materialization, item, title, name | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | runs | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "runs",
     "rows": 2,
     "total": 2,
     "columns": [
      "id",
-     "state",
-     "type",
-     "subject",
-     "from",
-     "age",
-     "fields",
+     "block",
+     "agent",
+     "started",
+     "ended",
+     "woke",
+     "did",
+     "outcome",
+     "cost",
+     "session",
+     "rung",
+     "took",
+     "produced",
+     "error",
+     "tokens",
+     "item",
+     "lease",
+     "given back",
+     "cpu",
+     "memory",
+     "said",
+     "cost known",
+     "note",
      "asked",
-     "title",
-     "verbs",
-     "root"
+     "who",
+     "failed"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "(all; ergostat) | block $agent | runs | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | sessions | sort -started | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "sessions",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "started",
+     "took",
+     "turns",
+     "tokens",
+     "cost",
+     "state",
+     "key",
+     "slot",
+     "holds",
+     "context",
+     "last turn",
+     "model"
     ],
     "ids": [
-     "ergostat.inbox/change/c9d2e1",
-     "ergostat.inbox/change/d4e8a7"
+     "session/drafter-d7c1",
+     "session/drafter-e02b"
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all) | inbox | where state = waiting | sort asked | as decisions",
+   "rewrite": "(all; ergostat) | block $agent | sessions | sort -started | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show agreement share | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "series",
+    "parts": 1
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "(all; ergostat) | block $agent | show agreement share | as series",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show definition, defined at | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "definition",
+     "defined at"
+    ],
+    "ids": [
+     "modelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | show definition, defined at | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "now",
+     "now since",
+     "history",
+     "turn state",
+     "batch",
+     "queued",
+     "turn",
+     "session",
+     "holding sessions",
+     "waiting for a session",
+     "runs in window",
+     "failed in window"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "(all; ergostat) | block $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "rung",
+     "agent",
+     "agent says",
+     "shares its agent with",
+     "busy",
+     "waiting",
+     "machine",
+     "system",
+     "serves",
+     "engaged",
+     "mode",
+     "defined at",
+     "about",
+     "shared as"
+    ],
+    "ids": [
+     "ai"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "runs in window",
+     "failed in window",
+     "took p50",
+     "took p90",
+     "cost in window",
+     "cost known",
+     "tokens in window",
+     "cpu in window",
+     "peak memory"
+    ],
+    "ids": [
+     "1"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "serves",
+     "roles",
+     "rung over versions",
+     "commanded by",
+     "commands",
+     "working now",
+     "on blocks"
+    ],
+    "ids": [
+     "block.drafter"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "the steps keep their meaning",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | show what, what heading | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "what",
+     "what heading"
+    ],
+    "ids": [
+     "*ergostat's own: library/templates/modelling/drafter.md*\n\nYou are the drafter of this model's modelling subsystem. The model's blocks (its programs and agents) emit events;\na **materialization** turns events into objects (items) with fields and states, which the stocks, flows and goals count.\nEach **request** below is a group of events in the record that **no materialization takes**: none reads them (`unread`),\none reads them and no kind of event takes them (`remainder:P`), or a kind takes them and its key finds nothing\n(`no-key:P`). You draft the materialization that takes them, or the kinds of event an existing materialization lacks. You change\nno file of the model: you answer with drafts; ergostat checks each, its judge holds it against the record (the events\nit targets must become explained, and it must add no event with no key, no refusal, no contradiction, no split and no\nfinding of check's), and the owner accepts it, in the workbench where they may edit it first.\n\n## The rules every draft is held to\n\nThe judge checks these on its review of your draft, and the reviewer reads it against them; a draft that breaks one is\nsent back to you with the findings (they come back in your next session, under *sent back*: answer each one).\n\n1. **Fold by the event's own time.** Set `time:` to the time the source stamped (`time: data.time`, `data.eventTime`)\n   whenever two kinds of event write one field or the state: else a late, older event overwrites a newer one.\n2. **Failed calls don't move state.** An API call that failed (an `errorCode`, an error message, a failure result)\n   changed nothing: keep it out of the `when:` of a kind that moves state (`... and data.detail.errorCode == None`),\n   or give it a kind of its own that moves nothing. Record a delete from its outcome, not from the request alone.\n3. **Every state but a final one has a way out.** For each state some kind of event moves an object on from it;\n   the states nothing leaves (deleted, terminated) are listed under `final:`.\n4. **Map states to `values:`.** List the states, in order, under `values:`; a state read from the data\n   (`state: data.detail.result`) has its words among them, or is mapped\n   (`state: \"'available' if data.detail.result == 'ok' else 'failed'\"`).\n5. **Check each field fills.** In `materialization try`, each field's coverage: a field with a value on no object reads a\n   path the events do not carry (`events shape` shows the paths: `availabilityZone`, not `zone`).\n6. **The key is the object's identity.** The thing's own id with what makes it unique (account, region), never an\n   event's or a request's id: one object per event is the sign.\n7. **Every field has its `type:`.** `text`, `number`, `integer`, `boolean`, `time`, `duration`, `map`, `list of T`, or\n   `text` with `values:`; a field with none holds any value, unchecked. `materialization try` and `materialization review` say,\n   for each field with no type, the narrowest type its folded values all fit (`no type: give it type: integer`): write\n   that (`instance_type: {type: text}`, `launched: {type: time}`), or a wider one when you know the source sends more.\n   The judge notes every field still without one.\n\n## The recipe (never read the events themselves: their shape, counts and kinds)\n\n1. **The shape first**: `events shape --type 'TYPE*'` lists each path into the events, how often it is there, how many\n   values it takes and a few of them (`--prefix data.detail` for those under a path).\n2. **Count and look**: `events query \"type == 'T' and data.x == 'y'\"` says how many a query holds and shows the newest\n   few (`--limit N`). Settle the materialization's `query:` with it (`type.startswith('aws.')`, `source == 'collector-x'`).\n3. **The kinds of event**: `events kinds \"QUERY\"` suggests the kinds its events hold, each a `when:`, a count and the\n   paths its events have, split by the path that names the operation (`eventName`, `detail-type`, `action`). They are\n   a start: merge and rename them as the source means them; pass the `when:`s you have accepted as `--taken` to see\n   what none of them takes yet.\n4. **Try it**: write the body (`query:`, `key:`, `fields:`, `events:`) in a file in your folder and `materialization try\n   FILE --name NAME`: *matched* by kind, *no key*, *unchanged*, *refused*, each field's coverage and, with no type,\n   the type its values fit, the states. Choose\n   `key:` so it is unique to one thing over time (account + region + id, not the id alone). Say fields every kind maps\n   the same way once, under `defaults:`. Values come as the source writes them (`values:` takes any case).\n5. **Review it**: `materialization review FILE --name NAME` holds the draft against its events: per kind what it took; the\n   residual (the *remainder* no kind takes, by shape; *no key*; *refused* by reason; *contradictions*; possible\n   *splits* and *merges*); *unmapped* paths. Fix one group at a time, largest first, and review again.\n6. **Until nothing it targets is unexplained**: the remainder of the events you were asked about is empty, no event has\n   no key, nothing is refused or contradicted, and the rules above hold. An existing materialization: add its missing kinds of event (keep the kinds it\n   has, as written), never change what it already takes.\n\nName a materialization for the thing its objects are (`instance`, `deploy`, `alert`), lowercase with `-` or `_`; its event\nkinds for what happened (`instance-launched`). Declare a state's values in order under `values:`. Map what the events\nsay; never invent a field no event carries.\n\nThe owner's stories (`ergostat help stories`, one whole: `ergostat help stories N`) say what pages read from a materialization:\nits states in order, a session related to the item it worked on (`relations:`), its lost states (`lost:`). When the\nevents you draft from carry what a story asks (the item a session worked on, a failure), read that story's section\n*What this asks of a model* and draft what it needs.\n\n## How to answer\n\nOne JSON line per draft, alone on its line, nothing else on the line:\n\n{\"draft\": {\"name\": \"instance\", \"yaml\": \"query: type == 'aws.ec2'\\nkey: [account, region, id]\\nfields:\\n  instance_type: {type: text}\\n  launched: {type: time}\\nevents: ...\", \"requests\": [\"REQUEST-ID\"], \"title\": \"instance: EC2 instances from their state changes\", \"review\": {\"read\": 2501, \"taken\": 2501, \"remainder\": 0, \"no_key\": 0, \"refused\": 0}, \"confidence\": 0.8}}\n\n- `yaml`: the materialization's body as the review read it, every field with its `type:` (the whole materialization, for an existing one: its kinds kept).\n  Leave out `system:`: ergostat places a new materialization in a system itself, from what links it to the others (a\n  relation it declares, a key field it shares, the same collector). A key field named as the other materialization's\n  (`instance_id`, `incident_id`) is what links them.\n- `requests`: the ids of the requests it answers (each must be one given below). A revised draft keeps its name and\n  cites the same requests: it is the next round of the one sent back.\n- `review`: the numbers of your last review (read, taken, remainder, no_key, refused, contradictions, splits).\n- For a request you cannot answer well (the events say too little, or they are noise the owner should ignore), write\n  `{\"cannot\": \"REQUEST-ID\", \"why\": \"...\"}`; the owner may ignore the group in the modelling template's\n  `ignore-events`.\n- Answer with JSON lines only, after your work.\n\n\n- **model**: haiku\n\n**Its wrapper**: runs `python -m ergostat.library.run modelling draft --model haiku --budget 0.5 --most 4 --daily 10 --timeout 900`"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | show what, what heading | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all; ergostat) | where kind = block and name = $agent | where log | show log | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 0,
+    "of": null,
+    "rows": 0,
+    "total": null,
+    "columns": [
+     "id",
+     "log"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "(all; ergostat) | block $agent | where log | show log | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
    "rewrite_today": "same"
   },
   {
@@ -6106,96 +6911,6 @@
    },
    "unstable": [],
    "rewrite": "all | blocks failing | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | blocks | drop ($slice) | show name, system, rung | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > says > query"
-   ],
-   "page": "agents",
-   "today": {
-    "shape": "table",
-    "parts": 15,
-    "of": "parts",
-    "rows": 15,
-    "total": 15,
-    "columns": [
-     "id",
-     "name",
-     "system",
-     "rung"
-    ],
-    "ids": [
-     "block.drafter",
-     "block.ebs-feed",
-     "block.ec2-feed",
-     "block.ecs-feed",
-     "block.fixer",
-     "block.improver",
-     "block.judge",
-     "block.keep-events-explained",
-     "block.keep-model-fits",
-     "block.keep-requests-handled",
-     "block.model-reviewer",
-     "block.modeller",
-     "block.query-drafter",
-     "block.rds-feed",
-     "block.redesigner"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | blocks | drop ($slice) | show name, system, rung | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
-   ],
-   "page": "agents",
-   "today": {
-    "shape": "table",
-    "parts": 15,
-    "of": "parts",
-    "rows": 15,
-    "total": 15,
-    "columns": [
-     "id",
-     "name",
-     "system",
-     "rung",
-     "runs in window",
-     "cost in window"
-    ],
-    "ids": [
-     "block.drafter",
-     "block.ebs-feed",
-     "block.ec2-feed",
-     "block.ecs-feed",
-     "block.fixer",
-     "block.improver",
-     "block.judge",
-     "block.keep-events-explained",
-     "block.keep-model-fits",
-     "block.keep-requests-handled",
-     "block.model-reviewer",
-     "block.modeller",
-     "block.query-drafter",
-     "block.rds-feed",
-     "block.redesigner"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -6397,10 +7112,10 @@
    ],
    "today": {
     "shape": "table",
-    "parts": 6,
+    "parts": 3,
     "of": "parts",
-    "rows": 6,
-    "total": 6,
+    "rows": 3,
+    "total": 3,
     "columns": [
      "id",
      "name",
@@ -6411,9 +7126,6 @@
      "why"
     ],
     "ids": [
-     "goal.events-explained",
-     "goal.model-fits",
-     "goal.requests-handled",
      "goal.tasks-provisioning-held",
      "goal.tasks-running-held",
      "goal.tasks-running-on-time"
@@ -6434,10 +7146,10 @@
    ],
    "today": {
     "shape": "table",
-    "parts": 6,
+    "parts": 3,
     "of": "parts",
-    "rows": 6,
-    "total": 6,
+    "rows": 3,
+    "total": 3,
     "columns": [
      "id",
      "name",
@@ -6448,9 +7160,6 @@
      "why"
     ],
     "ids": [
-     "goal.events-explained",
-     "goal.model-fits",
-     "goal.requests-handled",
      "goal.tasks-provisioning-held",
      "goal.tasks-running-held",
      "goal.tasks-running-on-time"
@@ -6497,7 +7206,7 @@
    "page": "item:ergostat.inbox",
    "today": {
     "shape": "table",
-    "parts": 174,
+    "parts": 64,
     "of": "inbox",
     "rows": 1,
     "total": 1,
@@ -6533,7 +7242,7 @@
    ],
    "today": {
     "shape": "table",
-    "parts": 174,
+    "parts": 64,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -7412,131 +8121,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
-   ],
-   "page": "agents",
-   "today": {
-    "shape": "series",
-    "parts": 1
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "all | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart",
-   "rules": [],
-   "verdict": "changes",
-   "expect": "beyond",
-   "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "says",
-     "state",
-     "about",
-     "last"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization ergostat.fault | items | where state = open | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > faults"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "state",
-     "first",
-     "last"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | materialization ergostat.fault | items | where state = open | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
-   ],
-   "page": "goals",
-   "today": {
-    "shape": "series",
-    "parts": 1
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "all | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart",
-   "rules": [],
-   "verdict": "changes",
-   "expect": "beyond",
-   "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > session > panels > query"
-   ],
-   "page": "session",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "state",
-     "summary",
-     "asked"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | materialization evidence | items | where asks = what-drives-catch | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table",
    "sources": [
     "examples/crab-kb/ergostat.yaml: dashboards > research > panels > query"
@@ -7745,118 +8329,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | materialization session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "title is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "workflow is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization session | items | where observed_as | count, sum cost_usd by observed_as, state | as table",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "observed_as is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where observed_as | count, sum cost_usd by observed_as, state | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materialization session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table",
-   "sources": [
-    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
-   ],
-   "today": {
-    "error": "workflow is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
-   },
-   "unstable": [],
-   "rewrite": "all | materialization session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | materialization test | items | show id, state, suite, runs, failed_in_a_row | as table",
    "sources": [
     "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
@@ -7949,163 +8421,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | materializations | where name = ergostat.agent | show key fields, id pattern, objects | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > head"
-   ],
-   "page": "agents",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "key fields",
-     "id pattern",
-     "objects"
-    ],
-    "ids": [
-     "materialization.ergostat.agent"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | materializations | where name = ergostat.agent | show key fields, id pattern, objects | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materializations | where name = ergostat.goal | show key fields, id pattern, objects | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query > head"
-   ],
-   "page": "goals",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "key fields",
-     "id pattern",
-     "objects"
-    ],
-    "ids": [
-     "materialization.ergostat.goal"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | materializations | where name = ergostat.goal | show key fields, id pattern, objects | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materializations | where name = ergostat.inbox | show name, title, objects, open | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > inbox"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "name",
-     "title",
-     "objects",
-     "open"
-    ],
-    "ids": [
-     "materialization.ergostat.inbox"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | materializations | where name = ergostat.inbox | show name, title, objects, open | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materializations | where name = ergostat.run | show name, title, open, arrived | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > runs"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "name",
-     "title",
-     "open",
-     "arrived"
-    ],
-    "ids": [
-     "materialization.ergostat.run"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | materializations | where name = ergostat.run | show name, title, open, arrived | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > modelling"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 5,
-    "of": "parts",
-    "rows": 5,
-    "total": 5,
-    "columns": [
-     "id",
-     "name",
-     "title",
-     "objects",
-     "open"
-    ],
-    "ids": [
-     "materialization.ergostat.finding",
-     "materialization.ergostat.model-change",
-     "materialization.ergostat.modelling-request",
-     "materialization.ergostat.steptest",
-     "materialization.ergostat.unexplained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | sensors | where health = failing | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > sensors failing"
@@ -8134,452 +8449,11 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document",
+   "query": "ergostat | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
    ],
-   "page": "agent",
-   "today": {
-    "shape": "document",
-    "parts": 0,
-    "of": null,
-    "rows": 0,
-    "total": null,
-    "columns": [
-     "id",
-     "ladder phase",
-     "moving to",
-     "agreement said",
-     "skipped",
-     "held",
-     "ladder outcomes",
-     "decision cost"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | where ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent and resident | queue | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query",
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > queue"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 0,
-    "of": "queue",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "arrived",
-     "kind",
-     "type",
-     "item",
-     "text",
-     "from",
-     "id",
-     "priority",
-     "session",
-     "block"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | where kind = block and name = $agent and resident | queue | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent and resident | sessions | sort -last turn, -started | first 1 | events | as transcript",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > transcript"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "log",
-    "parts": 0,
-    "total": 0,
-    "events": 0
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | where resident | sessions | sort -last turn, -started | first 1 | events | as transcript",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "document",
-    "parts": 0,
-    "of": null,
-    "rows": 0,
-    "total": null,
-    "columns": [
-     "id",
-     "knows",
-     "unhandled",
-     "waiting on",
-     "turns",
-     "handoffs"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | where resident | show knows, unhandled, waiting on, turns, handoffs | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent and resident | show name | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > reachable"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 0,
-    "of": "parts",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "name"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | where kind = block and name = $agent and resident | show name | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | compared | where agreed = $compared | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "compared",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "time",
-     "item",
-     "incumbent",
-     "candidate",
-     "agreed",
-     "differed",
-     "incumbent run",
-     "candidate run",
-     "role",
-     "by",
-     "phase"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | compared | where agreed = $compared | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: parts"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | episodes | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "episodes",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "block",
-     "started",
-     "ended",
-     "kind",
-     "why",
-     "woke",
-     "did",
-     "produced",
-     "value",
-     "was",
-     "rung",
-     "failed"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | where kind = block and name = $agent | episodes | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | loops | as control",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.episode > panels > query",
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.run > panels > query",
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "control",
-    "parts": 16,
-    "nodes": [
-     "blk:drafter",
-     "blk:judge",
-     "blk:keep-events-explained",
-     "dist:flow.unexplained-arrived",
-     "gen:stock.pending-changes",
-     "gen:stock.unexplained-events",
-     "out:stock.unexplained-events",
-     "proc:stock.changes-testing",
-     "proc:stock.passed-changes",
-     "proc:stock.pending-changes",
-     "proc:stock.unexplained-events",
-     "psum:stock.changes-testing",
-     "psum:stock.passed-changes",
-     "psum:stock.pending-changes",
-     "psum:stock.unexplained-events",
-     "ref:events-explained",
-     "sen:stock.changes-testing",
-     "sen:stock.passed-changes",
-     "sen:stock.pending-changes",
-     "sen:stock.unexplained-events",
-     "sum:events-explained"
-    ],
-    "loops": [
-     "events-explained"
-    ],
-    "rows": [
-     "events-explained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | loops through (all | where kind = block and name = $agent) | as control",
-   "rules": [
-    "Q | loops (before a drawing) -> loops through (Q)"
-   ],
-   "verdict": "changes",
-   "expect": "within",
-   "why": "loops before a drawing widens today; loops through narrows (5.4 item 1, 6.2)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "made",
-    "rows": 3,
-    "total": 3,
-    "columns": [
-     "item",
-     "title",
-     "name",
-     "about",
-     "materialization",
-     "state",
-     "events",
-     "first",
-     "last",
-     "run"
-    ],
-    "ids": [
-     "ergostat.model-change/3a11c0",
-     "ergostat.model-change/7f3a9c",
-     "ergostat.model-change/b41e07"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: parts"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | made | where materialization != session | show materialization, item, title, name | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "made",
-    "rows": 3,
-    "total": 3,
-    "columns": [
-     "materialization",
-     "item",
-     "title",
-     "name"
-    ],
-    "ids": [
-     "ergostat.model-change"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | made | where materialization != session | show materialization, item, title, name | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: parts"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | runs | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "runs",
-    "rows": 2,
-    "total": 2,
-    "columns": [
-     "id",
-     "block",
-     "agent",
-     "started",
-     "ended",
-     "woke",
-     "did",
-     "outcome",
-     "cost",
-     "session",
-     "rung",
-     "took",
-     "produced",
-     "error",
-     "tokens",
-     "item",
-     "lease",
-     "given back",
-     "cpu",
-     "memory",
-     "said",
-     "cost known",
-     "note",
-     "asked",
-     "who",
-     "failed"
-    ]
-   },
-   "unstable": [
-    "ids"
-   ],
-   "rewrite": "all | block $agent | runs | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: parts"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | sessions | sort -started | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "sessions",
-    "rows": 2,
-    "total": 2,
-    "columns": [
-     "id",
-     "started",
-     "took",
-     "turns",
-     "tokens",
-     "cost",
-     "state",
-     "key",
-     "slot",
-     "holds",
-     "context",
-     "last turn",
-     "model"
-    ],
-    "ids": [
-     "session/drafter-d7c1",
-     "session/drafter-e02b"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | sessions | sort -started | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: parts"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | show agreement share | as series",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
+   "page": "agents",
    "today": {
     "shape": "series",
     "parts": 1
@@ -8587,169 +8461,236 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | block $agent | show agreement share | as series",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: parts"
-  },
-  {
-   "query": "all | where kind = block and name = $agent | show definition, defined at | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
-   ],
-   "page": "agent",
-   "today": {
-    "shape": "document",
-    "parts": 1,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "definition",
-     "defined at"
-    ],
-    "ids": [
-     "modelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | block $agent | show definition, defined at | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite": "ergostat | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "beyond",
+   "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)",
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document",
+   "query": "ergostat | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
    ],
    "page": "agent",
    "today": {
-    "shape": "document",
+    "shape": "table",
     "parts": 1,
-    "of": null,
-    "rows": 1,
-    "total": null,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
     "columns": [
-     "now",
-     "now since",
-     "history",
-     "turn state",
-     "batch",
-     "queued",
-     "turn",
-     "session",
-     "holding sessions",
-     "waiting for a session",
-     "runs in window",
-     "failed in window"
-    ]
+     "id",
+     "says",
+     "state",
+     "about",
+     "last"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization ergostat.fault | items | where state = open | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > faults"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "state",
+     "first",
+     "last"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization ergostat.fault | items | where state = open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "series",
+    "parts": 1
    },
    "unstable": [
-    "ids"
+    "series"
    ],
-   "rewrite": "all | block $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite": "ergostat | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "beyond",
+   "why": "a goal's or a materialization's events include the events folded into its items (4.3, D3)",
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document",
+   "query": "ergostat | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > session > panels > query"
    ],
-   "page": "agent",
+   "page": "session",
    "today": {
-    "shape": "document",
+    "shape": "table",
     "parts": 1,
-    "of": null,
-    "rows": 1,
-    "total": null,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
     "columns": [
-     "rung",
-     "agent",
-     "agent says",
-     "shares its agent with",
-     "busy",
-     "waiting",
-     "machine",
-     "system",
-     "serves",
-     "engaged",
-     "mode",
-     "defined at",
-     "about",
-     "shared as"
+     "id",
+     "state",
+     "summary",
+     "asked"
     ],
-    "ids": [
-     "ai"
-    ]
+    "ids": []
    },
    "unstable": [],
-   "rewrite": "all | block $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "ergostat | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "why": "the steps keep their meaning",
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
+   "query": "ergostat | materialization session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
-   "page": "agent",
    "today": {
-    "shape": "document",
-    "parts": 1,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "runs in window",
-     "failed in window",
-     "took p50",
-     "took p90",
-     "cost in window",
-     "cost known",
-     "tokens in window",
-     "cpu in window",
-     "peak memory"
-    ],
-    "ids": [
-     "1"
-    ]
+    "error": "title is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
    },
    "unstable": [],
-   "rewrite": "all | block $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "ergostat | materialization session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "why": "the steps keep their meaning",
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
+   "query": "ergostat | materialization session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
-   "page": "agent",
+   "today": {
+    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
+   "sources": [
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
+   ],
+   "today": {
+    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars",
+   "sources": [
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
+   ],
+   "today": {
+    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table",
+   "sources": [
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
+   ],
+   "today": {
+    "error": "workflow is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization session | items | where observed_as | count, sum cost_usd by observed_as, state | as table",
+   "sources": [
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
+   ],
+   "today": {
+    "error": "observed_as is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization session | items | where observed_as | count, sum cost_usd by observed_as, state | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materialization session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table",
+   "sources": [
+    "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
+   ],
+   "today": {
+    "error": "workflow is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materialization session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materializations | where name = ergostat.agent | show key fields, id pattern, objects | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > head"
+   ],
+   "page": "agents",
    "today": {
     "shape": "table",
     "parts": 1,
@@ -8758,82 +8699,147 @@
     "total": 1,
     "columns": [
      "id",
-     "serves",
-     "roles",
-     "rung over versions",
-     "commanded by",
-     "commands",
-     "working now",
-     "on blocks"
+     "key fields",
+     "id pattern",
+     "objects"
     ],
     "ids": [
-     "block.drafter"
+     "materialization.ergostat.agent"
     ]
    },
    "unstable": [],
-   "rewrite": "all | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
+   "rewrite": "ergostat | materializations | where name = ergostat.agent | show key fields, id pattern, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "why": "the steps keep their meaning",
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | show what, what heading | as document",
+   "query": "ergostat | materializations | where name = ergostat.goal | show key fields, id pattern, objects | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query > head"
    ],
-   "page": "agent",
+   "page": "goals",
    "today": {
-    "shape": "document",
+    "shape": "table",
     "parts": 1,
-    "of": null,
+    "of": "parts",
     "rows": 1,
-    "total": null,
+    "total": 1,
     "columns": [
-     "what",
-     "what heading"
+     "id",
+     "key fields",
+     "id pattern",
+     "objects"
     ],
     "ids": [
-     "*ergostat's own: library/templates/modelling/drafter.md*\n\nYou are the drafter of this model's modelling subsystem. The model's blocks (its programs and agents) emit events;\na **materialization** turns events into objects (items) with fields and states, which the stocks, flows and goals count.\nEach **request** below is a group of events in the record that **no materialization takes**: none reads them (`unread`),\none reads them and no kind of event takes them (`remainder:P`), or a kind takes them and its key finds nothing\n(`no-key:P`). You draft the materialization that takes them, or the kinds of event an existing materialization lacks. You change\nno file of the model: you answer with drafts; ergostat checks each, its judge holds it against the record (the events\nit targets must become explained, and it must add no event with no key, no refusal, no contradiction, no split and no\nfinding of check's), and the owner accepts it, in the workbench where they may edit it first.\n\n## The rules every draft is held to\n\nThe judge checks these on its review of your draft, and the reviewer reads it against them; a draft that breaks one is\nsent back to you with the findings (they come back in your next session, under *sent back*: answer each one).\n\n1. **Fold by the event's own time.** Set `time:` to the time the source stamped (`time: data.time`, `data.eventTime`)\n   whenever two kinds of event write one field or the state: else a late, older event overwrites a newer one.\n2. **Failed calls don't move state.** An API call that failed (an `errorCode`, an error message, a failure result)\n   changed nothing: keep it out of the `when:` of a kind that moves state (`... and data.detail.errorCode == None`),\n   or give it a kind of its own that moves nothing. Record a delete from its outcome, not from the request alone.\n3. **Every state but a final one has a way out.** For each state some kind of event moves an object on from it;\n   the states nothing leaves (deleted, terminated) are listed under `final:`.\n4. **Map states to `values:`.** List the states, in order, under `values:`; a state read from the data\n   (`state: data.detail.result`) has its words among them, or is mapped\n   (`state: \"'available' if data.detail.result == 'ok' else 'failed'\"`).\n5. **Check each field fills.** In `materialization try`, each field's coverage: a field with a value on no object reads a\n   path the events do not carry (`events shape` shows the paths: `availabilityZone`, not `zone`).\n6. **The key is the object's identity.** The thing's own id with what makes it unique (account, region), never an\n   event's or a request's id: one object per event is the sign.\n7. **Every field has its `type:`.** `text`, `number`, `integer`, `boolean`, `time`, `duration`, `map`, `list of T`, or\n   `text` with `values:`; a field with none holds any value, unchecked. `materialization try` and `materialization review` say,\n   for each field with no type, the narrowest type its folded values all fit (`no type: give it type: integer`): write\n   that (`instance_type: {type: text}`, `launched: {type: time}`), or a wider one when you know the source sends more.\n   The judge notes every field still without one.\n\n## The recipe (never read the events themselves: their shape, counts and kinds)\n\n1. **The shape first**: `events shape --type 'TYPE*'` lists each path into the events, how often it is there, how many\n   values it takes and a few of them (`--prefix data.detail` for those under a path).\n2. **Count and look**: `events query \"type == 'T' and data.x == 'y'\"` says how many a query holds and shows the newest\n   few (`--limit N`). Settle the materialization's `query:` with it (`type.startswith('aws.')`, `source == 'collector-x'`).\n3. **The kinds of event**: `events kinds \"QUERY\"` suggests the kinds its events hold, each a `when:`, a count and the\n   paths its events have, split by the path that names the operation (`eventName`, `detail-type`, `action`). They are\n   a start: merge and rename them as the source means them; pass the `when:`s you have accepted as `--taken` to see\n   what none of them takes yet.\n4. **Try it**: write the body (`query:`, `key:`, `fields:`, `events:`) in a file in your folder and `materialization try\n   FILE --name NAME`: *matched* by kind, *no key*, *unchanged*, *refused*, each field's coverage and, with no type,\n   the type its values fit, the states. Choose\n   `key:` so it is unique to one thing over time (account + region + id, not the id alone). Say fields every kind maps\n   the same way once, under `defaults:`. Values come as the source writes them (`values:` takes any case).\n5. **Review it**: `materialization review FILE --name NAME` holds the draft against its events: per kind what it took; the\n   residual (the *remainder* no kind takes, by shape; *no key*; *refused* by reason; *contradictions*; possible\n   *splits* and *merges*); *unmapped* paths. Fix one group at a time, largest first, and review again.\n6. **Until nothing it targets is unexplained**: the remainder of the events you were asked about is empty, no event has\n   no key, nothing is refused or contradicted, and the rules above hold. An existing materialization: add its missing kinds of event (keep the kinds it\n   has, as written), never change what it already takes.\n\nName a materialization for the thing its objects are (`instance`, `deploy`, `alert`), lowercase with `-` or `_`; its event\nkinds for what happened (`instance-launched`). Declare a state's values in order under `values:`. Map what the events\nsay; never invent a field no event carries.\n\nThe owner's stories (`ergostat help stories`, one whole: `ergostat help stories N`) say what pages read from a materialization:\nits states in order, a session related to the item it worked on (`relations:`), its lost states (`lost:`). When the\nevents you draft from carry what a story asks (the item a session worked on, a failure), read that story's section\n*What this asks of a model* and draft what it needs.\n\n## How to answer\n\nOne JSON line per draft, alone on its line, nothing else on the line:\n\n{\"draft\": {\"name\": \"instance\", \"yaml\": \"query: type == 'aws.ec2'\\nkey: [account, region, id]\\nfields:\\n  instance_type: {type: text}\\n  launched: {type: time}\\nevents: ...\", \"requests\": [\"REQUEST-ID\"], \"title\": \"instance: EC2 instances from their state changes\", \"review\": {\"read\": 2501, \"taken\": 2501, \"remainder\": 0, \"no_key\": 0, \"refused\": 0}, \"confidence\": 0.8}}\n\n- `yaml`: the materialization's body as the review read it, every field with its `type:` (the whole materialization, for an existing one: its kinds kept).\n  Leave out `system:`: ergostat places a new materialization in a system itself, from what links it to the others (a\n  relation it declares, a key field it shares, the same collector). A key field named as the other materialization's\n  (`instance_id`, `incident_id`) is what links them.\n- `requests`: the ids of the requests it answers (each must be one given below). A revised draft keeps its name and\n  cites the same requests: it is the next round of the one sent back.\n- `review`: the numbers of your last review (read, taken, remainder, no_key, refused, contradictions, splits).\n- For a request you cannot answer well (the events say too little, or they are noise the owner should ignore), write\n  `{\"cannot\": \"REQUEST-ID\", \"why\": \"...\"}`; the owner may ignore the group in the modelling template's\n  `ignore-events`.\n- Answer with JSON lines only, after your work.\n\n\n- **model**: haiku\n\n**Its wrapper**: runs `python -m ergostat.library.run modelling draft --model haiku --budget 0.5 --most 4 --daily 10 --timeout 900`"
+     "materialization.ergostat.goal"
     ]
    },
    "unstable": [],
-   "rewrite": "all | block $agent | show what, what heading | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "ergostat | materializations | where name = ergostat.goal | show key fields, id pattern, objects | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "why": "the steps keep their meaning",
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | where log | show log | as document",
+   "query": "ergostat | materializations | where name = ergostat.inbox | show name, title, objects, open | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > inbox"
    ],
-   "page": "agent",
+   "page": "overview",
    "today": {
-    "shape": "document",
-    "parts": 0,
-    "of": null,
-    "rows": 0,
-    "total": null,
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
     "columns": [
      "id",
-     "log"
+     "name",
+     "title",
+     "objects",
+     "open"
     ],
-    "ids": []
+    "ids": [
+     "materialization.ergostat.inbox"
+    ]
    },
    "unstable": [],
-   "rewrite": "all | block $agent | where log | show log | as document",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "ergostat | materializations | where name = ergostat.inbox | show name, title, objects, open | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materializations | where name = ergostat.run | show name, title, open, arrived | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > runs"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "name",
+     "title",
+     "open",
+     "arrived"
+    ],
+    "ids": [
+     "materialization.ergostat.run"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materializations | where name = ergostat.run | show name, title, open, arrived | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "ergostat | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > modelling"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 5,
+    "of": "parts",
+    "rows": 5,
+    "total": 5,
+    "columns": [
+     "id",
+     "name",
+     "title",
+     "objects",
+     "open"
+    ],
+    "ids": [
+     "materialization.ergostat.finding",
+     "materialization.ergostat.model-change",
+     "materialization.ergostat.modelling-request",
+     "materialization.ergostat.steptest",
+     "materialization.ergostat.unexplained"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "ergostat | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
    "rewrite_today": "same"
   }
  ]

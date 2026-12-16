@@ -49,7 +49,7 @@ dashboards:
     panels:
       - name: Now
         note: "observed, never run by ergostat (their cost an estimate from their tokens, charged to no budget; a workflow's is its agents', counted under subagent too)"
-        query: {model: "all | materialization session | items | where observed_as | count, sum cost_usd by observed_as, state | as table"}
+        query: {model: "ergostat | materialization session | items | where observed_as | count, sum cost_usd by observed_as, state | as table"}
         draw:
           columns:
             - {name: observed_as, title: what}
@@ -60,7 +60,7 @@ dashboards:
         fit: true
       - name: Sessions
         note: "each Claude Code session seen; a row opens it, with its subagents"
-        query: {model: "all | materialization session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table"}
+        query: {model: "ergostat | materialization session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table"}
         on: {click: link}
         draw:
           columns:
@@ -74,7 +74,7 @@ dashboards:
         fit: true
       - name: Fan-out
         note: "how many subagents each session, subagent or workflow spawned, and what they spent (a workflow is its own row, never counted again under its session)"
-        query: {model: "all | materialization session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table"}
+        query: {model: "ergostat | materialization session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table"}
         draw:
           columns:
             - {name: parent, title: parent, format: link, to: item}
@@ -84,7 +84,7 @@ dashboards:
         fit: true
       - name: Spent under each parent
         note: "the subagents' estimated cost, by the session, subagent or workflow that spawned them, the most first"
-        query: {model: "all | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars"}
+        query: {model: "ergostat | materialization session | items | where observed_as = subagent | sum cost_usd by parent | as bars"}
         draw:
           sort: value-desc
           columns:
@@ -94,7 +94,7 @@ dashboards:
         fit: true
       - name: Subagents, newest first
         note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, its model, how it ended"
-        query: {model: "all | materialization session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
+        query: {model: "ergostat | materialization session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
         on: {click: link}
         draw:
           flex: description
@@ -113,7 +113,7 @@ dashboards:
         fit: true
       - name: Workflows
         note: "each workflow run, its phases and its agents (each a subagent whose parent is the workflow)"
-        query: {model: "all | materialization session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table"}
+        query: {model: "ergostat | materialization session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table"}
         on: {click: link}
         draw:
           columns:
@@ -128,7 +128,7 @@ dashboards:
         size: full
         fit: true
       - name: A workflow's agents by phase
-        query: {model: "all | materialization session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table"}
+        query: {model: "ergostat | materialization session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table"}
         on: {click: link}
         draw:
           columns:

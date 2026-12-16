@@ -4589,7 +4589,7 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
     from .select import scoped_in, shown, start_parts, stuck_goals
     stuck_now = stuck_goals(snap.get("loops"))
     whole = sel.parts == start_parts(g, a.spec, sel.start, getattr(sel, "top", False),
-                                     lambda: stuck_now)      # a system's whole (or all), not parts chosen in it
+                                     lambda: stuck_now, own=getattr(sel, "own", False))      # a system's whole (or all), not parts chosen in it
     top = whole and sel.start is None
     here = "" if getattr(sel, "top", False) else sel.start
 

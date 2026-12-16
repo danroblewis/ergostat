@@ -375,6 +375,7 @@ def happened(st, s: Step) -> R.Rows:
         raise QueryError("happened follows parts (a system, goals, a materialization), not rows", s.at)
     from urllib.parse import quote as q
     a, g, sel = st.a, st.g, st.sel
+    from .slices import start_for
     out: list[dict] = []
 
     def add(part: str, t, kind: str, what: str, n: int = 1, link: str | None = None, bad: bool = False) -> None:
@@ -401,7 +402,7 @@ def happened(st, s: Step) -> R.Rows:
             else:
                 moved[to] = (n, t1)
         part = f"materialization.{k}"
-        link = f"/query?source=model&q={q(f'all | materialization {k} | moved | as table', safe='')}"
+        link = f"/query?source=model&q={q(f'{start_for(a.spec, "materialization." + k)} | materialization {k} | moved | as table', safe='')}"
         if arrived[0]:
             add(part, arrived[1], "arrived", f"{arrived[0]} arrived", arrived[0], link)
         if moved:
@@ -436,7 +437,7 @@ def happened(st, s: Step) -> R.Rows:
             by.setdefault(b, []).append(t)
         for b, ts in sorted(by.items()):
             add(f"block.{b}", max(ts), "fault", f"{len(ts)} run{'s' if len(ts) != 1 else ''} failed", len(ts),
-                f"/query?source=model&q={q(f'all | keep block.{b} | runs | as table', safe='')}", True)
+                f"/query?source=model&q={q(f'{start_for(a.spec, "block." + b)} | keep block.{b} | runs | as table', safe='')}", True)
     from ..spec.routes import href, kept_table
     t = kept_table(a.spec) if a.spec is not None else None
     kinds = {"goal": "goal", "block": "agent", "materialization": "materialization"}

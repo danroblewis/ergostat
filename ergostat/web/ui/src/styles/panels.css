@@ -540,3 +540,27 @@ article.panel.panel-source { outline: 1px dashed var(--accent); outline-offset: 
 .moment-steps { margin: var(--sp-1) 0 0; }
 .moment-steps button.moment-step { color: var(--accent); cursor: pointer; }
 .moment-steps button.moment-step:disabled { color: var(--muted); cursor: default; }
+/* (a section of one field: the section's label names it) */
+.fields-sole > * > .fields-label { display: none; }
+.fields-rows td, .fields-rows th { text-align: left; overflow-wrap: normal; word-break: normal; }
+.fields-rows td.nowrap { white-space: nowrap; }
+
+/* C19, the Datasheet (components/Datasheet.tsx): its head line, the red off line, a schema a few lines a field */
+.datasheet { display: flex; flex-direction: column; gap: var(--sp-2); }
+.datasheets { display: flex; flex-direction: column; gap: var(--sp-5); }
+.datasheets > .datasheet + .datasheet { border-top: var(--hair) solid var(--line); padding-top: var(--sp-4); }
+.datasheet-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+.datasheet-name { margin: 0; font-size: var(--text-lg); font-weight: 600; overflow-wrap: anywhere; }
+.datasheet-name a { color: var(--ink); }
+.datasheet-facts { font-size: var(--text-sm); }
+.datasheet-off { margin: 0; }
+.datasheet-off .s-off { font-weight: 400; }
+.schema-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: var(--sp-3) var(--sp-5); margin: 0; }
+.schema-field { min-width: 0; }
+.schema-field dt { font-weight: 600; }
+.schema-field dt .schema-type { font-weight: 400; }
+.schema-field dd { margin: 0; overflow-wrap: anywhere; }
+.schema-description { color: var(--muted); font-size: var(--text-sm); }
+.schema-held { font-variant-numeric: tabular-nums; }
+.schema-pick { font-weight: 600; }
+.schema-pick[aria-pressed="true"] { text-decoration: underline; }

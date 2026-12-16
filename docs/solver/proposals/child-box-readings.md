@@ -31,7 +31,7 @@ Measured on the demo (aws-sim "chirp", main at e8c255364; `tickets` and `modelli
    (answer.py `_plan`), so the top level lists `ticket` items, the materialization of the `tickets` child.
    (The faults section, `all | materialization ergostat.fault`, is ergostat's own and on every page by decision: not in
    question here.)
-4. **The engine's `readers` step.** `$system | drop internal | readers | as table`, a generated candidate inside the
+4. **The engine's `readers` step.** `$system | readers | as table`, a generated candidate inside the
    slice by its text, answers the parts that read what the slice covers, and those include the child's inside:
    `stock.unsolved-tickets`, `flow.tickets-opened`, `goal.unsolved-held` (state "stuck"). Cycle 33's phone led with it:
    the only legible place the stuck goal is named, but by its state alone, not its value. A query that stays in the

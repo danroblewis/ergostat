@@ -67,9 +67,10 @@ def pages_of(sources: list[str]) -> list[str | None]:
     return sorted({page_of(s) for s in sources}, key=lambda x: x or "")
 
 
-def slice_on(page: str | None, values: dict) -> tuple[str | None, dict]:
+def slice_on(page: str | None, values: dict, spec=None) -> tuple[str | None, dict]:
     """``$slice`` on ``page`` of Story 1, as the browser binds it at the top level (modelquery/slices.py ``slice_of``),
-    and the page's words that go with it (an item page's item)."""
+    and the page's words that go with it (an item page's item). ``spec``: the model's, so a page of one of ergostat's
+    own things starts from ``ergostat`` as the server's does (slices.py ``own_thing``)."""
     from ergostat.modelquery.slices import slice_of
     v = dict(values)
     kind, _, of = (page or "overview").partition(":")
@@ -90,15 +91,15 @@ def slice_on(page: str | None, values: dict) -> tuple[str | None, dict]:
         r = {"kind": "item", "id": v.get("item")}
     else:
         r = {"kind": "system"}
-    return slice_of(r), v
+    return slice_of(r, spec), v
 
 
-def bind(text: str, values: dict, page: str | None = None) -> dict:
+def bind(text: str, values: dict, page: str | None = None, spec=None) -> dict:
     """The page's words for one saved query on Story 1: ``$row`` is what the query's step takes (a goal after ``goal``,
     a part id after ``where id =`` or ``keep``); ``$slice`` the slice of the page it is drawn on (``page``)."""
     v = dict(values)
     if page is not None or "$slice" in text:          # (the page's words: an item page's item, a list's materialization)
-        got, v = slice_on(page, v)
+        got, v = slice_on(page, v, spec)
         if "$slice" in text:
             v["slice"] = got
     if re.search(r"\b(asked|answered|subject)\b", text):     # (an Inbox entry's page: its item is the entry)

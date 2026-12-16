@@ -94,6 +94,7 @@ materializations:
       touches: {type: integer, fold: add, description: "modules read, changed or listed, and splits proposed, for it"}
       proposed_at: {type: integer, description: "its reads when its splits were last proposed"}
       seen: {type: integer, description: "its touches when it was last ranked"}
+      due_for: {type: text, description: "its question's id (the relation due_for: a review is one question's, keyed by it)", from: "question"}
       state:
         values: [propose, rank, done]
         description: "propose: modules were read for it since its splits were proposed; rank: something changed since it was ranked; done: nothing due"
@@ -106,6 +107,8 @@ materializations:
       hypothesis: {when: "type == 'hypothesis.proposed'", question: data.question, touches: 1}
       proposed: {when: "type == 'question.proposed'", question: data.question, proposed_at: data.proposed_at}
       ranked: {when: "type == 'question.ranked'", question: data.question, seen: data.seen}
+    relations:
+      due_for: {materialization: question, inverse: review, cardinality: "1:1", precedence: false, role: is due for}
     show: [reads, touches, seen]
 
   hypothesis:

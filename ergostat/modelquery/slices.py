@@ -34,8 +34,51 @@ def _name(v: str) -> str:
     return v if _WORD.match(v) and v not in STEPS and v != "all" else "'" + v.replace("'", "''") + "'"
 
 
-def slice_of(r: dict | None) -> str | None:
-    """A resolved address (spec/routes.py ``resolve``) as its page's slice; None for nothing there."""
+def own_thing(spec, kind: str, name: str) -> bool:
+    """A part (goal, block or agent, materialization, stock, flow, auxiliary) that is ergostat's own (select.OWN): a
+    query about it alone starts from ``ergostat`` (a page of it from ``(all; ergostat)``: what it touches may be the
+    user's), since ``all`` and ``$system`` leave it out (owner, 2026-12-16)."""
+    if spec is None or not name:
+        return False
+    from ..fold import upkeep
+    if kind == "materialization":
+        from .answer import own_materialization
+        return name in (getattr(spec, "items", None) or {}) and not own_materialization(spec, name)
+    t = {"block": "blocks", "agent": "blocks", "goal": "goals", "stock": "stocks", "flow": "flows",
+         "auxiliary": "auxiliaries"}.get(kind)
+    got = (getattr(spec, t, None) or {}).get(name) if t else None
+    system = getattr(got, "system", None)
+    return bool(system) and hasattr(spec, "chain") and any(upkeep(spec, x) for x in spec.chain(system))
+
+
+# every part: the user's systems and ergostat's own (model-algebra 3.2, 9.1)
+EVERY = "(all; ergostat)"
+
+
+def own_item(spec, item: str) -> bool:
+    """An item of one of ergostat's own materializations (its id's first segment: ``ergostat.run/B/ID``): its page
+    reads from every part, since what it touched may be the user's (a run's block) and ergostat's (its run)."""
+    return own_thing(spec, "materialization", item.split("/", 1)[0])
+
+
+def start_for(spec, ref: str) -> str:
+    """The start a query about one part begins from: ``ergostat`` for one of ergostat's own (own_thing), else ``all``.
+    ``ref``: ``kind.name`` (a sensor's, ``sensor.THING.NAME``, by what it measures)."""
+    kind, _, name = ref.partition(".")
+    if kind == "sensor":
+        thing = name.split(".", 1)[0]
+        return "ergostat" if any(own_thing(spec, k, thing) for k in ("stock", "flow", "auxiliary")) else "all"
+    return "ergostat" if own_thing(spec, kind, name) else "all"
+
+
+def _in_own(spec, scope) -> bool:
+    from .select import inside_own
+    return bool(scope) and inside_own(spec, scope)
+
+
+def slice_of(r: dict | None, spec=None) -> str | None:
+    """A resolved address (spec/routes.py ``resolve``) as its page's slice; None for nothing there. ``spec``: to start
+    a page of one of ergostat's own things from ``ergostat`` (own_thing)."""
     if not r:
         return None
     s = _name(r.get("scope") or "") if r.get("scope") else ""
@@ -45,12 +88,18 @@ def slice_of(r: dict | None) -> str | None:
         return start
     if kind == "dashboard":
         if r.get("materialization"):
+            if own_thing(spec, "materialization", r["materialization"]) and not _in_own(spec, r.get("scope")):
+                start = EVERY
             return f"{start} | materialization {_name(r['materialization'])}"
         step = PAGE_STEP.get(str(r.get("name", "")).rsplit(".", 1)[-1])
         return f"{start} | {step}" if step else start
     if kind in ("goal", "agent", "materialization", "item"):
         word = ONE[kind][0]
         name = r.get("id") if kind == "item" else r.get("name")
+        if kind != "item" and own_thing(spec, kind, str(name)) and not _in_own(spec, r.get("scope")):
+            s = EVERY                     # (what it touches may be the user's too: every part, as before 2026-12-16)
+        if kind == "item" and not s and own_item(spec, str(name)):
+            s = EVERY
         return f"{s or 'all'} | {word} {_name(str(name))}"
     return None
 
@@ -60,7 +109,7 @@ def slice_of_address(spec, path: str) -> str | None:
     resolves to nothing (or is the server's own)."""
     from ..spec.routes import kept_table, resolve
     try:
-        got = slice_of(resolve(kept_table(spec), path))
+        got = slice_of(resolve(kept_table(spec), path), spec)
     except (KeyError, TypeError, AttributeError):
         got = None
     return got if got is not None else _page_of_one(spec, path)
@@ -73,10 +122,14 @@ def _page_of_one(spec, path: str) -> str | None:
     from urllib.parse import unquote
     segs = [unquote(s) for s in path.split("?")[0].split("/") if s]
     if len(segs) >= 2 and segs[0] == "item":
-        return f"all | item {_name('/'.join(segs[1:]))}"
+        one = "/".join(segs[1:])
+        return f"{EVERY if own_item(spec, one) else 'all'} | item {_name(one)}"
     known = getattr(spec, "items", None) or {}
     if segs and segs[0] in known:
-        return f"all | materialization {_name(segs[0])}" if len(segs) == 1 else f"all | item {_name('/'.join(segs))}"
+        start = EVERY if own_thing(spec, "materialization", segs[0]) else "all"
+        one = "/".join(segs)
+        return f"{start} | materialization {_name(segs[0])}" if len(segs) == 1 else \
+            f"{EVERY if own_item(spec, one) else 'all'} | item {_name(one)}"
     return None
 
 

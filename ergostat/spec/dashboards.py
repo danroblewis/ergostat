@@ -291,36 +291,46 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                              "lanes one row of ticks, its axis named at its ends (a prototype: story 20)"),
     },
     "document": {
-        "format": ("text", "markdown, yaml, json, code, log-tail (a log's end: its last lines, in mono) or fields "
-                           "(each column a name and its value)"),
+        "format": ("text", "markdown, yaml, json, code or log-tail (a log's end: its last lines, in mono); a row as "
+                           "its fields is a datasheet (kind: datasheet)"),
         "column": ("text", "the column holding the text (none: the first)"),
         "lines": ("number", "the lines drawn (1 to 1000), the rest a click away (Show all N lines): a log-tail's "
                             "last N, any other text's first N"),
-        "rows": ("text", "the query whose answer is its text or its fields (none: the first; the others: a diff's "
-                         "other side)"),
+        "rows": ("text", "the query whose answer is its text (none: the first; the others: a diff's other side)"),
         "fold": ("text", "folded under these words until asked"), "empty": ("text", "the words when there is none"),
         "text": ("text", "its own words, drawn in its format (Markdown when none), with no query: a note"),
-        "layout": ("choice", "fields only: row, the fields as one row of labelled values (a page's head facts); none: "
-                             "a name and its value a line"),
-        "arrange": ("choice", "fields only: shape, each field placed by its value's shape (the item's words full width, "
-                              "the first the lede; maps of the same keys one table; short values a grid of pairs; the "
-                              "key and the bookkeeping folded; the materialization's sections:, each a part); none: "
-                              "a name and its value a line"),
-        "crumbs": ("choice", "fields only: address, the page's head: its breadcrumbs from the page's address (system "
-                             "path / kind / name), its name after its kind word, its other fields beside it"),
-        "kind": ("text", "a head's kind word, small and grey before its name: a column, or {column}s (a rung said in "
-                         "words: AI, program); none: the column kind"),
-        "name": ("text", "a head's name: a column, or {column}s (source: {source} · {type}); none: the column name"),
-        "trail": ("flag", "a head's link up one level (Up to modelling)"),
-        "heading": ("number", "fields only: a heading of its own, without breadcrumbs, at this level (1 to 3: 1 the "
-                              "page's): its name, its kind word and its other fields beside it (a materialization's head)"),
-        "columns": ("data", "fields only, with crumbs or heading: the fields said beside the name, in order, each as a "
-                            "table's column is ({name, title, format, to, text}; title \"\": no label): a link, a code, "
-                            "words filled from the row; the name's own column draws the name"),
-        "under": ("text", "fields only, with crumbs or heading: a column said as a paragraph under the head's line (a "
-                          "description)"),
         "diff": ("data", "the text against another, each line added (+) or taken out (−) marked: {against: a query id "
                          "or a column of the same row, context: all or N (the lines kept around each change)}"),
+    },
+    # C19, the datasheet (decided 2026-12-16, docs/bible/proposals/record-shape.md): one thing drawn by its attributes,
+    # each laid out by its type and size (a table's row, its columns' facts: S2's datasheet profile). It took over C8's
+    # fields (format: fields, layout: row, arrange: shape, the page's head)
+    "datasheet": {
+        "arrange": ("choice", "shape (none, for a thing's datasheet): each attribute placed by its value's shape (its own "
+                              "words full width, the first the lede; maps of the same keys one table; a list of rows one "
+                              "table; a long list inline, the first 16 and \"and N more\"; short values a grid of pairs, "
+                              "four across; the key and the bookkeeping folded; its sections, each a part); list: a name "
+                              "and its value a line"),
+        "layout": ("choice", "row: one wrapped row of labelled values (a page's head facts)"),
+        "crumbs": ("choice", "address, the page's head: its breadcrumbs from the page's address (system path / kind / "
+                             "name), its name after its kind word, its other fields beside it"),
+        "kind": ("text", "a head's kind word, small and grey before its name: a column, or {column}s (a rung said in "
+                         "words: AI, program); none: the answer's own, else the column kind"),
+        "name": ("text", "a head's name: a column, or {column}s (source: {source} · {type}); none: the answer's own, "
+                         "else the column name"),
+        "trail": ("flag", "a head's link up one level (Up to modelling)"),
+        "heading": ("number", "a heading of its own, without breadcrumbs, at this level (1 to 3: 1 the page's): its name, "
+                              "its kind word and its other fields beside it (a materialization's head)"),
+        "columns": ("data", "the fields said, in order, each as a table's column is ({name, title, format, to, text}; "
+                            "title \"\": no label; none \"\": left out when empty): a link, a code, words filled from "
+                            "the row; with crumbs or heading, beside the name"),
+        "under": ("text", "with crumbs or heading: a column said as a paragraph under the head's line (a description)"),
+        "rows": ("text", "the query whose answer it draws (none: the first)"),
+        "fields": ("number", "the attributes drawn before \"N more fields\" (none: all; a box in a graph: 6)"),
+        "first": ("number", "per item: the datasheets drawn before \"and N more\" (none: 20)"),
+        "head": ("flag", "its head line, the thing's kind word, name and facts (none: shown when the answer has one; "
+                         "false: left out, the page's own head says it)"),
+        "empty": ("text", "the words when there is nothing to draw"),
     },
     "log": {
         "fold": ("flag", "runs of identical events folded into one row, opened beside the page"),
@@ -351,11 +361,16 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "node": ("data", "what each node says: {label: FIELD (none: its label), value: FIELD (a measure in its box: "
                          "none, items), finished: FIELD (true: boxed double; none, finished), faded: FIELD (false or 0: "
                          "drawn faded, not reached; none, entered), lines: [TEMPLATE, ...] (a box: lines of words under "
-                         "its name, each a template over its fields, or a list of them, the first that can be said)}"),
+                         "its name, each a template over its fields, or a list of them, the first that can be said), "
+                         "datasheet: {of: fields, fields: N} (a box its kind's datasheet: what it is, its items and key, "
+                         "its first N fields (6) each with its type and what its items hold, \"▸ N more fields\" "
+                         "opening the rest over the graph, never growing it; its relations are its edges: the query's "
+                         "as graph (nodes as schema))}"),
         "edge": ("data", "what each edge says: {label: FIELD (none: n, a move's count), text: [TEMPLATE, ...] (its words, "
                          "a line each, templates over its fields), ends: {from: FIELD, to: FIELD} (words at each end, "
                          "beside the node they count: an association's multiplicities), dashed: FIELD (true, or the "
-                         "word inferred: drawn dashed), link: FIELD (an address its click follows)}"),
+                         "word inferred: drawn dashed), link: FIELD (an address its click follows), orders: FIELD "
+                         "(empty: the edge does not decide the layers, drawn where its ends fall: a one-to-one)}"),
         "group": ("text", "a field of the nodes (group: the answer's groups, a model graph's systems): each group's "
                           "nodes boxed together under its name"),
         "counts": ("flag", "the numbers in the boxes and on the edges (none: shown; false: the graph alone)"),
@@ -467,7 +482,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
-    "document": {"layout": ("row",), "arrange": ("shape",), "crumbs": ("address",)},
+    "datasheet": {"layout": ("row",), "arrange": ("shape", "list"), "crumbs": ("address",)},
     "table": {"finished": ("hide",)},
     "graph": {"layout": ("right", "down")},
     "bars": {"sort": ("none", "value-desc", "value-asc"), "reduce": ("last", "avg", "min", "max", "sum")},
@@ -580,7 +595,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "stat": {"format": ("number", "duration", "share", "ago"),
              "to": ("item", "materialization", "agent", "goal", "path", "dashboard")},
     "bars": {"format": ("number", "duration", "share")},
-    "document": {"format": ("markdown", "yaml", "json", "code", "log-tail", "fields")},
+    "document": {"format": ("markdown", "yaml", "json", "code", "log-tail")},
     "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"), "notes": ("shown", "hidden"),
                    "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
                    "controls": ("expand", "thinking", "raw", "follow")},
@@ -666,12 +681,11 @@ DELETED: dict[str, tuple[str | None, str]] = {
     "goal-acting": ("goal", '{panel: table, query: {model: "all | goal {P} | where kind = block | show name, rung, '
                             'state, failing, runs today, spend today | as table"{B}}} (and their runs: {panel: table, '
                             'query: {model: "all | goal {P} | where kind = block | runs | first 15 | as table"{B}}})'),
-    "goal-measure": ("goal", '{panel: document, query: {model: "all | goal {P} | where kind = goal | show stock, '
-                             'sensors, last read, measured from, measured by | as document"{B}}, draw: {format: '
-                             'fields}}'),
-    "goal-runbook": ("goal", '{panel: document, query: {model: "all | goal {P} | where kind = goal | show state, '
+    "goal-measure": ("goal", '{panel: datasheet, query: {model: "all | goal {P} | where kind = goal | show stock, '
+                             'sensors, last read, measured from, measured by | as document"{B}}}'),
+    "goal-runbook": ("goal", '{panel: datasheet, query: {model: "all | goal {P} | where kind = goal | show state, '
                              'keeps, why, value, how far, time off, times off, answers in, back in, slowest back, '
-                             'acted, open loop, remedy, control loop, description | as document"{B}}, draw: {format: fields}} (its '
+                             'acted, open loop, remedy, control loop, description | as document"{B}}} (its '
                              'feedback loops: {panel: table, query: {model: "all | goal {P} | loops | as table"{B}}})'),
     # (round 6: a block's readings over the page's window, its exception and how it is set going)
     "ladder": (None, '{panel: stat, query: [' + ", ".join(
@@ -686,9 +700,8 @@ DELETED: dict[str, tuple[str | None, str]] = {
                      'window, peak memory | sort rung n, name | as table"}, draw: {group: [rung], group_head: "{rung} · '
                      'rung {rung n}, {rung hint}", totals: [runs in window, cost in window]}}'),
     # (round 6: an agent's block's readings, a run's lease end and asked actions, a loop's proposals)
-    "agent-summary": ("agent", '{panel: document, query: {model: "all | where kind = block and name = {P} | show rung, '
-                               'machine, system, serves, engaged, mode, defined at, about | as document"{B}}, draw: '
-                               '{format: fields}}'),
+    "agent-summary": ("agent", '{panel: datasheet, query: {model: "all | where kind = block and name = {P} | show rung, '
+                               'machine, system, serves, engaged, mode, defined at, about | as document"{B}}}'),
     "agent-what": ("agent", '{panel: document, query: {model: "all | where kind = block and name = {P} | show what, '
                             'what heading | as document"{B}}, says: "{what heading}", draw: {format: markdown, column: '
                             'what}}'),
@@ -699,9 +712,9 @@ DELETED: dict[str, tuple[str | None, str]] = {
                              'roles, rung over versions, commanded by, commands, working now, on blocks | as '
                              'table"{B}}}'),
     "agent-runs": ("agent", '{panel: table, query: {model: "all | where kind = block and name = {P} | runs | as '
-                            'table"{B}}, draw: {page: 10}} (and its tally: {panel: document, query: {model: "all | '
+                            'table"{B}}, draw: {page: 10}} (and its tally: {panel: datasheet, query: {model: "all | '
                             'where kind = block and name = {P} | show runs in window, failed in window, took p50, took '
-                            'p90, cost in window | as document"{B}}, draw: {format: fields, layout: row}})'),
+                            'p90, cost in window | as document"{B}}, draw: {layout: row}})'),
     "runs": (None, '{panel: table, query: {model: "all | where kind = block and scope = $system and ran | show name, '
                    'runs in window, failed in window, durations, took p50, took p90, cost in window | as table"}, '
                    'draw: {columns: [name, runs in window, failed in window, {name: durations, format: histogram}, '
@@ -709,9 +722,8 @@ DELETED: dict[str, tuple[str | None, str]] = {
                    'item_list, time, label, value)'),
     "goal-control": ("goal", '{panel: table, query: {model: "all | goal {P} | proposals | as table"{B}}, draw: '
                              '{answer: control, columns: [kind, title, reason, {name: diff, format: code, lines: true}, '
-                             '{name: actions, format: actions}]}} (and its loop: {panel: document, query: {model: "all '
-                             '| goal {P} | where kind = goal | show control says, law, process, fit | as document"{B}}, '
-                             'draw: {format: fields}})'),
+                             '{name: actions, format: actions}]}} (and its loop: {panel: datasheet, query: {model: "all '
+                             '| goal {P} | where kind = goal | show control says, law, process, fit | as document"{B}}})'),
     "goal-decisions": ("goal", '{panel: table, query: {model: "all | goal {P} | decisions | sort -count | as '
                                'table"{B}}, draw: {columns: [{name: count, format: number}, {name: link, title: '
                                'decision, format: link, to: path, text: "{decision}"}]}}'),
@@ -726,12 +738,12 @@ DELETED: dict[str, tuple[str | None, str]] = {
     # (round 4: stat's group, hide_zero, count, cap and segments)
     "glance": (None, '{panel: stat, title: At a glance, query: [{id: work, group: Its work, model: "$system | where kind '
                      '= materialization | drop where internal | where objects | show name, by state, objects, open | as '
-                     'table"}, {id: runs, group: Health, model: "all | where kind = materialization and name = ergostat.run | '
+                     'table"}, {id: runs, group: Health, model: "ergostat | where kind = materialization and name = ergostat.run | '
                      'show name, open, arrived | as table"}], draw: {label: name, href: name, to: materialization, of: '
                      '["unfinished of {objects}", "runs in the window, {open} running now"], segments: by state, '
                      'hide_zero: true}} (and its health counted: {panel: stat, query: [{id: alarms, name: alarms raised, '
                      'href: goals, model: "all | where kind = block and alarm | as table"}, {id: faults, name: faults, '
-                     'href: goals, model: "all | materialization ergostat.fault | items | where state = open | as table"}], '
+                     'href: goals, model: "ergostat | materialization ergostat.fault | items | where state = open | as table"}], '
                      'draw: {count: true, hide_zero: true}}; the Overview of today\'s pages has both whole)'),
     # (round 4: a log's page)
     "item-history": ("item", '{panel: log, query: {model: "all | item {P} | items | events | where not type ~ '
@@ -768,19 +780,19 @@ DELETED: dict[str, tuple[str | None, str]] = {
                              'table"{B}}, draw: {columns: [{name: field, format: code}, placed]}, quiet: true})'),
     # (round 6: one item's summary, why and fields as documents of its row's readings and of its own fields: notes
     # and evidence as link pairs, a nested map as rows, a built-in's bookkeeping folded apart)
-    "item-summary": ("item", '{panel: document, title: Summary, query: {model: "all | item {P} | items | show notes, '
+    "item-summary": ("item", '{panel: datasheet, title: Summary, query: {model: "all | item {P} | items | show notes, '
                              'belongs to, materialization, state, entered, expected done, expected by, expected why, events, '
-                             'first, latest, last, on the diagrams, examples | as document"{B}}, draw: {format: fields, '
+                             'first, latest, last, on the diagrams, examples | as document"{B}}, draw: {'
                              'layout: row, columns: [{name: notes, title: ""}, {name: belongs to, title: ""}, {name: '
                              'materialization, format: link, to: materialization}, {name: state, text: "{state}, entered '
                              '{entered|ago}"}, {name: expected done, text: "{expected done|time} (90% by {expected '
                              'by|time})"}, {name: events, format: number}, {name: first, format: ago}, {name: latest, '
                              'text: "{latest}, {last|ago}"}, on the diagrams, examples]}}'),
-    "item-why": ("item", '{panel: document, title: "Why isn\'t this done?", query: {model: "all | item {P} | items | '
-                         'show waiting, next, why, evidence | where waiting | as document"{B}}, draw: {format: fields}, '
+    "item-why": ("item", '{panel: datasheet, title: "Why isn\'t this done?", query: {model: "all | item {P} | items | '
+                         'show waiting, next, why, evidence | where waiting | as document"{B}}, '
                          'quiet: true} (why says why nothing holds it: done, it lives on, ergostat\'s own)'),
-    "item-fields": ("item", '{panel: document, title: Fields, query: {model: "all | item {P} | items | fields | as '
-                            'document"{B}}, draw: {format: fields, empty: "No fields: its events carry no data."}}'),
+    "item-fields": ("item", '{panel: datasheet, title: Fields, query: {model: "all | item {P} | items | fields | as '
+                            'document"{B}}, draw: {empty: "No fields: its events carry no data."}}'),
     # (round 6: each field's fold, description and from, and what its objects hold in words, in the schema's rows)
     "materialization-fields": ("materialization", '{panel: table, title: Its fields, query: {model: "all | materialization {P} | as '
                                         'schema"{B}}, draw: {columns: [{name: field, format: code}, type, {name: '
@@ -828,9 +840,9 @@ DELETED: dict[str, tuple[str | None, str]] = {
                                      '[process map]({process map})", "None reached {finished states} in the window · '
                                      '[process map]({process map})"]}}'),
     # (round 6: a materialization's title, its not finished and description as readings; a document's heading and columns)
-    "materialization-summary": ("materialization", '{panel: document, query: {model: "all | where kind = materialization and name = '
+    "materialization-summary": ("materialization", '{panel: datasheet, query: {model: "all | where kind = materialization and name = '
                                          '{P} | show name, title, id pattern, objects, not finished, system, '
-                                         'description | as table"{B}}, draw: {format: fields, heading: 2, name: name, '
+                                         'description | as table"{B}}, draw: {heading: 2, name: name, '
                                          'under: description, columns: [{name: name, format: link, to: materialization, '
                                          'text: ["{title}", "{name}"]}, {name: id pattern, title: "", format: code}, '
                                          '{name: objects, title: items, format: number}, {name: not finished, format: '
@@ -936,7 +948,10 @@ ABOUT = {
     "spans": "Spans of time, a row of a query's answer each: from its start to its end (to now while open, outlined), "
              "in lanes or one band, a write a tick, the spans a column marks in full ink.",
     "document": "A text a query answers (its first row's column), drawn as Markdown, YAML, JSON, code or a log's "
-                "end, or a row as its fields.",
+                "end.",
+    "datasheet": "One thing drawn by its attributes, each by its type and size: its head, its own words, short values "
+                 "in a grid, maps with the same keys one table, long lists inline, its sections; or a "
+                 "materialization's schema.",
     "log": "Events of the record, newest first, as an event query finds them (with an item, a system or a type "
            "narrowing it), runs of alike events folded; a filter bar; an item's history with what each event changed.",
     "graph": "Nodes and edges a query answers (a materialization's states and moves: materialization P | moves | as graph), "
@@ -1044,8 +1059,8 @@ WORDS = {"size": ("s", "m", "l", "full"), "axis": WORDS_AXIS}
 # a second click clears it), B3 beside (the row opened in the side panel), B4 window (a drag across time sets the
 # page's window), B10 detail (what a hover says). ``axis: share`` (B5), ``repeat:`` (B9), ``live: true`` (B11).
 ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window", "set")}
-CLICKED = {"table", "stat", "bars", "spans", "diagram", "time-chart"}   # the components a click on a row, a tile, a
-#                                                         bar, a span, a process map's state or a series' name is for
+CLICKED = {"table", "stat", "bars", "spans", "diagram", "time-chart", "datasheet"}   # the components a click on a row, a
+#                                     tile, a bar, a span, a process map's state, a series' name or a schema's field is for
 DRAGGED = {"spans", "time-chart"}                # a time axis a drag can brush
 HOVERED = {*COMPONENTS, "diagram"}
 SHARED_AXIS = {"spans", "time-chart"}            # a time axis a crosshair is shown on
@@ -1797,6 +1812,19 @@ def kind_of(x) -> str | None:
     return None
 
 
+def datasheet_of_old(x) -> None:
+    """A document of fields (``kind: document``, ``draw: {format: fields}``), the old word for a datasheet (C19 took
+    C8's fields, 2026-12-16): read as one, in place, so a dashboard written before still loads and draws the same."""
+    if not isinstance(x, dict) or (x.get("kind", x.get("panel"))) != "document":
+        return
+    d = x.get("draw")
+    if isinstance(d, dict) and d.get("format") == "fields":
+        x["kind" if "kind" in x else "panel"] = "datasheet"
+        del d["format"]
+        if not any(k in d for k in ("arrange", "layout", "crumbs", "heading")):
+            d["arrange"] = "list"                    # (a name and its value a line, as it was drawn)
+
+
 def name_of(x) -> str:
     """A panel's name (13.1): ``name:``, else ``title:`` (its old word, read for one release)."""
     return str((x.get("name") if x.get("name") is not None else x.get("title")) or "") if isinstance(x, dict) else ""
@@ -1816,6 +1844,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
         c.err(f"{what}.name: {x['name']!r}, and title: {x['title']!r}: title: is the old word for name:; write one",
               at("name"), "bad-dashboard")
         return None
+    datasheet_of_old(x)
     kind = kind_of(x)
     if kind is None and x.get("kind") is None and x.get("panel") is None:
         q = x.get("query")
@@ -1927,7 +1956,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
         elif k == "query" and kind == "diagram":
             ok = _model_query(c, spec, v, what, w, binds, own=mine) and ok
         elif k == "draw" and kind in DRAW:
-            ok = _draw(c, kind, v, what, w) and ok
+            ok = _draw(c, kind, v, what, w) and ok and _said_once(c, x.get("query"), v, what, w)
         elif k in CHOICES and not isinstance(v, str):
             c.err(f"{what}.{k}: one of {', '.join(CHOICES[k])}", w, "bad-dashboard")
             ok = False
@@ -2159,6 +2188,42 @@ def _notes_problem(v) -> str | None:
     return None
 
 
+def _said_once(c, query, draw, what: str, w) -> bool:
+    """An option set by both the model query's bracket (``as graph (nodes as schema)``: the component's declared options
+    in words) and the panel's ``draw:``: refused, never one over the other, so the YAML and its query cannot disagree
+    (decided 2026-12-16)."""
+    from ..modelquery.parse import QueryError, parse
+    if not isinstance(draw, dict):
+        return True
+    texts = [q.get("model") for q in (query if isinstance(query, list) else [query]) if isinstance(q, dict)]
+    for t in texts:
+        if not isinstance(t, str):
+            continue
+        try:
+            last = (parse(t).steps or [None])[-1]
+        except QueryError:
+            continue
+        set_ = (last.args.get("draw") or {}) if last is not None and last.name == "as" else {}
+        for path in _both(set_, draw):
+            c.err(f"{what}.draw.{path}: its query's brackets set it already ({', '.join(last.args.get('options') or [])}):"
+                  " say it once, in the query or in draw:", w, "bad-dashboard")
+            return False
+    return True
+
+
+def _both(a: dict, b: dict, at: str = "") -> list[str]:
+    """The options (dotted paths) two option maps both set."""
+    out = []
+    for k, v in a.items():
+        if k not in b:
+            continue
+        if isinstance(v, dict) and isinstance(b[k], dict):
+            out += _both(v, b[k], f"{at}{k}.")
+        else:
+            out.append(f"{at}{k}")
+    return out
+
+
 def _draw(c, kind: str, v, what: str, w) -> bool:
     """A component's ``draw:``: a map of the options it takes (DRAW), its answer set one of ANSWERS."""
     if not isinstance(v, dict):
@@ -2272,8 +2337,8 @@ def _graph_words(v: dict) -> str | None:
     """What is wrong with a graph's node and edge words (C6's lines, text, ends, dashed, link, group), said from its key;
     None when they are as C6 reads them."""
     node, edge = v.get("node") if isinstance(v.get("node"), dict) else {}, v.get("edge") if isinstance(v.get("edge"), dict) else {}
-    for where, m, keys in (("node", node, {"label", "value", "finished", "faded", "lines"}),
-                           ("edge", edge, {"label", "text", "ends", "dashed", "link"})):
+    for where, m, keys in (("node", node, {"label", "value", "finished", "faded", "lines", "datasheet"}),
+                           ("edge", edge, {"label", "text", "ends", "dashed", "link", "orders"})):
         if extra := sorted(set(m) - keys):
             return f"{where}: {extra[0]!r} is not one of its words ({', '.join(sorted(keys))})"
     for where, m, k in (("node", node, "lines"), ("edge", edge, "text")):
@@ -2285,7 +2350,12 @@ def _graph_words(v: dict) -> str | None:
     if "ends" in edge and (not isinstance(edge["ends"], dict) or set(edge["ends"]) - {"from", "to"}
                            or not all(isinstance(x, str) and x for x in edge["ends"].values())):
         return "edge.ends: {from: FIELD, to: FIELD}, a field of the edges at each end"
-    for k in ("dashed", "link"):
+    if "datasheet" in node and not (node["datasheet"] is True or (isinstance(node["datasheet"], dict) and not (
+            set(node["datasheet"]) - {"of", "fields"}) and node["datasheet"].get("of", "fields") == "fields" and (
+            "fields" not in node["datasheet"] or (isinstance(node["datasheet"]["fields"], int)
+                                                  and 1 <= node["datasheet"]["fields"] <= 60)))):
+        return "node.datasheet: {of: fields, fields: N} (its kind's fields, the first N shown, 1 to 60: 6)"
+    for k in ("dashed", "link", "orders"):
         if k in edge and not (isinstance(edge[k], str) and edge[k]):
             return f"edge.{k}: a field of the edges"
     if "group" in v and not (isinstance(v["group"], str) and v["group"]):

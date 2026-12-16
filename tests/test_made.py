@@ -63,7 +63,7 @@ def test_made_lists_each_item_a_block_s_runs_made_newest_first_with_its_material
     assert {r["item"] for r in rows(ask(p, "all | where kind = block and name = nudge | made | where materialization = pr "
                                            "| show item, events | as table"))} == {"pr/0", "pr/1", "pr/2"}
     # another block made nothing; no block selected: no rows, never an error
-    assert rows(ask(p, "all | where kind = block and name = page-drafter | made | as table")) == []
+    assert rows(ask(p, "(all; ergostat) | where kind = block and name = page-drafter | made | as table")) == []
     assert rows(ask(p, "all | where kind = goal and name = nope | made | as table")) == []
 
 
@@ -76,7 +76,7 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted(tmp_path, monkey
     a = pd.answer(live, p, {"question": "how many prs are open"})
     b = pd.answer(live, p, {"question": "which prs are stuck"})
     pd.post(live, "page/kept", json.dumps({"of": a["of"], "level": "new", "rung": "ai", "panels": a["panels"]}).encode(), 3600)
-    got = rows(ask(p, "all | where kind = block and name = page-drafter | made | where materialization = ergostat.question "
+    got = rows(ask(p, "(all; ergostat) | where kind = block and name = page-drafter | made | where materialization = ergostat.question "
                       "| as table"))
     by = {r["item"]: r for r in got}
     assert set(by) == {a["of"], b["of"]}
@@ -84,10 +84,10 @@ def test_the_page_drafter_s_page_lists_the_questions_it_drafted(tmp_path, monkey
     assert by[a["of"]]["name"] == "how many prs are open" and by[a["of"]]["about"] == "Open prs"   # (its words; its draft's)
     assert by[a["of"]]["title"] == "Open prs" and by[a["of"]]["run"].startswith("ergostat.run/page-drafter/")
     # and its sessions, made by the same runs, are kept apart by materialization
-    allof = rows(ask(p, "all | where kind = block and name = page-drafter | made | as table"))
+    allof = rows(ask(p, "(all; ergostat) | where kind = block and name = page-drafter | made | as table"))
     assert {r["materialization"] for r in allof} == {"ergostat.question", "session"}
     # what it made, then those items' events
-    ev = ask(p, "all | where kind = block and name = page-drafter | made | where materialization = ergostat.question "
+    ev = ask(p, "(all; ergostat) | where kind = block and name = page-drafter | made | where materialization = ergostat.question "
                 "| events | as log")
     assert ev["shape"] == "log"
 

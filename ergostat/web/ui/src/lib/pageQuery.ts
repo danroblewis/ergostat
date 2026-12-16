@@ -26,6 +26,13 @@ export const nameOf = (v: string) => (WORD.test(v) && !STEP_WORDS.has(v) && v !=
 const PAGE_STEP: Record<string, string> = { goals: "goals", agents: "blocks" };
 const ONE: Record<string, string> = { goal: "goal", agent: "block", materialization: "materialization", item: "item" };
 
+/** ergostat's own materialization (ergostat.*, the built-in session): a page of it, or of one of its items, starts from
+ *  `(all; ergostat)`: the system ergostat's own bookkeeping is, with the user's (what it touches may be theirs), since
+ *  `all` and `$system` leave it out (slices.py `own_thing`, `own_item`). */
+const ownMaterialization = (n: string) => n.startsWith("ergostat.") || n === "session";
+const EVERY = "(all; ergostat)";
+const itemStart = (id: string) => (ownMaterialization(id.split("/")[0]) ? EVERY : "all");
+
 /** A resolved address as its page's base query; null for nothing there. */
 export function sliceOf(r: Resolved | null): string | null {
   if (!r) return null;
@@ -33,12 +40,13 @@ export function sliceOf(r: Resolved | null): string | null {
   const start = s || "$system";
   if (r.kind === "system") return start;
   if (r.kind === "dashboard") {
-    if (r.materialization) return `${start} | materialization ${nameOf(r.materialization)}`;
+    if (r.materialization) return `${ownMaterialization(r.materialization) ? EVERY : start} | materialization ${nameOf(r.materialization)}`;
     const step = PAGE_STEP[r.name.split(".").pop() || ""];
     return step ? `${start} | ${step}` : start;
   }
   const name = r.kind === "item" ? r.id : r.name;
-  return name == null ? null : `${s || "all"} | ${ONE[r.kind]} ${nameOf(name)}`;
+  const own = !s && (r.kind === "materialization" ? ownMaterialization(name || "") : r.kind === "item" && itemStart(name || "") !== "all");
+  return name == null ? null : `${own ? EVERY : s || "all"} | ${ONE[r.kind]} ${nameOf(name)}`;
 }
 
 /** An address the route table does not name, drawn by the page all the same (Resolve.tsx): an item by its id
@@ -50,9 +58,10 @@ function pageOfOne(t: RouteTable | undefined, pathname: string): string | null {
   } catch {
     return null;
   }
-  if (segs.length >= 2 && segs[0] === "item") return `all | item ${nameOf(segs.slice(1).join("/"))}`;
+  if (segs.length >= 2 && segs[0] === "item") return `${itemStart(segs.slice(1).join("/"))} | item ${nameOf(segs.slice(1).join("/"))}`;
   if (segs.length && t && segs[0] in t.materializations) {
-    return segs.length === 1 ? `all | materialization ${nameOf(segs[0])}` : `all | item ${nameOf(segs.join("/"))}`;
+    return segs.length === 1 ? `${ownMaterialization(segs[0]) ? EVERY : "all"} | materialization ${nameOf(segs[0])}`
+      : `${itemStart(segs.join("/"))} | item ${nameOf(segs.join("/"))}`;
   }
   return null;
 }
@@ -64,7 +73,7 @@ export function baseQuery(t: RouteTable | undefined, at: Resolved | null, pathna
 
 /** A name written in the query: a word, or quoted ('it''s'). */
 const NAME = String.raw`'(?:[^']|'')*'|[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*`;
-const SHAPE = new RegExp(String.raw`^\s*(\$system|${NAME})\s*(?:\|\s*(goals|blocks|goal|block|item|materialization)(?:\s+(${NAME}))?)?\s*$`);
+const SHAPE = new RegExp(String.raw`^\s*(\$system|\(all;\s*ergostat\)|${NAME})\s*(?:\|\s*(goals|blocks|goal|block|item|materialization)(?:\s+(${NAME}))?)?\s*$`);
 const unquote = (v: string) => (v.startsWith("'") ? v.slice(1, -1).replace(/''/g, "'") : v);
 
 type Shape = { start: string; step: string; name: string };
@@ -82,7 +91,7 @@ export function followed(t: RouteTable | undefined, at: Resolved | null, base: s
   const was = shapeOf(base);
   const now = shapeOf(edited);
   if (!t || !was || !now || was.step !== now.step) return null;
-  const scope = now.start === "$system" ? (at?.scope ?? "") : now.start === "all" ? "" : unquote(now.start);
+  const scope = now.start === "$system" ? (at?.scope ?? "") : now.start === "all" || now.start.startsWith("(") ? "" : unquote(now.start);
   if (!(scope in t.scopes)) return null;
   const where = (x: Parameters<typeof href>[1]) => href(t, x, scope);
   switch (now.step) {

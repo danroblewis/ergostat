@@ -27,7 +27,7 @@ def test_the_plan_names_each_section_and_answers_none(story1):
         assert not {"rows", "nodes", "series", "events"} & set(s), f"{s['section']}: the plan answers no section"
         assert s["ask"] == s["section"]
         assert s["keep"].endswith(s["heading"]), "the heading's step keeps the section alone"
-    assert got["parts"] == 174
+    assert got["parts"] == 64          # (the user's systems: ergostat's own, 110 more, are the system ergostat)
     assert got["took_ms"] < 50 * 4, "the structure only (12.4: 50 ms; four times that on a loaded machine)"
 
 
@@ -70,10 +70,10 @@ def test_a_table_after_first_says_the_count_before_the_cut(story1):
 
 
 def test_a_drawing_of_a_big_slice_folds_to_120_parts(story1):
-    plain = ask(story1, "all\n| as dynamics")
+    plain = ask(story1, "(all; ergostat)\n| as dynamics")
     assert "folded" not in plain, "as dynamics on its own keeps today's bounds (12.3)"
     for view in ("dynamics", "control"):
-        got = ask(story1, f"all\n| as {view}", bare=view)
+        got = ask(story1, f"(all; ergostat)\n| as {view}", bare=view)
         assert got["folded"], "174 parts: past 120, the largest system folded"
         assert got["drawn_parts"] <= BARE["drawn"]
         assert got["cut_line"] == f"{got['drawn_parts']} of 174 parts drawn: {', '.join(got['folded'])} folded to a box"
@@ -83,8 +83,8 @@ def test_a_drawing_of_a_big_slice_folds_to_120_parts(story1):
 
 def test_a_section_says_what_was_cut(story1):
     parts = ask(story1, "all\n| as table", bare="parts")
-    assert len(parts["rows"]) == BARE["parts"] and parts["total"] == 174
-    assert parts["cut_line"] == "first 50 of 174 parts"
+    assert len(parts["rows"]) == BARE["parts"] and parts["total"] == 64
+    assert parts["cut_line"] == "first 50 of 64 parts"
     series = ask(story1, "all\n| as series", bare="readings")
     assert len(series["series"]) == BARE["series"] < series["total"]
     assert series["cut_line"] == f"12 of {series['total']:,} series"
@@ -129,7 +129,7 @@ def test_the_query_engine_takes_bare_on_a_model_query(story1):
         {"id": "s", "source": "model", "text": "all\n| as table", "bare": "parts"}]})
     got = {r["id"]: r for r in query_answer(story1.live, story1.p, raw)["results"]}
     assert got["p"]["plan"] is True and got["p"]["sections"], got["p"]
-    assert got["s"]["cut_line"] == "first 50 of 174 parts"
+    assert got["s"]["cut_line"] == "first 50 of 64 parts"
     bad = {"since": 3600, "points": 60, "queries": [{"id": "x", "source": "model", "text": "all", "bare": "every"}]}
     try:
         said = query_answer(story1.live, story1.p, encode(bad))["results"][0].get("error")
@@ -157,7 +157,7 @@ def test_the_engine_faults_open_are_in_every_bare_slice_and_none_when_cleared(st
 def test_a_count_of_items_is_one_line_named_by_what_it_counts(story1):
     """``items | count by time`` over several materializations is one line, the counts of each bucket added, named "items"
     (it was each materialization's buckets interleaved as one line named "count"); over one materialization, named by it."""
-    many = ask(story1, "all | items | count by time | as series")
+    many = ask(story1, "(all; ergostat) | items | count by time | as series")
     assert [s["name"] for s in many["series"]] == ["items"]
     times = many["series"][0]["times"]
     assert len(times) == len(set(times)), "one value a bucket"

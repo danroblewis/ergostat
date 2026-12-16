@@ -133,7 +133,6 @@ A model query is a start and a pipeline of steps, `|` between them, as text:
 chirp
 | connecting stock.tasks-pending, stock.tasks-running
 | drop edges information
-| drop where internal
 | as dynamics
 ```
 
@@ -144,12 +143,17 @@ In a panel's YAML it is a string, as SQL and PromQL are:
   title: Stocks and flows
   query:
     model: |
-      $system | drop where internal | drop edges information
+      $system | drop edges information
   draw: {levels-only: true}
   on: {click: {stock: {set: stock, from: id}}}
 ```
 
-The start is a system (`chirp`, `modelling`, `$system`) or `all`. A system's start is its **view** (docs/proposals/hierarchical-views.md, phase 2, the owner's decision of 2026-12-01): what it contains by spec/scope.py (its own parts and those an edge brings into it, ancillary there), through a system with nothing of its own to its one child, and a `system.C` part for each direct child, never what stays inside a child; `$system` at the top level (`""`) is the top level's view; `all` is everything. A cap (`budget`) is in every system above the blocks it covers (spend adds up), and `costs` still counts a system with everything inside it. "S and everything below it" is `all | where in S`. Steps apply in
+The start is a system (`chirp`, `modelling`, `$system`) or `all`. A system's start is its **view** (docs/proposals/hierarchical-views.md, phase 2, the owner's decision of 2026-12-01): what it contains by spec/scope.py (its own parts and those an edge brings into it, ancillary there), through a system with nothing of its own to its one child, and a `system.C` part for each direct child, never what stays inside a child; `$system` at the top level (`""`) is the top level's view; `all` is every part of the user's systems. ergostat's own
+bookkeeping (its built-in materializations, the systems of a template marked internal such as modelling, and their
+parts: what `drop where internal` drops) is a system of its own named `ergostat` (owner, 2026-12-16): `all`, `$system`
+and a user's system leave it out, `ergostat` starts from it alone, and the group `(all; ergostat)` is everything. It is
+a separate scope of the one model (invariant 8), not removed: steps that read runs as evidence (`runs`, `made`,
+`writers`, `lineage`, `causes`, `caused`, the work log) still read them, and `all | events` is the whole record. A cap (`budget`) is in every system above the blocks it covers (spend adds up), and `costs` still counts a system with everything inside it. "S and everything below it" is `all | where in S`. Steps apply in
 order, each to what the last left. With no steps, a system is today's whole diagram of it. Line breaks are spaces;
 `#` starts a comment.
 
@@ -157,7 +161,7 @@ order, each to what the last left. With no steps, a system is today's whole diag
 
 ```
 query      = start { "|" step } ;
-start      = system | "all" ;
+start      = system | "all" | "ergostat" ;
 step       = connecting | path | around | goal | loop | item | materialization
            | keep | drop | fold | as ;
 
@@ -297,7 +301,7 @@ text.
 
 | use | the model query |
 |---|---|
-| a system's Overview, compact (today `internal=hide` + `compact`) | `$system \| drop where internal \| drop edges information` |
+| a system's Overview, compact (today `internal=hide` + `compact`) | `$system \| drop edges information` (ergostat's own left out by the start) |
 | v4 Level 1, levels only | the above, with the component's `levels-only` |
 | chirp's Diagrams, modelling folded | `all \| fold modelling` |
 | v2 one loop; a goal's page | `modelling \| goal events-explained \| as control` |
@@ -502,9 +506,12 @@ where      = "where" cond ;                               (* filters the current
 show       = "show" column { "," column } ;               (* readings of parts, or columns of expanded rows *)
 sort       = "sort" [ "-" ] column { "," [ "-" ] column } ;
 first      = "first" int ;
-as         = "as" shape-name ;
+as         = "as" shape-name [ "of" ( "fields" | "readings" ) ] [ "per" "item" ] [ "(" option { "," option } ")" ] ;
+                                                          (* 2026-12-16: of and per after datasheet alone; the bracket
+                                                             after a shape with declared options: graph, datasheet *)
 shape-name = "series" | "table" | "pivot" | "distribution" | "graph" | "dynamics" | "control" | "process"
-           | "schema" | "log" | "document" | "points" | "response" ;
+           | "schema" | "log" | "document" | "points" | "response" | "datasheet" ;
+option     = "nodes" "as" ( "schema" | "datasheet" ) | "first" int | "fields" int ;
 column     = word { word } ;                              (* "spend today", "median stay" *)
 ```
 
@@ -558,7 +565,8 @@ Examples, one per component (the owner's list):
 | Document | `chirp \| materialization task \| definition \| as document` |
 | Transcript | `modelling \| keep block.drafter \| sessions \| where id = $session \| events \| as log` |
 | Decisions | `$system \| inbox \| where state = waiting \| sort -age \| as table` |
-| Page head | `$system \| keep $agent \| show rung, model, spend today \| as document` |
+| Page head | `$system \| keep $agent \| show rung, model, spend today \| as document` (drawn by C19, the Datasheet, since 2026-12-16) |
+| Datasheet (C19, 2026-12-16) | `all \| item $item \| as datasheet`; `chirp \| materialization task \| as schema` |
 
 **As built (2026-11-29):**
 
@@ -596,7 +604,7 @@ that answered "not answered yet" have their handlers (modelquery/answer.py), eac
 | `as` | the answer | from | example |
 |---|---|---|---|
 | `pivot` (S3) | `dims` (outermost first), `measures` (each its `agg`), the leaf `rows`, `totals`; `columns` as a table's | the rows the query already has (parts, or expanded rows) | `$system \| where kind = block \| show rung, name, runs today \| as pivot` |
-| `schema` (S9) | the materialization's `id`, `key`, `system`, `states` (in order, `finished`), `fields` (type, values, fold, unit, description, `key`, `computed`, `from`, `declared`) with what the objects hold (`distinct`, `empty`, `spread`: a distribution cell), `items`; the fields as a table's `rows` too | literal: the model (the `model_*` views' rows); compiled SQL over `item_fields` and `item_list`, `:materialization` bound | `chirp \| materialization task \| as schema` |
+| `schema` (S9) | the materialization's `id`, `key`, `system`, `states` (in order, `finished`), `fields` (type, values, fold, unit, description, `key`, `computed`, `from`, `declared`) with what the objects hold (`distinct`, `empty`, `spread`: a distribution cell), `items`; the fields as a table's `rows` too | literal: the model (the `model_*` views' rows); compiled SQL over `item_fields` and `item_list`, `:materialization` bound. Since 2026-12-16 its rows also carry `type word`, `held`, `fill`, `inferred`, and it is drawn by C19 as a datasheet of the fields (C1 when the panel names `kind: table`) | `chirp \| materialization task \| as schema` |
 | `points` (S12) | `x` and one series of `xs`, `values` (and `times`, `ids`) | of parts: two readings over the window, paired in time, `order: time`; of rows: two numbers of each row, a dot a row | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points`; `materialization task \| items \| show cost, events \| as points` |
 | `response` (S13) | `frequency` (hz, magnitude, phase, re, im, coherence) and, from a model, `system` with its `poles` and `zeros` | the goal's declared `process:`, else the process control/loop.py identified (the goal page's analysis, as `/api/loop-control` keeps it) when told apart: worked out exactly (query/shaped.py `process_response`, lti.py); else estimated from the loop's u and y over the window (query/frequency.py); a record that cannot support one is `supported: false` with why | `chirp \| goal pending-short \| as response` |
 
@@ -892,13 +900,13 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
 - **Writers and lineage over a wider slice (2026-12-16; the owner: "every query works on the whole system until it is
   filtered down"; filtering narrows and never converts one kind into another, and a step that accepts only one item or
   one materialization is "just tables", not a narrowed system)**:
-  - `writers` of more than one materialization (`all | materializations | drop internal | writers`, `$system |
+  - `writers` of more than one materialization (`all | materializations | writers`, `$system |
     writers`) or of more than one item (`materialization P | items | writers`) answers the production chain: a row per
     writer and kind of thing it writes (`way` writes), and per block and kind it reads (`way` reads: the model's
     `takes:` and `on:`, and the record's runs that took one of its items), with `materialization` beside. Before, it was
     an error ("writers follows one materialization; these parts hold N"). One materialization's and one item's rows are
     as they were; their doc carries the blocks that read it, so `as graph` draws them too.
-  - `lineage` of more than one item, or of kinds of thing (`all | materializations | drop internal | lineage`), sums
+  - `lineage` of more than one item, or of kinds of thing (`all | materializations | lineage`), sums
     per kind of thing: a row per field and the writer that set it, on how many of the items it did, its changes and
     runs. Before, it was an error ("lineage follows one item"). One item's rows are as they were.
   - Both are drawn `as graph` (node.writers_graph, node.lineage_graph, kind `model`): the production chain program →
@@ -909,6 +917,26 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
     60,000 events, 300 lookups of a run by id; each cut said in the notes.
   - An id two materializations hold (a review keyed by its question's id) is folded as the materialization it was asked
     of, never the first that matches it.
+
+- **The datasheet (2026-12-16, [record-shape.md](record-shape.md), adopted with changes by the coordinator on the
+  owner's instruction; overturnable by the owner)**:
+  - `as datasheet` answers a table (S2) with its columns' facts (S2's *datasheet* profile: `profile: datasheet`,
+    `heads`, `of`, `total`), drawn by C19. `as datasheet` on a slice is one datasheet, for the slice's focus (an item,
+    a goal, a materialization, a part); more than one row is an error that suggests `per item`. `as datasheet per
+    item` is one per item, stacked (at most 20, then "and N more"), with no links between them. `of fields` (what it
+    holds) and `of readings` (what is measured of it) say which attributes. `of` and `per` follow only `as datasheet`
+    (no clash with `as of TIME`: that `of` comes straight after `as`).
+  - A bracket of the component's declared options may follow the shape: `as datasheet (first 5)`, `as datasheet
+    (fields 8)`, `as graph (nodes as schema)` (also `nodes as datasheet`). After a shape with no declared options it is
+    an error; the fork's bracket comes straight after `as`, so one token tells them apart. The same option in the
+    bracket and in the panel's `draw:` is a `check` error: "say it once, in the query or in draw:".
+  - `as schema` is drawn by C19 as a datasheet of the materialization's fields (each its name, type's word, "inferred"
+    when not declared, description, values, and fill only when not full; the key in the head).
+  - `as graph (nodes as schema)` on materializations is the ERD (C6's `node.datasheet`), and the default drawing of
+    `associations | as graph`: each box its kind's datasheet, relation fields its edges, each edge its fan-out ("4 →
+    12", "3 each (2–4)"); the layers from the relations' declared `precedence:`.
+  - `items | as table` with no `show`: its columns are id, state, first, last and all the items' own fields (declared
+    and held, then held but undeclared, by name; at most 40).
 
 **Kept out:** `by`, `sum`, joins and arithmetic. They are SQL's: the model query says what the model gives meaning
 to (which metric, which view, which states are finished, which cap), and SQL does the rest.

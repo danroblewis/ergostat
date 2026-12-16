@@ -96,7 +96,8 @@ paths instead of being said once.
 `all` selects every node of the model's graph (`start_parts`): 170 parts in Story 1. A system's name (or `$system`)
 selects that system's view: its own parts and those an edge brings in, plus a `system.C` node for each child. That is
 54 parts for `chirp`, which is seen through to its only child, `tasks`. "S and everything below it" is written
-`all | where in S`, which is 55 parts for `tasks`.
+`all | where in S`, which is 55 parts for `tasks`. (Since 2026-12-16 `all` is the user's systems only, 64 parts in
+Story 1; ergostat's own are the system `ergostat`, and `(all; ergostat)` is every node: 3.2.)
 
 ### 2.3 What was measured
 
@@ -159,8 +160,14 @@ data(slice) = cover(structure) ∩ restriction ∩ time
 
 ### 3.2 `all`, a system, `$system`
 
-- **`all`** is every part, every item, all time (the page's window narrows it: section 11), opened. Its data is all of
-  the record and all the metrics.
+- **`all`** is every part of the user's systems, every item, all time (the page's window narrows it: section 11),
+  opened. Its data is all of the record and all the metrics. ergostat's own bookkeeping (its built-in materializations,
+  the systems of a template marked internal such as modelling, and their parts: what `drop internal` drops) is a system
+  of its own named **`ergostat`** (owner, 2026-12-16): `all`, `$system` and a user's system leave it out, `ergostat`
+  selects it alone, and the group `(all; ergostat)` (9.1) is every part. It is a separate scope of the one model, never
+  removed from it (invariant 8 and 10.4): `drop internal` after `all` is a no-op, and the steps that read runs as
+  evidence (`runs`, `made`, `writers`, `lineage`, `causes`, `caused`, the work log) still read them. A singular naming
+  one of ergostat's own parts from `all` answers empty with a note (5.4 item 3).
 - **A system's name** is its view, as today: what it contains (spec/scope.py) and a box for each child. A box is a
   part, `system.C`. What it covers is said in section 4.4.
 - **`$system`** is the page's system, or the top level's view at the top. Unchanged.
@@ -386,7 +393,7 @@ The steps as proposed, with today's spelling where it differs:
 6. **`all | sessions` is "every session" by an equality test.** *Do:* let the cover rule give it.
 7. **`readers` takes one item.** *Do:* allow up to `MOST_IDS` (50) items, as `sessions` does.
 8. **`as process` picks materializations, not parts.** *Do:* draw the materializations the slice covers, always. For `all`
-   that is every materialization, unless the query says `drop internal`.
+   that is every materialization of the user's systems; `(all; ergostat)` adds ergostat's own (3.2).
 9. **`all | as dynamics` folds modelling, while `all | as control` opens it.** *Do:* `all` is opened in all three
    views, and `fold modelling` folds it.
 10. **`goal X` from a start that does not hold X answers empty with no word.** *Do:* keep it empty, with a note naming
@@ -680,7 +687,7 @@ only narrows what is on the left, so each reads naturally as a step that filters
 | difference | `A \| drop (B)` | narrowing: leave out what B holds | `drop where …`, by a test |
 
 ```
-all | drop internal | in (all | system tasks) | as control                    # proposed: tasks' own parts
+all | in (all | system tasks) | as control                                    # proposed: tasks' own parts
 all | goals | drop (all | system modelling) | as table                        # proposed: = all | goals | drop where in modelling
 (tasks; all | goal model-fits) | drop (all | goals met) | as control          # proposed
 ```

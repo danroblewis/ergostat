@@ -128,7 +128,8 @@ def test_a_narrowing_step_never_grows(story1, step):
 
 
 # ---- 4. every step takes all, many materializations and many items
-WIDE = ("all", "all | materializations", "all | materialization task",
+# ((all; ergostat): every part, as all was before 2026-12-16: Story 1's own systems have one materialization)
+WIDE = ("(all; ergostat)", "(all; ergostat) | materializations", "all | materialization task",
         "all | item in (all | materialization task | items | first 5)")
 NAMES = re.compile(r"is not a (reading|field|column)")   # (a name these parts lack: not a refusal of width)
 
@@ -145,9 +146,11 @@ def test_every_step_takes_a_wide_slice(story1, step):
 @pytest.mark.parametrize("step", [_mark(s, NOT_BOTH, "its rows have one shape") for s in STEP_WORDS])
 def test_the_same_pipeline_renders_as_a_table_and_as_a_graph(story1, step):
     for shape in ("table", "graph"):
-        got = _ask(story1, f"all | {_text(step)} | as {shape}")
+        # (every part, ergostat's own too, as all was before 2026-12-16; a group's own steps from all, as before)
+        base = "all" if step in ("overlap", "shared") else "(all; ergostat)"
+        got = _ask(story1, f"{base} | {_text(step)} | as {shape}")
         err = got.get("error") or ""
-        assert not err or NAMES.search(err), f"all | {_text(step)} | as {shape}: {err[:200]}"
+        assert not err or NAMES.search(err), f"{base} | {_text(step)} | as {shape}: {err[:200]}"
 
 
 # ---- 6. the saved queries that convert before they render: a ratchet that only goes down

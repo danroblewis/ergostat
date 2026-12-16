@@ -120,6 +120,15 @@ Rows of typed columns. The workhorse.
     cell), `cap` (a value it is measured against). Evidence: glance tiles, ladder, costs' day against its cap.
   - *spans*: `lane`, `start`, `end` (null: still open), `label`, optional `level`. Evidence: item-state-timeline,
     timeline, goal off-stretches, runs as spans.
+  - *datasheet* (adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review;
+    [record-shape.md](bible/proposals/record-shape.md)): a row a thing, its columns its attributes, each column carrying
+    its facts as `lib/fieldShape.ts` reads them: `type`, `unit`, `description`, its typical size across the kind
+    (`length`, `words`, `items`), its values, `section`, `about`, `key`, and declared or inferred (invariant 11). A
+    reading's column also says the `field` it measures and its `stat` (mean, p90, max), or `by` when grouped (its value
+    a map). The answer carries `profile: datasheet`, `heads` (each thing's kind word, name, link and facts, and `off`
+    only when a goal is off: where its loop is stuck), `of` (`fields`, `readings`, `goal`, or a kind) and `total`. Not a
+    new shape: the reviewed proposal's S14 was folded into S2 (record-shape-review.md). Evidence: an item, a goal, a
+    materialization's schema, a query's readings, a page's head, a graph's boxes (an ERD).
   - *points*: `x`, `y`, optional `label`, `href`. Evidence: cycle-time (a dot an item).
   - *ranges*: `category`, `lo`, `hi`, optional `mark`, `count`. Evidence: materialization-stays, item-compare.
   - *steps*: `n`, `step`, `status`, `says`, `href`: an ordered list, the first that stops marked. Evidence:
@@ -267,6 +276,11 @@ What a materialization is, as its definition declares it: not in the index's tab
   `empty` (objects with none: the nulls), `spread` (an S4 cell) and `commonest` (its two commonest values with their
   share, `staging 37%, batch 36%`; `each value once` when none repeats among many). Its id pattern is `pattern` (an
   answer's `id` is its query's). Every design's materialization page draws it as "Its schema".
+- **Since 2026-12-16** (adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review): the same rows, plus `type word`, `held`, `fill`
+  and `inferred`, drawn by C19 by default as a datasheet of the materialization's fields (each field its name and
+  type's word on one line, "inferred" after it when not declared; then its description; then its values: the
+  commonest, a range, or "each once"; then its fill, "192 of 794", only when not full; the key in the head, "12 items ·
+  key question"). C1 still draws it when a panel names `kind: table` (the owner: "this is not a table").
 - **Evidence:** materialization-fields, materialization-definition, item-list (its `show:` columns), item-fields (units,
   declared or not), the workbench.
 
@@ -293,8 +307,7 @@ history) the move and the field changes it made.
 Text in a format, or one JSON value.
 
 ```jsonc
-{ "shape": "document", "format": "markdown" | "yaml" | "json" | "code" | "log-tail" | "fields", "text": "...",
-  "value": {...} }       // fields: a JSON object drawn as name: value (a one-row table also draws so)
+{ "shape": "document", "format": "markdown" | "yaml" | "json" | "code" | "log-tail", "text": "..." }
 ```
 
 - **Produced by:** a literal in the panel (a note); a text column of a one-row SQL answer (a goal's runbook, an
@@ -302,7 +315,9 @@ Text in a format, or one JSON value.
   and `log` (round 5: D4's smallest form; the general `file:` source is not built).
 - **Evidence:** note, agent-definition, agent-what, agent-log, materialization-definition, goal-runbook, item-fields,
   item-summary, agent-summary, materialization-summary.
-- **Merged in:** the key-value document (an item's fields) is `format: fields`.
+- **Merged in:** the key-value document (an item's fields) was `format: fields`. **Moved out** (adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review):
+  a thing drawn by its fields is a table row with its columns' facts, S2's *datasheet* profile, drawn by C19; S11 is
+  text in a format only.
 
 ### 2.15 Which renderings each shape allows
 
@@ -312,7 +327,7 @@ when someone picks a rendering first, it says what shape that needs and how to a
 
 Since D9 (2026-11-30, awaiting the owner's review) the renderings are the component kinds themselves, and the matrix
 is read per component (`lib/pivot.ts` `cannot`), with **the pivot rule** over it: every general component (`table`,
-`stat`, `bars`, `time-chart`, `xy`, `distribution`, `heatmap`, `document`) draws any table answer (S2) by defaults,
+`stat`, `bars`, `time-chart`, `xy`, `distribution`, `heatmap`, `document`, `datasheet`) draws any table answer (S2) by defaults,
 the first text or time column its category or X and the numbers its measures, and says in a quiet line what it
 assumed; the special ones (`frequency`, `candlestick`, `spans`, `graph`, `log`, `transcript`, `decisions`, `diagram`)
 say what they need instead: a table is drawn by `spans` only when it plays the *spans* profile (an item, a lane, label
@@ -324,8 +339,10 @@ Inbox's fields that hold them).
 | series | line (and area, stacked, step), bar, stat, table, histogram (of its values) |
 | series with roles input and output | scatter, phase portrait |
 | series with the candle roles | candlestick |
-| table of one dimension | bar, table, stat (one row), line (a numeric dimension) |
-| table of two dimensions or more | table; pivot it first for bar or line |
+| table of one dimension | bar, table, stat (one row), line (a numeric dimension), datasheet (a row a thing) |
+| table of two dimensions or more | table, datasheet (a row a thing); pivot it first for bar or line |
+| table, profile *datasheet* | datasheet (first), table |
+| materialization schema | datasheet (first: its fields), table (`kind: table`) |
 | points | line, scatter, heatmap; phase portrait when time-ordered |
 | distribution (bins) | histogram, bar; heatmap when over time |
 | distribution (samples, quartiles) | box plot; histogram (samples) |
@@ -333,7 +350,7 @@ Inbox's fields that hold them).
 | graph | graph, heatmap (its matrix), table (its edges) |
 | dynamics, control, process sub-model | the Dynamics, Blocks and Process diagrams |
 | log | the event list |
-| document | the document |
+| document | the document (text in a format) |
 
 ### Shapes considered and not kept
 
@@ -346,7 +363,7 @@ Candidates looked at, and where each went:
 | distribution / histogram | **kept** (S4) | nests in a table cell |
 | single value with context (stat) | table profile *stat* | every stat kind reads as rows: label, value, unit, href, level |
 | intervals / spans | table profile *spans* | lane, start, end, label |
-| key-value document | merged into S11 | `format: fields` |
+| key-value document | merged into S11; since 2026-12-16 S2's profile *datasheet* | `format: fields` then; now C19 (`kind: datasheet`) |
 | decision list | table profile *actions* | rows of `ergostat.inbox` items with a `verbs` column (D2) |
 | points / scatter | **kept** (S12) | the server's own shape; scatter and phase portrait draw it |
 | funnel / steps | table profile *steps* | an ordered table |
@@ -355,8 +372,9 @@ Candidates looked at, and where each went:
 
 ## 3. The components
 
-Eighteen components: eight general ones (C1 to C8), the three diagrams (C9 to C11), the Inbox's decisions (C12),
-the five chart families restored from 2026-11-22 (C13 to C17), and the Transcript (C18, added 2026-11-29), each with the options it had then. Each is named with
+Nineteen components: eight general ones (C1 to C8), the three diagrams (C9 to C11), the Inbox's decisions (C12),
+the five chart families restored from 2026-11-22 (C13 to C17), the Transcript (C18, added 2026-11-29), and the
+Datasheet (C19, split out of C8 on 2026-12-16, adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review), each with the options it had then. Each is named with
 the shapes it takes, its options, and what it is built from today (its look is the existing component's, so the
 "screenshot" of each is that component on today's page: the address given).
 
@@ -364,7 +382,7 @@ the shapes it takes, its options, and what it is built from today (its look is t
 (spec/dashboards.py `DRAW`: each option's type and what it does; `DRAW_WORDS`: the words an option may be, checked at
 load; `DRAW_OFFERS`, `DRAW_COLUMNS`, `DRAW_VIEWS`: what the editor offers), drawn by
 web/ui/src/components/panels/kinds/general.tsx and components/general.tsx. The kinds are `table` (C1), `stat` (C2),
-`time-chart` (C3), `bars` (C4), `spans` (C5), `log` (C7), `document` (C8), `diagram` (C9 to C11, by the view its model
+`time-chart` (C3), `bars` (C4), `spans` (C5), `log` (C7), `document` (C8), `datasheet` (C19), `diagram` (C9 to C11, by the view its model
 query answers), `decisions` (C12) and `transcript` (C18); and C13 to C17, the chart families restored from
 2026-11-22, each a kind of its own since D9 (2026-11-30, awaiting the owner's review): `xy` (C13), `frequency` (C14),
 `distribution` (C15), `heatmap` (C16) and `candlestick` (C17), drawn by kinds/general.tsx `FamilyFrame` with the
@@ -573,6 +591,18 @@ The workhorse: most kinds become a table.
   its name, one without (a kind of thing, a state) a plain box; an edge's words placed on its own line where they
   overlap no box, no other edge's words and no end's words, and as few other lines as can be (its place as drawn
   first, else the nearest better place along the line, over or under it, either side of it).
+- **Since 2026-12-16, the ERD** (adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review;
+  [record-shape.md](bible/proposals/record-shape.md)): `node.datasheet` (`{of: fields, fields: N}`): each box its
+  kind's datasheet (C19): its name and facts, two lines of description, up to N fields (6), each its name, its type's
+  word and what its items hold; "▸ N more fields" opens the box in place over the graph as a fold that does not grow
+  the solved panel (capped, with its own scroll; chosen over telling the solver the opened size). Relation fields leave
+  the box and become its edges. Written in the query as `as graph (nodes as schema)` (or `nodes as datasheet`) on
+  materializations; it is also the default drawing of `associations | as graph`. The edges carry the fan-out: "4 → 12"
+  (parents linked → children; "8 of 12 → 793" when not every parent links) and "3 each (2–4)" (the median a parent
+  and its range; "1 : 1 each" one-to-one). `edge.orders` (a field; empty: the edge does not decide the layers and is
+  drawn where its ends fall: a one-to-one). The layers come from the relations' declared `precedence:` and their N:1 or
+  1:N direction (the kind a relation names first); the writers' first events are only a tie-break, given to the
+  layout as input order, never a pinned position (invariant 14). `node.lines` stays for a plain box of words.
 - **Built from:** components/StateGraph.tsx and items.tsx MaterializationGraph. Seen on a materialization's page (Its states),
   and the Diagrams page (How they relate).
 
@@ -607,47 +637,23 @@ The workhorse: most kinds become a table.
 
 ### C8. Document — takes S11
 
-- `format` (markdown, yaml, json, code, log-tail, fields), `fold` (shown when asked: "As the model defines it"),
-  `lines` (a log's tail: the last N), `heading` (its level, when the document is a page's head: a materialization's name).
-- **Built** (panel `document`): `format` (markdown, yaml, json, code or fields), `column` (the column holding the
-  text), `rows` (the query of its text; the others a diff's other side), `fold`, `empty`, and for fields:
-  - `layout: row` (ca40ff2ef): the fields as one row of labelled values, a page's head facts;
-  - the page's head (7de52ba1c, the sheet K-PageHead): `crumbs: address` (breadcrumbs, system path / kind / name,
-    from the page's address), `kind` (its kind word, small and grey before its name: a column or `{column}`s, a rung
-    said in words: AI block, program block), `name` (a column or `{column}`s: `source: {source} · {type}`), `trail`
-    (a link up one level: "Up to modelling"). A page whose dashboard has one draws no title of its own
-    (lib/designs `headed`); every v1, v2 and v3 page opens with it;
-  - `diff` (`{against: a query id or a column of the same row, context: all or N}`): each line added (+) or taken
-    out (−) marked in the margin, the added on a grey wash: a model change's draft against the model as written,
-    and the Inbox's change drawn the same way.
-  - `arrange: shape` (2026-12-15, the owner's mockup): each field placed by its value's shape, from facts the answer
-    gives (each column's typical text length and words, a list's typical items, across the materialization: `length`,
-    `words`, `items`; `key`; `about: process`; `section`), never a field's name (lib/fieldShape.ts): the item's own
-    words (typically 60 characters or 6 words) full width as prose, the first the lede, larger; maps of plain values
-    with the same keys one table, a row a key, a short field naming a key (or ending in /KEY) marking its row in words;
-    a list typically 6 items or more a line of its own, its items flowing, the first 16 and "and N more"; short values
-    a grid of label and value pairs, four across at most; the key, ergostat's and the loop's bookkeeping (a counter,
-    `about: process`) and empty fields folded, "N more fields"; with the materialization's `sections:` each a part under
-    a small grey label and a hairline. Its size is told to the solver as drawn (`format: shape`). The item page's
-    fields document.
+Text in a format. Since 2026-12-16 (adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review) a thing drawn by its fields is C19, the
+Datasheet: `format: fields`, `layout: row`, `arrange: shape` and the page's head (`crumbs`, `heading`, `kind`, `name`,
+`trail`, `columns`, `under`) moved there. The old `kind: document` with `draw: {format: fields}` is read as a datasheet
+(with `arrange: list` when it said no arrange, layout, crumbs or heading).
 
-  A time or a duration among the fields is said as one; `quiet:` honoured. Since round 5 of phase 6 (2026-11-30):
-  `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines drawn, the rest behind "Show all N lines":
-  a log-tail's last N, any other text's first N); an agent's log's end is a document of its block's reading `log`
-  (it replaced the `agent-log` kind). Since round 6: a fields document draws each value as it is (a map as rows of
-  its keys, nested; a list as its items, a list of notes a line each; a link pair, `{text, to}`, a link; a text of
-  several lines as Markdown; a time within a map as one), never JSON; `columns` without a head (those fields alone,
-  in order, each as its C1 column draws it, a `none: ""` one with no value left out, `title: ""` no name); `layout:
-  row` (one wrapped row, a field drawn as rows or titled "" a line of its own); an answer's column's `note` (said
-  small beside its name) and `apart` (folded under that label, after the rest: a built-in's bookkeeping). These
-  replaced the `item-summary`, `item-why` and `item-fields` kinds. Since round 6: `heading` (a fields document's head without breadcrumbs, at
-  level 1 to 3: its name, kind word and facts beside it), `columns` (with a head: the facts said, in order, each as a
-  table's cell is, the name's own column drawing the name; `title: ""` no label) and `under` (a column said as a
-  paragraph under the head's line), which replaced the `materialization-summary` kind; `text` (`draw: {text: ...}`: the document's own words, in its
-  format, Markdown when none; it asks no query, and a query beside it is a model error), the smaller change of the
-  two for a literal (it replaced the `note` kind).
-- **Built from:** Markdown.tsx (Markdown, Code), itemParts.tsx ItemFields, JsonValues.tsx, ui.tsx Meta (a
-  key-value list). Seen on an agent's page (the end of its log).
+- `format` (markdown, yaml, json, code, log-tail), `fold` (shown when asked: "As the model defines it"),
+  `lines` (a log's tail: the last N).
+- **Built** (panel `document`): `format` (markdown, yaml, json, code or log-tail), `column` (the column holding the
+  text), `rows` (the query of its text; the others a diff's other side), `fold`, `empty`, `diff` (`{against: a query
+  id or a column of the same row, context: all or N}`): each line added (+) or taken out (−) marked in the margin, the
+  added on a grey wash: a model change's draft against the model as written, and the Inbox's change drawn the same
+  way. Since round 5 of phase 6 (2026-11-30): `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines
+  drawn, the rest behind "Show all N lines": a log-tail's last N, any other text's first N); an agent's log's end is a
+  document of its block's reading `log` (it replaced the `agent-log` kind). `text` (`draw: {text: ...}`: the
+  document's own words, in its format, Markdown when none; it asks no query, and a query beside it is a model error),
+  the smaller change of the two for a literal (it replaced the `note` kind). `quiet:` honoured.
+- **Built from:** Markdown.tsx (Markdown, Code), JsonValues.tsx. Seen on an agent's page (the end of its log).
 
 ### C9. Dynamics diagram — takes S6 · C10. Blocks diagram — takes S7 · C11. Process map — takes S8 (and S5)
 
@@ -879,6 +885,63 @@ markdown, and the cost is per turn.
   its cost at that model's price, and whether the session still runs). HTML in the markdown is shown as text. Seen on
   a session's own page (`session/...`), which a row of an AI block's sessions' table opens.
 
+### C19. Datasheet — takes S2 (profile *datasheet*), S9
+
+*Adopted with changes, 2026-12-16, by the coordinator on the owner's instruction; for the owner's review.*
+
+One thing drawn by its attributes, each laid out by its type and size, top to bottom like a textbook's definition of
+a thing; never a grid of equal cells (the owner, 2026-12-16: *"this is not a table"*). Split out of C8, whose fields
+it took over. The reviewed proposal is [record-shape.md](bible/proposals/record-shape.md) (with its review,
+[record-shape-review.md](bible/proposals/record-shape-review.md)); its decisions are at its top. It fetches nothing:
+its panel asks.
+
+- **Its layout, in order:** a head (its kind word small and grey, its name, its facts on the same line); a lede in the
+  thing's own words; a red "off" line, with the word and where its loop is stuck, only when a goal is off (nothing for
+  fine); a grid of short values, label above value, four across at most; maps with shared keys as one aligned table
+  (a list of maps with the same keys, a goal's loop, is one table too); long lists inline, the first 16 and "and N
+  more"; the materialization's `sections:` each under a small grey label and a hairline (a section of one field
+  labelled by the section alone); the key and the bookkeeping (`about: process`) folded, "N more fields". Every cut
+  value shows whole on hover (a title) and links to its source where it has one. Readings of the same field (mean uses,
+  p90 uses, max uses) are one table of their statistics under that field's description; a grouped reading (count by
+  rating) is a map drawn as an aligned table. A schema (S9, `as schema`): each field its name and type's word on one
+  line ("inferred" after it when not declared), its description, its values, its fill only when not full; the key in
+  the head. No frame, card, shadow, stripe, chip or badge; hairlines only between sections and table rows.
+- **Grain:** `as datasheet` draws one, for the slice's focus (an item, a goal, a materialization, a part; more than one
+  row is an error suggesting `per item`); `as datasheet per item` draws one per item, stacked, at most `first` (20),
+  then "and N more", with no links between them.
+- **Built** (panel `datasheet`; `spec/dashboards.py` `DRAW["datasheet"]`): `arrange` (`shape`, none: the layout above;
+  `list`: a name and its value a line), `layout: row` (one wrapped row of labelled values, a page's head facts),
+  `crumbs: address` (the page's head: breadcrumbs from the page's address, system path / kind / name, its name after
+  its kind word, its other fields beside it), `kind` (the head's kind word: a column or `{column}`s, a rung said in
+  words), `name` (a column or `{column}`s), `trail` (a link up one level: "Up to modelling"), `heading` (1 to 3: a head
+  of its own without breadcrumbs), `columns` (the fields said, in order, each as a table's column; with crumbs or
+  heading, beside the name), `under` (a column said as a paragraph under the head's line), `rows` (the query whose
+  answer it draws), `fields` (the attributes drawn before "N more fields"; a box in a graph: 6), `first` (per item: the
+  datasheets drawn before "and N more"; 20), `head` (false: no head line, the page's own head says it), `empty`. A click
+  (`on: click: {set: VAR, from: field}`) is allowed on it (a schema's field). Its options may also be written in the
+  model query's bracket (`as datasheet (first 5)`, `as datasheet (fields 8)`); the same option in the bracket and in
+  `draw:` is a `check` error ("say it once, in the query or in draw:"). A page whose dashboard holds a head draws no
+  title of its own (lib/designs `headed`). Its size is told to the solver as drawn (lib/layout/facts.ts).
+- **Taken over from C8** (its fields document's history, as built there): `layout: row` (ca40ff2ef: the fields as
+  one row of labelled values, a page's head facts); the page's head (7de52ba1c, the sheet K-PageHead: `crumbs:
+  address`, `kind`, `name`, `trail`; every v1, v2 and v3 page opens with it); since round 6 of phase 6, each value drawn
+  as it is (a map as rows of its keys, nested; a list as its items, a list of notes a line each; a link pair, `{text,
+  to}`, a link; a text of several lines as Markdown; a time or a duration said as one), never JSON; `columns` without
+  a head (those fields alone, in order, each as its C1 column draws it, a `none: ""` one with no value left out,
+  `title: ""` no name); an answer's column's `note` (said small beside its name) and `apart` (folded under that label,
+  after the rest: a built-in's bookkeeping); `heading`, `columns` with a head and `under` (they replaced the
+  `materialization-summary` kind; the fields document replaced `item-summary`, `item-why` and `item-fields`);
+  `arrange: shape` (2026-12-15, the owner's mockup): each field placed by its value's shape, from facts the answer
+  gives (each column's typical text length and words, a list's typical items, across the materialization: `length`,
+  `words`, `items`; `key`; `about: process`; `section`), never a field's name (lib/fieldShape.ts); a short field
+  naming a key (or ending in /KEY) marks its row in a table of maps in words. `quiet:` honoured.
+- **Not built** (out of scope, 2026-12-16): the loop drawn as a graph of datasheets; several datasheets side by side
+  (the proposal's `side`, with `better:`); readings drawn as bars; a datasheet against a past time; C7's open event as a
+  datasheet.
+- **Built from:** components/Datasheet.tsx, lib/fieldShape.ts (the layout), components/general.tsx (FieldLines,
+  PageHeadView). Seen on an item's page (its fields), a goal's, an agent's and a materialization's page (its head, its
+  schema), and in a graph's boxes (C6 `node.datasheet`).
+
 ### Not a component: the dialog frame (owner, 2026-12-04)
 
 A **dialog** is one panel of another page, by reference (`/agents/integrator#chat`: the agent page's `chat`), bound as
@@ -961,8 +1024,8 @@ A panel is `{name, query: ..., kind: COMPONENT, draw: {...options}, note, says, 
 live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5). **Amended 2026-12-03 (the owner's D16,
 [model-algebra.md](proposals/model-algebra.md) 13):** a panel has a `name` (its heading), and its `kind` is inferred
 from its model query's `as`: a kind `as` names (`as stat`, `as bars`, `as spans`, `as decisions`, `as transcript` ...),
-else the shape's first component in 2.15's matrix (table → Table, series → Time chart, log → Log, document →
-Document, dynamics, control and process → Diagram, graph → Graph, points → XY, distribution → Distribution, response →
+else the shape's first component in 2.15's matrix (table → Table, schema → Datasheet (since 2026-12-16), series → Time
+chart, log → Log, document → Document, dynamics, control and process → Diagram, graph → Graph, points → XY, distribution → Distribution, response →
 Frequency). `kind:` is written only where neither says it: a SQL, PromQL or preset query, whose shape is known only
 when it is asked, or a kind its shape has no word for (a table drawn as a Document). A panel's model query ends in
 `as` and draws one rendering (D6, D10). `panel:` and `title:`, the old words, are still read for one release
@@ -971,7 +1034,8 @@ component is inferred from the shape:
 
 ```yaml
 - name: Its fields
-  query: {model: "$slice | as schema"}          # schema → a Table
+  kind: table                                    # schema → a Datasheet; its rows as a Table, named
+  query: {model: "$slice | as schema"}
   draw: {columns: [field, type, values, filled, nulls, distinct, spread], emphasis: key}
 - name: What acted
   query: {model: "$slice | runs | as spans"}     # as spans: a table, drawn by Spans
@@ -1694,3 +1758,12 @@ The configuration:
     beside); the line family's `step-before` and `step-middle` on the time chart (each draws as `step`); a `gradient`
     fill (drawn as `area`); the old editor's generator shortcut forms (a generator entry `{source: items | moves |
     counts | series | events, ...}` still works in a component's `query:`, edited in its YAML).
+- **The Datasheet (C19) and S2's *datasheet* profile (the coordinator on the owner's instruction, 2026-12-16; for the
+  owner's review, overturnable by the owner).** The proposal [record-shape.md](bible/proposals/record-shape.md),
+  reviewed in [record-shape-review.md](bible/proposals/record-shape-review.md), adopted with changes: named
+  `datasheet` (the record is the event record); no new shape (S2's *datasheet* profile, not S14); C19 split out of C8,
+  taking its fields, `layout: row`, `arrange: shape` and the page head, C8 left as text in a format; the model query's
+  `as datasheet` (`of fields`, `of readings`, `per item`, a bracket of options); `as schema` drawn by C19; C6's
+  `node.datasheet` and `edge.orders` (the ERD, fan-out on its edges, layers from the relations' `precedence:`);
+  `items | as table` with no `show` drawing the items' own fields. Not built: the loop as a graph of datasheets,
+  datasheets side by side, readings as bars.

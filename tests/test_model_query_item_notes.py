@@ -141,4 +141,4 @@ def test_belongs_to_a_group_or_a_finding():
 @pytest.mark.parametrize("kind", ["item-fields", "item-why", "item-summary"])
 def test_the_deleted_kinds_say_the_document_to_write(kind):
     word, panel = DELETED[kind]
-    assert word == "item" and "panel: document" in panel and "item {P} | items" in panel
+    assert word == "item" and ("panel: document" in panel or "panel: datasheet" in panel) and "item {P} | items" in panel

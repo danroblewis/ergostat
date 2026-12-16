@@ -59,9 +59,9 @@ export function sections(panels: PanelDef[]): Section[] {
 
 /** The page's query (panels/kinds/pageQuery.tsx), every default dashboard's first panel. */
 const isQuery = (d: PanelDef | undefined): boolean => !!d && (d.panel ?? d.kind) === "page-query";
-/** A page's head: a Document drawn with `crumbs:` (its name, its breadcrumbs). */
+/** A page's head: a Datasheet drawn with `crumbs:` (its name, its breadcrumbs). */
 const isHead = (d: PanelDef | undefined): boolean =>
-  !!d && (d.panel ?? d.kind) === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs;
+  !!d && ["datasheet", "document"].includes(String(d.panel ?? d.kind)) && !!(d.draw as Record<string, unknown> | undefined)?.crumbs;
 
 export function DashboardView({ panels, every, refreshKey, tools, row, lead }: {
   panels: PanelDef[]; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef, i: number) => ReactNode;

@@ -138,7 +138,7 @@ def test_chirps_own_part_is_one_and_modelling_is_context(chirp):  # noqa: F811
     sg = compute(g, m, set(g.nodes))
     assert sg.counts()["model"] == 1 and "goal.model-fits" in sg.context
     assert any(s.view == "lifecycle" and s.name == "task" for s in sg.scopes)
-    got = ask(chirp, "all | as dynamics")
+    got = ask(chirp, "(all; ergostat) | as dynamics")
     assert any(s.get("context") for s in got["segments"])
 
 

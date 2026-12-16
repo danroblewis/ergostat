@@ -80,7 +80,7 @@ export const isComponent = (k: string) => KINDS[k]?.needs === "query" && k !== "
  *  families, the others; then any kind not named here under "Old kinds, being replaced" (the owner's to-do list:
  *  each deletion took one from it; every old kind is deleted since round 7, so it is empty and not drawn). */
 export const KIND_GROUPS: [string, string[]][] = [
-  ["General", ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]],
+  ["General", ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document", "datasheet"]],
   ["Diagrams", ["diagram"]],
   ["Charts", ["xy", "frequency", "distribution", "heatmap", "candlestick"]],
   ["Others", ["decisions", "transcript", "page-query"]],

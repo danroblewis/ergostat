@@ -65,7 +65,7 @@ def test_every_kind_of_part_has_its_page_packed_close():
     for k in PART_KINDS:
         page = DESIGN["pages"][f"part-{k}"]
         assert page.get("density") == "compact", k
-        assert page["panels"][0]["kind"] == "document", f"{k}: its head first"
+        assert page["panels"][0]["kind"] in ("document", "datasheet"), f"{k}: its head first"   # (C19 took the head over)
         for p in page["panels"]:
             for q in p["query"] if isinstance(p["query"], list) else [p["query"]]:
                 assert q["model"].startswith("$slice"), (k, q["model"])   # (bound to the part: derived from its slice)

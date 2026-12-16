@@ -116,7 +116,7 @@ def bible_components() -> list[str]:
 
 def test_the_guide_names_every_component_the_bible_lists_and_each_kind_the_drafter_may_choose():
     names = bible_components()
-    assert len(names) == 18 and "Transcript" in names and "Process map" in names
+    assert len(names) == 19 and "Transcript" in names and "Process map" in names
     t = text()
     for n, name in enumerate(names, 1):
         assert f"C{n} {name}" in t, name

@@ -62,6 +62,30 @@ def _start(q: Query, g: ModelGraph, a: Asker, b: Binding) -> str | None:
     return t
 
 
+def own_start(q: Query, a: Asker, b: Binding) -> bool:
+    """The query starts at ``ergostat``: ergostat's own bookkeeping, a system of its own (select.OWN), unless the user
+    named a system of theirs so."""
+    from .select import OWN
+    if q.start.kind != "word" or q.start.text != OWN:
+        return False
+    return OWN not in (set(getattr(a.spec, "systems", None) or ()) | set(a.model.system_names()) - {OWN})
+
+
+def begin(q: Query, g: ModelGraph, a: Asker, b: Binding) -> Selection:
+    """What a query's start selects, as a selection: ``all``, ``$system`` and a user's system with ergostat's own left
+    out (drawn so: ``internal``, as ``drop internal`` draws it); ``ergostat`` ergostat's own alone."""
+    from .select import inside_own
+    own = own_start(q, a, b)
+    start = None if own else _start(q, g, a, b)
+    top = _top(q, b, start)
+    sel = Selection(start, start_parts(g, a.spec, start, top, stuck_of(a), own=own), top=top)
+    if own:
+        sel.own = sel.narrowed = True
+    elif not inside_own(a.spec, start):
+        sel.internal = True
+    return sel
+
+
 def _top(q: Query, b: Binding, start: str | None) -> bool:
     """The query starts at the top level (``$system`` there, ""), not at ``all``: its view, not everything."""
     return start is None and q.start.kind == "var" and b.values.get(q.start.text) == ""
@@ -84,7 +108,32 @@ def _materialization_parts(st: State, name: str, at) -> set[str]:
     return touched | {f"materialization.{name}"}
 
 
+def _own_note(st: State, ids) -> None:
+    """A part named that is ergostat's own, left out because the start was not (``all``, ``$system`` or a user's
+    system: select.OWN), said, with how to reach it: never a silent nothing."""
+    from .select import OWN, own_parts
+    sel = st.sel
+    if sel.own:
+        return
+    own = own_parts(st.g, st.a.spec)
+    gone = [i for i in dict.fromkeys(ids) if i in own and i not in sel.parts]
+    if gone:
+        sel.notes.append(f"{', '.join(gone)} {'is' if len(gone) == 1 else 'are'} ergostat's own: start from {OWN} "
+                         f"({OWN} | …), or from ({'all'}; {OWN}) for both")
+
+
 def _select(st: State, s: Step) -> None:
+    before = len(st.sel.parts)
+    _select1(st, s)
+    if s.name in ("keep", "connecting", "path", "around", "goal", "block", "materialization") and "sub" not in s.args \
+            and len(st.sel.parts) < before:
+        named = [st.b.text(v) for v in (s.args.get("parts") or s.args.get("names")
+                                        or ([s.args["name"]] if "name" in s.args else []))]
+        kind = s.name if s.name in ("goal", "block", "materialization") else None
+        _own_note(st, [x if kind is None or x.startswith(f"{kind}.") else f"{kind}.{x}" for x in named])
+
+
+def _select1(st: State, s: Step) -> None:
     g, sel, b, a = st.g, st.sel, st.b, st.a
     if st.rows is not None:
         raise QueryError(f"{s.name} selects parts: it comes before the rows are expanded", s.at)
@@ -320,8 +369,8 @@ def _inbox_within(st: State, rows: R.Rows) -> None:
     nothing in the model is about no selection. The whole model selected: the whole Inbox. The entries' fields read in
     one ask of the item index (``item_fields``, the Inbox's own), never the record."""
     a, g, sel = st.a, st.g, st.sel
-    if sel.parts == set(g.nodes) or not rows.rows:
-        return
+    if sel.parts == set(g.nodes) or A.whole(st) or not rows.rows:     # (all: the owner's whole Inbox, ergostat's own
+        return                                                       # asks too: decisions are theirs, 2026-12-16)
     from ..spec.ir import INBOX
     ids = [str(r["id"]) for r in rows.rows]
     got = a.sql("select id, field, value from item_fields where materialization = :k and field in "
@@ -501,6 +550,36 @@ def _its_fields(a: Asker, k: str, s: Step) -> Step:
                                "inferred": inferred})
 
 
+MOST_OWN_COLUMNS = 40       # an items table's columns of its own fields when no show names them, at most
+
+
+def _all_fields_wanted(steps: list[Step], i: int) -> bool:
+    """Whether ``items`` at ``i`` is drawn with every field of its own (owner, 2026-12-16: "items | as table should show
+    all fields without show"): it ends in ``as table`` (or ``as datasheet per item``) with only where, sort and first
+    between, no show."""
+    last = steps[-1] if steps else None
+    if last is None or last.name != "as" or last.args.get("fork"):
+        return False
+    a = last.args
+    if not ((a.get("shape") == "table" and not a.get("panel")) or (a.get("panel") == "datasheet" and a.get("per") == "item")):
+        return False
+    return all(x.name in ("where", "sort", "first") for x in steps[i + 1:-1])
+
+
+def _own_fields_of(a: Asker, k: str) -> list[str]:
+    """The fields of its own a materialization's items hold: those it declares, in its order, then those its items hold
+    that it does not declare, by name (from the item index's fields), never its state or a lease; at most
+    MOST_OWN_COLUMNS."""
+    types, open_ = R.item_fields(a.spec, k)
+    got = a.sql("select distinct field from item_fields where materialization = :materialization "
+                f"order by field limit {4 * MOST_OWN_COLUMNS}", {"materialization": k})
+    held = [str(r[0]) for r in (got[1] if got else [])]
+    # (a field its items hold that a materialization declaring its fields does not declare is not one a query may
+    # name: left out, never an error of a query that named none)
+    out = [f for f in types if f in held] + [f for f in held if f not in types and (open_ or _field_path(f, types, open_))]
+    return [f for f in out if f not in ("state", "lease", "id")][:MOST_OWN_COLUMNS]
+
+
 def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None,
            within: tuple[str, dict] | None = None) -> tuple[R.Rows, int]:
     """``items`` with what the shaping steps after it name of its items (section 12; the designs' item tables): each
@@ -518,6 +597,10 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     shown: list[str] = []
     later = []
     j = i + 1
+    if _all_fields_wanted(steps, i):                 # (items | as table: every field of its own, 2026-12-16)
+        # (after its where, sort and first, just before the as: a where right after items is still asked of the source)
+        steps.insert(len(steps) - 1, Step("show", steps[i].at, {"columns": [(c, steps[i].at) for c in
+                                                                    ["id", "state", *_own_fields_of(a, k), "first", "last"]]}))
     while j < len(steps) and steps[j].name in ("where", "show", "sort", "first"):
         if steps[j].name == "show" and any(c == ITS_FIELDS for c, _ in steps[j].args["columns"]):
             steps[j] = _its_fields(a, k, steps[j])
@@ -1122,12 +1205,20 @@ def _costs_within(st: State) -> None:
     daemon) that is gone, its runs still on the record, is a row of its own by its name, its ``line`` none (no
     subsystem holds it) and its ``link`` its agent's page. A narrowed slice holds no part that is gone, so it keeps
     only the consumers it covers."""
-    if st.rows is None or A.whole(st):
+    if st.rows is None or (A.whole(st) and not st.sel.internal):     # ((all; ergostat): every consumer)
         return
     g, sel = st.g, st.sel
-    every = sel.start is None and not sel.narrowed and not sel.removed and not sel.internal \
+    every = sel.start is None and not sel.narrowed and not sel.removed \
         and sel.restriction is None                  # (all, or the top level, unnarrowed: gone ones too)
     cov = A.covered(st)
+    if (sel.top or sel.start is not None) and sel.internal and not sel.narrowed and not sel.removed \
+            and st.a.spec is not None:
+        # (a system's costs count everything inside it: its ergostat's own subsystems too, modelling's, left out of
+        # its view since 2026-12-16 but drawn as their own line beside its own, as costs/overview.py draws them;
+        # all, the user's systems, counts theirs alone)
+        from ..fold import internal_below
+        inner = internal_below(st.a.spec, sel.start)
+        cov = cov | {x for x, ch in g.chains.items() if set(ch) & inner}
     blocks = {g.nodes[x].name for x in cov if x in g.nodes and g.nodes[x].kind == "block"}
     daemons = {g.nodes[x].name for x in cov if x in g.nodes and g.nodes[x].kind == "daemon"}
 
@@ -1903,7 +1994,8 @@ def _loops_through(st: State, s: Step) -> None:
         raise QueryError("loops through narrows parts: it comes before the rows are expanded", s.at)
     if s.name == "loops":                         # (the old widening, kept one release as the alias of the rewrite
         # migrate.py writes, Q | loops -> start | loops through (Q): every loop through the parts, within the start)
-        scope = start_parts(st.g, st.a.spec, sel.start, sel.top, stuck_of(st.a)) - sel.removed
+        scope = (set(st.g.nodes) if sel.members is not None else           # (a group's start: what its members widened to)
+                 start_parts(st.g, st.a.spec, sel.start, sel.top, stuck_of(st.a), own=sel.own)) - sel.removed
         sel.parts = A.loops_of(st, set(sel.parts)) & scope
         sel.widened = sel.narrowed = True
         sel.notes.append("loops before a drawing widens: it is written loops through X now (6.2)")
@@ -2078,11 +2170,10 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
     if isinstance(q.start, Group):                   # a group at the start: the union of its members (9.1)
         st = A.group_start(a, g, b, q.start, values)
     else:
-        start = _start(q, g, a, b)
-        a.start = start
-        top = _top(q, b, start)
-        a.top = top             # (the start is the top level's view: a part from elsewhere says where, rows.elsewhere)
-        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top, stuck_of(a)), top=top))
+        sel = begin(q, g, a, b)
+        a.start = sel.start
+        a.top = sel.top         # (the start is the top level's view: a part from elsewhere says where, rows.elsewhere)
+        st = State(a, g, b, sel)
     st.text = q.text
     _run(st, _unfiltered_steps(q.steps, b))
     return st
@@ -2669,6 +2760,10 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
 
 
 def as_graph(st: State, at) -> dict:
+    if st.rows is None and _sheets_asked(st) and any(st.g.nodes[i].kind == "materialization" for i in st.sel.parts):
+        from . import associations as AS            # (as graph (nodes as schema) of kinds of thing: the ER diagram,
+        st.rows = AS.associations(st.a, st.g, st.sel.parts, at)   # its edges their associations: 2026-12-16)
+        st.rows.doc = {"start": st.sel.start}
     if st.rows is not None and st.rows.kind == "moves":
         return _moves_graph(st)
     if st.rows is not None and st.rows.kind == "neighbours":     # (an item's neighbours, it in the middle: story 7)
@@ -2694,6 +2789,12 @@ def as_graph(st: State, at) -> dict:
                          "neighbours (item I | items | neighbours | as graph), writers or lineage: it comes before other "
                          "rows are expanded", at)
     return {**_parts_graph(st, st.sel.parts), "stubs": stubs(st.g, st.sel)}
+
+
+def _sheets_asked(st: State) -> bool:
+    """Whether the query's bracket draws each node as its datasheet (``as graph (nodes as schema)``)."""
+    asked = getattr(st, "asked", None) or {}
+    return bool(((asked.get("draw") or {}).get("node") or {}).get("datasheet"))
 
 
 def _parts_graph(st: State, parts: set[str]) -> dict:
@@ -2795,6 +2896,8 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         if not ks and sel.narrowed:              # a materialization kept, or a selected stock or flow: the one counting it
             ks = sorted({g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "materialization"}
                         | {g.nodes[s].name for i in sel.parts for s, e in g.neighbours(i, ("counts",), "in")})
+        if not ks and system is None and not sel.top and not sel.internal:     # ((all; ergostat): every one)
+            ks = sorted(g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "materialization")
         if not ks and system is None and not sel.top and spec is not None:
             # (all: every materialization but ergostat's own, whether or not the model declares systems; a system: its view's)
             from ..process import kinds_of
@@ -2824,6 +2927,8 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         base = want if want is not None else set(spec.systems) if every else default_open(spec, system)
         base = set(spec.systems) if "*" in base else base
         want = base - sel.folded
+    if hide and want is not None and spec is not None:    # (ergostat's own left out: never opened as an empty box)
+        want = (set(spec.systems) if "*" in want else set(want)) - hide
     whole = not sel.narrowed
     parts = None
     if whole and sel.removed:      # (the drawing folds what is below into boxes: what was dropped, from every depth)
@@ -2872,7 +2977,9 @@ def scope_graph(st: State):
     step names its scopes in and a drawing's segments are said in (scopes.py), the same whatever narrows it after."""
     from .scopes import scopes_of
     g, a, sel = st.g, st.a, st.sel
-    return scopes_of(g, a.model, start_parts(g, a.spec, sel.start, sel.top, stuck_of(a)) - sel.removed, sel.start)
+    start = set(g.nodes) if sel.members is not None else \
+        start_parts(g, a.spec, sel.start, sel.top, stuck_of(a), own=sel.own)      # (a group's start: what it widened to)
+    return scopes_of(g, a.model, start - sel.removed, sel.start)
 
 
 def find_scope(sg, name: str):
@@ -3313,7 +3420,9 @@ def as_points(st: State, at) -> dict:
 def as_schema(st: State, at) -> dict:
     """S9: a materialization's definition as the shape (``materialization P | as schema``): its states, its fields with their
     type, key, computed and fold, beside what its objects hold from the index (rows.schema); and its fields as a
-    table's rows (field, type, key, computed, declared, values, filled, distinct, empty, spread, commonest), so a Table draws it too."""
+    table's rows (field, type, key, computed, declared, values, filled, distinct, empty, spread, commonest), so a Table draws it too.
+    Drawn by the Datasheet (C19, 2026-12-16) unless a panel names a Table: each field said in a few words (``type word``,
+    ``held``: a range, its commonest values or "each once", ``fill`` where not full, ``inferred``), the head ``heads``."""
     if st.rows is not None and st.rows.kind != "fields":
         raise QueryError("as schema draws a materialization's definition: materialization NAME | as schema", at)
     g, sel = st.g, st.sel
@@ -3336,10 +3445,15 @@ def as_schema(st: State, at) -> dict:
     got = dict(st.a.reading(f"materialization.{ks[0]}", "schema", R.schema, st.a, ks[0]))
     got["pattern"] = got.pop("id")       # (its id pattern: an answer's id is the query's, which a panel reads it by)
     held = R.field_holds(st.a, ks[0])
+    from .datasheet import schema_sheet          # (each field in words, and the head: as C19 draws it, 2026-12-16)
+    head = schema_sheet(got, (getattr(st.a.spec, "items", None) or {}).get(ks[0]))
+    cols += [R.col("type word", cls=R.COMPUTED), R.col("held", cls=R.COMPUTED), R.col("fill", cls=R.COMPUTED),
+             R.col("inferred", "bool", cls=R.LITERAL)]
     rows = [[f["name"], f["type"], f["key"], f["computed"], f["declared"], f["values"], f["filled"], f["distinct"],
              f["empty"], f["spread"], f["commonest"], f["fold"], f["description"], f["from"], f["unit"],
-             *held.get(f["name"], (None, None))] for f in got["fields"]]
-    return {"shape": "schema", **got, "columns": cols, "rows": rows}
+             *held.get(f["name"], (None, None)), f["type word"], f["held"], f["fill"], f["inferred"]]
+            for f in got["fields"]]
+    return {"shape": "schema", **got, "columns": cols, "rows": rows, "heads": [head]}
 
 
 RESPONSE_POINTS = 256         # the grid a goal's empirical response is estimated on, at least (frequency.py)
@@ -3506,6 +3620,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
                     "took_ms": round((time.monotonic() - t0) * 1000, 1)}
     bounded = bare in SECTIONS or bare == "member"
     shape, at = _shape(q, st)
+    st.asked = last.args if last is not None and last.name == "as" else {}   # (its rendering's words: of, per, the bracket)
     folded: list[str] = []
     if shape in VIEWS:
         if bounded:
@@ -3516,6 +3631,9 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
                     st.sel.folded = set(folded)
         got = as_drawing(st, shape, at, given)
         describe(a, st.g, st.sel.parts)
+    elif last is not None and last.name == "as" and last.args.get("panel") == "datasheet":
+        from . import datasheet                      # (C19: one thing's attributes; its grain the query's, 2026-12-16)
+        got = datasheet.answer(st, last.args, at)
     elif shape in HANDLERS:
         got = HANDLERS[shape](st, at)
     else:
@@ -3525,10 +3643,12 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     named = last.args.get("panel") if last is not None and last.name == "as" else None
     if named:                                        # (as stat: the kind of panel the query named, to draw it with)
         got = {**got, "panel": named}
+    if last is not None and last.name == "as" and last.args.get("draw"):
+        got = {**got, "draw": _merged_draw(got.get("draw") or {}, last.args["draw"])}   # (the bracket's options)
     parts = st.sel.focus_of if st.sel.focus_of is not None else \
         st.sel.first_of if st.sel.first_of is not None and st.rows is not None else len(st.sel.parts)
     out = {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": parts,
-           "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top, stuck_of(a))),
+           "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top, stuck_of(a), own=st.sel.own)),
            **({"notes": notes} if notes else {})}
     if bounded:
         if folded:
@@ -3541,6 +3661,15 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         out["slice"] = said                          # (its $slice as text: Open in Query writes it in its place)
     R.item_links_placed(a, out)                      # (each link to an item at its materialization's address)
     return {**out, "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+
+
+def _merged_draw(under: dict, over: dict) -> dict:
+    """The options an answer carries (its drawing's defaults) with those its query's bracket set over them, a map's
+    keys merged (``node``: the box's lines kept, its datasheet added)."""
+    out = dict(under)
+    for k, v in over.items():
+        out[k] = _merged_draw(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
 
 
 def slice_said(spec, text_: str, values: dict) -> str | None:
@@ -3559,13 +3688,13 @@ def _member_text(text_: str, last: Step, m: dict) -> str:
     """A fork's member as the query it is: what comes before ``as (…)``, its steps, and ``as`` its rendering (L10)."""
     head = text_[:last.at[0]]
     steps = text_[m["steps"][0].at[0]:m["steps"][-1].at[1]] + " | " if m["steps"] else ""
-    return f"{head}{steps}as {m['panel'] or m['shape']}"
+    return f"{head}{steps}as {m.get('said') or m['panel'] or m['shape']}"
 
 
 def _member_label(text_: str, m: dict) -> str:
     """A fork's member as it was written inside ``as (…)``: its steps and its rendering (``runs | table``)."""
     steps = text_[m["steps"][0].at[0]:m["steps"][-1].at[1]] + " | " if m["steps"] else ""
-    return f"{steps}{m['panel'] or m['shape']}"
+    return f"{steps}{m.get('said') or m['panel'] or m['shape']}"
 
 
 def _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0, bare=False) -> dict:
@@ -3726,7 +3855,7 @@ def _plan(st: State, text_: str) -> dict:
     # faulting parts' objects and, after the events, their record; none when none is open. Not the model's own
     # materialization, never upkeep: a part of the engine's work not being done)
     from ..faults import FAULT
-    opened = f"all | materialization {FAULT} | items | where state = 'open'" \
+    opened = f"ergostat | materialization {FAULT} | items | where state = 'open'" \
         if sel.restriction is None and _faults_open(st) else None
     if opened:
         add("items", f"{opened} | first {BARE['items']} | as table", f"| materialization {FAULT} | items | as table",
@@ -3736,8 +3865,9 @@ def _plan(st: State, text_: str) -> dict:
             [f"| materialization {k}" for k in ks[:1]], materialization=ks[0], materializations=len(ks))
     else:
         shown = [k for k in with_items if not (opened and k == FAULT)][:BARE["materializations"]]
+        from .slices import start_for
         for k in shown:
-            add("items", f"all | materialization {k} | items | first {BARE['items']} | as table",
+            add("items", f"{start_for(a.spec, 'materialization.' + k)} | materialization {k} | items | first {BARE['items']} | as table",
                 f"| materialization {k} | items | as table", [f"| materialization {k}"], materialization=k,
                 materializations=len(with_items))
         if not shown:
@@ -3924,7 +4054,7 @@ def slice_plan(text_: str, st: State, t0: float, values: dict | None = None, gen
             extra = offered_questions(st.a, text_, values, st)
         got = {**got, **extra}
     return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
-            "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),
+            "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a), own=st.sel.own)),
             "took_ms": round((time.monotonic() - t0) * 1000, 1)}
 
 

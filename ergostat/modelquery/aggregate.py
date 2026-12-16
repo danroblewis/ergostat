@@ -99,7 +99,9 @@ def _columns(st, s: Step, src: R.Rows | None) -> list[dict]:
         else:
             base = by_name.get(m["column"], {})
             ty = base.get("type") if base.get("type") in ("duration", "number") else "number"
-            out.append(R.col(m["name"], ty, "measure", COMPUTED, unit=base.get("unit", "")))
+            # (the field it measures and the statistic, so a datasheet says a field's readings together: C19)
+            out.append({**R.col(m["name"], ty, "measure", COMPUTED, unit=base.get("unit", "")),
+                        "field": m["column"], "stat": m["fn"]})
     return out
 
 

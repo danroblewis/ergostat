@@ -1701,7 +1701,7 @@ relation's field such a value.
   event is not taking.
 - The model query (the Query page, or `GET /api/query?q=` with the base64url of
   `{"queries": [{"id": "a", "source": "model", "text": "..."}]}`; there is no `ergostat query` command):
-  `all | where kind = materialization | drop where internal | associations | as table` (`$system` in place of `all` on a
+  `all | where kind = materialization | associations | as table` (`$system` in place of `all` on a
   system's page) gives a row an association: `from`, `role`, `to`, `cardinality`, each end's multiplicity
   (`0..*`, `1`), `source` (`field run.experiment`, `event run.predicted`), `declared` or `inferred`, and `links`. A
   relation with `links` 0 is declared but not recorded.

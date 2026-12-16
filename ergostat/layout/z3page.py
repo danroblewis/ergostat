@@ -249,6 +249,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
     component its configuration names) and their answers (by key), with the diagrams' drawn sizes (by key, drawnSize.ts
     ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
     t0 = time.perf_counter()
+    from .critic import sheet_as_document          # (a datasheet, C19: the document of fields the catalogue knows)
+    sections = [sheet_as_document(s) for s in sections]
     spans = SPANS.get(band, SPANS["wide"])
     # (the grid the page draws on: its own width when it says it, else the band's; every size fact reads it)
     grid = f"{band}@{int(width)}" if isinstance(width, int | float) and width > 0 else band

@@ -100,6 +100,15 @@ function viewOf(text: string | null, kind: string, entity: string): string | und
   return ENTITY_VIEW[entity];
 }
 
+/** A datasheet (C19, 2026-12-16) as the vocabulary reads it: the document of fields it took over from C8, arranged by
+ *  shape unless it says list or row (critic.py draw_of). The solver's facts are the same as before the split. */
+export function sheetAsDocument<D extends Def>(def: D): D {
+  if (def.panel !== "datasheet") return def;
+  const d = (def.draw || {}) as Record<string, any>;
+  const arrange = d.arrange === "list" || d.layout === "row" ? undefined : "shape";
+  return { ...def, panel: "document", draw: { ...d, format: "fields", arrange } };
+}
+
 export function factsOf(def: Def, yaml: number, result: Result | undefined, group: { id: string | null; repeated: boolean; folded: boolean },
   origin: "given" | "candidate" = "given",
   /** the heading level that heads the page the panel is on: 1 on a page, 2 in the side panel (its page has the h1) */
@@ -107,6 +116,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   /** what the page is for, as its base query's kind says (DashboardView: the plan's `kind`): on an item's page, its
    *  content (docs/solver/proposals/content-emphasis.md), so a panel not known to show content shows its process */
   purpose?: string): PanelFacts {
+  def = sheetAsDocument(def);
   const kind = def.panel;
   const text = modelText(def.query);
   const entity = text ? entityOf(text) : "";

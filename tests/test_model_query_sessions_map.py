@@ -53,5 +53,5 @@ def test_a_materializations_place_on_the_process_map_is_read_from_the_map(chirp)
     assert time.time() - 3600 - 600 < rs["task"]["read since"] < time.time() - 3000   # (the window's start, an hour)
     assert rs["task"]["capped"] is None
     assert got["readings"]["drawn"] == "computed"
-    own = ask(chirp, "all | where kind = materialization and name = ergostat.inbox | show drawn, read since | as table")
+    own = ask(chirp, "(all; ergostat) | where kind = materialization and name = ergostat.inbox | show drawn, read since | as table")
     assert rows(own) == [{"id": "materialization.ergostat.inbox", "drawn": None, "read since": None}]

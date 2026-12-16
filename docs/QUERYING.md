@@ -173,10 +173,22 @@ A query starts with one of:
 | start | means | example |
 |---|---|---|
 | a system's name | that system and every system inside it | `chirp` |
-| `all` | the whole model | `all` |
+| `all` | every one of your systems: the whole model but ergostat's own bookkeeping | `all` |
+| `ergostat` | ergostat's own bookkeeping alone | `ergostat \| materialization ergostat.run` |
+| a group | the union of its members | `(all; ergostat)` |
 | a variable | its value, one of the above | `$system` |
 
-`$system` is empty at the top level, and then means the whole model.
+`$system` is empty at the top level, and then means the top level's view of your systems.
+
+**ergostat's own bookkeeping is a system of its own, named `ergostat`** (owner, 2026-12-16): its built-in
+materializations (`ergostat.run`, `ergostat.goal`, `ergostat.inbox`, the leases, the clock, `session` ...), the systems
+of a template marked internal (modelling, upkeep) and their blocks, goals and parts: what `drop internal` drops.
+`all`, `$system` and your own systems leave it out; `ergostat | ...` asks of it alone, and `(all; ergostat)` is
+everything. It is a scope of the same model, not removed from it: the steps that read runs as evidence about your items
+(`runs`, `made`, `writers`, `lineage`, `causes`, `caused`, an item's work log) read them as before, and `all | events`
+is still the whole record. `drop internal` still works, and after `all` changes nothing. A step that names one of
+ergostat's own parts from `all` (`all | materialization ergostat.run`) answers empty with a note saying to start from
+`ergostat`.
 
 ### The steps, in order
 
@@ -203,7 +215,7 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `materialization NAME` | what a materialization counts | `chirp \| materialization task \| as process` |
 | `budget NAME` | that budget | `modelling \| budget ai-daily \| show spent, cap \| as table` |
 | `about ENTRY` | the parts an Inbox entry is about, and the loops of the goals among them | `all \| about $item \| as control` |
-| `keep A, B, ...` | only the parts named | `all \| keep block.drafter, block.stopper \| as table` |
+| `keep A, B, ...` | only the parts named | `(all; ergostat) \| keep block.drafter, block.stopper \| as table` |
 | `focus on (Q)` or `focus on A, B` | what Q names and what matters around it: its loops, the flows feeding and draining its stocks and the stocks at their other ends, the goals on those stocks with their loops; ranked, and `via` says why each is kept | `chirp \| focus on (chirp \| goals stuck) \| show via \| as table` |
 | `drop where TEST` | everything but the parts that pass the test; each kept neighbour gets a stub | `chirp \| drop where kind = parameter \| as dynamics` |
 | `drop edges KINDS` | every part, without the edges of those kinds | `chirp \| drop edges information \| as dynamics` |
@@ -290,8 +302,8 @@ anything else (`as table`, `show`, `where` on rows), `loops` lists the feedback 
 **The control loops a query draws (`as control`).** The Blocks view draws whole loops for whole selections, and only
 what is selected for narrowed ones:
 
-- `all | as control`: every control loop of the model, every system open, ergostat's own (modelling's) included,
-  since `all` is everything. `all | drop where internal | as control` leaves modelling's out.
+- `all | as control`: every control loop of your systems, every system open; ergostat's own (modelling's) are left
+  out, as `all` leaves them. `(all; ergostat) | as control` draws them too, and `ergostat | as control` alone.
 - `$system | as control`, `SYSTEM | as control`: that system's view, as the Diagrams page draws it: its own loops, and
   a system inside it (modelling's too) one box with its goals in words. `open` opens one.
 - `goal X | as control`: X's loop alone, drawn as its row (the Blocks diagram's `layout: row`) unless the panel says
@@ -316,7 +328,7 @@ Before any expand step, `where` tests parts. After one, it tests rows (see below
 | `system = S` | it is defined in system S (`''`: the top level) | `where system = tasks` |
 | `in S` | it is in S or a system inside S | `where in modelling` |
 | `scope = S` | S contains it: defined there, or brought in by an edge | `where scope = tasks` |
-| `internal` | it is ergostat's own (modelling's blocks, the built-in materializations) | `drop where internal` |
+| `internal` | it is ergostat's own (modelling's blocks, the built-in materializations): the `ergostat` system, which `all` leaves out | `drop where internal` |
 | `rung = R` | a block's rung: `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` | `where rung = ai` |
 | `daemon` | a block that has a daemon | `where kind = block and daemon` |
 | `inferred` | a stock, flow, auxiliary or parameter inferred from data, not declared | `where kind = flow and inferred` |
@@ -382,17 +394,17 @@ An expand step follows a link the model holds, and turns what you have into rows
 | step | a row for each | columns | example |
 |---|---|---|---|
 | `states` | state | `state`, `step`, `stage`, `items now`, `median stay`, `p90 stay`, `arrivals` (an hour), `wip`, `stay`, `finished` | `chirp \| materialization task \| states \| as table` |
-| `items` | item | `id`, `state`, `first`, `last`, and any field you `show`, `sort` or test (below) | `chirp \| materialization task \| items \| first 10` |
+| `items` | item | `id`, `state`, `first`, `last`, and any field you `show`, `sort` or test (below); with no `show`, `as table` adds all the items' own fields (declared and held, then held but undeclared, by name; at most 40) | `chirp \| materialization task \| items \| first 10` |
 | `moves` | move from one state to another | `from`, `to`, `count`, `median time` | `chirp \| materialization task \| moves \| as graph` |
-| `moved` | move an item made in the window, newest first (at most 500, its total counted) | `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `materialization`, `arrived`, `finished` (1 or 0), `title` | `all \| materialization ergostat.model-change \| moved \| where to = accepted \| as table` |
+| `moved` | move an item made in the window, newest first (at most 500, its total counted) | `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `materialization`, `arrived`, `finished` (1 or 0), `title` | `ergostat \| materialization ergostat.model-change \| moved \| where to = accepted \| as table` |
 | `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| materialization task \| fields \| as table` |
 | `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| materialization task \| kinds \| as table` |
 | `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| materialization task \| counted \| as table` |
 | `readers` | part of the model that reads its items: `counted`'s, and the owner's dashboards that ask of it | `counted`'s, with `now` and `when` | `chirp \| materialization task \| readers \| as table` |
 | `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| materialization task \| writers \| as graph` |
-| `writers` (of several: `all \| materializations \| drop internal`, `$system`) | writer and kind of thing it writes, and block and kind of thing it reads (the production chain: `as graph` draws program → kind → program) | `writer`, `way` (`writes`, `reads`: it takes its items, it is started by one of their types, or its runs took one), `materialization`, then as one's | `all \| materializations \| drop internal \| writers \| as graph` |
-| `lineage` | field of its items and the writer that set it, summed (each kind's newest items) | `field`, `materialization`, `set by`, `kind`, `rung`, `event` (the type it set it by most), `as`, `items` (on how many it did), `of` (how many were read), `changes`, `runs`, `when` (the newest), `why`, `declared`, `declared by`, `seen` | `all \| materializations \| drop internal \| lineage \| as graph` |
-| `associations` | association between the materializations kept (and one reaching outside them, its far end a stub), a kind of link: docs/stories/09 | `from`, `role`, `to`, `inverse`, `cardinality` (1:1, N:1, 1:N, N:M: as written, else counted), `from end`, `to end` (`1`, `0..1`, `1..*`, `0..*`: how many of that end one item of the other has), `source` (`field run.experiment`, `event run.predicted`), `declared` (declared or inferred), `links`, `from linked`, `to linked`, `most`, `relation`, `system`, `link` | `$system \| where kind = materialization \| drop where internal \| associations \| as graph` |
+| `writers` (of several: `all \| materializations`, `$system`) | writer and kind of thing it writes, and block and kind of thing it reads (the production chain: `as graph` draws program → kind → program) | `writer`, `way` (`writes`, `reads`: it takes its items, it is started by one of their types, or its runs took one), `materialization`, then as one's | `all \| materializations \| writers \| as graph` |
+| `lineage` | field of its items and the writer that set it, summed (each kind's newest items) | `field`, `materialization`, `set by`, `kind`, `rung`, `event` (the type it set it by most), `as`, `items` (on how many it did), `of` (how many were read), `changes`, `runs`, `when` (the newest), `why`, `declared`, `declared by`, `seen` | `all \| materializations \| lineage \| as graph` |
+| `associations` | association between the materializations kept (and one reaching outside them, its far end a stub), a kind of link: docs/stories/09 | `from`, `role`, `to`, `inverse`, `cardinality` (1:1, N:1, 1:N, N:M: as written, else counted), `from end`, `to end` (`1`, `0..1`, `1..*`, `0..*`: how many of that end one item of the other has), `source` (`field run.experiment`, `event run.predicted`), `declared` (declared or inferred), `links`, `from linked`, `to linked`, `most`, `relation`, `system`, `link` | `$system \| where kind = materialization \| associations \| as graph` |
 
 **From items** (after `items`):
 
@@ -409,9 +421,9 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `numbers` | change of a numeric field | `time`, `field`, `value`, `unit` | `all \| item $item \| items \| numbers` |
 | `moved` | move it made, its whole history, oldest first (at most 50 items) | as a materialization's `moved` | `all \| item $item \| items \| moved` |
 | `buckets` | bucket of time, with its events by kind | `time`, `kind`, `events`, `size`, `total` | `all \| item $item \| items \| buckets` |
-| `follow FIELD` | item a relation names (either way) | the target materialization's `items` columns | `all \| materialization session \| items \| follow task` |
+| `follow FIELD` | item a relation names (either way) | the target materialization's `items` columns | `ergostat \| materialization session \| items \| follow task` |
 | `with REL, ...` | the item itself, and the items each relation names (`relations`: every relation of it, either way) | `id`, `materialization`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
-| `field PATH` | element of a list or map field | its keys, or `value` | `all \| materialization ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
+| `field PATH` | element of a list or map field | its keys, or `value` | `ergostat \| materialization ergostat.unexplained \| items \| where state = sent-back \| follow change \| field review.findings` |
 | `sessions` | AI session of the item: those that name it (as `follow sessions` reaches them), and those its runs started | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
 | `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
 | `next` | state it is likely to move to next, from the state it is in (none once finished) | `state`, `share` (0 to 1), `moves`, `finished`, `from` | `all \| item $item \| items \| next` |
@@ -485,7 +497,7 @@ items. `writers` and `readers` after `item ID` alone (no `items`) are refused: s
 P` for its materialization's.
 
 **Over a wider slice** (2026-12-16). `writers` and `lineage` never refuse more than one: over several kinds of thing
-(`all | materializations | drop internal | writers`) or several items (`materialization question | items | lineage`)
+(`all | materializations | writers`) or several items (`materialization question | items | lineage`)
 they sum. `writers` of several is the production chain: who writes each kind (`way` writes) and who reads it (`way`
 reads: a block that takes its items or is started by one of their types, as the model declares, and the blocks whose
 runs took one of them, from the item index), drawn `as graph` program → kind → program. `lineage` of several is a row
@@ -528,10 +540,10 @@ all | item $item | since 1h | changes | where field = state | show time, from, t
 | `runs` | run | `id`, `block`, `agent`, `started`, `ended`, `outcome`, `cost`, `session`, `rung`, `took`, `produced`, `error`, `tokens`, `item`, ... | `all \| where kind = block \| runs` |
 | `episodes` | a continuous block's episode (a switch, a step, a daemon's start or restart), newest first | `id`, `block`, `started`, `ended`, `kind`, `why`, `woke`, `did`, `produced`, `rung` | `all \| where kind = block \| episodes` |
 | `queue` | what waits for a resident's next turn, the owner's words first | `arrived`, `kind` (message, answer, event, item), `type`, `item`, `text`, `from`, `id`, `priority` (owner or work), `block` | `all \| where kind = block and name = integrator \| queue \| as table` |
-| `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |
+| `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `ergostat \| keep block.drafter \| sessions` |
 | `events` | event the block recorded | (a log) | `all \| keep block.ecs-feed \| events \| as log` |
-| `made` | item its runs made: one an event of its runs landed on | `materialization`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
-| `compared` | comparison on its move down the ladder: the incumbent's run beside its candidate's (a candidate's: the role it shadows), newest first | `time`, `item`, `incumbent`, `candidate`, `agreed`, `differed`, `incumbent run`, `candidate run`, `role`, `by`, `phase` | `all \| where kind = block and name = $agent \| compared \| where agreed = disagreed` |
+| `made` | item its runs made: one an event of its runs landed on | `materialization`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `(all; ergostat) \| where kind = block and name = $agent \| made` |
+| `compared` | comparison on its move down the ladder: the incumbent's run beside its candidate's (a candidate's: the role it shadows), newest first | `time`, `item`, `incumbent`, `candidate`, `agreed`, `differed`, `incumbent run`, `candidate run`, `role`, `by`, `phase` | `(all; ergostat) \| where kind = block and name = $agent \| compared \| where agreed = disagreed` |
 
 `made` is what an agent produced, not what it did: a page drafter's questions, each with its state (asked, drafted,
 kept, dropped), not its runs. It reads each block's newest 200 runs (as the item index keeps them) and follows what
@@ -555,11 +567,11 @@ correcting).
 |---|---|---|---|
 | `steps` | step of the loop, up to where it stops | `step`, `says`, `stuck`, `first`, `stops`, `link`, `word` | `chirp \| goal tasks-running-held \| steps` |
 | `parts` | role in the loop | `n`, `kind`, `name`, `mode`, `agent`, `rung`, `filled`, `last`, `reading`, `stops`, `stop` | `chirp \| goal tasks-running-held \| parts` |
-| `funnel` | step of its maker of changes | `step`, `says`, `changes`, `stopped by`, `link` | `all \| goal events-explained \| funnel` |
+| `funnel` | step of its maker of changes | `step`, `says`, `changes`, `stopped by`, `link` | `ergostat \| goal events-explained \| funnel` |
 | `decisions` | kind of decision its controller made | `decision`, `count`, `link` | `chirp \| goal tasks-running-held \| decisions` |
 | `crossings` | time it crossed its bound | `time`, `crossing`, `value`, `how far`, `link` | `chirp \| goal tasks-running-held \| crossings` |
 | `alarms` | bad event about it: missed past its on-delay (`goal.delayed`), or an alarm block watching its part raised | `time`, `alarm` (in words), `by` (on-delay, or the alarm block), `cleared`, `link`, `bad` | `chirp \| goal tasks-running-held \| alarms` |
-| `proposals` | proposal of the loop's analysis | `id`, `kind`, `title`, `reason`, `diff`, `actions` | `all \| goal model-fits \| proposals` |
+| `proposals` | proposal of the loop's analysis | `id`, `kind`, `title`, `reason`, `diff`, `actions` | `ergostat \| goal model-fits \| proposals` |
 
 **From any parts:**
 
@@ -641,7 +653,7 @@ chirp | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as
 ```
 
 ```query
-all | materialization ergostat.model-change | items | first 1 | say level = 4, what = "{title}", state = "{state}" | as document
+ergostat | materialization ergostat.model-change | items | first 1 | say level = 4, what = "{title}", state = "{state}" | as document
 ```
 
 ### `has` and `lacks`: is a part there
@@ -651,7 +663,7 @@ none of them. `has (Q)` and `lacks (Q)` ask whether the query Q answers anything
 simply not there, never an error. With `say` after them, words said only when something is or is not in the model:
 
 ```query
-all | has block.fixer | lacks block.drafter | say says = "Modelling's drafting is off." | as document
+(all; ergostat) | has block.fixer | lacks block.drafter | say says = "Modelling's drafting is off." | as document
 ```
 
 ### `as`: the shapes, and the panels that draw them
@@ -663,11 +675,12 @@ all | has block.fixer | lacks block.drafter | say says = "Modelling's drafting i
 | `pivot` | a table grouped by its first columns | `all \| where kind = block \| show rung, name, runs in window \| as pivot` | Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap |
 | `distribution` | a histogram and a box of one number | `all \| where kind = block \| runs \| show took \| as distribution` | Distribution, Bars, Table, Stat tiles |
 | `points` | pairs of numbers: X, Y | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points` | XY, Heatmap, Table, Stat tiles |
-| `graph` | nodes and edges | `chirp \| materialization task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
+| `graph` | nodes and edges; `as graph (nodes as schema)` on materializations is the ERD, each box its kind's datasheet | `chirp \| materialization task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
 | `dynamics` | the stock-and-flow diagram | `chirp \| as dynamics` | Diagram |
 | `control` | the block diagram of control loops (`all`: every one; a goal: its row) | `chirp \| goal tasks-running-held \| as control` | Diagram |
 | `process` | the process map of items moving through states | `chirp \| as process` | Diagram |
-| `schema` | a materialization's definition: its states and fields | `chirp \| materialization task \| as schema` | Table, Document, Bars, Stat tiles |
+| `schema` | a materialization's definition: its states and fields | `chirp \| materialization task \| as schema` | Datasheet (its fields), Table, Document, Bars, Stat tiles |
+| `datasheet` | one thing by its attributes, each by its type and size (`of fields`, `of readings`; `per item`: one per item) | `all \| item $item \| as datasheet` | Datasheet, Table |
 | `log` | events, newest first | `all \| keep block.ecs-feed \| events \| as log` | Log, Transcript |
 | `document` | one row's fields, or a definition's text | `all \| keep goal.tasks-running-held \| definition \| as document` | Document, Table, Stat tiles, Bars |
 | `response` | a goal's frequency response | `chirp \| goal tasks-running-held \| as response` | Frequency |
@@ -682,12 +695,53 @@ is that shape, and the page chooses that kind to draw it.
 | `xy` | `as points` | XY |
 | `frequency` | `as response` | Frequency |
 | `transcript` | `as log` | Transcript |
+| `datasheet` | `as table`, its columns' facts carried (S2's datasheet profile) | Datasheet |
 
 ```query
 chirp | where kind = goal | show state | as stat
 ```
 
 A kind that draws several shapes (`heatmap`, `diagram`) is not taken: write the shape, and choose the kind.
+
+**`as datasheet`: one thing by its attributes** (2026-12-16, the Bible's C19). `as datasheet` draws the slice's focus
+by its attributes, each laid out by its type and size: a head, its own words, a red "off" line only when a goal is off,
+a grid of short values, maps with the same keys one table, long lists inline, its sections, its bookkeeping folded.
+`of fields` (what it holds) or `of readings` (what is measured of it) says which attributes; `per item` draws one per
+item. `of` and `per` follow only `as datasheet`.
+
+```query
+all | item $item | as datasheet
+```
+
+```query
+$system | goal tasks-running-held | as datasheet
+```
+
+```query
+$system | materialization task | as datasheet of fields
+```
+
+```query
+$system | materialization task | items | first 5 | as datasheet per item (fields 8)
+```
+
+Readings of one field (mean uses, p90 uses, max uses) are one table of their statistics under that field's
+description; a grouped reading (`count by rating`) is drawn as an aligned table.
+
+**A bracket of options.** After a shape that has declared options (`graph`, `datasheet`), a bracket may give them:
+`as datasheet (first 5)`, `as datasheet (fields 8)`, `as graph (nodes as schema)` (also `nodes as datasheet`). After
+any other shape a bracket is an error. Saying the same option in the bracket and in the panel's `draw:` is a `check`
+error: "say it once, in the query or in draw:".
+
+**`as schema`** answers a materialization's fields as rows (with `type word`, `held`, `fill` and `inferred` among their
+columns) and is drawn by default as a datasheet of its fields: each field its name and its type's word ("inferred"
+after it when not declared), its description, its values (the commonest, a range, or "each once"), and its fill ("192
+of 794") only when not full; the key in the head ("12 items · key question"). A panel naming `kind: table` draws its
+rows as a table.
+
+**The ERD.** `as graph (nodes as schema)` on materializations (`all | materializations | associations | as graph (nodes as schema)`; it is also how `associations | as graph` is drawn by default) draws each box as its kind's datasheet, up
+to 6 fields, "▸ N more fields" opening the rest over the graph; relation fields leave the box and become its edges,
+each with its fan-out ("4 → 12", "3 each (2–4)"). The layers follow the relations' declared `precedence:`.
 
 You may leave `as` out. Parts are drawn as `dynamics`, events as a `log`, a definition as a `document`, other rows as
 a `table`.
@@ -697,6 +751,9 @@ Some shapes need certain rows:
 - `dynamics`, `control`, `process` and `response` draw parts: they come before any expand step.
 - `log` draws events: it needs an `events` step.
 - `document` draws one row: narrow the rows to one first (`where name = ...`, `where id = ...`, `first 1`).
+- `datasheet` draws one thing, the slice's focus (an item, a goal, a materialization, a part); more than one row is an
+  error that suggests `per item`. `as datasheet per item` draws one per item, stacked (at most 20, then "and N more"),
+  with no links between them.
 - `distribution` spreads one number: `show` it.
 - `points` pairs two numbers: two parts' readings, or two numbers of each row, `show`n X first.
 - `series` of a materialization's `states` is a level a state over time (`show items`), or a stage (`show stage, items`).
@@ -728,7 +785,7 @@ A materialization may declare **relations**: a field naming another item (a sess
 each row to the item it names, and gives that item's rows; `with` keeps the rows and adds the related ones.
 
 ```query
-all | materialization session | items | where id = $session | follow task | show state, cluster | as table
+ergostat | materialization session | items | where id = $session | follow task | show state, cluster | as table
 ```
 
 A relation is followed from either side, by its name or its inverse's name: a session names its `task`, so a task
@@ -885,7 +942,7 @@ Table.
 **Which parts are wired to nothing in the model?**
 
 ```query
-all | drop internal | where unwired | show name, kind, rung, state, last run | as table
+all | where unwired | show name, kind, rung, state, last run | as table
 ```
 
 Table, one row a part, its id a link to its page (a block's has its log and its chat). A part wired to nothing is
@@ -1042,11 +1099,11 @@ Table; with `item $item | items | show expected done, expected by` for when it i
 **What an agent made: the items its runs' events landed on, newest first, and how many of each materialization.**
 
 ```query
-all | where kind = block and name = $agent | made | where materialization != session | show title, materialization, state, events, last, run | as table
+(all; ergostat) | where kind = block and name = $agent | made | where materialization != session | show title, materialization, state, events, last, run | as table
 ```
 
 ```query
-all | where kind = block and name = $agent | made | where materialization != session | show materialization, n | as pivot
+(all; ergostat) | where kind = block and name = $agent | made | where materialization != session | show materialization, n | as pivot
 ```
 
 Table; Bars for the count.
@@ -1142,7 +1199,7 @@ Log.
 **The questions I asked, and which drafts I kept.**
 
 ```query
-all | materialization ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table
+ergostat | materialization ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table
 ```
 
 Table. Each question asked for a page (a Draft with AI question, an Investigate with AI click: modelling's
@@ -1209,7 +1266,7 @@ Table.
 $system | materialization task | as schema
 ```
 
-Table.
+Datasheet (its fields); `kind: table` for its rows.
 
 **Sensors that fail to read.**
 
@@ -1270,7 +1327,7 @@ Bars. Every item counted, from the item index.
 **The moments a change was written.**
 
 ```query
-all | materialization ergostat.model-change | moved | where to = accepted | show time, title | as table
+ergostat | materialization ergostat.model-change | moved | where to = accepted | show time, title | as table
 ```
 
 Table; or a Time chart's marks (`marks: {query: ..., label: title}`).
@@ -1278,10 +1335,10 @@ Table; or a Time chart's marks (`marks: {query: ..., label: title}`).
 **A page's head: its name and a count.**
 
 ```query
-all | say name = Inbox, decisions waiting = count (all | materialization ergostat.inbox | items | where state = waiting) | as document
+all | say name = Inbox, decisions waiting = count (ergostat | materialization ergostat.inbox | items | where state = waiting) | as document
 ```
 
-Document (`format: fields`, `crumbs: address`).
+Datasheet (`kind: datasheet`, `crumbs: address`).
 
 ## 4. The other three sources
 
@@ -1499,6 +1556,21 @@ an item with no sessions has none.
 **"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.
 
 ## 6. Language changelog
+
+### The datasheet (docs/bible/proposals/record-shape.md; 2026-12-16, by the coordinator on the owner's instruction)
+
+`as datasheet`, `as datasheet of fields`, `as datasheet of readings`, `as datasheet per item`; a bracket of a shape's
+declared options after it (`as datasheet (first 5)`, `as graph (nodes as schema)`), an error after a shape that has
+none, and a `check` error when `draw:` says the same option. `as schema` is drawn as a datasheet; `as graph (nodes as
+schema)` is the ERD. `items | as table` with no `show` has the items' own fields as its columns (at most 40).
+
+### ergostat's own, a system of its own (owner, 2026-12-16)
+
+`all` and `$system` are your systems only: ergostat's own bookkeeping (its built-in materializations, modelling's and
+upkeep's systems, their parts) is the system `ergostat`, asked alone with `ergostat | ...` and with yours by
+`(all; ergostat)`. `drop internal` is kept, and changes nothing after `all`. A step naming one of ergostat's own parts
+from `all` answers empty with a note. The steps that read runs as evidence (`runs`, `made`, `writers`, `lineage`,
+`causes`, `caused`, the work log) and `all | events` read the record as before.
 
 ### Scopes (docs/proposals/model-shaped-pages.md; 2026-12-06)
 

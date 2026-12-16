@@ -136,7 +136,7 @@ ergostat's own pages (if your question needs one, say so in the plan, and answer
 | C5 Spans | `spans` | a lane, a start and an end | when and for how long; what ran at once | amounts | yes |
 | C6 Graph | `graph` | nodes and edges (`as graph`) | what moves to what, how often | more than about 30 nodes; amounts over time | yes |
 | C7 Log | `log` | the record's events (an events query, or `events \| as log`) | what happened, in order | counting (count in SQL or a model query) | yes |
-| C8 Document | `document` | fields or text | a page's head; an item's facts | anything with a shape | no |
+| C8 Document | `document` | text in a format (markdown, code, plain) | a note; a description; a session's reply | an item's fields (a datasheet) | no |
 | C9 Dynamics diagram | `diagram` (`as dynamics`) | stocks and flows (Sterman, Vensim) | what accumulates and what drives it | | no |
 | C10 Blocks diagram | `diagram` (`as control`) | a goal's loop (Åström and Murray) | what controls what; where a loop stops | | no |
 | C11 Process map | `diagram` (`as process`) | a materialization's states and moves | how items move; where they wait | | no |
@@ -147,6 +147,7 @@ ergostat's own pages (if your question needs one, say so in the plan, and answer
 | C16 Heatmap | `heatmap` | points, or buckets over time | where values concentrate over time | exact values | yes |
 | C17 Candlestick | `candlestick` | open, high, low and close a bucket | a bucket's range and drift | | no |
 | C18 Transcript | `transcript` | one AI session's conversation | what an AI said and did | | no |
+| C19 Datasheet | `datasheet` | a row a thing, its columns carrying their facts (`as datasheet`, `as schema`) | a page's head; what one thing is, field by field; a kind's fields | many things at once (a table) | yes |
 
 Options worth knowing, by component (give only those you are sure of):
 
@@ -328,7 +329,7 @@ Asked on a system's Agents page: "Which agents are failing, and what do they cos
  {"title": "Agents whose last run failed", "source": "model", "query": "all | where kind = block and scope = $system and exception = 'last run failed' | show name, rung, exception why, last run | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "name", "title": "agent"}, {"name": "rung", "format": "rung"}, {"name": "exception why", "title": "why"}, {"name": "last run", "format": "ago"}], "empty": "No agent's last run failed."}, "says": ["{#rows} agents' last run failed"]},
  {"title": "What each agent cost in the window", "source": "model", "query": "all | where kind = block and scope = $system | show name, cost in window | as table", "kind": "bars", "size": "m", "draw": {"category": "name", "value": "cost in window", "sort": "value-desc"}},
  {"title": "How often each ran", "source": "model", "query": "all | where kind = block and scope = $system | show name, runs in window | as table", "kind": "bars", "size": "m", "draw": {"category": "name", "value": "runs in window", "sort": "value-desc"}},
- {"title": "Agents in each state over time", "source": "model", "query": "all | materialization ergostat.agent | states | where not finished | show items | as series", "kind": "time-chart", "size": "full", "draw": {"style": "stacked", "empty": "No agent in a state not finished, in the window."}},
+ {"title": "Agents in each state over time", "source": "model", "query": "ergostat | materialization ergostat.agent | states | where not finished | show items | as series", "kind": "time-chart", "size": "full", "draw": {"style": "stacked", "empty": "No agent in a state not finished, in the window."}},
  {"title": "Every agent, with its rung", "source": "model", "query": "all | where kind = block and scope = $system | show name, rung, runs in window, last run, cost in window | as table", "kind": "table", "size": "full", "draw": {"columns": [{"name": "name", "title": "agent"}, {"name": "rung", "format": "rung"}, {"name": "runs in window", "title": "runs", "format": "number"}, {"name": "last run", "format": "ago"}, {"name": "cost in window", "title": "cost", "format": "number"}], "sortable": true}}]}}
 ```
 

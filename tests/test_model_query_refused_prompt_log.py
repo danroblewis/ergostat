@@ -86,7 +86,7 @@ def loop(tmp_path):
 
 
 def reading(p, name, what):
-    got = ask(p, f"all | where kind = block and name = $agent | show {what} | as document", {"agent": name})
+    got = ask(p, f"(all; ergostat) | where kind = block and name = $agent | show {what} | as document", {"agent": name})
     assert not got.get("error"), got
     return got["value"].get(what)
 

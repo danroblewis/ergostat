@@ -179,6 +179,7 @@ def union(sels: list[Selection], start: str | None, top: bool, labels: list[str]
     out.cut = any(s.cut for s in sels)
     out.removed = set().union(*(s.removed for s in sels)) - parts if sels else set()
     out.internal = bool(sels) and all(s.internal for s in sels)
+    out.own = bool(sels) and all(s.own for s in sels)
     out.dropped_edges = set.intersection(*(set(s.dropped_edges) for s in sels)) if sels else set()
     opened = [s.open_ for s in sels if s.open_ is not None]
     out.open_ = set().union(*opened) if opened else None
@@ -234,9 +235,19 @@ def group_start(a, g, b, grp: Group, values: dict):
         raise QueryError(MEMBER_KINDS if None not in kinds else MEMBER_ROWS, at)
     a.start, a.top = None, False
     out = State(a, g, b, union([st.sel for st in sts], None, False, labels))
+    if all(_plain(st.sel, g, a.spec) for st in sts) and out.sel.parts == set(g.nodes):
+        out.sel.narrowed = False             # ((all; ergostat) is every part: the user's systems and ergostat's own)
     if kinds != {None}:
         out.rows = union_rows([st.rows for st in sts], labels)
     return out
+
+
+def _plain(sel, g, spec) -> bool:
+    """A member that is a start as it stands: ``all``, or ``ergostat`` (ergostat's own, nothing narrowed in it)."""
+    from .select import own_parts
+    if sel.start is not None or sel.top or sel.removed or sel.restriction is not None:
+        return False
+    return not sel.narrowed or (sel.own and sel.parts == own_parts(g, spec))
 
 
 def union_rows(rs: list, labels: list[str]):
@@ -379,8 +390,10 @@ def whole(st) -> bool:
     """The slice is ``all`` itself: no part left out, so it covers every event and series, even those no part
     covers (4.5)."""
     sel = st.sel
-    return sel.start is None and not sel.top and not sel.narrowed and not sel.removed and not sel.internal \
-        and sel.restriction is None and sel.parts == set(st.g.nodes)
+    if sel.start is not None or sel.top or sel.narrowed or sel.removed or sel.own or sel.restriction is not None:
+        return False
+    from .select import own_parts       # (all is the user's systems: ergostat's own are a scope of their own, left out)
+    return sel.parts >= set(st.g.nodes) - own_parts(st.g, st.a.spec)
 
 
 def _inside(g, nid: str) -> set[str]:

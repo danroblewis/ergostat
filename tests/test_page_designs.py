@@ -162,11 +162,11 @@ def test_a_series_of_parts_the_model_has_not_is_not_measurable_yet_never_an_erro
 
 
 def test_a_goal_says_what_it_keeps_in_words_and_where_it_is_stuck_only_when_it_is(chirp):
-    got = ask(chirp, "all | where kind = goal | show keeps, r, state, stuck at | as table")
+    got = ask(chirp, "(all; ergostat) | where kind = goal | show keeps, r, state, stuck at | as table")
     rows = {r[0]: r[1:] for r in got["rows"]}
     assert rows["goal.requests-handled"][:2] == ["unanswered-requests at 0", "≤ 0"]
     assert all(r[3] is None for r in rows.values() if r[2] not in ("stuck", "correcting"))
-    doc = ask(chirp, "all | goal $goal | where kind = goal | show state, keeps | as document", {"goal": "model-fits"})
+    doc = ask(chirp, "ergostat | goal $goal | where kind = goal | show state, keeps | as document", {"goal": "model-fits"})
     assert list(doc["value"]) == ["state", "keeps"]                     # no part's id among its fields
 
 

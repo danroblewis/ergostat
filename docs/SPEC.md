@@ -2559,7 +2559,7 @@ materializations:
 | `defaults` | map of field → value | none | The values every kind of event under `events:` gives its fields unless the kind gives its own (*Defaults*, below) |
 | `events` | map of kind of event → entry | every event, its data spread in | The kinds of event it reads (*Kinds of event*, below), in order: the first whose `when:` holds takes an event |
 | `show` | list of field names | its declared fields | The columns of the materialization's own page (`/MATERIALIZATION`) and of `ergostat item` |
-| `sections` | map of label → list of its field names | none | Display only: an item's fields drawn in these named sections, in this order (C8 `arrange: shape`, the item page's fields); a field in one section at most; a field in none is folded with the bookkeeping. Nothing folds by it (`bad-sections` for anything but a map of labels to lists of its fields) |
+| `sections` | map of label → list of its field names | none | Display only: an item's fields drawn in these named sections, in this order (C19, the datasheet's `arrange: shape`, the item page's fields; a section of one field labelled by the section alone); a field in one section at most; a field in none is folded with the bookkeeping. Nothing folds by it (`bad-sections` for anything but a map of labels to lists of its fields) |
 | `formats` | map of field → format | by extension | How a file a field names is shown: `image`, `markdown`, `code`, `text`, `json`, or `claude-session` (a Claude Code transcript, as the conversation; its lines are also recorded as events, below) |
 | `relations` | map of name → materialization(s) | none | Its typed relations to other items, each a field holding the ids it names (*Relations*, below); a relation's field needs no `fields:` entry |
 | `join` | a rule, or a list | none | When its children move it on (*Join*, below) |
@@ -2985,8 +2985,8 @@ materializations:
           - {panel: table, query: {model: "all | materialization $materialization | items | show id, state, its fields | as table"}, draw: {page: 25, search: true}, size: full, fit: true}
       show:
         panels:
-          - {panel: document, title: Summary, query: {model: "all | item $item | items | show notes, materialization, state, events, first, latest | as document"}, draw: {format: fields, layout: row}, size: full}
-          - {panel: document, title: Fields, query: {model: "all | item $item | items | fields | as document"}, draw: {format: fields}, size: full, fit: true}
+          - {panel: datasheet, title: Summary, query: {model: "all | item $item | items | show notes, materialization, state, events, first, latest | as document"}, draw: {layout: row}, size: full}
+          - {panel: datasheet, title: Fields, query: {model: "all | item $item | items | fields | as document"}, size: full, fit: true}
 ```
 
 **Stages** (`ergostat/stages.py`). A materialization with `pipeline:` is a pipeline: each of its items records the named stages it
@@ -4012,13 +4012,13 @@ menu; each of its items is at `/K/REST`). The old `/items/K` and `/items?materia
 kept (`/items?materialization=K&state=S` becomes `/K?materialization=K&state=S`), and every link to a whole materialization points there: the item page's *Materialization*, the Items page's
 bar titles, the process map's materialization names, a side panel's set when it is a whole materialization (a set with a state or a move
 keeps its `/items?materialization=K&…` address and ends on the same page). It asks for that materialization's items alone. Its sections, in
-order, every one a panel (section 4f: its default list dashboard is its head (a `document` of its readings), its states (`graph`),
-its schema (a `table` of `as schema`), `materialization-events`, `materialization-stays`, `materialization-states-over-time`, `materialization-arrivals`,
+order, every one a panel (section 4f: its default list dashboard is its head (a `datasheet` of its readings), its states (`graph`),
+its schema (a `datasheet` of `as schema`, since 2026-12-16; a `table` before), `materialization-events`, `materialization-stays`, `materialization-states-over-time`, `materialization-arrivals`,
 Now (a `time-chart` of its states by stage, stacked: the deleted `materialization-now`), a `table` of what counts it (`materialization P | counted`: the deleted `materialization-model`), a `table` of its items; 2026-11-28, the owner: the list page shows the fields its kind of
 materialization has, what its objects look like, and its charts; nothing on it is drawn outside its panels, 2026-11-28, the owner):
 
-1. *What it is*: a `document` of the model query `all | where kind = materialization and name = P | show name, title, id
-   pattern, objects, not finished, system, description | as table`, `draw: {format: fields, heading: 1, name: name,
+1. *What it is*: a `datasheet` (C19; a fields `document` before 2026-12-16) of the model query `all | where kind = materialization and name = P | show name, title, id
+   pattern, objects, not finished, system, description | as table`, `draw: {heading: 1, name: name,
    under: description, columns: [...]}` (the deleted `materialization-summary`): its title (a built-in's plain title, else
    its name) a link to its page as the page's `h1`, its id pattern, how many items and, for one with finished states,
    how many are not finished, the system it is in as a link to that system, and its description under them.

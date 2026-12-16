@@ -47,21 +47,25 @@ def _q(name: str) -> str:
 
 def examples(spec, block: str, goal: str | None, stock: str | None, materialization: str | None) -> list[tuple[str, str]]:
     """The guide's examples, each a query and what it answers, written with this block's own parts where it has them."""
-    out = [(f"all | block {_q(block)} | as graph", "what you fill, and the parts you touch")]
+    from .slices import start_for
+
+    def w(ref: str) -> str:                  # (ergostat's own, modelling's: from ergostat, as all leaves them out)
+        return start_for(spec, ref)
+    out = [(f"{w('block.' + block)} | block {_q(block)} | as graph", "what you fill, and the parts you touch")]
     if goal:
-        out.append((f"all | goal {_q(goal)} | as graph", "a goal's control loop: its stock, sensor, controller, valves "
+        out.append((f"{w('goal.' + goal)} | goal {_q(goal)} | as graph", "a goal's control loop: its stock, sensor, controller, valves "
                                                          "and the flows of its stock"))
     if stock:
-        out.append((f"all | around stock.{_q(stock)} within 1 | as table", "a stock's neighbours: what feeds and drains "
+        out.append((f"{w('stock.' + stock)} | around stock.{_q(stock)} within 1 | as table", "a stock's neighbours: what feeds and drains "
                                                                           "it, who measures and acts on it"))
     out.append(("all | where kind = goal | as table", "every goal"))
     out.append(("all | where kind = block and rung = ai | as table", "every AI block (rung: person, ai, narrow-ai, "
                                                                       "decision, program, rule)"))
     if materialization:
-        out.append((f"all | materialization {_q(materialization)} | states", "a materialization's states: items in each now, stays, "
+        out.append((f"{w('materialization.' + materialization)} | materialization {_q(materialization)} | states", "a materialization's states: items in each now, stays, "
                                                                    "arrivals"))
-        out.append((f"all | materialization {_q(materialization)} | items | first 10", "its items, each with its state"))
-    out.append((f"all | block {_q(block)} | runs", "your recent runs: what woke each and what it did"))
+        out.append((f"{w('materialization.' + materialization)} | materialization {_q(materialization)} | items | first 10", "its items, each with its state"))
+    out.append((f"{w('block.' + block)} | block {_q(block)} | runs", "your recent runs: what woke each and what it did"))
     return out
 
 
@@ -119,10 +123,11 @@ def place(p, b, ask) -> tuple[str, str | None, str | None]:
     lines = ["", "## Your place in the system (model queries, answered when this session started)", ""]
     stocks: dict[str, tuple[list[str], list[str]]] = {}
     filled: list[str] = []
-    asked = [(f"all | block {_q(b.name)} | as graph", None)]
-    asked += [(f"all | goal {_q(g)} | as graph", g) for g in goals[:MOST_GOALS]]
+    from .slices import start_for
+    asked = [(f"{start_for(spec, 'block.' + b.name)} | block {_q(b.name)} | as graph", None)]
+    asked += [(f"{start_for(spec, 'goal.' + g)} | goal {_q(g)} | as graph", g) for g in goals[:MOST_GOALS]]
     if not goals:
-        asked.append((f"all | around block.{_q(b.name)} within 1 | as graph", None))
+        asked.append((f"{start_for(spec, 'block.' + b.name)} | around block.{_q(b.name)} within 1 | as graph", None))
     for text, goal in asked:
         got = ask(text)
         if got.get("error"):

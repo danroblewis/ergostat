@@ -63,7 +63,7 @@ def test_a_faults_since_is_a_time_and_lasted_a_duration(timed):
 
 
 def test_the_fault_list_types_since_as_a_time(timed):
-    got = ask(timed, "all | materialization ergostat.fault | items | show id, what, why, since | as table")
+    got = ask(timed, "(all; ergostat) | materialization ergostat.fault | items | show id, what, why, since | as table")
     assert types(got)["since"] == "time"
 
 

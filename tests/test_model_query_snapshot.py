@@ -188,11 +188,11 @@ def test_each_daemon_is_a_part_with_the_engines_state_of_it(story1):
 def test_each_system_is_a_part_with_its_quiet_sentence(monkeypatch, story1):
     p = story1
     live = Live(p)
-    got = table(ask(p, "all | where kind = system | show quiet, goals | as table", live=live))
+    got = table(ask(p, "(all; ergostat) | where kind = system | show quiet, goals | as table", live=live))
     systems = {s["name"]: s["quiet"] for s in server.api(live, "systems", {})}
     assert {r["id"][len("system."):]: r["quiet"] for r in got} == systems      # (the endpoint's sentence, the same)
     monkeypatch.setattr(st, "quiet", lambda p_, snap, s: "all 1 goal met, nothing being worked" if s == "modelling" else None)
-    got = table(ask(p, "all | where kind = system and quiet | show name, quiet | as table"))
+    got = table(ask(p, "(all; ergostat) | where kind = system and quiet | show name, quiet | as table"))
     assert [(r["name"], r["quiet"]) for r in got] == [("modelling", "all 1 goal met, nothing being worked")]
 
 

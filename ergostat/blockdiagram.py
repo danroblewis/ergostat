@@ -1450,6 +1450,7 @@ class _Diagram:
                 n["opens"] = {"page": got[0], "slice": got[1], "part": got[2]}
 
     def _part_page(self, kind: str, rest: str, n: dict) -> tuple[str, str, str] | None:
+        from .modelquery.slices import start_for
         s = self.s
         if kind == "blk" and rest in s.blocks:
             ref = f"block.{rest}"
@@ -1462,7 +1463,7 @@ class _Diagram:
         if kind == "psum" and rest.startswith("stock."):
             return "part-sum", part_slice(s, rest), rest
         if kind in ("sum", "ref") and rest in s.goals:
-            return "part-gap", f"all | goal {rest}", f"goal.{rest}"
+            return "part-gap", f"{start_for(s, f'goal.{rest}')} | goal {rest}", f"goal.{rest}"
         if kind == "out":
             return ("part-stock" if rest.startswith("stock.") else "part-process"), part_slice(s, rest), rest
         if kind == "dist" and rest.startswith("flow."):
@@ -1471,7 +1472,7 @@ class _Diagram:
             k, _, nm = rest.partition(".")
             t = s.measured(k).get(nm)
             xs = [x for x in (t.sensors.values() if t else []) if x.measured or x.manual]
-            return ("part-sensor", f"all | where id = sensor.{nm}.{xs[0].name}", rest) if xs else None
+            return ("part-sensor", f"{start_for(s, rest)} | where id = sensor.{nm}.{xs[0].name}", rest) if xs else None
         return None
 
 
@@ -1480,9 +1481,10 @@ def part_slice(spec: Spec, ref: str) -> str:
     what is next to it. A stock: itself, its flows, the blocks whose valves move them, its sensors and the goals on it.
     A flow or an auxiliary: itself, the blocks that move or set it, its sensors, the goals on it. A block: what is
     around it (its valves, their flows, its goals, their sensors: ``around block.B within 0``)."""
+    from .modelquery.slices import start_for
     kind, _, name = ref.partition(".")
     if kind == "block":
-        return f"all | around {ref} within 0"
+        return f"{start_for(spec, ref)} | around {ref} within 0"
     flows = [f.name for f in spec.flows_of(name)] if kind == "stock" else [name] if kind == "flow" else []
     ids = [ref, *(f"flow.{f}" for f in flows if f"flow.{f}" != ref)]
     ids += [f"block.{b}" for b, blk in spec.blocks.items()
@@ -1490,7 +1492,7 @@ def part_slice(spec: Spec, ref: str) -> str:
     t = spec.measured(kind).get(name)
     ids += [f"sensor.{name}.{x.name}" for x in (t.sensors.values() if t else []) if x.measured or x.manual]
     ids += [f"goal.{g.name}" for g in spec.goals.values() if g.of.kind == kind and g.of.name == name]
-    return "all | where " + " or ".join(f"id = {i}" for i in dict.fromkeys(ids))
+    return f"{start_for(spec, ref)} | where " + " or ".join(f"id = {i}" for i in dict.fromkeys(ids))
 
 
 OPS = {"<=": "≤", ">=": "≥", "==": "=", "<": "<", ">": ">"}

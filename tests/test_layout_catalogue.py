@@ -1,5 +1,5 @@
 """The Design Bible as data (ergostat/layout/catalogue.json; docs/solver/CATALOGUE.md) held to the Bible and to the code
-it summarises, so it cannot drift: every component C1-C18 is in it; what each accepts is what the Bible's heading says
+it summarises, so it cannot drift: every component C1-C19 is in it; what each accepts is what the Bible's heading says
 it takes and what the page draws (lib/pivot.ts, the model query's `as` words); each option is a declared draw option
 (spec/dashboards.py DRAW) with values the loader allows (DRAW_WORDS); the grid, the CSS and the layout constants the
 size rules read are the page's; each conveyance is a proposal with its sources; the gestures it says a form keeps
@@ -26,7 +26,7 @@ COMPONENTS = cat.components()
 
 
 def headings() -> dict:
-    """Each component's id (C1 ... C18) and the shapes its Bible heading says it takes."""
+    """Each component's id (C1 ... C19) and the shapes its Bible heading says it takes."""
     out = {}
     for line in BIBLE.splitlines():
         if not re.match(r"### C\d+\. ", line):
@@ -45,7 +45,7 @@ def ids_of(name: str) -> list[str]:
 
 def test_every_bible_component_is_in_the_catalogue_once():
     want = headings()
-    assert sorted(want, key=lambda x: int(x[1:])) == [f"C{i}" for i in range(1, 19)]
+    assert sorted(want, key=lambda x: int(x[1:])) == [f"C{i}" for i in range(1, 20)]
     got = [i for n in COMPONENTS for i in ids_of(n)]
     assert sorted(got, key=lambda x: int(x[1:])) == sorted(want, key=lambda x: int(x[1:]))
     # (each is a panel kind the page draws: spec/dashboards.py DRAW)

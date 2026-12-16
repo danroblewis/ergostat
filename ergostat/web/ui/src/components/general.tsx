@@ -11,7 +11,7 @@ import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { timeTicks } from "./charts/forms/plotMath";
 import { Code, Markdown } from "./Markdown";
-import { StateGraph } from "./StateGraph";
+import { StateGraph, type SheetBox } from "./StateGraph";
 import { AppLink, Fold, Rung } from "./ui";
 import { asksForPage, useDialog } from "./dialogContext";
 
@@ -1044,7 +1044,7 @@ export const fieldSaid = (types: Record<string, string | undefined>, k: string, 
 
 /** The page's head: its breadcrumbs, its name after its kind in small grey type, its facts in a row beside it (a
  *  name's template's columns still among them: `source`, `type`; the kind's not: `rung`). */
-function PageHeadView({ row, head, types = {}, units = {} }: { row: Row; head: Head; types?: Record<string, string | undefined>; units?: Record<string, string | undefined> }) {
+export function PageHeadView({ row, head, types = {}, units = {} }: { row: Row; head: Head; types?: Record<string, string | undefined>; units?: Record<string, string | undefined> }) {
   const kind = headWord(head.kind, row, "kind");
   const nameCol = typeof head.name === "string" && !head.name.includes("{") ? head.name : "name";
   const own = head.columns?.find((c) => c.name === nameCol);       // the name drawn as its column says (a link)
@@ -1097,8 +1097,10 @@ export function FieldSaid({ k, v, types = {}, units = {}, depth = 0 }: { k: stri
   if (v == null || v === "") return <span className="muted">–</span>;
   const l = linkPair(v);
   if (l) return <PairLink {...l} />;
+  if (typeof v === "string" && types[k] === "code") return <Code code={v} />;      // (its definition, as written: mono)
   if (Array.isArray(v)) {
     if (!v.length) return <span className="muted">none</span>;
+    if (!depth && rowsLike(v)) return <RowsTable rows={v as Record<string, unknown>[]} />;
     const ls = v.map(linkPair);
     if (ls.every(Boolean)) return <PairLine pairs={ls as { text: string; to: string | null }[]} />;
     if (v.every((x) => x == null || typeof x !== "object")) return <>{v.map((x) => textOf(x)).join(", ")}</>;
@@ -1122,7 +1124,31 @@ export function FieldSaid({ k, v, types = {}, units = {}, depth = 0 }: { k: stri
   if (typeof v === "string" && v.includes("\n")) return <Markdown source={v} />;
   const t = depth ? timeField(k, v) : null;            // (a time within a map, by its name: as one, its number on hover)
   if (t) return <span title={String(v)}>{t}</span>;
+  // (a number with no type said: three significant figures, all of it on hover)
+  if (typeof v === "number" && !types[k] && !Number.isInteger(v)) return <span title={String(v)}>{fmt(+v.toPrecision(3))}</span>;
   return <>{fieldSaid(types, k, v, units)}</>;
+}
+
+/** A list of maps with the same plain keys (a goal's loop: each part's role, rung and last act): rows of one table. */
+const rowsLike = (v: unknown[]): boolean => {
+  if (v.length < 1 || !v.every((x) => !!x && typeof x === "object" && !Array.isArray(x) && !linkPair(x))) return false;
+  const keys = (x: unknown) => Object.keys(x as object).sort().join("\u0000");
+  const plainOnly = v.every((x) => Object.values(x as object).every((y) => y == null || typeof y !== "object" || !!linkPair(y)));
+  return plainOnly && new Set(v.map(keys)).size <= Math.max(1, Math.ceil(v.length / 3));
+};
+
+/** Rows of one table, a column a key (in the first row's order, then any the others add), numbered when ordered. */
+function RowsTable({ rows }: { rows: Record<string, unknown>[] }) {
+  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  return (
+    <table className="fields-table fields-rows" data-rows={rows.length}>
+      <thead><tr><th />{keys.map((k) => <th key={k}>{fieldWords(k)}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i}><td className="muted num">{i + 1}</td>
+        {keys.map((k) => <td key={k} className={typeof r[k] === "string" && (r[k] as string).length > 24 ? undefined : "nowrap"}
+          title={typeof r[k] === "string" && (r[k] as string).length > 40 ? String(r[k]) : undefined}>
+          <FieldSaid k={k} v={r[k]} depth={1} /></td>)}</tr>)}</tbody>
+    </table>
+  );
 }
 
 /** A column of an answer as a document of fields reads it: `note` said small beside its name (how it folds), `apart`
@@ -1132,11 +1158,11 @@ export interface FieldMeta { name: string; note?: string; apart?: string; about?
   section_at?: [number, number];
   length?: number; words?: number }
 
-/** C8 `format: fields`: each field a line, its name then its value (FieldSaid; with `columns`, those alone, in order,
+/** C19's fields (a Datasheet's body; C8's `format: fields` before 2026-12-16): each field a line, its name then its value (FieldSaid; with `columns`, those alone, in order,
  *  each as its column draws it, a title "" no name, and one with no value whose `none` is "" left out); the fields a
  *  column puts `apart` after the rest, folded under that label. `layout: row`: in one wrapped row, none with no value,
  *  one titled "" a line of its own. */
-function FieldLines({ row, columns, meta = [], types, units, layout, arrange }: { row: Row; columns?: ColumnDef[]; meta?: FieldMeta[];
+export function FieldLines({ row, columns, meta = [], types, units, layout, arrange }: { row: Row; columns?: ColumnDef[]; meta?: FieldMeta[];
   types?: Record<string, string | undefined>; units?: Record<string, string | undefined>; layout?: string; arrange?: string }) {
   const inRow = layout === "row";
   // (a value drawn as rows or items, not words: a line of its own in a row)
@@ -1197,7 +1223,7 @@ function ListLine({ k, v }: { k: string; v: unknown[] }) {
   );
 }
 
-/** C8 fields with `arrange: shape` (lib/fieldShape.ts): the lede first and larger, then each section (a small grey
+/** C19's fields arranged by shape (lib/fieldShape.ts): the lede first and larger, then each section (a small grey
  *  label over a hairline, when the materialization declares them), its prose full width, its maps of the same keys one
  *  table (a row a key, the rows its short fields name marked in words), its short values a grid of label and value
  *  pairs; the rest folded at the end, "N more fields". */
@@ -1247,7 +1273,8 @@ function FieldShape({ row, a, value, line, title }: { row: Row; a: Arrangement; 
       {a.sections.map((s, i) => (
         <section key={s.label ?? `s${i}`} className="fields-section" data-section={s.label ?? ""}>
           {s.label && <h4 className="fields-section-label">{s.label}</h4>}
-          {s.blocks.map(block)}
+          {s.label && s.blocks.length === 1 && s.blocks[0].kind !== "grid" && s.blocks[0].kind !== "table"
+            ? <Sole>{block(s.blocks[0], 0)}</Sole> : s.blocks.map(block)}
         </section>
       ))}
       {n > 0 && (
@@ -1260,33 +1287,20 @@ function FieldShape({ row, a, value, line, title }: { row: Row; a: Arrangement; 
   );
 }
 
-/** C8: a text as its format draws it (Markdown, YAML, JSON, code, a log's end), or a row as its fields; folded when
- *  asked; `lines` of it drawn (a log-tail's last N, any other text's first N), the rest a click away; a row of fields
- *  with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
-export function DocumentView({ text, row, format, fold, layout, arrange, head, against, context, lines, types = {}, units = {}, columns, meta }: { text?: unknown; row?: Row; format?: string; fold?: string;
-  /** fields only: shape, each field placed by its value's shape (lib/fieldShape.ts); none, a line each */
-  arrange?: string;
-  /** fields only: the fields drawn, in order, each as its column says (C1's column options) */
-  columns?: ColumnDef[];
-  /** fields only: the answer's columns' `note` and `apart` (FieldMeta) */
-  meta?: FieldMeta[];
+/** A section of one field: the section's label says it, so the field's own label is not drawn again. */
+const Sole = ({ children }: { children: ReactNode }) => <div className="fields-sole" data-sole>{children}</div>;
+
+/** C8: a text as its format draws it (Markdown, YAML, JSON, code, a log's end); folded when asked; `lines` of it drawn
+ *  (a log-tail's last N, any other text's first N), the rest a click away. A row as its fields is C19's (Datasheet.tsx). */
+export function DocumentView({ text, format, fold, against, context, lines }: { text?: unknown; format?: string; fold?: string;
   /** the lines drawn, the rest behind "Show all N lines": a log-tail's last N, any other text's first N */
   lines?: number;
-  /** fields only: each field's unit, said beside its number */
-  units?: Record<string, string | undefined>;
-  /** fields only: row, one row of labelled values (a page's head facts) */
-  layout?: string;
-  /** fields only: the page's head */
-  head?: Head;
   /** the text drawn against this one, as + and − lines (`diff: {against}`) */
   against?: unknown;
   /** a diff's lines kept around each change (all when not given) */
-  context?: number | string;
-  /** fields only: each field's type as the answer says it (a time, a duration: written as one) */
-  types?: Record<string, string | undefined> }) {
+  context?: number | string }) {
   const [all, setAll] = useState(false);
   let body: ReactNode;
-  if (format === "fields" && head) return <PageHeadView row={row || {}} head={head} types={types} units={units} />;
   const whole = format === "json" && typeof text !== "string" ? JSON.stringify(text, null, 2) : String(text ?? "");
   const ls = whole.replace(/\n+$/, "").split("\n");
   const cut = !all && lines != null && lines > 0 && ls.length > lines;
@@ -1294,7 +1308,6 @@ export function DocumentView({ text, row, format, fold, layout, arrange, head, a
   const shown = cut ? (tail ? ls.slice(-lines!) : ls.slice(0, lines!)).join("\n") : whole;
   const more = cut ? <button type="button" className="transcript-more doc-more" data-more onClick={() => setAll(true)}>{`Show all ${ls.length} lines`}</button> : null;
   if (against !== undefined) body = <DiffView was={String(against ?? "")} now={String(text ?? "")} context={context} />;
-  else if (format === "fields") body = <FieldLines row={row || {}} columns={columns} meta={meta} types={types} units={units} layout={layout} arrange={arrange} />;
   else if (tail) body = <>{more}<pre className="log-tail" data-lines={cut ? lines : ls.length}>{shown}</pre></>;
   else if (format === "markdown") body = <><Markdown source={shown} />{more}</>;
   else body = <><Code code={shown} lang={format === "code" ? undefined : format} />{more}</>;
@@ -1833,6 +1846,8 @@ export interface GraphData {
   fieldNames?: string[];
   /** the nodes' groups (S5 `group`: a model graph's systems) */
   groups?: (string | null)[];
+  /** each node's kind's datasheet (an ERD's boxes: `as graph (nodes as schema)`), by its place */
+  sheets?: (SheetBox | null)[];
   edges: { from: string; to: string; n: number; relation?: string; fields: Record<string, number | string | null> }[];
   units: Record<string, string>; materialization?: string; graphKind?: string;
   /** what the answer says under the drawing (S5 `said`) */
@@ -1849,7 +1864,7 @@ export function graphOf(results: Result[]): GraphData | null {
     return {
       ids: n.id.map(String), labels: (n.label || n.id).map(String), kinds: n.type || n.id.map(() => null),
       field: (name) => fields.get(name) ?? null, units, materialization: s5.materialization, graphKind: s5.kind,
-      fieldNames: [...fields.keys()], groups: n.group, said: Array.isArray(s5.said) ? s5.said.map(String) : undefined,
+      fieldNames: [...fields.keys()], groups: n.group, sheets: Array.isArray(n.sheets) ? n.sheets : undefined, said: Array.isArray(s5.said) ? s5.said.map(String) : undefined,
       edges: (e.id || []).map((_: string, i: number) => ({
         from: String(e.source[i]), to: String(e.target[i]), n: Number(e.n?.[i] ?? 1),
         ...(e.relation?.[i] != null ? { relation: String(e.relation[i]) } : {}),
@@ -1884,10 +1899,14 @@ type Words = string | string[];
 export interface GraphOptions {
   layout?: string; counts?: boolean; empty?: string;
   node?: { label?: string; value?: string; finished?: string; faded?: string; lines?: Words[];
+    /** each box its kind's datasheet (`as graph (nodes as schema)`: an ERD) */
+    datasheet?: boolean | { of?: string; fields?: number };
     /** a field holding an agent's rung (none: `rung`, when the answer has it): a node with one is an agent's block,
      *  drawn as the Blocks diagram draws one with its rung's word in it; one without, a thing, a plain box */
     rung?: string };
-  edge?: { label?: string; text?: Words[]; ends?: { from?: string; to?: string }; dashed?: string; link?: string };
+  edge?: { label?: string; text?: Words[]; ends?: { from?: string; to?: string }; dashed?: string; link?: string;
+    /** a field: empty, the edge does not decide the layers (a one-to-one), drawn where its ends fall */
+    orders?: string };
   /** a field the nodes are boxed together by, each group under its name (a model graph's `system`) */
   group?: string;
 }
@@ -1967,6 +1986,9 @@ export function GraphView({ g, o, picked, pick, says }: {
               to: e.ends!.to && f[e.ends!.to] != null ? String(f[e.ends!.to]) : undefined };
           } } : {}),
           ...(e.dashed ? { dashed: (i: number) => dashedOf(g.edges[i]?.fields[e.dashed!]) } : {}),
+          ...(e.orders ? { orders: (i: number) => { const v = g.edges[i]?.fields[e.orders!]; return v != null && v !== "" && v !== 0 && v !== "false"; } } : {}),
+          ...(o.node?.datasheet && g.sheets ? { sheet: (id: string) => g.sheets![at.get(id) ?? -1] ?? null,
+            sheetFields: typeof o.node.datasheet === "object" && typeof o.node.datasheet.fields === "number" ? o.node.datasheet.fields : undefined } : {}),
           ...(edgeHref ? { edgeHref } : {}),
           ...(groupOf ? { group: groupOf } : {}),
           ...(rungs ? { rung: (id: string) => { const v = rungs[at.get(id) ?? -1]; return v == null || v === "" ? null : RUNG_SAID[String(v)] || String(v); } } : {}) }} />

@@ -156,6 +156,7 @@ option this section does not name.
 | S5 graph (`as graph`) | `graph` | [C6 Graph](DESIGN-BIBLE.md#c6-graph--takes-s5) |
 | S10 log | `log` | [C7 Log](DESIGN-BIBLE.md#c7-log--takes-s10) |
 | S11 document | `document` | [C8 Document](DESIGN-BIBLE.md#c8-document--takes-s11) |
+| S2 (profile *datasheet*: a row, its columns' facts), S9 schema | `datasheet` | [C19 Datasheet](DESIGN-BIBLE.md#c19-datasheet--takes-s2-profile-datasheet-s9) |
 | S6, S7, S8 (`as dynamics`, `control`, `process`) | `diagram` | [C9 Dynamics, C10 Blocks, C11 Process](DESIGN-BIBLE.md#c9-dynamics-diagram--takes-s6--c10-blocks-diagram--takes-s7--c11-process-map--takes-s8-and-s5) |
 | S2 (profile *actions*), repeated | `decisions` | [C12 Decisions](DESIGN-BIBLE.md#c12-decisions--takes-s2-profile-actions-drawn-once-per-entry-owner-2026-11-29) |
 | S10 (profile *transcript*) | `transcript` | [C18 Transcript](DESIGN-BIBLE.md#c18-transcript--takes-s10-profile-transcript-owner-2026-11-29) |
@@ -166,7 +167,7 @@ option this section does not name.
 | S1 (candle roles) | `candlestick` | [C17 Candlestick](DESIGN-BIBLE.md#c17-candlestick--takes-s1-candle-roles) |
 
 **The pivot rule** (D9, 2026-11-30, awaiting the owner's review). Every general component (`table`, `stat`, `bars`,
-`time-chart`, `xy`, `distribution`, `heatmap`, `document`) draws any table answer (S2) by defaults, as an OLAP pivot is
+`time-chart`, `xy`, `distribution`, `heatmap`, `document`, `datasheet`) draws any table answer (S2) by defaults, as an OLAP pivot is
 drawn by any chart: the first text or time column its category or X, the numbers its measures (bars: the first number
 its length, the others said beside it; stat: a tile a row, its words the first text column, its number the last
 number; time chart: X its first time column, a series each number, or each value of a text column; xy and heatmap: X
@@ -272,9 +273,12 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   owner decides).
 - **`graph`** (`as graph`, as `all | materialization $materialization | moves | as graph` answers): `layout` (right, down),
   `node` (`{label, value, finished, faded}`: each a field; `lines`: a box's lines of words under its name, each a
-  template over the node's fields), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its
+  template over the node's fields; `datasheet: {of: fields, fields: N}`: each box its kind's datasheet, up to N
+  fields (6), "▸ N more fields" opening the rest over the graph without growing it, its relations its edges: the
+  ERD, `as graph (nodes as schema)`), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its
   fields; `ends` (`{from: FIELD, to: FIELD}`): words at each end, the multiplicities; `dashed`: a field, true or the
-  word inferred, drawn dashed; `link`: a field holding the address its click follows), `group` (a field of the
+  word inferred, drawn dashed; `link`: a field holding the address its click follows; `orders`: a field, empty: the
+  edge does not decide the layers, drawn where its ends fall, a one-to-one), `group` (a field of the
   nodes, or `group`, the answer's own: each group's nodes boxed together under its name), `counts`, `select`
   (`link`, or `{set: VARIABLE, from: id | label}`), `empty`.
 - **`log`**: `fold`, `compact`, `empty`, `address` (the filter kept in the page's address, so a link opens the same
@@ -285,24 +289,34 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   An item's history: `all | item $item | items | events | where not type ~ claude.* | as log`, `draw: {changes:
   true, page: 25}`, `live: true`. Its query is the events language (`{events:
   TEXT}`, with `item`, `system`, `match` or `n` beside it) or a model query ending `events | as log` (section 4).
-- **`document`**: `text` (its own words, drawn in its format, with no query: a note), `heading` (fields: a head of
-  its own at level 1 to 3, its name, kind word and fields beside it), `columns` (fields with crumbs or heading: the
-  fields beside the name, each as a table's column), `under` (a column said as a paragraph under the head's line), `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
-  none: the first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`, `lines` (the
-  lines drawn, 1 to 1000, the rest behind "Show all N lines": a `log-tail`'s last N, in mono; any other text's first
-  N), `arrange: shape` (fields: each placed by its value's shape, the item's words full width and the first the lede,
-  maps of the same keys one table, long lists a line of their own, short values a grid of pairs, the bookkeeping
-  folded, the materialization's `sections:` each a part; Bible C8). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
-  `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true`; for fields `layout:
-  row` (the fields as one row of labelled values); `diff: {against, context}` (`against` a query id or a column of
-  the same row; `context` all or N lines). **A page's head** is a fields document with `crumbs: address`: the
-  breadcrumbs from the page's address (system path / kind / name), its name after its kind word, its other fields
-  beside it. `kind`: the kind word, small and grey (a column, a `{column}`s template, or the words themselves: `kind:
-  goal`; a rung said in words); `name`: the name (a column or a template: `source: {source} · {type}`); each none:
-  the columns `kind` and `name`. The kind word is also the breadcrumb before the name, a link to its list (an item's
-  materialization, the system's Agents or Goals); `trail: true` adds a link up one level, "Up to" the nearest breadcrumb
-  above the name that has a link (that list, else the system). A page whose panels hold a head draws no title of its
-  own.
+- **`document`** (text in a format; a row as its fields is a `datasheet`, below): `text` (its own words, drawn in
+  its format, with no query: a note), `format` (markdown, yaml, json, code, log-tail), `column` (the column holding
+  the text; none: the first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`,
+  `lines` (the lines drawn, 1 to 1000, the rest behind "Show all N lines": a `log-tail`'s last N, in mono; any other
+  text's first N), `diff: {against, context}` (`against` a query id or a column of the same row; `context` all or N
+  lines). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
+  `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true`. The old `kind: document` with `draw: {format:
+  fields}` is still read, as a `datasheet` (with `arrange: list` when it said no arrange, layout, crumbs or heading).
+- **`datasheet`** (C19, `as datasheet`, `as schema`; adopted with changes 2026-12-16, by the coordinator on the owner's
+  instruction, for the owner's review): one thing drawn by its attributes, each by its type and size (Bible C19):
+  a head, a lede in the thing's own words, a red "off" line only when a goal is off, a grid of short values, maps of
+  the same keys (and a list of maps of the same keys, a goal's loop) one aligned table, long lists inline with "and N
+  more", the materialization's `sections:` each a part, the bookkeeping folded; every cut value whole on hover and a
+  link to its source where it has one. `arrange` (shape, none: each placed by its value's shape as above; list: a
+  name and its value a line), `layout: row` (the fields as one row of labelled values), `rows` (the query whose
+  answer it draws; none: the first), `fields` (N: the attributes drawn before "N more fields"), `first` (N, per item:
+  the datasheets drawn before "and N more"; none: 20), `head` (false: no head line, the page's own head says it),
+  `empty`. **A page's head** is a datasheet with `crumbs: address`: the breadcrumbs from the page's address (system
+  path / kind / name), its name after its kind word, its other fields beside it. `kind`: the kind word, small and grey
+  (a column, a `{column}`s template, or the words themselves: `kind: goal`; a rung said in words); `name`: the name (a
+  column or a template: `source: {source} · {type}`); each none: the columns `kind` and `name`. The kind word is also
+  the breadcrumb before the name, a link to its list (an item's materialization, the system's Agents or Goals);
+  `trail: true` adds a link up one level, "Up to" the nearest breadcrumb above the name that has a link (that list,
+  else the system). `heading` (1 to 3: a head of its own without breadcrumbs, its name, kind word and fields beside
+  it), `columns` (with crumbs or heading: the fields beside the name, each as a table's column), `under` (a column
+  said as a paragraph under the head's line). A page whose panels hold a head draws no title of its own. A click
+  (`on: click: {set: VAR, from: field}`) sets a variable from a schema's field. Options also come in the query's
+  bracket (`as datasheet (first 5)`); saying one both there and in `draw:` is a `check` error.
 - **`diagram`**: by the view its model query answers.
   - Blocks (`as control`): `layout` (row, system), `values` (live, none: the whole diagram's default live, with a
     Values button beside Fit for the viewer; a loop row's none; with values, what did not move in the window is drawn
@@ -415,7 +429,8 @@ expand = states | stays | fields | items | moves | kinds | runs | sessions | eve
        | steps | funnel | loops | attention | refused | parts | decisions | proposals | follow FIELD | field PATH
 shape  = where COND | show COLUMN, ... | sort [-]COLUMN, ... | first N
 as     = as series | table | pivot | distribution | graph | dynamics | control | process | schema | log
-       | document | points | response
+       | document | points | response | datasheet [of fields | of readings] [per item]
+         [(OPTION, ...)]          (the bracket after graph or datasheet: nodes as schema, first N, fields N)
 ```
 
 A part is `KIND.NAME` (`stock.tasks-pending`, `block.ec2-feed`, `materialization.ergostat.unexplained`) or a variable
@@ -512,13 +527,13 @@ Edge kinds: flow, information, signal, fills, counts. Line breaks are spaces; `#
 Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its model query answers there (as
 `tests/test_page_designs.py`'s `ask` asks it); the words come from the page's address (section 6).
 
-1. **A page's head** (Document, fields, `crumbs: address`), on a goal's page:
+1. **A page's head** (Datasheet, `crumbs: address`), on a goal's page:
    ```yaml
-   - panel: document
+   - panel: datasheet
      size: full
      fit: true
      query: {model: "all | goal $goal | where kind = goal | show name, state, keeps, y, e, acting, stuck at | as document"}
-     draw: {format: fields, layout: row, crumbs: address, kind: goal}
+     draw: {layout: row, crumbs: address, kind: goal}
    ```
 2. **A list of parts** (Table): every goal here and where its loop is.
    ```yaml
@@ -530,12 +545,12 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
                  {name: r, title: setpoint}, {name: y, title: now, format: number}, {name: stuck at, title: where}]
        empty: "No goals here yet: nothing is held to a setpoint."
    ```
-3. **Facts in a row** (Document, `layout: row`): a budget against its cap.
+3. **Facts in a row** (Datasheet, `layout: row`): a budget against its cap.
    ```yaml
-   - panel: document
+   - panel: datasheet
      title: AI today
      query: {model: "all | budget ai-daily | show name, spent, cap | as document"}
-     draw: {format: fields, layout: row, empty: "No AI cap: nothing here runs AI."}
+     draw: {layout: row, empty: "No AI cap: nothing here runs AI."}
    ```
 4. **Time in each state** (Bars, median solid and 90th lighter), on a materialization's page:
    ```yaml
@@ -555,7 +570,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
    ```yaml
    - panel: time-chart
      title: Events arriving, by source
-     query: {model: "$system | drop where internal | where kind = block | events | as series"}
+     query: {model: "$system | where kind = block | events | as series"}
      draw: {style: line, legend: end, y: {clip: outliers}, empty: "No events recorded in this window yet."}
    ```
 7. **A goal's response** (Time chart, `mode: response`): r, y, e and u on one time axis.
@@ -585,7 +600,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
    panels:
      - panel: table
        title: Your events, by source
-       query: {model: "$system | drop where internal | where kind = block | show name, rung, recorded | sort -recorded | as table"}
+       query: {model: "$system | where kind = block | show name, rung, recorded | sort -recorded | as table"}
        draw: {columns: [{name: name, title: source}, {name: rung}, {name: recorded, title: events, format: number}]}
        on: {click: {set: source, from: name}}
      - panel: log
@@ -597,7 +612,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
 10. **A diagram** (Dynamics, Blocks or Process, by the `as`):
     ```yaml
     - panel: diagram
-      query: {model: "$system | drop where internal | as dynamics"}
+      query: {model: "$system | as dynamics"}
       draw: {layout: snake, pending: true}
     - panel: diagram
       title: Its states
@@ -610,7 +625,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
     ```yaml
     - panel: bars
       title: Events per source
-      query: {model: "$system | drop where internal | where kind = block | show name, recorded | sort -recorded | as table"}
+      query: {model: "$system | where kind = block | show name, recorded | sort -recorded | as table"}
       draw: {category: name, value: recorded, format: number, empty: "No source has recorded an event in this window."}
     ```
     The same in SQL, from the `events` view (every event recorded, counted by type and source per minute as it
@@ -901,7 +916,7 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.js
 - **`items`** gives one materialization's items a page of their own (`ergostat.unexplained`), drawn in place of the item
   page (binds `$item`).
 - Each panel is a dashboard panel as the YAML writes it, with an `id` unique in its page. A page that opens with a
-  Document drawn with `crumbs:` draws no title of its own (`index.ts` `headed`).
+  Datasheet drawn with `crumbs:` draws no title of its own (`index.ts` `headed`).
 - **Which set a viewer sees:** `current`, the only one. The alternative sets v1 to v5, the header's Design select
   and `?design=` were removed (owner, 2026-12-05: "focus on model query, remove other dashboards"); a project's
   `page-design: vN` is a finding (`removed-page-design`) and `current` is drawn.
@@ -932,9 +947,9 @@ dashboard with `page: materialization`, and pass `check`:
   "title": "A materialization",
   "variables": {"state": {"values": "none", "default": "none", "title": "state"}},
   "panels": [
-    {"panel": "document", "id": "head", "size": "full", "fit": true,
+    {"panel": "datasheet", "id": "head", "size": "full", "fit": true,
      "query": {"sql": "select 'materialization' as kind, :materialization as name"},
-     "draw": {"format": "fields", "crumbs": "address"}},
+     "draw": {"crumbs": "address"}},
     {"panel": "diagram", "id": "states", "title": "Its states", "size": "full",
      "note": "objects in each now; the moves between them in the window",
      "query": {"model": "all | materialization $materialization | as process"},
@@ -1118,7 +1133,7 @@ decided by the owner.
 
 - **A moving-range reading on blocks**, for a `sparkline`'s `range` (its natural process limits beside its events a
   step).
-- **A level and a trail on the dashboard's title row**: a page's own title has neither; only a Document head
+- **A level and a trail on the dashboard's title row**: a page's own title has neither; only a Datasheet head
   (`crumbs: address`, `trail`) does.
 - **The alarm summary in the header**: the header holds no panel; alarms are read on a page (`show alarm`).
 - **A table link `to: system`**: a `link` goes to item, materialization, agent, goal or path only.

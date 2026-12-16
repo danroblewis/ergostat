@@ -157,16 +157,14 @@ def _count_parts(model, q, values: dict, own: list | None = None) -> int | None:
     """How many parts the selecting steps (and the ``where`` steps on parts) leave, on the model's graph alone: never a
     store, the snapshot or the record. None when a step would need one (``item``, ``materialization``, a ``where`` on a
     reading or a goal's state), or a variable has no value here."""
-    from .answer import State, _goal_itself, _select, _start, _unfiltered_steps, _where
-    from .select import Binding, Selection, start_parts, stuck_of
+    from .answer import State, _goal_itself, _select, _unfiltered_steps, _where
+    from .select import Binding
     try:
         g = graph_of(model)
         a = _GraphOnly(model)
         b = Binding(values)
-        start = _start(q, g, a, b)
-        from .answer import _top
-        top = _top(q, b, start)
-        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top, stuck_of(a)), top=top))
+        from .answer import begin
+        st = State(a, g, b, begin(q, g, a, b))
         n = None
         for s in _unfiltered_steps(list(q.steps), b):
             if s.name in SELECT and n is None:
@@ -296,16 +294,15 @@ def _held(model, head: str) -> str | None:
 def slice_parts(model, text: str, values: dict) -> set | None:
     """The parts a slice's text leaves, on the model's graph alone (its selecting, narrowing and noun steps); None
     when a step needs more than the graph (a materialization's submodel, a reading) or the text is not a slice."""
-    from .answer import State, _select, _start, _top, _unfiltered_steps, _where
-    from .select import Binding, Selection, start_parts, stuck_of
+    from .answer import State, _select, _unfiltered_steps, _where
+    from .select import Binding
     try:
         q = parse(text)
         g = graph_of(model)
         a = _GraphOnly(model)
         b = Binding(values)
-        start = _start(q, g, a, b)
-        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, _top(q, b, start), stuck_of(a)),
-                                      top=_top(q, b, start)))
+        from .answer import begin
+        st = State(a, g, b, begin(q, g, a, b))
         from .answer import _nouns
         for s in _unfiltered_steps(list(q.steps), b):
             if s.name in SELECT:
@@ -433,7 +430,7 @@ def suggest(model, before: str, values: dict | None = None) -> dict:
         return {"from": at, "options": [], "held": None}
     variables = [_opt(f"${k}", "a word of the page", type_="variable") for k in sorted(values)]
     starts = [*(_opt(s, "a system") for s in (systems_of(model) if model is not None else ())),
-              _opt("all", "every system, all the data"), *variables]
+              _opt("all", "your systems, all the data"), _opt("ergostat", "ergostat's own bookkeeping"), *variables]
     i = max((j for j, t in enumerate(toks) if t.kind == "sym" and t.text in ("|", "(", ";")), default=-1)
     if i < 0:
         return {"from": at, "options": starts, "held": None}

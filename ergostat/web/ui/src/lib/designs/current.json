@@ -235,17 +235,17 @@
       {
        "id": "inbox",
        "group": "Modelling",
-       "model": "all | materializations | where name = ergostat.inbox | show name, title, objects, open | as table"
+       "model": "ergostat | materializations | where name = ergostat.inbox | show name, title, objects, open | as table"
       },
       {
        "id": "modelling",
        "group": "Modelling",
-       "model": "all | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
+       "model": "ergostat | materializations | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
       },
       {
        "id": "runs",
        "group": "Health",
-       "model": "all | materializations | where name = ergostat.run | show name, title, open, arrived | as table"
+       "model": "ergostat | materializations | where name = ergostat.run | show name, title, open, arrived | as table"
       }
      ],
      "draw": {
@@ -282,7 +282,7 @@
        "id": "faults",
        "name": "faults",
        "href": "/ergostat.fault?var-state=open",
-       "model": "all | materialization ergostat.fault | items | where state = open | as table"
+       "model": "ergostat | materialization ergostat.fault | items | where state = open | as table"
       },
       {
        "id": "daemons",
@@ -441,7 +441,7 @@
      },
      "panels": [
       {
-       "kind": "document",
+       "kind": "datasheet",
        "id": "counts",
        "size": "s",
        "fit": true,
@@ -449,7 +449,6 @@
         "model": "$slice | keep $row | show name, title, id pattern, not finished, objects, arrivals, finished an hour | as table"
        },
        "draw": {
-        "format": "fields",
         "heading": 3,
         "name": "name",
         "columns": [
@@ -773,7 +772,7 @@
    ]
   },
   "goals": {
-   "title": "Goals", "base": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal",
+   "title": "Goals", "base": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal",
    "panels": [
     {
      "kind": "page-query",
@@ -782,15 +781,14 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "summary",
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
-      "format": "fields",
       "heading": 1,
       "name": "name",
       "under": "description",
@@ -889,7 +887,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph"
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | moves | as graph"
      },
      "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold"
     },
@@ -1046,60 +1044,22 @@
      "id": "schema",
      "size": "m",
      "fit": true,
-     "query": [
-      {
-       "id": "rows",
-       "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | as schema"
-      },
-      {
-       "id": "head",
-       "model": "all | materializations | where name = ergostat.goal | show key fields, id pattern, objects | as table"
-      }
-     ],
+     "query": {
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | as schema"
+     },
      "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
-      "rows": "rows",
-      "key": "key fields",
-      "caption": "{objects} objects, id {id pattern}",
-      "emphasis": "key",
-      "columns": [
-       {
-        "name": "field",
-        "format": "code"
-       },
-       {
-        "name": "type"
-       },
-       {
-        "name": "values",
-        "format": "list",
-        "none": ""
-       },
-       {
-        "name": "distinct",
-        "format": "number"
-       },
-       {
-        "name": "empty",
-        "title": "nulls",
-        "format": "number"
-       },
-       {
-        "name": "spread",
-        "format": "histogram"
-       }
-      ],
       "empty": "Nothing is folded into its objects yet."
      },
-     "kind": "table"
+     "kind": "datasheet"
     },
     {
      "kind": "time-chart",
      "id": "events",
      "size": "m",
      "query": {
-      "model": "all | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart"
+      "model": "ergostat | materialization ergostat.goal | events | rate per minute by time, kind | as time-chart"
      },
      "name": "Events per minute, by type of event",
      "draw": {
@@ -1113,7 +1073,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars"
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | states | show items now, median stay, p90 stay | as bars"
      },
      "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold",
      "name": "Time in each state",
@@ -1154,7 +1114,7 @@
       "empty": "None unfinished in the window."
      },
      "query": {
-      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series"
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | states | where not finished | show items | as series"
      },
      "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold"
     },
@@ -1162,7 +1122,7 @@
      "id": "arrivals",
      "size": "m",
      "query": {
-      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series"
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | show arrivals, finished an hour | as series"
      },
      "why": "a union: this page's goals and their records, ergostat's own materialization ergostat.goal, which the system's slice does not hold",
      "name": "Arrived and finished",
@@ -1177,7 +1137,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "($slice; ergostat | materialization ergostat.goal) | materialization ergostat.goal | items | show id, name, state, its fields, entered, events, latest, last | as table"
      },
      "draw": {
       "columns": [
@@ -1219,7 +1179,7 @@
    ]
   },
   "agents": {
-   "title": "Agents", "base": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent",
+   "title": "Agents", "base": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent",
    "panels": [
     {
      "kind": "page-query",
@@ -1228,15 +1188,14 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "summary",
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
-      "format": "fields",
       "heading": 1,
       "name": "name",
       "under": "description",
@@ -1282,7 +1241,7 @@
      "fit": true,
      "says": {
       "query": {
-       "model": "all | blocks | drop ($slice) | show name, system, rung | as table"
+       "model": "(all; ergostat) | blocks | drop ($slice) | show name, system, rung | as table"
       },
       "text": [
        "{#rows} more in other systems ({system} first)"
@@ -1328,7 +1287,7 @@
      "draw": {
       "count": true
      },
-     "why": "its line counts the agents outside this system: the complement of its slice, all | blocks | drop ($slice)"
+     "why": "its line counts the agents outside this system: the complement of its slice, (all; ergostat) | blocks | drop ($slice)"
     },
     {
      "kind": "stat",
@@ -1430,7 +1389,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph"
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | moves | as graph"
      },
      "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold"
     },
@@ -1538,7 +1497,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table"
+      "model": "(all; ergostat) | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table"
      },
      "draw": {
       "group": [
@@ -1636,60 +1595,22 @@
      "id": "schema",
      "size": "m",
      "fit": true,
-     "query": [
-      {
-       "id": "rows",
-       "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | as schema"
-      },
-      {
-       "id": "head",
-       "model": "all | materializations | where name = ergostat.agent | show key fields, id pattern, objects | as table"
-      }
-     ],
+     "query": {
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | as schema"
+     },
      "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
-      "rows": "rows",
-      "key": "key fields",
-      "caption": "{objects} objects, id {id pattern}",
-      "emphasis": "key",
-      "columns": [
-       {
-        "name": "field",
-        "format": "code"
-       },
-       {
-        "name": "type"
-       },
-       {
-        "name": "values",
-        "format": "list",
-        "none": ""
-       },
-       {
-        "name": "distinct",
-        "format": "number"
-       },
-       {
-        "name": "empty",
-        "title": "nulls",
-        "format": "number"
-       },
-       {
-        "name": "spread",
-        "format": "histogram"
-       }
-      ],
       "empty": "Nothing is folded into its objects yet."
      },
-     "kind": "table"
+     "kind": "datasheet"
     },
     {
      "kind": "time-chart",
      "id": "events",
      "size": "m",
      "query": {
-      "model": "all | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart"
+      "model": "ergostat | materialization ergostat.agent | events | rate per minute by time, kind | as time-chart"
      },
      "name": "Events per minute, by type of event",
      "draw": {
@@ -1703,7 +1624,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars"
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | states | show items now, median stay, p90 stay | as bars"
      },
      "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold",
      "name": "Time in each state",
@@ -1744,7 +1665,7 @@
       "empty": "None unfinished in the window."
      },
      "query": {
-      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series"
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | states | where not finished | show items | as series"
      },
      "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold"
     },
@@ -1752,7 +1673,7 @@
      "id": "arrivals",
      "size": "m",
      "query": {
-      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series"
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | show arrivals, finished an hour | as series"
      },
      "why": "a union: this page's agents and their records, ergostat's own materialization ergostat.agent, which the system's slice does not hold",
      "name": "Arrived and finished",
@@ -1767,7 +1688,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "($slice; ergostat | materialization ergostat.agent) | materialization ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table"
      },
      "draw": {
       "columns": [
@@ -1809,7 +1730,7 @@
    ]
   },
   "inbox": {
-   "title": "Inbox", "base": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox",
+   "title": "Inbox", "base": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox",
    "panels": [
     {
      "kind": "page-query",
@@ -1818,15 +1739,14 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "summary",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table"
+      "model": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
-      "format": "fields",
       "heading": 1,
       "name": "name",
       "under": "description",
@@ -1888,7 +1808,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph"
+      "model": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph"
      },
      "why": "a union: the Inbox's own records, ergostat's materialization ergostat.inbox, beside the system's slice its decisions are about"
     },
@@ -1898,7 +1818,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table"
+      "model": "($slice; ergostat | materialization ergostat.inbox) | materialization ergostat.inbox | items | show id, name, state, its fields, entered, events, latest, last | as table"
      },
      "draw": {
       "columns": [
@@ -1948,15 +1868,16 @@
      "fit": true
     },
     {
+     "kind": "datasheet",
      "id": "agent",
      "name": "The agent",
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "columns": [
        {
         "name": "rung"
@@ -2023,15 +1944,15 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "now",
      "name": "Now",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "columns": [
        {
@@ -2114,15 +2035,15 @@
      "query": [
       {
        "id": "transcript",
-       "model": "all | where kind = block and name = $agent and resident | sessions | sort -last turn, -started | first 1 | events | as transcript"
+       "model": "(all; ergostat) | where kind = block and name = $agent and resident | sessions | sort -last turn, -started | first 1 | events | as transcript"
       },
       {
        "id": "queue",
-       "model": "all | where kind = block and name = $agent and resident | queue | as table"
+       "model": "(all; ergostat) | where kind = block and name = $agent and resident | queue | as table"
       },
       {
        "id": "reachable",
-       "model": "all | where kind = block and name = $agent and resident | show name | as table"
+       "model": "(all; ergostat) | where kind = block and name = $agent and resident | show name | as table"
       }
      ],
      "draw": {
@@ -2155,7 +2076,7 @@
       "{#rows}"
      ],
      "query": {
-      "model": "all | where kind = block and name = $agent and resident | queue | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent and resident | queue | as table"
      },
      "draw": {
       "columns": [
@@ -2190,17 +2111,17 @@
      }
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "knows",
      "name": "What it knows",
      "size": "m",
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "columns": [
        {
         "name": "knows",
@@ -2236,7 +2157,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table"
+      "model": "ergostat | materialization ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table"
      },
      "draw": {
       "columns": [
@@ -2268,7 +2189,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | where log | show log | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent | where log | show log | as document"
      },
      "draw": {
       "format": "log-tail",
@@ -2285,7 +2206,7 @@
       "click": "link"
      },
      "query": {
-      "model": "all | where kind = block and name = $agent | runs | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | runs | as table"
      },
      "draw": {
       "page": 10,
@@ -2377,7 +2298,7 @@
      },
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | episodes | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | episodes | as table"
      },
      "draw": {
       "page": 10,
@@ -2423,7 +2344,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | loops | as control"
+      "model": "(all; ergostat) | where kind = block and name = $agent | loops | as control"
      },
      "draw": {
       "layout": "row",
@@ -2437,16 +2358,17 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "move",
      "name": "Its move down the ladder",
      "size": "m",
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "columns": [
        {
         "name": "ladder phase",
@@ -2496,7 +2418,7 @@
      "size": "m",
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show agreement share | as series"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show agreement share | as series"
      },
      "draw": {
       "style": "step",
@@ -2516,7 +2438,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | compared | where agreed = $compared | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | compared | where agreed = $compared | as table"
      },
      "draw": {
       "columns": [
@@ -2569,6 +2491,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "summary",
      "name": "Summary",
      "size": "m",
@@ -2577,7 +2500,6 @@
       "model": "all | item $item | items | show notes, belongs to, materialization, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "columns": [
        {
@@ -2660,7 +2582,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show what, what heading | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show what, what heading | as document"
      },
      "says": "{what heading}",
      "draw": {
@@ -2676,7 +2598,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show definition, defined at | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show definition, defined at | as document"
      },
      "says": "{defined at}",
      "draw": {
@@ -2691,7 +2613,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table"
      },
      "draw": {
       "columns": [
@@ -2741,15 +2663,15 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "what-it-did",
      "name": "What it did",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document"
+      "model": "(all; ergostat) | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row"
      }
     },
@@ -2763,7 +2685,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | made | where materialization != session | show item, title, name, about, materialization, state, events, first, last, run | as table"
      },
      "draw": {
       "page": 10,
@@ -2821,7 +2743,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | made | where materialization != session | show materialization, item, title, name | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | made | where materialization != session | show materialization, item, title, name | as table"
      },
      "draw": {
       "group": [
@@ -2852,7 +2774,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | sessions | sort -started | as table"
+      "model": "(all; ergostat) | where kind = block and name = $agent | sessions | sort -started | as table"
      },
      "on": {
       "click": "link"
@@ -2901,6 +2823,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "fields",
      "name": "Fields",
      "size": "full",
@@ -2909,7 +2832,7 @@
       "model": "all | item $item | items | fields | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "empty": "No fields: its events carry no data."
      }
     },
@@ -2950,7 +2873,7 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -2958,7 +2881,6 @@
       "model": "$slice | show name, state, keeps, stuck at, who acts | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "kind": "goal",
@@ -3113,6 +3035,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "cause",
      "name": "3  Likely cause",
      "size": "full",
@@ -3122,7 +3045,7 @@
       "model": "$slice | show root, who acts, how, holds, root evidence | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "columns": [
        {
         "name": "root"
@@ -3341,6 +3264,7 @@
      "collapsed": true,
      "panels": [
       {
+       "kind": "datasheet",
        "id": "summary",
        "name": "Summary",
        "size": "full",
@@ -3349,7 +3273,6 @@
         "model": "($slice; all | item $item) | item $item | items | show notes, belongs to, materialization, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
        },
        "draw": {
-        "format": "fields",
         "layout": "row",
         "columns": [
          {
@@ -3480,6 +3403,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "measure",
        "name": "What measures it",
        "size": "m",
@@ -3488,7 +3412,7 @@
         "model": "$slice | show stock, sensors, last read, measured from, measured by | as document"
        },
        "draw": {
-        "format": "fields",
+        "arrange": "list",
         "columns": [
          {
           "name": "stock",
@@ -3510,6 +3434,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "runbook",
        "name": "Its runbook",
        "size": "full",
@@ -3518,7 +3443,7 @@
         "model": "$slice | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description | as document"
        },
        "draw": {
-        "format": "fields"
+        "arrange": "list"
        }
       },
       {
@@ -3546,6 +3471,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "control",
        "name": "Its control loop, from u to y",
        "size": "full",
@@ -3554,7 +3480,7 @@
         "model": "$slice | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document"
        },
        "draw": {
-        "format": "fields"
+        "arrange": "list"
        }
       },
       {
@@ -3616,6 +3542,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "fields",
        "name": "Fields",
        "size": "full",
@@ -3624,7 +3551,7 @@
         "model": "($slice; all | item $item) | item $item | items | fields | as document"
        },
        "draw": {
-        "format": "fields",
+        "arrange": "list",
         "empty": "No fields: its events carry no data."
        },
        "why": "a union: the goal's own record ($item, its ergostat.goal item), beside its loop"
@@ -3671,7 +3598,7 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -3679,7 +3606,6 @@
       "model": "$slice | items | show id, materialization, name, state, entered, first, latest, last, sessions n, runs n, cost | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "kind": "{materialization}",
@@ -3783,6 +3709,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "what",
      "name": "What it says",
      "size": "l",
@@ -3791,7 +3718,6 @@
       "model": "$slice | items | fields | show its content | as document"
      },
      "draw": {
-      "format": "fields",
       "arrange": "shape",
       "empty": "It holds nothing it says yet."
      },
@@ -3827,6 +3753,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "summary",
      "name": "Summary",
      "size": "full",
@@ -3835,7 +3762,6 @@
       "model": "$slice | items | show notes, belongs to, expected done, expected by, expected why, on the diagrams, examples | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "columns": [
        {
@@ -4064,6 +3990,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "why",
        "name": "Why isn't this done?",
        "size": "full",
@@ -4073,7 +4000,7 @@
         "model": "$slice | items | show waiting, next, why, evidence | where waiting | as document"
        },
        "draw": {
-        "format": "fields"
+        "arrange": "list"
        }
       },
       {
@@ -4109,6 +4036,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "fields",
        "name": "Its other fields",
        "size": "s",
@@ -4118,7 +4046,7 @@
         "model": "$slice | items | fields | show its other fields | as document"
        },
        "draw": {
-        "format": "fields",
+        "arrange": "list",
         "empty": "No other fields."
        }
       }
@@ -4206,7 +4134,7 @@
      "row": "Who depends on it",
      "panels": [
       {
-       "kind": "document",
+       "kind": "datasheet",
        "id": "stuck-goals",
        "name": "Part of a stuck goal",
        "size": "full",
@@ -4217,7 +4145,6 @@
        },
        "repeat": "row",
        "draw": {
-        "format": "fields",
         "layout": "row",
         "columns": [
          {
@@ -4452,6 +4379,7 @@
      "fit": true
     },
     {
+     "kind": "datasheet",
      "id": "summary",
      "name": "Summary",
      "size": "full",
@@ -4460,7 +4388,6 @@
       "model": "$slice | items | show notes, belongs to, materialization, state, entered, expected done, expected by, expected why, events, first, latest, last, on the diagrams, examples | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "columns": [
        {
@@ -4547,7 +4474,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table"
+      "model": "ergostat | materialization ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table"
      },
      "on": {
       "click": "link"
@@ -4647,6 +4574,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "fields",
      "name": "Fields",
      "size": "full",
@@ -4655,7 +4583,7 @@
       "model": "$slice | items | fields | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "empty": "No fields: its events carry no data."
      }
     },
@@ -4686,7 +4614,7 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "summary",
      "size": "full",
      "fit": true,
@@ -4694,7 +4622,6 @@
       "model": "$slice | materializations | where name = $materialization | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
-      "format": "fields",
       "heading": 1,
       "name": "name",
       "under": "description",
@@ -4805,52 +4732,14 @@
        "id": "schema",
        "size": "m",
        "fit": true,
-       "query": [
-        {
-         "id": "rows",
-         "model": "$slice | as schema"
-        },
-        {
-         "id": "head",
-         "model": "all | materializations | where name = $materialization | show key fields, id pattern, objects | as table"
-        }
-       ],
+       "query": {
+        "model": "$slice | as schema"
+       },
        "name": "Its schema",
        "draw": {
-        "rows": "rows",
-        "key": "key fields",
-        "caption": "{objects} objects, id {id pattern}",
-        "emphasis": "key",
-        "columns": [
-         {
-          "name": "field",
-          "format": "code"
-         },
-         {
-          "name": "type"
-         },
-         {
-          "name": "values",
-          "format": "list",
-          "none": ""
-         },
-         {
-          "name": "distinct",
-          "format": "number"
-         },
-         {
-          "name": "empty",
-          "title": "nulls",
-          "format": "number"
-         },
-         {
-          "name": "spread",
-          "format": "histogram"
-         }
-        ],
         "empty": "Nothing is folded into its objects yet."
        },
-       "kind": "table",
+       "kind": "datasheet",
        "on": {
         "click": {
          "set": "x",
@@ -4977,6 +4866,7 @@
        }
       },
       {
+       "kind": "datasheet",
        "id": "rules",
        "name": "Its fold rules",
        "size": "full",
@@ -4985,7 +4875,6 @@
         "model": "$slice | show query, key, id pattern | as document"
        },
        "draw": {
-        "format": "fields",
         "layout": "row"
        }
       },
@@ -5139,7 +5028,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5147,7 +5036,6 @@
       "model": "$slice | show name, state, keeps, value, how far | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Gap of the goal",
       "name": "name",
@@ -5258,7 +5146,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5266,7 +5154,6 @@
       "model": "$slice | where kind = stock | show name, level, unit | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Stock",
       "name": "name",
@@ -5418,7 +5305,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5426,7 +5313,6 @@
       "model": "$slice | where kind = stock or kind = auxiliary | show name, level, unit | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Process, the world's: nothing fills it",
       "name": "name",
@@ -5578,7 +5464,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5586,7 +5472,6 @@
       "model": "$slice | where kind = stock | show name, level, unit | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Σ, the net flow into",
       "name": "name",
@@ -5661,7 +5546,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5669,7 +5554,6 @@
       "model": "$slice | where kind = flow | show name, rate | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Flow",
       "name": "name",
@@ -5770,7 +5654,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5778,7 +5662,6 @@
       "model": "$slice | where kind = block | show name, rung, machine, shared as, now | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Valve, {rung}",
       "name": "name",
@@ -5849,7 +5732,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5857,7 +5740,6 @@
       "model": "$slice | where kind = block | show name, rung, machine, shared as, now | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Controller, {rung}",
       "name": "name",
@@ -5930,7 +5812,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5938,7 +5820,6 @@
       "model": "$slice | show name, latest, last read, measures, health | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Sensor",
       "name": "name",
@@ -5985,7 +5866,7 @@
    "density": "compact",
    "panels": [
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -5993,7 +5874,6 @@
       "model": "$slice | where kind = block | show name, rung, now | as document"
      },
      "draw": {
-      "format": "fields",
       "heading": 2,
       "kind": "Trigger of",
       "name": "name",
@@ -6057,7 +5937,7 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -6065,7 +5945,6 @@
       "model": "$slice | items | show title, state, asked, subject | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "kind": "inbox entry",
@@ -6104,6 +5983,7 @@
      "why": "the entry's decision: inbox is a conversion (rows), which a union's members cannot end in, so it reads all | inbox and keeps the entry by its id"
     },
     {
+     "kind": "datasheet",
      "id": "answered",
      "name": "What you answered",
      "size": "full",
@@ -6113,7 +5993,6 @@
       "model": "$slice | items | where state != waiting | show state, by, answered, note | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "columns": [
        {
@@ -6349,6 +6228,7 @@
      "why": "a union: the parts the entry is about (about $item), beside the entry"
     },
     {
+     "kind": "datasheet",
      "id": "cause",
      "name": "3  Likely cause",
      "size": "full",
@@ -6358,7 +6238,7 @@
       "model": "($slice; all | about $item) | goals | show root, who acts, how, holds, root evidence | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "columns": [
        {
         "name": "root"
@@ -6620,7 +6500,7 @@
      "fit": true
     },
     {
-     "panel": "document",
+     "panel": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -6628,7 +6508,6 @@
       "model": "all | item $item | items | show block, rung, trigger, outcome, started, seconds, exit, moved, note, said, error | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "kind": "run",
@@ -6700,6 +6579,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "saw",
      "name": "Saw",
      "size": "m",
@@ -6708,11 +6588,12 @@
       "model": "all | item $item | items | field saw | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "empty": "Nothing recorded what it saw."
      }
     },
     {
+     "kind": "datasheet",
      "id": "did",
      "name": "Did",
      "size": "full",
@@ -6721,7 +6602,7 @@
       "model": "all | item $item | items | field did | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "empty": "Nothing recorded what it did."
      }
     },
@@ -6801,6 +6682,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "effect",
      "name": "Effect on its loop",
      "size": "m",
@@ -6810,7 +6692,7 @@
       "model": "all | item $item | items | field effect | as document"
      },
      "draw": {
-      "format": "fields"
+      "arrange": "list"
      }
     },
     {
@@ -6820,7 +6702,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | loops | as control"
+      "model": "(all; ergostat) | where kind = block and name = $agent | loops | as control"
      },
      "draw": {
       "layout": "row",
@@ -6875,7 +6757,7 @@
      "fit": true
     },
     {
-     "panel": "document",
+     "panel": "datasheet",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -6883,7 +6765,6 @@
       "model": "all | item $item | items | show block, rung, kind, start, value | as document"
      },
      "draw": {
-      "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "kind": "episode",
@@ -6932,6 +6813,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "saw",
      "name": "Saw",
      "size": "m",
@@ -6940,11 +6822,12 @@
       "model": "all | item $item | items | field saw | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "empty": "Nothing recorded what it saw."
      }
     },
     {
+     "kind": "datasheet",
      "id": "did",
      "name": "Did",
      "size": "full",
@@ -6953,7 +6836,7 @@
       "model": "all | item $item | items | field did | as document"
      },
      "draw": {
-      "format": "fields",
+      "arrange": "list",
       "empty": "Nothing recorded what it did."
      }
     },
@@ -7018,6 +6901,7 @@
      }
     },
     {
+     "kind": "datasheet",
      "id": "effect",
      "name": "Effect on its loop",
      "size": "m",
@@ -7027,7 +6911,7 @@
       "model": "all | item $item | items | field effect | as document"
      },
      "draw": {
-      "format": "fields"
+      "arrange": "list"
      }
     },
     {
@@ -7037,7 +6921,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | loops | as control"
+      "model": "(all; ergostat) | where kind = block and name = $agent | loops | as control"
      },
      "draw": {
       "layout": "row",
@@ -7083,7 +6967,7 @@
      "fit": true
     },
     {
-     "kind": "document",
+     "kind": "datasheet",
      "id": "summary",
      "size": "full",
      "fit": true,
@@ -7091,7 +6975,6 @@
       "model": "$slice | materializations | where name = $materialization | show name, title, id pattern, objects, not finished, system, description | as table"
      },
      "draw": {
-      "format": "fields",
       "heading": 1,
       "name": "name",
       "under": "description",
@@ -7134,7 +7017,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; all | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table"
+      "model": "($slice; all | blocks; ergostat | blocks) | blocks | where ladder or rung in (ai, narrow-ai) | show name, rung, moving to, moving to rung, ladder phase, agreement said, decision cost, ladder next, ladder when | as table"
      },
      "draw": {
       "columns": [
@@ -7194,7 +7077,7 @@
      "size": "full",
      "quiet": true,
      "query": {
-      "model": "($slice; all | blocks) | blocks | where ladder | show agreement share | as series"
+      "model": "($slice; all | blocks; ergostat | blocks) | blocks | where ladder | show agreement share | as series"
      },
      "draw": {
       "style": "step",

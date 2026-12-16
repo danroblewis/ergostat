@@ -1,5 +1,5 @@
 {
-  "about": "The Design Bible as data (docs/solver/MODEL.md §1.5; documented in docs/solver/CATALOGUE.md). One entry a component C1-C18: the shapes it accepts (DESIGN-BIBLE.md §2.15, lib/pivot.ts cannot), the options the generator may vary (each a finite domain, every value one spec/dashboards.py DRAW_WORDS allows), where its size function comes from (ergostat/layout/vocabulary.py, or the rule here drawn from its drawing code), what it conveys (a PROPOSAL for the owner's review: docs/solver/proposals/conveyance.md), its legibility floors and its affordances. tests/test_layout_catalogue.py holds every entry to the Bible and the code; tests/test_react_layout_catalogue.py holds the sizes to the drawn page.",
+  "about": "The Design Bible as data (docs/solver/MODEL.md §1.5; documented in docs/solver/CATALOGUE.md). One entry a component C1-C19: the shapes it accepts (DESIGN-BIBLE.md §2.15, lib/pivot.ts cannot), the options the generator may vary (each a finite domain, every value one spec/dashboards.py DRAW_WORDS allows), where its size function comes from (ergostat/layout/vocabulary.py, or the rule here drawn from its drawing code), what it conveys (a PROPOSAL for the owner's review: docs/solver/proposals/conveyance.md), its legibility floors and its affordances. tests/test_layout_catalogue.py holds every entry to the Bible and the code; tests/test_react_layout_catalogue.py holds the sizes to the drawn page.",
   "version": 1,
   "answer_kinds": ["value", "trend", "distribution", "state", "structure", "sequence", "comparison"],
   "grid": {
@@ -195,6 +195,18 @@
         "state": {"q": 0.5, "read": "a state field's word", "sources": ["treisman"]},
         "structure": {"q": 0.1, "read": "prose", "sources": ["bible"]}
       },
+      "legibility": [],
+      "affordances": {"emits": [], "accepts": ["attribute"]}
+    },
+    "datasheet": {
+      "id": "C19",
+      "name": "Datasheet",
+      "kind": "datasheet",
+      "accepts": [{"shape": "table", "profile": "datasheet", "needs": "rows whose columns carry their facts (a row a thing; the datasheet profile)"}, {"shape": "schema"}],
+      "options": {},
+      "size": {"from": "vocabulary", "vocabulary": "document", "held": "laid out as the document of fields it was split from (critic.sheet_as_document): the vocabulary's estimate, held to the drawn page within its tolerance", "tolerance": 24},
+      "forms": {"whole": "a head, a lede, a grid of short values, maps as one table, long lists with and N more, sections; wrapped to its width"},
+      "conveys": {"value": {"q": 0.85, "read": "name: value, grouped by shape", "sources": ["few-tables"]}, "state": {"q": 0.6, "read": "the state in the head; off in red", "sources": ["treisman"]}, "structure": {"q": 0.3, "read": "a schema's fields, types and fill", "sources": ["bible"]}},
       "legibility": [],
       "affordances": {"emits": [], "accepts": ["attribute"]}
     },

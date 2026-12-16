@@ -575,6 +575,10 @@ a disturbance is added to the model.
   SRE"). A system's declared dependency, `needs: [goal.NAME]` (the owner's yes, 2026-12-01): a goal inside it, while
   stuck, is the system's own there (a row, marked with where it is; its box heavy); it reaches each ancestor that needs
   it directly, never one between.
+- **ergostat's own bookkeeping is a system of its own, `ergostat`, hidden by default** (owner, 2026-12-16): `all` and
+  `$system` are the user's systems only; ergostat's internal materializations, modelling's and upkeep's systems and their
+  parts (what `drop internal` drops) are reached by `ergostat | ...` alone or `(all; ergostat)` with the user's; a
+  separate scope of the one model, never removed (invariant 8), and steps that read runs as evidence still read them.
 - **A block's `function:`** (2026-11-29, the owner's decision: yes): an optional short verb on a block (and on a flow
   drawn as a valve), the word the Blocks diagram writes inside its box ("draft", "test", "review", "write"); checked
   one short word; left out, guessed from the name as before. The modelling template sets its own. Amended 2026-12-04 (*Block

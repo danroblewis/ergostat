@@ -46,7 +46,7 @@ by a test, as the vocabulary is.
 
 ## 2. The catalogue (`ergostat/layout/catalogue.json`, read by `catalogue.py`)
 
-One JSON file, the one source (Python reads it; the page can import it). For each component C1–C18 (the three diagrams
+One JSON file, the one source (Python reads it; the page can import it). For each component C1–C19 (the three diagrams
 one entry, `diagram`, as the page draws them):
 
 - `accepts`: the shapes it draws, with the condition and how (the Bible's §2.15 and its headings, lib/pivot.ts

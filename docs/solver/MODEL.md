@@ -52,7 +52,7 @@ solve for missing variables." Invariant 14: our work is the inputs and a few gen
 4. **Data characteristics of each template's answer**, measured by running or probing it: shape; cardinality (rows,
    series, distinct values per dimension, nodes and edges, layers); time span and resolution; value range and units;
    empty or not; whether off/warning states are present; volatility. These are facts, not guesses.
-5. **The component catalogue (the Design Bible, as data).** For each component C1–C18:
+5. **The component catalogue (the Design Bible, as data).** For each component C1–C19:
    - the shapes it accepts (Bible §2.15) and the options it has, each with a finite domain;
    - its **size function**: legal widths, and height as a function of the data characteristics, options and width
      (e.g. a table: header + rows × row height, capped by a scroll; a time chart: a minimum width per point at a

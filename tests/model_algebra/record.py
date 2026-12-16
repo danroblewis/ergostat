@@ -96,7 +96,7 @@ def main(which: str) -> None:
         # (a $slice query is one golden a page it is drawn on: its slice is that page's)
         es = [{"query": q, "sources": src, **({"page": pg} if pg else {})}
               for q, src in saved().items() for pg in (pages_of(src) if "$slice" in q else pages_of(src)[:1])]
-        record(es, lambda e, w: bind(e["query"], w.values, e.get("page")))
+        record(es, lambda e, w: bind(e["query"], w.values, e.get("page"), w.p.model.spec))
         (GOLDENS / "saved.json").write_text(json.dumps(
             {"about": "every saved model query (tests/model_algebra/saved.py) on Story 1 (held=True), as today's "
                       "engine answers it, with its rewrite in the new words; written by "

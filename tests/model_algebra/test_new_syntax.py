@@ -359,7 +359,7 @@ CASES: list[Case] = [
     Case("all | as dynamics is opened", "all | as dynamics",
          lambda w, g: None if not any(n.get("kind") == "system" for n in _ok(g).get("nodes") or [])
          else pytest.fail("a system drawn as a box"), section="5.4 item 9"),
-    Case("fold folds it again", "all | fold modelling | as dynamics",
+    Case("fold folds it again", "(all; ergostat) | fold modelling | as dynamics",
          lambda w, g: None if any(n.get("kind") == "system" for n in _ok(g).get("nodes") or [])
          else pytest.fail("modelling not folded"), new=False, section="5.4 item 9"),
     # ---- 9.1, 9.2: groups at the start
@@ -376,7 +376,7 @@ CASES: list[Case] = [
     Case("groups nest", "(all | goal tasks-running-held; (all | goal tasks-provisioning-held; all | goal model-fits))"
          " | as table", same("(all | goal tasks-running-held; all | goal tasks-provisioning-held; all | goal model-fits)"
                              " | as table"), section="9.6"),
-    Case("a pipe after a group applies to the union", f"(all | goal {G}; all | goal model-fits) | goals | as table",
+    Case("a pipe after a group applies to the union", f"(all | goal {G}; ergostat | goal model-fits) | goals | as table",
          parts(f"goal.{G}", "goal.model-fits"), section="9.6"),
     Case("a member with a conversion is refused", f"(all | goal {G} | items; tasks) | as table",
          refused("slice"), section="9.6"),
@@ -458,8 +458,8 @@ CASES: list[Case] = [
     Case("a bare slice with no materialization has no process", "all | keep block.stopper",
          bare("parts", "runs", absent=("process", "items")), section="12.2"),
     Case("the bare slice's parts are bounded", "all",
-         lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 174 and len(s.get("rows")) == 50
-                                  for s in _ok(g).get("sections") or []) else pytest.fail("not 'first 50 of 174'"),
+         lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 64 and len(s.get("rows")) == 50
+                                  for s in _ok(g).get("sections") or []) else pytest.fail("not 'first 50 of 64'"),
          section="12.3"),
     # ---- 9.9, D11: against, a slice with itself at another time (the run began 900 s ago: 10m ago differs)
     Case("against: a table keyed by id, now, then and change", "all | goals | show state | against 10m ago | as table",
@@ -504,9 +504,10 @@ CASES: list[Case] = [
          document_is({"name": "chirp: its loops"}), section="21.3"),
     Case("say: counts of the input's parts", "chirp | say stocks = count (stocks), goals = count (goals) | as document",
          document_counts({"stocks": "chirp | stocks | as table", "goals": "chirp | goals | as table"}), section="21.3"),
-    Case("has: the slice whole", "all | has block.drafter | goals | as table", same("all | goals | as table"),
+    Case("has: the slice whole", "(all; ergostat) | has block.drafter | goals | as table",
+         same("(all; ergostat) | goals | as table"),
          section="21.4"),
-    Case("lacks: nothing when it is there", "all | lacks block.drafter | say says = off | as table", no_rows(),
+    Case("lacks: nothing when it is there", "(all; ergostat) | lacks block.drafter | say says = off | as table", no_rows(),
          section="21.4"),
     Case("lacks a part the model has not", "all | lacks block.nothing-of-the-kind | goals | as table",
          same("all | goals | as table"), section="21.4"),

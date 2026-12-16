@@ -49,7 +49,8 @@ CASES = [
     ("all | blocks ‸", {"ai", "person", "rule", "failing", "ran", "in"}, {"stuck"}),
     ("all | blocks in ‸", {"chirp", "modelling"}, {"ai"}),
     # after a singular: its names, those of the slice so far
-    ("all | goal ‸", {"pending-short", "events-explained"}, set()),
+    ("all | goal ‸", {"pending-short"}, {"events-explained"}),     # (modelling's: ergostat's own, 2026-12-16)
+    ("ergostat | goal ‸", {"events-explained"}, {"pending-short"}),
     ("chirp | goal ‸", {"pending-short"}, {"events-explained", "model-fits"}),
     ("modelling | goal ‸", {"events-explained", "model-fits"}, {"pending-short"}),
     ("chirp | block ‸", {"starter"}, {"drafter"}),

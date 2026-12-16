@@ -181,7 +181,7 @@ function Structure({ pattern, ins }: { pattern: Record<string, Record<string, nu
  *  its line, so its chat opens from the Dynamics view as from Blocks (the Bible's dialogs, 10a), and from a process. */
 function Residents({ part }: { part: string }) {
   const ok = /^[a-z]+\.[A-Za-z0-9_.-]+$/.test(part || "");
-  const got = useModelAnswer(`residents-${part}`, ok ? `all | around ${part} within 0 | where kind = block and resident | show name | as table` : "",
+  const got = useModelAnswer(`residents-${part}`, ok ? `(all; ergostat) | around ${part} within 0 | where kind = block and resident | show name | as table` : "",
     {}, {}, 30000);
   const rows = ((got.data as any)?.rows || []) as unknown[][];
   const cols = ((got.data as any)?.columns || []).map((c: any) => c.name) as string[];
@@ -191,7 +191,7 @@ function Residents({ part }: { part: string }) {
 
 /** What a block is doing now (story 14), as the engine says it: its history's unit (runs, episodes or turns: a
  *  resident's), its `now` sentence, and its runs in the window. */
-const NOW_QUERY = "all | where kind = block and name = $agent | show history, now, runs in window | as table";
+const NOW_QUERY = "(all; ergostat) | where kind = block and name = $agent | show history, now, runs in window | as table";
 
 /** The side panel's line under a block's name (story 14): where its Now, its history and its page are, the same for
  *  every block whatever its rung; a resident's chat first. Then one grey line of what it is doing now. */
@@ -206,7 +206,7 @@ export function BlockLine({ name }: { name: string }) {
   const history = val("history") as string | undefined;
   // (a continuous block's history is a link only once it has an episode: never a link to a section not drawn)
   const eps = useModelAnswer(`block-episodes-${name}`, history === "episodes"
-    ? "all | where kind = block and name = $agent | episodes | first 1 | as table" : "", { agent: name }, {}, 10000);
+    ? "(all; ergostat) | where kind = block and name = $agent | episodes | first 1 | as table" : "", { agent: name }, {}, 10000);
   const hasEpisodes = ((eps.data as any)?.rows || []).length > 0;
   const known = !!history && (history !== "episodes" || eps.data !== undefined || !!eps.error);   // (said once known)
   const runs = val("runs in window");

@@ -63,6 +63,7 @@ class Selection:
     first_of: int | None = None             # first on a slice: how many parts the steps before it left
     focus_of: int | None = None             # read as its focus (goal X | crossings): the parts the submodel held
     members: list | None = None             # a group's: (its text, its parts) a member, for overlap and shared
+    own: bool = False                       # started from ``ergostat``: ergostat's own bookkeeping only (OWN)
 
 
 class _All:
@@ -161,15 +162,46 @@ def part_of(g: ModelGraph, b: Binding, v: Val) -> str:
     raise QueryError(f"{t} is not a part of the model" + ("" if dot else f" (a part is KIND.NAME: stock.{t}?)"), v.at)
 
 
-def start_parts(g: ModelGraph, spec, start: str | None, top: bool = False, stuck=None) -> set[str]:
-    """What a query's start selects (docs/proposals/hierarchical-views.md 3.1, phase 2): ``all`` every part; a system
+# ergostat's own bookkeeping is a system of its own, named ``ergostat`` (owner, 2026-12-16): its built-in
+# materializations (ergostat.*, the session), the systems of a template marked ``internal: true`` (modelling, upkeep) and
+# their parts: what ``drop internal`` drops. ``all``, ``$system`` and a system of the user's leave it out; ``ergostat``
+# selects it alone, and ``(all; ergostat)`` is every part. It is a separate scope of the one model (invariant 8), never
+# removed from it: the steps that read runs as evidence (writers, lineage, causes, the work log ...) read them still.
+OWN = "ergostat"
+
+
+def own_parts(g: ModelGraph, spec) -> set[str]:
+    """The parts of the ``ergostat`` system: those ``internal`` is true of (``drop internal`` drops them)."""
+    if spec is None:
+        return set()
+    kept = spec.lookups().kept if hasattr(spec, "lookups") else {}
+    key = ("own", id(g))
+    got = kept.get(key)
+    if got is not None and got[0] is g:
+        return set(got[1])
+    out = {nid for nid in g.nodes if prop_of(g, spec, None, nid, "internal", (0, 0))}
+    kept[key] = (g, frozenset(out))
+    return out
+
+
+def inside_own(spec, start: str | None) -> bool:
+    """The start is one of ergostat's own systems, or inside one (``modelling``): its view is drawn whole."""
+    from ..fold import upkeep
+    return bool(start) and spec is not None and hasattr(spec, "chain") and any(upkeep(spec, s) for s in spec.chain(start))
+
+
+def start_parts(g: ModelGraph, spec, start: str | None, top: bool = False, stuck=None, own: bool = False) -> set[str]:
+    """What a query's start selects (docs/proposals/hierarchical-views.md 3.1, phase 2): ``all`` every part of the
+    user's systems (never ergostat's own: ``own_parts``); ``own`` (the start ``ergostat``) only ergostat's own; a system
     (``top``: the top level, ``$system`` there) its view: what it contains (spec/scope.py: defined there, or brought in
     by an edge, ancillary; through a system with nothing of its own to its lone child) and a ``system.C`` node for each
-    direct child, never what stays inside a child. "S and everything below it" is ``all | where in S``. A goal there
-    only because the system needs it is in it only while stuck (``stuck``: a callable giving the stuck goals, asked
-    only when there is one; None: none is)."""
+    direct child, never what stays inside a child, nor ergostat's own unless the system is one of them. "S and
+    everything below it" is ``all | where in S``. A goal there only because the system needs it is in it only while
+    stuck (``stuck``: a callable giving the stuck goals, asked only when there is one; None: none is)."""
+    if own:
+        return own_parts(g, spec)
     if start is None and not top:
-        return set(g.nodes)
+        return set(g.nodes) - own_parts(g, spec)
     if spec is None or not hasattr(spec, "lookups"):
         return set(g.nodes)
     out = _view(g, spec, start or "")
@@ -177,6 +209,8 @@ def start_parts(g: ModelGraph, spec, start: str | None, top: bool = False, stuck
     if hide:
         hide = hide - (stuck() if stuck else set())
         out = {nid for nid in out if not (g.nodes[nid].kind in ("goal", "controller") and g.nodes[nid].name in hide)}
+    if not inside_own(spec, start):
+        out -= own_parts(g, spec)
     return out
 
 

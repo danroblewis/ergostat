@@ -118,7 +118,7 @@ def test_scope_is_the_systems_that_contain_a_part(story1):
     for system in sc:                     # (and what a system with nothing of its own is seen through to)
         want = sorted({r["name"] for s in (system, *seen_through(p.model.spec, system))
                        for r in sc[s]["contains"].get("goals", [])})
-        got = table(ask(p, "all | where kind = goal and scope = $system | as table", {"system": system}))
+        got = table(ask(p, "(all; ergostat) | where kind = goal and scope = $system | as table", {"system": system}))
         assert sorted(r["name"] for r in got) == want, system
     with pytest.raises(AssertionError):
         assert table(ask(p, "all | where kind = goal and scope = nowhere | as table"))

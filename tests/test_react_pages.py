@@ -664,7 +664,9 @@ def test_a_diagram_panel_draws_each_view_from_its_model_query(browser, tmp_path,
     server, url = web.serve(p, 0)
     try:
         pg = opened(browser, url + "/pics")
-        pg.locator(f".panel.panel-form-diagram[aria-label='{title}'] {drawn}").first.wait_for(timeout=WAIT)
+        # (^=: a drawing of 2 to 4 unconnected parts is a panel each, "TITLE: part" (invariant 8); all's, ergostat's own
+        # left out since 2026-12-16, is the inbox's stock and its goal, apart once information edges are dropped)
+        pg.locator(f".panel.panel-form-diagram[aria-label^='{title}'] {drawn}").first.wait_for(timeout=WAIT)
         assert settled(pg, 1500) == []
         pg.close()
     finally:

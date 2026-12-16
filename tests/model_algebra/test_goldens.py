@@ -26,7 +26,7 @@ SAVED = G.load("saved")
 
 
 def _values(which: str, e: dict, w) -> dict:
-    return querying_values(e["query"], w) if which == "querying" else bind(e["query"], w.values, e.get("page"))
+    return querying_values(e["query"], w) if which == "querying" else bind(e["query"], w.values, e.get("page"), w.p.model.spec)
 
 
 CASES = [("querying", e, G.ident(e, i)) for i, e in enumerate(QUERYING)] + \

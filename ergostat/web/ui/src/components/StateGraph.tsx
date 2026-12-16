@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { materializationHref } from "../lib/hrefs";
+import { AppLink } from "./ui";
 
 /* A materialization's graph of states (SPEC §5a, *The materialization's page*): its states as chips with how many items are in
    each now, and an arrow only for a move its items have made (from the listing's `moves`, which the item index counts
@@ -57,6 +58,9 @@ export interface LayoutHow {
   width?: (s: string) => number;
   /** a node's group (C6's `group`): a column's nodes of one group kept together */
   group?: (s: string) => string;
+  /** whether a move decides the layers (C6's `edge.orders`: a one-to-one does not): one that does not is drawn where
+   *  its ends fall, a move back when its source is in a later layer */
+  orders?: (m: Move) => boolean;
 }
 const RANK_GAP = 40;
 
@@ -75,7 +79,9 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
     ...order.filter((s) => counts[s]), ...order.filter((s) => how.reached?.has(s))]);
   const nodes = order.filter((s) => active.has(s));
   const out = new Map<string, string[]>(nodes.map((s) => [s, []]));
-  for (const m of moved) out.get(m.from)!.push(m.to);
+  const orders = (m: Move) => !how.orders || how.orders(m);
+  const ordering = moved.filter(orders);
+  for (const m of ordering) out.get(m.from)!.push(m.to);
   for (const v of out.values()) v.sort((a, b) => idx(a) - idx(b));
   // back edges: a move to a state still on the way (a depth-first walk from the entries, then the rest, in order)
   const back = new Set<string>(), seen = new Set<string>(), on = new Set<string>();
@@ -88,7 +94,7 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
     on.delete(s);
   };
   for (const s of [...entries.map((e) => e.to).sort((a, b) => idx(a) - idx(b)), ...nodes]) if (!seen.has(s)) walk(s);
-  const fwd = moved.filter((m) => !back.has(`${m.from}\u0000${m.to}`));
+  const fwd = ordering.filter((m) => !back.has(`${m.from}\u0000${m.to}`));
   const rank = new Map<string, number>(nodes.map((s) => [s, 0]));
   for (let i = 0; i < nodes.length; i++) {             // longest path, relaxed (a DAG once back edges are out)
     let changed = false;
@@ -119,8 +125,19 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
     if (how.group) col.sort((a, b) => grp(a).localeCompare(grp(b)));   // (stable: a group's nodes together, in order)
     col.forEach((s, i) => row.set(s, i));
   });
+  // (groups: each a band of rows across every column, as tall as its tallest column, so no two groups' frames meet)
+  if (how.group) {
+    let start = 0;
+    for (const g of [...new Set(all.map(grp))].sort()) {
+      const of = ranks.map((col) => (col || []).filter((s) => grp(s) === g));
+      of.forEach((ss) => ss.forEach((s, i) => row.set(s, start + i)));
+      start += Math.max(0, ...of.map((ss) => ss.length));
+    }
+  }
   const wOf = (s: string) => (how.width ? how.width(s) : Math.ceil(wordsWidth(`${counts[s] || 0} ${how.label ? how.label(s) : s}`) + PAD));
-  const hasBack = moved.some((m) => back.has(`${m.from}\u0000${m.to}`));
+  // (a move that orders nothing: back only when its source is in a later layer than its target)
+  const isBack = (m: { from: string; to: string }) => (orders(m as Move) ? back.has(`${m.from}\u0000${m.to}`) : rank.get(m.from)! > rank.get(m.to)!);
+  const hasBack = moved.some(isBack);
   if (how.down) {                                      // a rank a row, top to bottom; a move back drawn at the right
     const y0 = entries.length ? ENTRY : 0;
     const rowW = ranks.map((col) => (col || []).reduce((w, s) => w + wOf(s) + CG / 2, 0) - CG / 2);
@@ -134,7 +151,7 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
       });
     });
     return {
-      nodes: down, edges: moved.map((m) => ({ ...m, back: back.has(`${m.from}\u0000${m.to}`) })), entries, unreached,
+      nodes: down, edges: moved.map((m) => ({ ...m, back: isBack(m) })), entries, unreached,
       width: all.length ? wide + (hasBack ? BACK + 24 : 0) : 0,
       height: all.length ? y0 + ranks.length * (RH + RANK_GAP + (how.height ? CG / 2 : 0)) - RANK_GAP - (how.height ? CG / 2 : 0) : 0, down: true,
     };
@@ -143,11 +160,11 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
   const x0 = entries.length ? ENTRY : 0;
   const colX: number[] = [];
   colW.reduce((x, w, i) => { colX[i] = x; return x + w + CG; }, x0);
-  const tall = Math.max(1, ...ranks.map((c) => (c || []).length));
+  const tall = Math.max(1, ...ranks.map((c) => (c || []).length), ...[...row.values()].map((r) => r + 1));
   const placed = all.map((s) => ({ st: s, rank: rank.get(s)!, x: colX[rank.get(s)!], y: row.get(s)! * (RH + RG) + (how.group ? RG / 2 : 0), w: colW[rank.get(s)!], reached: active.has(s) }));
   return {
     nodes: placed,
-    edges: moved.map((m) => ({ ...m, back: back.has(`${m.from}\u0000${m.to}`) })),
+    edges: moved.map((m) => ({ ...m, back: isBack(m) })),
     entries,
     unreached,
     width: all.length ? colX[colX.length - 1] + colW[colW.length - 1] : 0,
@@ -240,7 +257,7 @@ function placeWords(es: { d: string; lx: number; ly: number; anchor: string; wor
 
 /** A graph wider than its box scrolls sideways, and says so: a fade at the edge with more past it, and "more →".
  *  Never cut off unseen. */
-function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
+function Scrolled({ children, moves, onWidth }: { children: ReactNode; moves: number; onWidth?: (w: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
   useEffect(() => {
@@ -249,6 +266,7 @@ function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
     const look = () => {
       const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
       setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+      onWidth?.(el.clientWidth);
     };
     look();
     const ro = new ResizeObserver(look);
@@ -265,6 +283,17 @@ function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
     </div>
   );
 }
+
+/** A node's kind as a datasheet in its box (C6's `node.datasheet`, an ERD: modelquery/associations.py node_sheet): what
+ *  it is, its facts (its items, its key), and its fields, each its type's word and what its items hold. */
+export interface SheetBox {
+  description?: string | null; facts?: string[];
+  fields: { name: string; word?: string | null; held?: string | null; fill?: string | null; inferred?: boolean; description?: string | null }[];
+  /** its fields in all (the rest past `fields` not sent) and the ones a box shows before "N more fields" */
+  count?: number; shown?: number;
+}
+/** A datasheet box: this wide; its name's line, its description's two lines, a field's line. */
+const SHEET_W = 300, SHEET_MIN = 220, SHEET_HEAD = 26, SHEET_DESC = 34, SHEET_ROW = 18, SHEET_SHOWN = 6;
 
 /** What a node is beyond the materialization listing's states: its words, where a click on it goes, the nodes reached
  *  besides those a move names, and what an edge says (none: its count). The Graph component (C6) draws any graph so. */
@@ -293,6 +322,12 @@ export interface GraphHow {
   /** a node that is an agent's block (C6's `node.rung`): its rung's word, drawn small in it, the box in the Blocks
    *  diagram's ink; null a thing (a kind of thing, a state): a plain box */
   rung?: (st: string) => string | null;
+  /** a node's kind as a datasheet (C6's `node.datasheet`: an ERD's box); its first `sheetFields` fields shown (6), the
+   *  rest opened in place over the graph, never growing it (the page's solver sized the panel for the box shut) */
+  sheet?: (st: string) => SheetBox | null;
+  sheetFields?: number;
+  /** whether an edge decides the layers (C6's `edge.orders`), by its place in `k.moves` */
+  orders?: (i: number) => boolean;
 }
 
 /** `onState`: a chip chosen filters the page's list (none: it leads to the materialization's list in that state); `counts`
@@ -304,6 +339,7 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   const go = useNavigate();
   // what the pointer is on: a node (it, its edges and its neighbours lit) or an edge (it and its two ends); the rest fades
   const [hov, setHov] = useState<{ node?: string; edge?: string } | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);     // (a datasheet box opened to all its fields)
   const counts: Record<string, number> = k.counts || {};
   const moves: Move[] = k.moves || [];
   const ends = new Set<string>(k.lives_on ? [] : [...(k.finished || []), ...(k.final || [])]);
@@ -323,26 +359,46 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   }
   // boxes (C6's node.lines): each node its name and a few lines under it, all as tall as the one with most lines; the
   // columns as far apart as the widest edge's words and its ends need
-  const boxed = !!how.lines;
-  const linesOf = (st: string) => (how.lines ? how.lines(st) : []);
+  const sheetOf = (st: string) => (how.sheet ? how.sheet(st) : null);
+  const sheeted = !!how.sheet && states.some((s) => !!sheetOf(s));
+  const boxed = !!how.lines || sheeted;
+  const linesOf = (st: string) => (how.lines && !sheeted ? how.lines(st) : []);
   const most = boxed ? Math.max(0, ...states.map((s) => linesOf(s).length)) : 0;
-  const H = boxed ? ROW_H + most * LINE_H + 8 : ROW_H;
+  const shownOf = (b: SheetBox) => Math.min(b.fields.length, how.sheetFields ?? b.shown ?? SHEET_SHOWN);
+  const moreOf = (b: SheetBox) => Math.max(0, (b.count ?? b.fields.length) - shownOf(b));
+  // (a datasheet box: as tall as the one with most fields shown, and its "N more fields" line when any has more)
+  const sheetH = sheeted ? SHEET_HEAD + SHEET_DESC + SHEET_ROW * Math.max(0, ...states.map((s) => { const b = sheetOf(s); return b ? shownOf(b) : 0; }))
+    + (states.some((s) => { const b = sheetOf(s); return !!b && moreOf(b) > 0; }) ? SHEET_ROW : 0) + 10 : 0;
+  const H = sheeted ? sheetH : boxed ? ROW_H + most * LINE_H + 8 : ROW_H;
   const textOf = (m: { n: number; i?: number }) => (how.edgeText && m.i != null ? how.edgeText(m.i).filter((x) => x) : []);
   const endsOf = (m: { i?: number }) => (how.ends && m.i != null ? how.ends(m.i) : {});
   const wideText = Math.max(0, ...moves.map((m) => Math.max(0, ...textOf(m).map((x) => x.length * LABEL_CH))));
   const wideEnds = Math.max(0, ...moves.map((m) => { const e = endsOf(m); return ((e.from || "").length + (e.to || "").length) * LABEL_CH; }));
   const colGap = boxed ? Math.max(COL_GAP, Math.ceil(wideText + 56), Math.ceil(wideEnds + 60)) : undefined;
   const grouped = !!how.group && states.some((s) => how.group!(s));
-  const L = layoutStates(states, counts, moves, ends, {
+  const ordersOf = how.orders ? (m: Move) => m.i == null || how.orders!(m.i) : undefined;
+  // (a move that orders nothing between two boxes of one layer runs down between them: room for its words there)
+  const sameRank = sheeted && moves.some((m) => m.from && ordersOf && !ordersOf(m));
+  const rowGapOf = Math.max(grouped ? 2 * GROUP_PAD + 22 : 26, sameRank ? Math.max(0, ...moves.map((m) => textOf(m).length)) * LABEL_H + 34 : 0);
+  const lay = (sheetW: number) => layoutStates(states, counts, moves, ends, { orders: ordersOf,
     down: how.down, label: how.rung ? (s: string) => [rungOf(s), said(s)].filter(Boolean).join("  ") : how.label, reached: how.reached, ...(boxed ? {
-      height: H, rowGap: grouped ? 2 * GROUP_PAD + 22 : 26, colGap,
-      width: (s: string) => Math.ceil(Math.max(wordsWidth([rungOf(s), said(s)].filter(Boolean).join("  ")), ...linesOf(s).map((x) => wordsWidth(x) * 0.93)) + PAD),
+      height: H, rowGap: rowGapOf, colGap,
+      width: (s: string) => sheetOf(s) ? sheetW : Math.ceil(Math.max(wordsWidth([rungOf(s), said(s)].filter(Boolean).join("  ")), ...linesOf(s).map((x) => wordsWidth(x) * 0.93)) + PAD),
     } : how.edgeText && wideText > 0 && !how.down ? {
       // (an edge's own words on unboxed chips: the columns as far apart as its widest words, the rows apart enough
       //  that words fanning from one chip do not fall on each other)
       colGap: Math.max(COL_GAP, Math.ceil(wideText + 48)), rowGap: 18,
     } : {}), ...(grouped ? { group: how.group } : {}),
   });
+  // (datasheet boxes fit the panel's width: each column's box narrowed by its share of the overflow, down to
+  //  SHEET_MIN; past that the graph scrolls)
+  const [panelW, setPanelW] = useState(0);
+  let L = lay(SHEET_W);
+  if (sheeted && panelW > 0) {
+    const cols = new Set(L.nodes.filter((n) => sheetOf(n.st)).map((n) => n.rank)).size;
+    const over = L.width + (grouped ? 4 * GROUP_PAD + 4 : 0) + 8 - panelW;
+    if (over > 0 && cols > 0) L = lay(Math.max(SHEET_MIN, SHEET_W - Math.ceil(over / cols)));
+  }
   const at = new Map(L.nodes.map((n) => [n.st, n]));
   const hrefOf = (st: string) => (how.href ? how.href(st) : materializationHref(k.name, `state=${encodeURIComponent(st)}`));
   const edgeSaid = (e: { from: string; to: string; n: number }) => (how.edgeLabel ? how.edgeLabel(e.from, e.to, e.n) : String(e.n));
@@ -357,6 +413,9 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
       ? <><span className="sg-name">{rungWord}{said(st)}</span>{linesOf(st).map((x, i) => <span key={i} className="sg-line">{x}</span>)}</>
       : <>{numbered && !how.bare && <span className="n">{String(counts[st] || 0)}</span>}{rungWord}{said(st)}</>;
     const point = style ? { onMouseEnter: () => setHov({ node: st }), onMouseLeave: () => setHov(null) } : {};
+    const sheet = sheetOf(st);
+    if (sheet) return <SheetBoxView key={st} st={st} name={said(st)} b={sheet} to={to} cls={cls} style={style} title={title}
+      shown={shownOf(sheet)} more={moreOf(sheet)} open={opened === st} onOpen={(x) => setOpened(x ? st : null)} point={point} />;
     if (!to && !onState) return <span key={st} style={style} data-state={st} data-rung={rung || undefined} className={cls} title={title} {...point}>{body}</span>;
     return (
       <a key={st} href={to || "#"} style={style} data-state={st} data-rung={rung || undefined} className={cls} aria-pressed={state === st} title={title} {...point}
@@ -426,7 +485,13 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
     const a = at.get(e.from)!, b = at.get(e.to)!;
     let d: string, lx: number, ly: number, anchor = "middle";
     let fx: number, fy: number, tx: number, ty: number, fa = "start", ta = "end";      // (each end's words: C6's ends)
-    if (L.down && e.back) {                     // at the right, bottom to top
+    if (!L.down && a.rank === b.rank) {         // two boxes of one layer (a move that orders nothing): down between them
+      const top = a.y < b.y, x = Math.min(a.x, b.x) + 48;
+      const y1 = top ? a.y + H : a.y, y2 = top ? b.y - 1 : b.y + H + 1;
+      d = `M${x},${y1} V${y2}`;
+      lx = x + 10; ly = (y1 + y2) / 2 - ((textOf(e).length || 1) - 1) * LABEL_H / 2 + 4; anchor = "start";
+      [fx, fy, tx, ty] = [x - 5, y1 + (top ? 13 : -4), x - 5, y2 + (top ? -4 : 13)]; fa = "end"; ta = "end";
+    } else if (L.down && e.back) {                     // at the right, bottom to top
       const x1 = a.x + a.w, x2 = b.x + b.w, y1 = mid(a), y2 = mid(b), r = L.width - 4;
       d = `M${x1},${y1} C${r},${y1} ${r},${y2} ${x2 + 1},${y2}`;
       lx = r - 2; ly = (y1 + y2) / 2; anchor = "end";
@@ -504,7 +569,7 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
     return <text key={j} x={lx} y={down ? ly + j * LABEL_H : y} textAnchor={anchor}>{x}</text>;
   });
   return (
-    <Scrolled moves={moves.length}>
+    <Scrolled moves={moves.length} onWidth={sheeted ? setPanelW : undefined}>
       {L.nodes.length > 0 && (
         <div className={`sg-canvas${boxed ? " boxes" : ""}${litNodes ? " sg-tracing" : ""}`} style={{ width: wide + 2 * gx, height: tall + oy + gy + gx }} data-layout={L.down ? "down" : "right"}>
           <div className="sg-under" style={{ position: "absolute", left: gx, top: oy + gy, width: wide, height: tall }}>
@@ -574,5 +639,40 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
         </div>
       )}
     </Scrolled>
+  );
+}
+
+/** A node's kind as a datasheet (C6's `node.datasheet`: an ERD's box): its name (a link to its page) and its facts on
+ *  one line, its description in two lines (all of it on hover), then its first fields, each its name, its type's word
+ *  and what its items hold (a cut value in full on hover; its fill, when not full, grey after it), and "▸ N more fields":
+ *  the box opened in place over the graph, never growing the panel the page's solver sized for it shut. */
+function SheetBoxView({ st, name, b, to, cls, style, title, shown, more, open, onOpen, point }: {
+  st: string; name: string; b: SheetBox; to: string | null; cls: string; style?: React.CSSProperties; title: string;
+  shown: number; more: number; open: boolean; onOpen: (open: boolean) => void; point: Record<string, unknown>;
+}) {
+  const fields = open ? b.fields : b.fields.slice(0, shown);
+  return (
+    <div style={{ ...style, ...(open ? { height: "auto", zIndex: 3 } : {}) }} data-state={st} data-sheet={b.count ?? b.fields.length}
+      className={`${cls} sheet${open ? " open" : ""}`} {...point}>
+      <div className="sg-sheet-head">
+        {to ? <AppLink to={to} title={title} className="sg-sheet-name">{name}</AppLink> : <span className="sg-sheet-name" title={title}>{name}</span>}
+        {!!b.facts?.length && <span className="sg-sheet-facts">{b.facts.join(" · ")}</span>}
+      </div>
+      <div className="sg-sheet-desc" title={b.description || undefined}>{b.description || ""}</div>
+      <div className="sg-sheet-fields" data-shown={fields.length}>
+        {fields.map((f) => (
+          <div key={f.name} className="sg-sheet-field" data-field={f.name} title={f.description || undefined}>
+            <span className="sg-sheet-fname">{f.name}</span>
+            <span className="sg-sheet-word">{f.word}{f.inferred ? ", inferred" : ""}</span>
+            <span className="sg-sheet-held" title={[f.held, f.fill].filter(Boolean).join(" · ") || undefined}>{f.held}
+              {f.fill && <span className="sg-sheet-fill"> {f.fill}</span>}</span>
+          </div>
+        ))}
+      </div>
+      {(more > 0 || open) && (b.count ?? b.fields.length) > shown && (
+        <button type="button" className="sg-sheet-more" aria-expanded={open} onClick={() => onOpen(!open)}>
+          {open ? "▾ fewer fields" : `▸ ${more} more field${more === 1 ? "" : "s"}`}</button>
+      )}
+    </div>
   );
 }

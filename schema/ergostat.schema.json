@@ -735,6 +735,7 @@
             "time-chart",
             "spans",
             "document",
+            "datasheet",
             "log",
             "graph",
             "transcript",
@@ -837,6 +838,7 @@
             "time-chart",
             "spans",
             "document",
+            "datasheet",
             "log",
             "graph",
             "transcript",
@@ -1061,6 +1063,39 @@
           },
           "then": {
             "anyOf": [{"required": ["query"]}, {"required": ["draw"], "properties": {"draw": {"required": ["text"]}}}],
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "draw",
+                "fit",
+                "kind",
+                "live",
+                "name",
+                "none_is_answer",
+                "note",
+                "on",
+                "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views",
+                "why"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "datasheet"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "datasheet"}}}
+            ]
+          },
+          "then": {
+            "required": ["query"],
             "propertyNames": {
               "enum": [
                 "panel",

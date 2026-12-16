@@ -230,7 +230,8 @@ function MaterializationNav({ materializations, carried, scoped }: { materializa
   return <>{out}</>;
 }
 
-/** "ergostat ▾": the model's other built-in materializations (ergostat.*, but the Inbox's, the Goals' and the Agents', which
+/** "ergostat ▾": the model's other built-in materializations (ergostat.*: the system `ergostat`, ergostat's own bookkeeping, which
+ *  `all` and `$system` leave out and `ergostat | ...` asks of; but the Inbox's, the Goals' and the Agents', which
  *  are pages of their own), each by its plain title with how many objects it has now (GET /api/materialization-counts; none when 0, "not counted" when nothing in the model makes them),
  *  leading to its list page; as the model compiles them, so a new built-in is here by itself. */
 function ErgostatMenu({ materializations, carried, scoped }: { materializations: MaterializationRoute[]; carried: string; scoped: Scoped | null }) {

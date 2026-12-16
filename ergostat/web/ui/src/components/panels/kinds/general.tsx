@@ -25,7 +25,8 @@ import { ADDRESS } from "../normalize";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { fill } from "../../../lib/says";
-import { BarsView, coverOf, DocumentView, type FieldMeta, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
+import { Datasheet, type SheetColumn, type SheetHead } from "../../Datasheet";
+import { BarsView, coverOf, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
 import { Button, Loading, Select } from "../../ui";
@@ -199,7 +200,7 @@ function usePick(def: PanelDef, rows: Row[]): Pick | undefined {
     return {
       label: "Open it beside the page", picked: (r) => detail.key === keyOf(r),
       pick: (r) => (detail.key === keyOf(r) ? detail.close()
-        : detail.open(keyOf(r), <DocumentView format="fields" row={r} />)),
+        : detail.open(keyOf(r), <Datasheet columns={Object.keys(r).map((name) => ({ name }))} rows={[r]} draw={{ arrange: "list" }} />)),
     };
   }
   return undefined;
@@ -737,7 +738,6 @@ function DocumentWritten({ def, tools, text }: FrameProps & { text: string }) {
 
 function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
-  const crumbs = useCrumbs();
   const diff = c.draw.diff && typeof c.draw.diff === "object" ? c.draw.diff : null;
   if (def.quiet && c.results && !rowsOf(rowsResult(c)).rows.length) return null;   // (quiet: nothing to say, not drawn)
   return (
@@ -753,24 +753,47 @@ function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
           if (other && other !== rowsResult(c)) { const o = rowsOf(other); return o.rows.length ? o.rows[0][c.draw.column || o.columns[0]] ?? "" : ""; }
           return r[String(diff.against)] ?? "";
         };
-        // a page's head (crumbs: address), or a heading of its own (heading: 1 to 3): its name, kind and facts
-        const fieldCols = Array.isArray(c.draw.columns)
-          ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) as ColumnDef[] : undefined;
         // (its format: the one its draw names, else its answer's own: a definition is YAML, drawn as its part's page draws it)
         const format = String(docDraw(c.draw, rowsResult(c) as Result | undefined).format || "markdown");
-        const head = (c.draw.crumbs || c.draw.heading) && format === "fields"
+        // (an answer of a row's fields, `as document` on rows: a datasheet's to draw, C19, a name and its value a line)
+        if (format === "fields") return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
+          (rs) => <Datasheet columns={(rowsResult(c)?.columns || []) as SheetColumn[]} rows={rs} draw={{ ...c.draw, arrange: "list" }} />);
+        return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
+          (rs) => <DocumentView text={rs[0][col]} format={format} fold={c.draw.fold}
+            against={otherOf(rs[0])} context={diff?.context} lines={typeof c.draw.lines === "number" ? c.draw.lines : undefined} />);
+      }}
+    </Framed>
+  );
+}
+
+/** C19, the Datasheet: one thing (or each of several, per item) drawn by its attributes, its answer's columns carrying
+ *  their facts; a page's head with `crumbs` or `heading`; a materialization's schema a few words a field. */
+function DatasheetFrame({ def, every, refreshKey, tools }: FrameProps) {
+  const c = useComponent(def, every, refreshKey);
+  const crumbs = useCrumbs();
+  const answer = rowsResult(c) as (Result & { heads?: SheetHead[]; of?: string; total?: number; shape?: string }) | undefined;
+  const { rows } = rowsOf(answer);
+  const pick = usePick(def, rows);
+  if (def.quiet && c.results && !rows.length) return null;   // (quiet: nothing to say, not drawn)
+  return (
+    <Framed def={def} preset={c.preset} tools={tools} state={c}>
+      {() => {
+        const fieldCols = Array.isArray(c.draw.columns)
+          ? c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)) as ColumnDef[] : undefined;
+        const head = (c.draw.crumbs || c.draw.heading) && rows.length
           ? { crumbs: c.draw.crumbs ? crumbs(headWord(c.draw.kind, rows[0], "kind"), headWord(c.draw.name, rows[0], "name")) : [],
               kind: c.draw.kind, name: c.draw.name, trail: !!c.draw.trail,
               level: typeof c.draw.heading === "number" ? c.draw.heading : undefined,
               columns: fieldCols, under: typeof c.draw.under === "string" ? c.draw.under : undefined } : undefined;
-        const types = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
-        const units = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; unit?: string }[]).map((x) => [x.name, x.unit]));
+        const of = answer?.shape === "schema" ? "fields" : answer?.of;
+        const cols = (answer?.columns || []) as SheetColumn[];
+        // (a schema: every field; several things, per item: each its own, one under another; else the first row's thing,
+        //  or with repeat: row each row's)
+        if (of === "fields" || (answer?.heads?.length ?? 0) > 1)
+          return <Datasheet columns={cols} rows={rows} heads={answer?.heads} of={of} total={answer?.total} draw={c.draw} pick={pick} />;
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
-          (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={format} fold={c.draw.fold} layout={c.draw.layout}
-            arrange={typeof c.draw.arrange === "string" ? c.draw.arrange : undefined}
-            head={head} against={otherOf(rs[0])} context={diff?.context} lines={typeof c.draw.lines === "number" ? c.draw.lines : undefined}
-            types={types} units={units} columns={head ? undefined : fieldCols}
-            meta={(rowsResult(c)?.columns || []) as FieldMeta[]} />);
+          (rs) => <Datasheet columns={cols} rows={rs} heads={def.repeat === "row" ? undefined : answer?.heads} of={of}
+            draw={c.draw} head={head && { ...head, crumbs: head.crumbs }} pick={pick} />);
       }}
     </Framed>
   );
@@ -1183,6 +1206,7 @@ export const GENERAL: Record<string, PanelKind> = {
   log: { label: "Log of the record's events", needs: "query", Frame: LogFrame },
   graph: { label: "Graph", needs: "query", Frame: GraphFrame },
   document: { label: "Document", needs: "query", Frame: DocumentFrame },
+  datasheet: { label: "Datasheet", needs: "query", Frame: DatasheetFrame },
   decisions: { label: "Decisions", needs: "query", Frame: DecisionsFrame },
   transcript: { label: "Transcript of an AI session", needs: "query", Frame: TranscriptFrame },
   xy: { label: "XY: a scatter, a phase portrait, a line over a number", needs: "query", Frame: FamilyFrame },

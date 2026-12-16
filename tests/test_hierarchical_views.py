@@ -112,7 +112,7 @@ def test_the_materializations_at_a_glance_are_the_systems_own_with_no_hand_patch
     assert "drop where name = session" not in json.dumps(DESIGN)
     top = names(sim, q.replace("| where objects ", ""))
     assert top == []                     # ergostat's own (session is the sessions' materialization: internal) left out
-    every = names(sim, "all | where kind = materialization | show name | as table")
+    every = names(sim, "(all; ergostat) | where kind = materialization | show name | as table")
     assert "session" in every and any(n.startswith("ergostat.") for n in every)
     assert names(sim, q.replace("| where objects ", ""), "review") == []
 
@@ -146,7 +146,17 @@ def contains(spec, system: str) -> set[str]:
     out = {f"{KINDS[k]}.{r['name']}" for s in (system, *through) for k, rows in sc[s]["contains"].items()
            if k in KINDS for r in rows}
     out |= {f"system.{c}" for s in (system, *through) for c in sc[s]["systems"] if c not in through}
+    from ergostat.modelquery.select import inside_own
+    from ergostat.modelquery.slices import own_thing
+    if not inside_own(spec, system or None):      # (ergostat's own, the system ergostat, left out: 2026-12-16)
+        out = {x for x in out if not (x.startswith("system.") and own_thing_system(spec, x[7:]))
+               and not (x.startswith("materialization.") and own_thing(spec, "materialization", x[16:]))}
     return out
+
+
+def own_thing_system(spec, name: str) -> bool:
+    from ergostat.fold import upkeep
+    return any(upkeep(spec, s) for s in spec.chain(name))
 
 
 def started(p, system: str) -> set[str]:
@@ -179,7 +189,7 @@ def test_the_start_of_every_system_is_what_it_contains_and_a_box_for_each_child(
 
 def test_a_childs_row_says_its_goals_quietly_and_what_it_hides(sim):
     rows = {r["name"]: r for r in table(ask(sim, panel("overview", "inside"), {"system": ""}))}
-    assert set(rows) == {"sessions", "modelling"}
+    assert set(rows) == {"sessions"}                 # (modelling: ergostat's own, left out of $system, 2026-12-16)
     s = rows["sessions"]
     assert s["goals inside"] == "2 goals stuck inside: reviews-waiting-held, sessions-running-held"
     assert s["inside"] == "inside: 2 stocks, 4 flows, 3 goals, 1 subsystem"
@@ -191,7 +201,7 @@ def test_a_childs_row_says_its_goals_quietly_and_what_it_hides(sim):
 def test_the_top_levels_blocks_rows_and_process_are_its_own(sim):
     got = ask(sim, "$system | as control", {"system": ""})
     assert [r["goal"] for r in got["rows"]] == ["backlog-low"]
-    every = ask(sim, "all | as control", {"system": ""})
+    every = ask(sim, "(all; ergostat) | as control", {"system": ""})
     assert {r["goal"] for r in every["rows"]} >= {"backlog-low", "sessions-running-held", "model-fits"}
     inner = ask(sim, "$system | as control", {"system": "sessions"})
     assert sorted(r["goal"] for r in inner["rows"]) == ["sessions-failing-low", "sessions-running-held"]

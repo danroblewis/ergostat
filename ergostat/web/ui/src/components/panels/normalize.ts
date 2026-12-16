@@ -8,15 +8,17 @@ import type { DashboardDef, PanelDef } from "./types";
  *  kinds `as` may name itself (parse.py PANELS): a panel's kind inferred from its model query's `as` (D16). */
 const FIRST_KIND: Record<string, string> = { table: "table", series: "time-chart", log: "log", document: "document",
   dynamics: "diagram", control: "diagram", process: "diagram", graph: "graph", points: "xy", distribution: "distribution",
-  response: "frequency", pivot: "table", schema: "table" };
-const AS_KINDS = ["stat", "bars", "spans", "decisions", "time-chart", "candlestick", "xy", "frequency", "transcript"];
+  response: "frequency", pivot: "table", schema: "datasheet" };
+const AS_KINDS = ["stat", "bars", "spans", "decisions", "time-chart", "candlestick", "xy", "frequency", "transcript", "datasheet"];
+/** An `as` at a query's end, with what may follow its word (parse.py tail): `of fields`, `per item`, `(options)`. */
+const AS_END = /\|\s*as\s+([a-z-]+)(?:\s+of\s+[a-z]+)?(?:\s+per\s+[a-z]+)?(?:\s*\([^)]*\))?\s*$/;
 
 /** The kind a model query's last `as` draws it with (none: no `as`, a fork, or not a model query). */
 export function kindOfQuery(q: unknown): string | undefined {
   const text = q && typeof q === "object" && !Array.isArray(q) ? (q as { model?: unknown }).model : undefined;
   if (typeof text !== "string") return undefined;
   const plain = text.replace(/'[^']*'|"[^"]*"/g, "''").replace(/#[^\n]*/g, "");
-  const m = /\|\s*as\s+([a-z-]+)\s*$/.exec(plain);
+  const m = AS_END.exec(plain);
   if (!m) return undefined;
   return AS_KINDS.includes(m[1]) ? m[1] : FIRST_KIND[m[1]];
 }
@@ -34,7 +36,7 @@ export function asWordFor(kind: string): string | undefined {
 export function withKind(text: string, kind: string): string {
   const word = asWordFor(kind);
   if (!word || kindOfQuery({ model: text }) === kind) return text;
-  const m = /\|\s*as\s+[a-z-]+\s*$/.exec(text);
+  const m = AS_END.exec(text);
   return m ? `${text.slice(0, m.index)}| as ${word}` : `${text.replace(/\s+$/, "")} | as ${word}`;
 }
 
@@ -58,6 +60,12 @@ export function normalizePanel(x: any, i = 0): PanelDef {
     } else return normalizePanel(fromQueryPanel(p), i);
   }
   if (p.panel === "query") return normalizePanel(fromQueryPanel(p), i);
+  // (a document of fields: the datasheet's old word, C19 having taken C8's fields on 2026-12-16; drawn as it was)
+  if (p.panel === "document" && p.draw && (p.draw as Record<string, unknown>).format === "fields") {
+    const { format: _f, ...d } = p.draw as Record<string, unknown>;
+    p.panel = "datasheet";
+    p.draw = d.arrange || d.layout || d.crumbs || d.heading ? d : { ...d, arrange: "list" };
+  }
   if (typeof p.size === "string" && p.size.endsWith("-tall")) { p.size = p.size.slice(0, -5) as PanelDef["size"]; p.tall = true; }
   if (!p.id) p.id = `p${i + 1}`;
   return p;

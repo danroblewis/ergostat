@@ -74,7 +74,7 @@ def test_a_move_says_its_median_and_p90_and_a_block_its_rung(pl):
 
 
 def test_a_kept_materialization_is_drawn(pl):
-    got = ask(pl, "all | keep materialization.ergostat.unexplained, materialization.task | as process")
+    got = ask(pl, "(all; ergostat) | keep materialization.ergostat.unexplained, materialization.task | as process")
     assert {k["name"] for k in got["materializations"]} == {UX, "task"} and set(got["states"]) == {UX, "task"}
 
 

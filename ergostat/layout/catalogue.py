@@ -82,6 +82,12 @@ def _condition(name: str, a: dict, chars: dict) -> tuple[bool, str]:
         return False, "needs the actions profile (an id and its verbs)"
     if a.get("profile") == "transcript" and chars.get("panel") != "transcript" and chars.get("profile") != "transcript":
         return False, "needs a session's events"
+    # (a datasheet, C19, is drawn where it is asked for (its panel, or its answer's profile): the solver lays it out as
+    # the document of fields it was split from (critic.sheet_as_document), never a new candidate for any table)
+    if a.get("profile") == "datasheet" and chars.get("panel") != "datasheet" and chars.get("profile") != "datasheet":
+        return False, "needs the datasheet profile (asked as datasheet)"
+    if shape == "schema" and name == "datasheet" and chars.get("panel") != "datasheet":
+        return False, "a schema is drawn as a datasheet where it is asked for"
     if shape == "table":
         if name == "time-chart" and not (_has_type(chars, "time") and _has_type(chars, *NUMERIC)):
             return False, "needs a time column and a number"

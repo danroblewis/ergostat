@@ -22,7 +22,9 @@ export interface ShapeMeta { name: string; apart?: string; about?: string; key?:
   /** its text's typical length (characters) and words, across the materialization's objects */
   length?: number; words?: number;
   /** a list's typical number of items, across the materialization's objects */
-  items?: number }
+  items?: number;
+  /** the thing's own words (its description): the lede, whatever its length */
+  own?: boolean }
 
 export const PROSE_LENGTH = 60;    // a field whose typical text is this many characters or more reads as prose
 export const PROSE_WORDS = 6;      // ... or this many words
@@ -64,21 +66,25 @@ function shapeOf(v: unknown, m: ShapeMeta | undefined): Shape {
 /** The fields `names` of `row` arranged by their values' shapes, `meta` the answer's columns. */
 export function arrange(row: Record<string, unknown>, names: string[], meta: ShapeMeta[]): Arrangement {
   const of = new Map(meta.map((m) => [m.name, m]));
+  // (a section "" is the thing's own head part, unlabelled, before the labelled ones: a datasheet's readings)
+  const inSection = (n: string) => typeof of.get(n)?.section === "string";
   const sectioned = names.some((n) => !!of.get(n)?.section);
   const own = (n: string) => { const m = of.get(n); return !m?.apart && m?.about !== "process" && !m?.key && !blank(row[n]); };
   const shape = new Map(names.map((n) => [n, shapeOf(row[n], of.get(n))]));
-  const lede = names.find((n) => own(n) && shape.get(n) === "prose" && typeof row[n] === "string" && !String(row[n]).includes("\n")) ?? null;
+  const lede = names.find((n) => own(n) && of.get(n)?.own && typeof row[n] === "string")
+    ?? names.find((n) => own(n) && shape.get(n) === "prose" && typeof row[n] === "string" && !String(row[n]).includes("\n")) ?? null;
   // (with sections: in the model's order of them, each one's fields in its order; a query that showed them in another
   //  order is read as the model writes them)
   const at = (n: string) => of.get(n)?.section_at;
-  const shown = names.filter((n) => n !== lede && own(n) && (!sectioned || !!of.get(n)?.section))
+  const shown = names.filter((n) => n !== lede && own(n) && (!sectioned || inSection(n)))
     .map((n, i) => [n, i] as const).sort(([a, i], [b, j]) => (sectioned && at(a) && at(b)
       ? at(a)![0] - at(b)![0] || at(a)![1] - at(b)![1] : i - j)).map(([n]) => n);
   const folded = names.filter((n) => n !== lede && !shown.includes(n));
-  const labels = sectioned ? [...new Set(shown.map((n) => of.get(n)!.section!))] : [null];
+  const labels: (string | null)[] = sectioned ? [...new Set(shown.map((n) => of.get(n)!.section!))] : [null];
   const marking = shown.filter((n) => shape.get(n) === "short" && !Array.isArray(row[n]));
   const sections = labels.map((label) => {
     const fs = shown.filter((n) => !sectioned || of.get(n)?.section === label);
+    label = label || null;
     // (maps of the same keys: one table)
     const tables: MapTable[] = [];
     const byKeys = new Map<string, MapTable>();

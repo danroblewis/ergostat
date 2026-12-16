@@ -426,12 +426,13 @@ def opens(spec, nodes: list[dict]) -> None:
     of part's default dashboard and the slice its panels read. One inferred or found (not declared) opens the side
     panel's own."""
     from .blockdiagram import part_slice
+    from .modelquery.slices import start_for
     for n in nodes:
         kind, _, rest = str(n.get("id", "")).partition(":")
         if n.get("discovery") or n.get("inferred"):
             continue
         if kind in ("gap", "desired") and n.get("goal") in spec.goals:
-            n["opens"] = {"page": "part-gap", "slice": f"all | goal {n['goal']}", "part": f"goal.{n['goal']}"}
+            n["opens"] = {"page": "part-gap", "slice": f"{start_for(spec, 'goal.' + n['goal'])} | goal {n['goal']}", "part": f"goal.{n['goal']}"}
         elif kind == "stock" and rest in spec.stocks:
             n["opens"] = {"page": "part-stock", "slice": part_slice(spec, f"stock.{rest}"), "part": f"stock.{rest}"}
         elif kind == "flow" and rest in spec.flows:

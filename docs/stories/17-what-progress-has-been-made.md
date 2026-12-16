@@ -36,7 +36,7 @@ goal's path over the window and the items finished each step.
 │  tasks-running-held   stuck  <= 10   19  further by 3, off by 9    −25.5            936           │
 └────────────────────────────────────────────────────────────────────────────┘
 ┌ Items finished, a bar each step ── Time chart ┐┌ Each goal's value over the window ─ Table ┐
-│ $slice | materializations | drop internal | moved   ││ $slice | goals | show name, y over window, │
+│ $slice | materializations | moved                   ││ $slice | goals | show name, y over window, │
 │  | where finished = 1 | count by time,         ││   allowed lo, allowed hi | as table        │
 │  materialization | as time-chart  (bars)            ││ (a sparkline each, its band shaded)        │
 └────────────────────────────────────────────────┘└────────────────────────────────────────────┘

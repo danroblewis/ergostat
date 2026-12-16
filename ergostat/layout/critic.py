@@ -84,7 +84,7 @@ ROW_HEAD = 41.0                                        # a dashboard row's headi
 HEIGHT = {"diagram": 432.0, "graph": 288.0, "log": 288.0, "document": 80.0, "decisions": 160.0, "transcript": 288.0}
 ASKED = {"slice", "system", "row", "item", "goal", "agent", "materialization", "session", "field", "n", "offset", "q",
          "sort", "finished", "state_", "look_"}      # page words, not a variable a panel on the page sets
-AS_KIND = {"table": "table", "schema": "table", "series": "time-chart", "time-chart": "time-chart", "stat": "stat",
+AS_KIND = {"table": "table", "schema": "document", "datasheet": "document", "series": "time-chart", "time-chart": "time-chart", "stat": "stat",
            "spans": "spans", "document": "document", "log": "log", "decisions": "decisions", "transcript": "transcript",
            "dynamics": "diagram", "control": "diagram", "process": "diagram", "graph": "graph", "bars": "bars"}
 
@@ -110,10 +110,11 @@ def _text(e: dict) -> tuple[str, str]:
 
 def kind_of(p: dict) -> str:
     if p.get("kind") or p.get("panel"):
-        return str(p.get("kind") or p.get("panel"))
+        k = str(p.get("kind") or p.get("panel"))
+        return "document" if k == "datasheet" else k     # (C19 took C8's fields: read as the document of fields it was)
     for e in _entries(p.get("query")):
         src, t = _text(e)
-        m = re.search(r"\|\s*as\s+([a-z-]+)\s*$", t.strip())
+        m = re.search(r"\|\s*as\s+([a-z-]+)(?:\s+of\s+\w+)?(?:\s+per\s+\w+)?(?:\s*\([^)]*\))?\s*$", t.strip())
         if m:
             return AS_KIND.get(m.group(1), m.group(1))
     return "table"
@@ -184,9 +185,28 @@ class Asker:
             return [{"error": f"could not ask {self.url}: {e}"}]
 
 
+def draw_of(p: dict) -> dict:
+    """A panel's options as the vocabulary reads them: a datasheet's as the document of fields it was (C19, 2026-12-16),
+    arranged by shape unless it says list or row (lib/layout/facts.ts sheetAsDocument)."""
+    d = p.get("draw") or {}
+    if (p.get("kind") or p.get("panel")) != "datasheet":
+        return d
+    shape = None if d.get("arrange") == "list" or d.get("layout") == "row" else "shape"
+    return {**{k: v for k, v in d.items() if k != "arrange"}, "format": "fields", **({"arrange": shape} if shape else {})}
+
+
+def sheet_as_document(s: dict) -> dict:
+    """A page's section (or panel) of a datasheet as the solver's catalogue knows it: the document of fields C19 took
+    over from C8 (the catalogue's facts are the same as before the split)."""
+    if not isinstance(s, dict) or (s.get("kind") or s.get("panel")) != "datasheet":
+        return s
+    return {**s, **({"kind": "document"} if "kind" in s or "panel" not in s else {}),
+            **({"panel": "document"} if "panel" in s else {}), "draw": draw_of(s)}
+
+
 def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
     """The vocabulary's description and answer shape for a panel: (cfg, stats, answered)."""
-    d = p.get("draw") or {}
+    d = draw_of(p)
     cfg = {"title": title(p), "size": p.get("size") or "m", "fit": bool(p.get("fit")) or kind in ("stat", "time-chart"),
            "tall": bool(p.get("tall")), "note_lines": 1 if (p.get("note") or p.get("says")) else 0,
            "says": bool(p.get("says")), "writes": {"click": written(p), "drag": (p.get("on") or {}).get("drag") == "window"},
@@ -527,7 +547,7 @@ def information_of(p: dict, results: list) -> tuple[float, str, bool]:
         return 1.0, "", False
     if p.get("none_is_answer") and not any(r.get("rows") or r.get("series") for r in ok):
         return 1.0, "", False                                     # (its empty words are its answer: never "nothing")
-    r, k, d = ok[0], p.get("_kind"), doc_draw(p.get("draw") or {}, ok[0])
+    r, k, d = ok[0], p.get("_kind"), doc_draw(draw_of(p), ok[0])
     cols = [c["name"] if isinstance(c, dict) else str(c) for c in r.get("columns") or []]
     rows = [dict(zip(cols, x)) if isinstance(x, list) else dict(x) for x in r.get("rows") or []]
     blank = lambda x: x is None or x == "" or x == []          # noqa: E731

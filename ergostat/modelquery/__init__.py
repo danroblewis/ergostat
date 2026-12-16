@@ -44,7 +44,10 @@ def from_address(address: str, system: str | None = None, model=None) -> str:
     start = system or q.get("system") or (segs[-2] if len(segs) >= 2 and segs[-1] in ("diagrams", "diagram") else "")
     steps = [start if start and not start.startswith("$") else start or "all"]
     view = q.get("view") or "dynamics"
-    if q.get("internal") == "hide":
+    narrowed = any(q.get(k) for k in ("around", "item", "materialization", "materializations"))
+    if steps[0] == "all" and q.get("internal") != "hide" and not narrowed:
+        steps[0] = "(all; ergostat)"           # (the address drew ergostat's own too; all leaves them out: 2026-12-16)
+    elif q.get("internal") == "hide" and steps[0] != "all":
         steps.append("drop internal")
     around = q.get("around")
     if around:

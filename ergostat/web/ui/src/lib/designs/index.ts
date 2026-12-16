@@ -131,10 +131,10 @@ export function asDesign(project: ProjectPages, about = "The project's own pages
   return { about, pages, items: {} };
 }
 
-/** Whether a page's panels give it its head (a Document drawn with `crumbs`: CLAUDE.md "The page"): then the page
+/** Whether a page's panels give it its head (a Datasheet drawn with `crumbs`: CLAUDE.md "The page"): then the page
  *  draws no title of its own. */
 export const headed = (panels: PanelDef[] | undefined): boolean =>
-  (panels || []).some((d) => (d.panel ?? d.kind) === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs);   // (kind: its named panel's word)
+  (panels || []).some((d) => ["datasheet", "document"].includes(String(d.panel ?? d.kind)) && !!(d.draw as Record<string, unknown> | undefined)?.crumbs);   // (kind: its named panel's word)
 
 /** A page as a dashboard, in a design: its title, panels and variables, `$WORD`s filled in from `bind` when given (as
  *  the page fills them: components/panels/normalize.ts `filled`). */

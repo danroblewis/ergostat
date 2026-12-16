@@ -30,7 +30,7 @@ def story1_world(dest: Path) -> World:
     started = [c["name"] for c in got["columns"]].index("started")
     w.values["run"] = max(got["rows"], key=lambda r: r[started])[0]     # (the latest run: its id is the record's own)
     for materialization in ("ergostat.unexplained", "ergostat.model-change", "ergostat.run"):   # (an item page of each: its first)
-        got = run(f"all | materialization {materialization} | items | sort id | first 1 | as table", w, written=True)["rows"]
+        got = run(f"ergostat | materialization {materialization} | items | sort id | first 1 | as table", w, written=True)["rows"]
         if got:
             w.values[f"item:{materialization}"] = got[0][0]
     return w

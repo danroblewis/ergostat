@@ -145,7 +145,8 @@ def test_variables_are_values_bound_never_spliced(chirp):
     assert "is not a part" in e.value.reason
     odd = {**VALUES, "item": "task/1' or 1=1 --"}
     got = ask(chirp, "chirp | materialization task | items | where id = $item | as table", odd)
-    sql = next(c for c in got["compiled"] if c["source"] == "sql")
+    # (the SQL that reads its items, not the one that lists its fields: items | as table shows every field, 2026-12-16)
+    sql = next(c for c in got["compiled"] if c["source"] == "sql" and "w0" in (c.get("params") or {}))
     assert ":w0" in sql["text"] and "1=1" not in sql["text"] and sql["params"]["w0"] == odd["item"]
     assert got["rows"] == []
     with pytest.raises(QueryError, match=r"\$nothing has no value"):
@@ -160,9 +161,10 @@ def test_every_word_the_page_has_not_is_an_error_naming_it_never_the_whole_model
         assert e.value.reason.startswith(f"${word} has no value here: the page has no word {word}"), e.value.reason
         assert text[e.value.at[0]:e.value.at[1]] == f"${word}"
     # (the top level: its own view, what it contains and a box per system, not all of it: hierarchical views phase 2;
-    #  it defines nothing of its own, so it is seen through to chirp, its one system; modelling a box)
+    #  it defines nothing of its own, so it is seen through to chirp, its one system; modelling, ergostat's own, not
+    #  there: the system ergostat, 2026-12-16)
     top = parts(chirp, "$system", {"system": ""})
-    assert top < parts(chirp, "all", {}) and "system.modelling" in top and "stock.tasks-pending" in top
+    assert top <= parts(chirp, "all", {}) and "system.modelling" not in top and "stock.tasks-pending" in top
     assert "block.judge" not in top
     assert parts(chirp, "$system", {"system": "chirp"}) == parts(chirp, "chirp", {})
 
@@ -240,7 +242,7 @@ def test_goal_keep_budget_materialization_and_loop(chirp):
 
 
 def test_where_tests_a_parts_properties(chirp):
-    assert parts(chirp, "all | where kind = block and rung = ai") >= {"block.drafter"}
+    assert parts(chirp, "(all; ergostat) | where kind = block and rung = ai") >= {"block.drafter"}
     assert all(x.startswith("goal.") for x in parts(chirp, "modelling | where kind = goal"))
     assert "goal.pending-short" in parts(chirp, "all | where kind = goal and state in (met, correcting, stuck, unmeasured)")
     assert not parts(chirp, "chirp | where name ~ tasks-* and kind = flow")
@@ -265,7 +267,8 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
     ("chirp | materialization task | states", "sql", ["state", "step", "stage", "items now", "median stay", "p90 stay", "arrivals",
                                                  "wip", "stay", "finished"]),
     ("chirp | materialization task | fields", "sql", ["field", "type", "key", "distinct", "empty"]),
-    ("chirp | materialization task | items", "sql", ["id", "state", "first", "last"]),
+    # (items | as table with no show: every field of its own between state and first, 2026-12-16)
+    ("chirp | materialization task | items", "sql", ["id", "state", "cost", "first", "last"]),
     ("chirp | materialization task | items | stays", "sql", ["id", "lane", "start", "end"]),
     ("chirp | materialization task | moves", "sql", ["from", "to", "count", "median time"]),
     ("modelling | keep block.drafter | runs", "sql", ["id", "block", "agent", "started", "ended", "woke", "did", "outcome", "cost", "session",
@@ -396,14 +399,16 @@ def same(a: dict, b: dict) -> None:
 
 
 @pytest.mark.parametrize("address, text", [
-    ({"view": "dynamics", "open": "*"}, "all | as dynamics"),        # (all is opened in all three views: 5.4 item 9)
+    # (an address drew ergostat's own too: (all; ergostat) now, as all leaves them out, 2026-12-16; internal=hide is all)
+    ({"view": "dynamics", "open": "*"}, "(all; ergostat) | as dynamics"),   # (all is opened in all three views: 5.4 item 9)
     ({"view": "dynamics", "system": "chirp"}, "chirp | as dynamics"),
     ({"view": "dynamics", "internal": "hide"}, "all | drop where internal | as dynamics"),
-    ({"view": "blocks", "open": "*"}, "all | as control"),          # (all: every loop, its systems open)
+    ({"view": "dynamics", "internal": "hide", "open": "*"}, "all | as dynamics"),
+    ({"view": "blocks", "open": "*"}, "(all; ergostat) | as control"),      # (all: every loop, its systems open)
     ({"view": "blocks", "system": "modelling"}, "modelling | as control"),
     ({"view": "dynamics", "around": "loop/pending-short"}, "all | goal pending-short | as dynamics"),
-    ({"view": "dynamics", "open": "*"}, "all | open all | as dynamics"),
-    ({"view": "dynamics", "open": "modelling"}, "all | open modelling | as dynamics"),
+    ({"view": "dynamics", "open": "*"}, "(all; ergostat) | open all | as dynamics"),
+    ({"view": "dynamics", "open": "modelling"}, "(all; ergostat) | open modelling | as dynamics"),
     ({"view": "dynamics", "item": "task/1"}, "all | item task/1 | as dynamics"),
     ({"view": "process", "materializations": "task"}, "all | materialization task | as process"),
 ])
@@ -425,7 +430,7 @@ def test_blocks_draws_what_is_kept_and_loops_widens_to_the_loop(chirp):
 
 
 def test_fold_closes_a_system(chirp):
-    got = ask(chirp, "all | open all | fold modelling | as dynamics")
+    got = ask(chirp, "(all; ergostat) | open all | fold modelling | as dynamics")
     assert "modelling" not in got["open"] and any(n["id"] == "system:modelling" for n in got["nodes"])
 
 
@@ -640,7 +645,7 @@ def test_a_running_runs_session_is_among_its_blocks_sessions(tmp_path):
     p.events.add("session.started", item="session/drafter-e02b", source="drafter", causedby=run,
                  data={"role": "drafter", "model": "haiku"})
     p.events.add("session.started", item="session/judge-a1", source="judge", data={"role": "judge"})
-    got = ask((p, Live(p)), "all | where kind = block and name = drafter | sessions | as table")
+    got = ask((p, Live(p)), "(all; ergostat) | where kind = block and name = drafter | sessions | as table")
     assert [r[0] for r in got["rows"]] == ["session/drafter-e02b"], got
 
 # ---- items carry their materialization's fields; states over time and Little's law (the designs' SQL, as model queries)
@@ -676,29 +681,29 @@ def test_items_carry_the_fields_a_materialization_declares_typed_as_declared(ux)
 
 
 def test_a_built_in_materializations_items_carry_its_fields_and_where_is_asked_of_the_source(ux):
-    got = ask(ux, f"all | materialization {UX} | items | where state != explained and state != ignored "
+    got = ask(ux, f"(all; ergostat) | materialization {UX} | items | where state != explained and state != ignored "
                   "| show source, type, count, change, state | sort -count | as table")
     assert [c["name"] for c in got["columns"]] == ["id", "source", "type", "count", "change", "state"]
     assert next(c for c in got["columns"] if c["name"] == "count")["type"] == "number"     # untyped: read from its values
     assert [r[1] for r in got["rows"]] == ["rds-feed", "ec2-feed"]
     [sql] = [c for c in got["compiled"] if c["source"] == "sql"]
     assert "'explained'" not in sql["text"] and {"explained", "ignored"} <= set(sql["params"].values())
-    one = ask(ux, f"all | materialization {UX} | items | where source = $agent | show type, count | as table",
+    one = ask(ux, f"(all; ergostat) | materialization {UX} | items | where source = $agent | show type, count | as table",
               {**VALUES, "agent": "ec2-feed"})
     assert one["rows"] == [[f"{UX}/ec2-feed", "aws.eventbridge", 1000]] and one["readings"]["count"] == "compiled"
-    head = ask(ux, f"all | materialization {UX} | items | where id = $item | show state, source, count, first | as document",
+    head = ask(ux, f"(all; ergostat) | materialization {UX} | items | where id = $item | show state, source, count, first | as document",
                {**VALUES, "item": f"{UX}/rds-feed"})
     assert head["format"] == "fields" and list(head["value"]) == ["state", "source", "count", "first"]   # its id: the word
     assert head["value"]["source"] == "rds-feed" and next(c for c in head["columns"] if c["name"] == "first")["type"] == "time"
-    none = ask(ux, f"all | materialization {UX} | items | where id = $item | show state | as document",
+    none = ask(ux, f"(all; ergostat) | materialization {UX} | items | where id = $item | show state | as document",
                {**VALUES, "item": f"{UX}/nowhere"})
     assert none["rows"] == [] and "error" not in none                   # not there yet: the panel's empty words
 
 
 def test_a_materialization_the_model_has_not_is_no_rows_never_an_error(loop):
-    got = ask(loop, f"all | where kind = materialization and name = {UX} | items | show source | sort entered | as table")
+    got = ask(loop, f"(all; ergostat) | where kind = materialization and name = {UX} | items | show source | sort entered | as table")
     assert got["rows"] == [] and [c["name"] for c in got["columns"]] == ["id", "source"]
-    s = ask(loop, f"all | where kind = materialization and name = {UX} | states | show items | as series")
+    s = ask(loop, f"(all; ergostat) | where kind = materialization and name = {UX} | states | show items | as series")
     assert s["series"] == [] and "not measurable yet" in s["empty"]
 
 
@@ -812,12 +817,12 @@ def test_a_materializations_head_line_is_its_query_key_and_id_pattern(folds, chi
     assert got["value"] == {"query": "type.startswith('ticket.')", "key": "number", "id pattern": "ticket/*"}
     task = ask(chirp, head, {"materialization": "task"})["value"]
     assert task == {"query": "key.startswith('task/')", "key": "each event's own item", "id pattern": "task/*"}
-    own = ask(chirp, head, {"materialization": "ergostat.finding"})["value"]
+    own = ask(chirp, "(all; ergostat) | " + head[len("all | "):], {"materialization": "ergostat.finding"})["value"]
     assert own["query"] is None and own["id pattern"] == "ergostat.finding/*"
 
 
 def test_a_built_in_materializations_kinds_are_the_types_it_moves_on(chirp):
-    got = ask(chirp, "all | materialization ergostat.finding | kinds | as table")
+    got = ask(chirp, "(all; ergostat) | materialization ergostat.finding | kinds | as table")
     rows = [dict(zip([c["name"] for c in got["columns"]], r, strict=True)) for r in got["rows"]]
     assert rows[0] == {"kind": "ergostat.finding.opened", "when": "type == 'ergostat.finding.opened'", "moves to": "open",
                        "writes": ["each field of data"], "events": 0}
@@ -978,7 +983,7 @@ def test_a_sensors_series_carries_what_it_measures_unit(chirp):
     p, _ = chirp
     sensors = {n: s for n, s in p.model.sensors.items() if s.measures in p.model.stocks and not s.unit}
     assert sensors, "the fixture has a sensor of a stock"
-    got = ask(chirp, "all | sensors | as series")
+    got = ask(chirp, "(all; ergostat) | sensors | as series")       # (modelling's too: ergostat's own, 2026-12-16)
     units = {s["name"]: s.get("unit") for s in got["series"]}
     said = [n for n, s in sensors.items() if p.model.stocks[s.measures].unit]
     assert said and all(units[n] == p.model.stocks[sensors[n].measures].unit for n in said), units
@@ -994,7 +999,7 @@ def test_as_process_drop_where_internal_leaves_ergostats_own_materializations_ou
     p.events.add("session.started", item="session/s1", source="drafter", data={"role": "drafter"}, at=NOW - 250)
     p.events.add("session.ran", item="session/s1", source="drafter", data={"turns": 1}, at=NOW - 100)
     pl = (p, Live(p))
-    whole = ask(pl, "all | as process", {})
+    whole = ask(pl, "(all; ergostat) | as process", {})
     assert "session" in {k["name"] for k in whole["materializations"]}
     got = ask(pl, "all | drop where internal | as process", {})
     names = {k["name"] for k in got["materializations"]}

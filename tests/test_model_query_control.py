@@ -77,26 +77,29 @@ EVERY = {"pending-short", *MODELLING}
 
 # (fixture, query, the loops drawn, the rows' goals in order, the layout the answer asks for)
 CASES = [
-    ("chirp", "all | as control", EVERY, ["pending-short", "requests-handled", "events-explained", "model-fits"], None),
+    ("chirp", "(all; ergostat) | as control", EVERY, ["pending-short", "requests-handled", "events-explained", "model-fits"],
+     None),
+    ("chirp", "all | as control", {"pending-short"}, ["pending-short"], None),   # (ergostat's own left out: 2026-12-16)
+    ("chirp", "ergostat | as control", MODELLING, ["requests-handled", "events-explained", "model-fits"], None),
     ("chirp", "$system | as control", {"pending-short"}, ["pending-short"], None),
     ("chirp", "chirp | as control", {"pending-short"}, ["pending-short"], None),
     ("chirp", "modelling | as control", MODELLING, ["requests-handled", "events-explained", "model-fits"], None),
     ("chirp", "all | drop where internal | as control", {"pending-short"}, ["pending-short"], None),
-    ("chirp", "all | where internal | as control", MODELLING, ["requests-handled", "events-explained", "model-fits"],
+    ("chirp", "(all; ergostat) | where internal | as control", MODELLING, ["requests-handled", "events-explained", "model-fits"],
      None),
     ("chirp", "all | goal pending-short | as control", {"pending-short"}, ["pending-short"], "row"),
     ("chirp", "$system | goal pending-short | as control", {"pending-short"}, ["pending-short"], "row"),
-    ("chirp", "all | goal model-fits | as control", {"model-fits"}, ["model-fits"], "row"),
-    ("chirp", "all | goal events-explained | as control", {"events-explained"}, ["events-explained"], "row"),
-    ("chirp", "all | goal model-fits | goal events-explained | as control", set(), [], None),
-    ("chirp", "all | goal model-fits | drop where internal | as control", set(), [], None),
+    ("chirp", "(all; ergostat) | goal model-fits | as control", {"model-fits"}, ["model-fits"], "row"),
+    ("chirp", "(all; ergostat) | goal events-explained | as control", {"events-explained"}, ["events-explained"], "row"),
+    ("chirp", "(all; ergostat) | goal model-fits | goal events-explained | as control", set(), [], None),
+    ("chirp", "(all; ergostat) | goal model-fits | drop where internal | as control", set(), [], None),
     ("chirp", "all | keep stock.tasks-pending | as control", set(), [], None),
     ("chirp", "all | goal pending-short | keep stock.tasks-pending | as control", set(), [], None),
     ("chirp", "all | where kind = goal and system = chirp | as control", {"pending-short"}, ["pending-short"], None),
     ("chirp", "all | keep stock.tasks-pending | loops | as control", {"pending-short"}, ["pending-short"], None),
-    ("chirp", "all | goal model-fits | loops | as control", MODELLING, ["model-fits", "requests-handled",
+    ("chirp", "(all; ergostat) | goal model-fits | loops | as control", MODELLING, ["model-fits", "requests-handled",
                                                                          "events-explained"], None),
-    ("chirp", "all | keep block.judge | loops | as control", MODELLING,
+    ("chirp", "(all; ergostat) | keep block.judge | loops | as control", MODELLING,
      ["requests-handled", "events-explained", "model-fits"], None),
     ("shop", "all | as control", {"queue-short", "pods-enough", "pods-few"}, ["queue-short", "pods-enough", "pods-few"],
      None),
@@ -130,7 +133,9 @@ def test_all_as_control_opens_every_system(chirp):  # noqa: F811
     got = asked(chirp, "all | as control")
     assert not any(n.get("role") == "subsystem" for n in got["nodes"])           # modelling's loops, not its box
     assert drawn(got) == drawn(asked(chirp, "all | open all | as control"))
-    assert any(n.get("role") == "subsystem" for n in asked(chirp, "$system | as control")["nodes"])  # (the top's view)
+    top = asked(chirp, "$system | as control")["nodes"]           # (the top's view: modelling, ergostat's own, not there)
+    assert not any(n.get("role") == "subsystem" and "modelling" in n["id"] for n in top)
+    assert any(n.get("role") == "subsystem" for n in asked(chirp, "(all; ergostat) | fold modelling | as control")["nodes"])
 
 
 def test_keep_stock_loops_is_every_loop_through_it_and_nothing_else(shop):
@@ -146,7 +151,7 @@ def test_keep_stock_loops_is_every_loop_through_it_and_nothing_else(shop):
 
 
 # ---- monotonicity: a narrowing step never grows the answer
-BASES = {"chirp": ["all", "$system", "chirp", "modelling", "all | goal pending-short", "all | goal model-fits",
+BASES = {"chirp": ["all", "$system", "chirp", "modelling", "all | goal pending-short", "(all; ergostat) | goal model-fits",
                    "all | keep stock.tasks-pending | loops"],
          "shop": ["all", "$system", "web", "all | goal pods-enough", "all | keep stock.pods | loops"]}
 NARROW = {"chirp": ["goal pending-short", "goal model-fits", "keep stock.tasks-pending", "drop where internal",

@@ -49,7 +49,13 @@ FIELDS = {"format": "fields"}
 
 
 def Q(id_, says, steps, panel, draw=None, purpose=BOTH, **more):
-    return {"id": id_, "says": says, "steps": steps, "panel": panel, "draw": draw or {}, "purpose": list(purpose), **more}
+    draw = dict(draw or {})
+    if panel == "document" and draw.get("format") == "fields":     # (a row as its fields: C19's since 2026-12-16)
+        from ..spec.dashboards import datasheet_of_old
+        x = {"kind": panel, "draw": draw}
+        datasheet_of_old(x)
+        panel, draw = x["kind"], x["draw"]
+    return {"id": id_, "says": says, "steps": steps, "panel": panel, "draw": draw, "purpose": list(purpose), **more}
 
 
 # A system's purpose (the owner, 2026-12-06: "I don't really know what the purpose of this system is ... If a system is

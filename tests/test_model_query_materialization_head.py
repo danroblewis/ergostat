@@ -57,7 +57,7 @@ def headed(tmp_path_factory):
 
 def head(pl, name: str) -> dict:
     p, live = pl
-    got = answer(live, p, f"all | where kind = materialization and name = {name} | show name, title, objects, not finished, "
+    got = answer(live, p, f"(all; ergostat) | where kind = materialization and name = {name} | show name, title, objects, not finished, "
                           "description | as table", {}, NOW - 3600, NOW, 60, time.monotonic() + 10, False)
     names = [c["name"] for c in got["columns"]]
     (row,) = got["rows"]
@@ -78,4 +78,4 @@ def test_one_that_lives_on_has_no_not_finished_and_a_built_in_its_plain_title(he
 
 def test_the_deleted_kind_says_the_document_to_write():
     word, panel = DELETED["materialization-summary"]
-    assert word == "materialization" and "panel: document" in panel and "heading: 2" in panel and "not finished" in panel
+    assert word == "materialization" and "panel: datasheet" in panel and "heading: 2" in panel and "not finished" in panel

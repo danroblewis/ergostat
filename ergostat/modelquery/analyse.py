@@ -143,7 +143,7 @@ class _Typer:
                      "widening")
         elif q.start.kind == "input":
             pass                                       # (a say's or a test's steps on the input slice: 21.3)
-        elif q.start.kind == "word" and self.g is not None and q.start.text != "all" and \
+        elif q.start.kind == "word" and self.g is not None and q.start.text not in ("all", "ergostat") and \
                 q.start.text not in self.systems:
             self.say(ERROR, f"{q.start.text} is not a system of the model (its systems: "
                      f"{', '.join(sorted(self.systems)) or 'none'}; or all)", q.start.at, "name")
@@ -269,10 +269,11 @@ class _Typer:
 
 
 # a panel's kind from its model query's ``as`` (docs/proposals/model-algebra.md 13.1, D16): a kind named after ``as``
-# (as stat, as spans ...), else the shape's first component in the Bible's matrix (DESIGN-BIBLE 2.15, lib/forms.ts)
+# (as stat, as spans ...), else the shape's first component in the Bible's matrix (DESIGN-BIBLE 2.15, lib/forms.ts); a
+# materialization's schema is drawn as a datasheet of its fields (C19, 2026-12-16), a Table only when a panel names it
 FIRST_KIND = {"table": "table", "series": "time-chart", "log": "log", "document": "document", "dynamics": "diagram",
               "control": "diagram", "process": "diagram", "graph": "graph", "points": "xy",
-              "distribution": "distribution", "response": "frequency", "pivot": "table", "schema": "table"}
+              "distribution": "distribution", "response": "frequency", "pivot": "table", "schema": "datasheet"}
 
 
 def panel_kind(text: str) -> str | None:

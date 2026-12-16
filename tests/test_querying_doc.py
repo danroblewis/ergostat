@@ -31,7 +31,7 @@ FENCE = re.compile(r"^```([\w-]*)\n(.*?)^```", re.M | re.S)
 BLOCKS = [(m[1], m[2].strip()) for m in FENCE.finditer(TEXT)]
 QUERIES = [t for lang, t in BLOCKS if lang == "query"]
 FAILS = [t for lang, t in BLOCKS if lang == "query-fails"]
-STARTS = ("all ", "$system", "chirp ", "modelling ")
+STARTS = ("all ", "$system", "chirp ", "modelling ", "ergostat ", "(all; ergostat)")
 # the queries written inline (in the tables and the prose), whole ones only: a start, a step, no "..."
 INLINE = sorted({q.replace("\\|", "|") for q in re.findall(r"`([^`\n]+)`", TEXT)
                  if q.startswith(STARTS) and " | " in q.replace("\\|", "|") and "..." not in q and "NAME" not in q})

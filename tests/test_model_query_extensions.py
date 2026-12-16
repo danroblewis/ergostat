@@ -58,7 +58,7 @@ def table(got) -> list[dict]:
     return [dict(zip(names, r, strict=True)) for r in got["rows"]]
 
 
-U = f"all | materialization {UX} | items | where id = $item"
+U = f"(all; ergostat) | materialization {UX} | items | where id = $item"
 
 
 # ---- 1. follow and field
@@ -74,11 +74,11 @@ def test_follow_only_what_the_materialization_declares_a_relation(chirp):
     with pytest.raises(QueryError, match="source is not a relation of .* either way .its relations: change"):
         ask(chirp, U + " | follow source")
     with pytest.raises(QueryError, match="follow follows items"):
-        ask(chirp, f"all | materialization {UX} | states | follow change")
+        ask(chirp, f"(all; ergostat) | materialization {UX} | states | follow change")
 
 
 def test_follow_from_items_naming_none_has_no_rows(chirp):
-    got = ask(chirp, f"all | materialization {UX} | items | where id = {UX}/g2 | follow change | show title | as table")
+    got = ask(chirp, f"(all; ergostat) | materialization {UX} | items | where id = {UX}/g2 | follow change | show title | as table")
     assert got["rows"] == []
 
 
@@ -89,13 +89,13 @@ def test_a_list_field_as_rows_and_a_map_field_as_one(chirp):
     assert sql["params"]["field"] == "review" and sql["params"]["path"] == '$."findings"'
     doc = ask(chirp, U + " | follow change | field edit | show diff | as document")
     assert doc["value"] == {"diff": "+ materializations:\n+   feed: {}"}
-    one = table(ask(chirp, f"all | materialization {MC} | items | where id = {MC}/c1 | field verdict | as table"))
+    one = table(ask(chirp, f"(all; ergostat) | materialization {MC} | items | where id = {MC}/c1 | field verdict | as table"))
     assert one == [{"verdict": "passed", "why": "all taken", "by": "judge"}]
     assert table(ask(chirp, U + " | follow change | field review.findings[1] | as table")) == [{"check": "keys", "says": "a key"}]
 
 
 def test_a_field_no_item_holds_is_no_rows_never_an_error(chirp):
-    got = ask(chirp, f"all | materialization {UX} | items | where id = {UX}/g2 | follow change | field review.findings "
+    got = ask(chirp, f"(all; ergostat) | materialization {UX} | items | where id = {UX}/g2 | follow change | field review.findings "
                      "| where check = names | show check, says | as table")
     assert got["rows"] == [] and [c["name"] for c in got["columns"]] == ["check", "says"]
 
@@ -104,7 +104,7 @@ def test_a_field_no_item_holds_is_no_rows_never_an_error(chirp):
     ("all | materialization task | items | field cost", "cost is a number field of task's items"),
     ("all | materialization task | items | field colour", "colour is not a field of task's items"),
     (U + " | follow change | field review..x", "is not a part of a field"),
-    (f"all | materialization {UX} | field review", "field turns items' list or map field into rows"),
+    (f"(all; ergostat) | materialization {UX} | field review", "field turns items' list or map field into rows"),
 ])
 def test_field_errors_say_why(chirp, text, words):
     with pytest.raises(QueryError, match=words):
@@ -118,12 +118,12 @@ def test_the_unexplained_materialization_declares_its_change_a_relation(chirp):
 
 # ---- 2. step names in the model
 def test_states_and_items_carry_the_step_the_model_names(chirp):
-    rows = {r["state"]: r["step"] for r in table(ask(chirp, f"all | materialization {UX} | states | as table"))}
+    rows = {r["state"]: r["step"] for r in table(ask(chirp, f"(all; ergostat) | materialization {UX} | states | as table"))}
     assert rows["unexplained"] == "before Draft" and rows["sent-back"] == "Draft" and rows["judging"] == "Judge"
     assert rows["waiting"] == "you" and rows["held"] is None
-    items = table(ask(chirp, f"all | materialization {UX} | items | show step, state | as table"))
+    items = table(ask(chirp, f"(all; ergostat) | materialization {UX} | items | show step, state | as table"))
     assert {r["id"]: r["step"] for r in items} == {ITEM: "Draft", f"{UX}/g2": "before Draft"}
-    got = ask(chirp, f"all | materialization {UX} | items | where step = Draft | show source | as table")
+    got = ask(chirp, f"(all; ergostat) | materialization {UX} | items | where step = Draft | show source | as table")
     assert [r["id"] for r in table(got)] == [ITEM]
     sql = next(c for c in got["compiled"] if c["source"] == "sql" and "case l.state" in c["text"])
     assert "'Draft'" not in sql["text"] and "Draft" in sql["params"].values()      # (the step's words bound)
@@ -136,13 +136,13 @@ def test_a_materialization_naming_no_steps_has_a_step_column_of_none(chirp):
 
 
 def test_a_goal_s_loop_reads_the_materialization_its_stock_counts(chirp):
-    rows = table(ask(chirp, "all | goal $goal | states | where step and not finished | show step, items now | as table"))
+    rows = table(ask(chirp, "(all; ergostat) | goal $goal | states | where step and not finished | show step, items now | as table"))
     assert [r["step"] for r in rows] == ["before Draft", "Judge", "Review", "Draft", "you"]
-    assert table(ask(chirp, "all | goal model-fits | states | where step | as table")) == []    # (no steps: none)
+    assert table(ask(chirp, "(all; ergostat) | goal model-fits | states | where step | as table")) == []    # (no steps: none)
 
 
 def test_the_process_answer_carries_the_model_s_steps(chirp):
-    got = ask(chirp, f"all | keep materialization.{UX} | as process")
+    got = ask(chirp, f"(all; ergostat) | keep materialization.{UX} | as process")
     steps = got["steps"][UX]
     assert [s["name"] for s in steps] == ["Draft", "Judge", "Review", "you", "Write"]
     assert steps[0] == {"name": "Draft", "states": ["sent-back"], "queue": ["unexplained"], "who": "drafter",
@@ -215,7 +215,7 @@ def test_a_materialization_s_readings(chirp):
     assert r["events taken"] == 6 and r["arrivals"] == pytest.approx(3.0)       # 3 arrived in the hour
     got = ask(chirp, "all | materialization task | where kind = materialization | show arrivals | as table")
     assert got["readings"]["arrivals"] == "compiled"
-    [u] = table(ask(chirp, f"all | materialization {UX} | where kind = materialization | show objects, kinds of event | as table"))
+    [u] = table(ask(chirp, f"(all; ergostat) | materialization {UX} | where kind = materialization | show objects, kinds of event | as table"))
     assert u == {"id": f"materialization.{UX}", "objects": 2, "kinds of event": 8}
 
 
@@ -246,7 +246,7 @@ def story(s, text, values=None):
 
 
 def test_story1_an_item_follows_its_change_to_the_reviewer_s_findings(seeded):
-    [sent] = [r["id"] for r in table(story(seeded, f"all | materialization {UX} | items | where source = ec2-feed | as table"))]
+    [sent] = [r["id"] for r in table(story(seeded, f"(all; ergostat) | materialization {UX} | items | where source = ec2-feed | as table"))]
     got = story(seeded, U + " | follow change | field review.findings | show check, says | as table", {"item": sent})
     assert table(got) == [{"check": "time", "says": "fold by the event's time"}]
     v = story(seeded, U + " | follow change | show state | as document", {"item": sent})["value"]
@@ -254,9 +254,9 @@ def test_story1_an_item_follows_its_change_to_the_reviewer_s_findings(seeded):
 
 
 def test_story1_its_steps_and_readings(seeded):
-    rows = table(story(seeded, f"all | materialization {UX} | states | where step | show step, items now | as table"))
+    rows = table(story(seeded, f"(all; ergostat) | materialization {UX} | states | where step | show step, items now | as table"))
     assert {r["step"] for r in rows} >= {"before Draft", "Draft", "Review"}
-    [r] = table(story(seeded, f"all | materialization {UX} | where kind = materialization | show objects, open, arrivals "
+    [r] = table(story(seeded, f"(all; ergostat) | materialization {UX} | where kind = materialization | show objects, open, arrivals "
                                "| as table"))
     assert r["objects"] >= 3 and r["open"] >= 1 and r["arrivals"] > 0
 
@@ -285,7 +285,7 @@ def test_story1_the_explained_item_s_steps_are_done(seeded):
 
 
 def test_story1_a_run_s_session_and_cost_through_its_session(seeded):
-    rows = table(story(seeded, "all | where kind = block and name = drafter | runs | as table"))
+    rows = table(story(seeded, "(all; ergostat) | where kind = block and name = drafter | runs | as table"))
     assert [r["session"] for r in rows] == ["session/drafter-e02b", "session/drafter-d7c1"]
     [ran] = seeded[0].events.query(n=1, item="session/drafter-d7c1", type="session.ran")
     assert ran["data"]["cost_usd"] > 0 and rows[0]["outcome"] == "running"

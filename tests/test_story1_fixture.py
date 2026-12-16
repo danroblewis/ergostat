@@ -92,7 +92,7 @@ def test_unexplained_arrived_is_read_by_source_from_the_tally(seeded):
     from ergostat.modelquery.answer import answer
     from ergostat.web.server import Live
     p, now = seeded
-    got = answer(Live(p), p, "all | around stock.unexplained-events within 0 along flow | as dynamics", {}, now - 900, now,
+    got = answer(Live(p), p, "(all; ergostat) | around stock.unexplained-events within 0 along flow | as dynamics", {}, now - 900, now,
                  60, time.monotonic() + 30)
     [n] = [n for n in got["nodes"] if n.get("id") == "flow:unexplained-arrived"]
     by = {x["value"]: x["rate"] for x in n["by"]["source"]}
@@ -118,7 +118,7 @@ def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seede
     from ergostat.modelquery.answer import answer
     from ergostat.web.server import Live
     a = answer(Live(p), p, little["query"]["model"],
-               {"goal": "events-explained", "slice": "all | goal events-explained"}, w["since"], w["until"], 60,
+               {"goal": "events-explained", "slice": "(all; ergostat) | goal events-explained"}, w["since"], w["until"], 60,
                time.monotonic() + 30)
     got = [dict(zip([c["name"] for c in a["columns"]], r, strict=True)) for r in a["rows"]]
     assert got and all(r["wip"] >= 0 for r in got), got
@@ -145,7 +145,7 @@ def test_a_change_s_path_comes_in_by_the_flow_whose_where_it_holds(seeded):
     from ergostat.modelquery.answer import answer
     from ergostat.web.server import Live
     p, now = seeded
-    got = answer(Live(p), p, "all | item $item | as dynamics", {"item": "ergostat.model-change/7f3a9c"}, now - 900, now,
+    got = answer(Live(p), p, "(all; ergostat) | item $item | as dynamics", {"item": "ergostat.model-change/7f3a9c"}, now - 900, now,
                  60, time.monotonic() + 30)
     flows = {n["id"] for n in got["nodes"] if n.get("kind") == "valve"}
     assert "flow:changes-made-by-drafter" in flows and "flow:changes-made" not in flows, flows
@@ -404,7 +404,7 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     assert by[f"{AGENT}/drafter"]["running_since"] == d["running_since"]
     assert "running_since" not in by[f"{AGENT}/fixer"]
     asked = time.time()                   # its "running for" is as of the moment asked (until), however long it takes
-    got = answer(live, p, "all | where kind = block | show name, state, running since, running for | as table", {},
+    got = answer(live, p, "(all; ergostat) | where kind = block | show name, state, running since, running for | as table", {},
                  now - 3600, asked, 60, time.monotonic() + 30)
     names = [c["name"] for c in got["columns"]]
     rows = {r[names.index("name")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
@@ -412,13 +412,13 @@ def test_an_agent_with_a_run_open_says_running_for_from_its_open_run_never_idle(
     assert rows["drafter"]["running since"] == pytest.approx(d["running_since"])
     assert rows["drafter"]["running for"] == pytest.approx(asked - d["running_since"])
     assert rows["fixer"]["state"] == "idle" and rows["fixer"]["running since"] is None
-    got = answer(live, p, f"all | materialization {AGENT} | items | show id, state | as table", {},
+    got = answer(live, p, f"ergostat | materialization {AGENT} | items | show id, state | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)   # its objects' list (the Agents page's items)
     names = [c["name"] for c in got["columns"]]
     rows = {r[names.index("id")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
     assert re.match(r"running for \S+ \(since \d\d:\d\d\)$", rows[f"{AGENT}/drafter"]["state"])
     assert rows[f"{AGENT}/fixer"]["state"] == "idle"
-    got = answer(live, p, f"all | materialization {AGENT} | items | where state = idle | show id | as table", {},
+    got = answer(live, p, f"ergostat | materialization {AGENT} | items | where state = idle | show id | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)   # its object's own state, as a filter reads it
     assert f"{AGENT}/drafter" in [r[0] for r in got["rows"]]
 
@@ -503,7 +503,7 @@ def test_a_run_left_open_when_ergostat_stopped_was_running_then_not_now(seeded):
     assert step["says"].startswith("the drafter was running when ergostat stopped (") and "is running" not in step["says"]
     by = {i["id"]: i for i in api(live, "items", {"materialization": [AGENT], "n": ["50"]})["items"]}
     assert by[f"{AGENT}/drafter"]["running_stopped"] == snap["agents"]["drafter"]["running_stopped"]
-    got = answer(live, p, "all | where kind = block | show name, state, running for | as table", {},
+    got = answer(live, p, "(all; ergostat) | where kind = block | show name, state, running for | as table", {},
                  now - 3600, time.time(), 60, time.monotonic() + 30)
     names = [c["name"] for c in got["columns"]]
     rows = {r[names.index("name")]: dict(zip(names, r, strict=True)) for r in got["rows"]}
