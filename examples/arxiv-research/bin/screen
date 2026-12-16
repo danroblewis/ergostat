@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""One paper found for one question: how many of the question's screening words its title and abstract hold."""
+
+import json
+import sys
+
+f = json.load(sys.stdin)["item"]["fields"]
+text = (f.get("title", "") + " " + f.get("abstract", "")).lower()
+print(json.dumps({"event": "doc.screened", "data": {"hits": sum(1 for w in f.get("screen") or [] if w.lower() in text)}}))

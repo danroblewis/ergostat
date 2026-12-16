@@ -1,0 +1,3 @@
+#!/bin/sh
+# Prints the owner's questions (questions.jsonl, one JSON object a line) as question.asked events.
+cd "$(dirname "$0")/.." && jq -c '{event: "question.asked", data: .}' questions.jsonl

@@ -188,3 +188,6 @@ tr.ancillary, tr.ancillary a, .ancillary .kname, .materialization-card.ancillary
 .saved-query-line { margin: 0 0 var(--sp-2); }
 .saved-query-naming { display: inline-flex; gap: var(--sp-1); align-items: center; }
 .saved-query-naming input { font: inherit; }
+/* (a row none of whose panels has anything to draw (each quiet and empty, drawn as nothing) takes no place, its heading
+   too: SOLVER-RULES no-empty) */
+.dash-solved .dash-row:not(.is-folded):not(:has(article.panel)) { display: none; }

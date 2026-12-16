@@ -389,7 +389,9 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| materialization task \| kinds \| as table` |
 | `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| materialization task \| counted \| as table` |
 | `readers` | part of the model that reads its items: `counted`'s, and the owner's dashboards that ask of it | `counted`'s, with `now` and `when` | `chirp \| materialization task \| readers \| as table` |
-| `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| materialization task \| writers \| as table` |
+| `writers` | block, collector or person whose events fold into its items: their moves in the window by source, and its newest 20 items' events | `writer`, `kind` (collector, block, ergostat, person, outside), `rung`, `types`, `events`, `moves`, `fields`, `runs`, `first`, `last`, `why`, `goal`, `declared`, `link` | `chirp \| materialization task \| writers \| as graph` |
+| `writers` (of several: `all \| materializations \| drop internal`, `$system`) | writer and kind of thing it writes, and block and kind of thing it reads (the production chain: `as graph` draws program → kind → program) | `writer`, `way` (`writes`, `reads`: it takes its items, it is started by one of their types, or its runs took one), `materialization`, then as one's | `all \| materializations \| drop internal \| writers \| as graph` |
+| `lineage` | field of its items and the writer that set it, summed (each kind's newest items) | `field`, `materialization`, `set by`, `kind`, `rung`, `event` (the type it set it by most), `as`, `items` (on how many it did), `of` (how many were read), `changes`, `runs`, `when` (the newest), `why`, `declared`, `declared by`, `seen` | `all \| materializations \| drop internal \| lineage \| as graph` |
 | `associations` | association between the materializations kept (and one reaching outside them, its far end a stub), a kind of link: docs/stories/09 | `from`, `role`, `to`, `inverse`, `cardinality` (1:1, N:1, 1:N, N:M: as written, else counted), `from end`, `to end` (`1`, `0..1`, `1..*`, `0..*`: how many of that end one item of the other has), `source` (`field run.experiment`, `event run.predicted`), `declared` (declared or inferred), `links`, `from linked`, `to linked`, `most`, `relation`, `system`, `link` | `$system \| where kind = materialization \| drop where internal \| associations \| as graph` |
 
 **From items** (after `items`):
@@ -413,8 +415,12 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `sessions` | AI session of the item: those that name it (as `follow sessions` reaches them), and those its runs started | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| item $item \| sessions` |
 | `events` | event about the items | (a log) | `all \| item $item \| items \| events \| as log` |
 | `next` | state it is likely to move to next, from the state it is in (none once finished) | `state`, `share` (0 to 1), `moves`, `finished`, `from` | `all \| item $item \| items \| next` |
-| `lineage` | field of it (its state first), and each its materialization declares that it does not hold yet | `field`, `value`, `set by`, `kind`, `rung`, `event`, `as`, `run`, `when`, `changes`, `why`, `declared`, `declared by` (its kinds of event alone), `seen` | `all \| item $item \| items \| lineage` |
+| `blocking` | block that could take it from its state, each with why it does not now (`why` is the first of these; this is every one) | `block`, `agent`, `rung`, `why not` (its where:, its pool, a gate, the budget, the engine, its runs failing, or what holds the item before any block looks: a lease, what it waits on; `would take it now` when nothing does), `kind`, `since` | `all \| item $item \| items \| blocking \| show block, agent, rung, why not \| as table` |
+| `runs` | run that touched the items (the item index's `run_links`, kept past the cap on a block's runs), newest first; at most 50 items | as `runs` from blocks: `block` (a lane), `agent`, `rung`, `who` (block, rung and agent in words, a lane), `started`, `ended`, `outcome`, `item`, ... | `all \| item $item \| items \| runs \| as spans` |
+| `lineage` | field of it (its state first), and each its materialization declares that it does not hold yet | `field`, `value`, `set by`, `kind`, `rung`, `event`, `as`, `run`, `when`, `changes`, `why`, `declared`, `declared by` (its kinds of event alone), `seen` | `all \| item $item \| items \| lineage` (`as graph`: its fields ← the runs that set them ← what those runs took and what started them) |
+| `lineage` (of several items) | field and the writer that set it, summed over the items (at most 50) | as a materialization's `lineage` | `all \| materialization task \| items \| lineage \| as graph` |
 | `writers` | block, collector or person whose events fold into it | as a materialization's `writers` | `all \| item $item \| items \| writers` |
+| `writers` (of several items) | writer and kind of thing it writes, and block that took them | as `writers` of several materializations | `all \| materialization task \| items \| writers \| as graph` |
 | `readers` | part of the model that reads it now: a stock counting its state, a flow that counted its move, a block that takes or took it, the goals on those, the loops, the dashboards | `id`, `kind`, `name`, `why`, `now`, `when`, `state`, `stuck at`, `system`, `link` | `all \| item $item \| items \| readers` |
 | `causes` | item (a run is one), or event about no item, that caused its events, upstream | `item`, `materialization`, `name`, `state`, `what`, `source`, `type`, `caused`, `events`, `hops`, `first`, `last`, `way` | `all \| item $item \| items \| causes` |
 | `caused` | item (or run) its events caused, downstream | as `causes` | `all \| item $item \| items \| caused` |
@@ -433,7 +439,26 @@ An expand step follows a link the model holds, and turns what you have into rows
 - `materialization`, `notes`, `belongs to`, `on the diagrams`, `examples`: what is said beside an item on its page;
 - `sessions n`, `runs n`, `cost`: its work through its relations;
 - a key inside a JSON field, by its path: `review.round`, `edit.lines[0]` (`show`, `where`, `sort`, and `{review.round}`
-  in `say`), read with its other fields in one query.
+  in `say`), read with its other fields in one query. A path no item's field holds, while some item holds the field, is
+  an error saying what the field holds (a bare id is no map), never a column of nulls;
+- a related item's field, through a to-one relation the materialization declares: `paper.published`, `parent.state`
+  (`show`, `where`, `sort`; a relation wins over a map field's path of that name). To one: `cardinality: 1:1` or `N:1`,
+  or none written and no item holding more than one link (as a computed field reads one, SPEC section 5a); to many is
+  an error pointing to `with REL` (each beside its item) or `follow REL` (them as rows). Read through the links the
+  item index keeps (`item_links`), in the same query;
+- `its content`: what each item says: its fields declared `about: content`, its `show:` first, else (inferred, and
+  said so) every field but its process (count and sum folds, leases, a field computed only from those), its state and
+  what only feeds a relation; at most 14. After `follow REL`, the items reached are shown by the other items each names
+  (an association's other ends, by their words: `of_paper.title`, each a link), in place of the ids and copies that
+  name them; an end the same on every row is left out, and so is the id when it says nothing those links do not.
+  `all | item dropout-llm | items | follow cells | show id, its content`: each cell's hypothesis, paper, rating and quote;
+- `its numbers`: the fields it declares a number (or a duration), in its order; with none declared, those every item
+  holding them holds a number in (inferred, and said so). A points panel's two axes with no field named:
+  `items | show $x, its numbers | as points` (C13 draws its first number against the next).
+
+**A column named by a variable.** `show $with` and `where $field = $value` name their column from the page's variable:
+none chosen (or `all`, or empty) and the column, or the test, is left out, so "all or one" is one query
+(docs/proposals/items-drill-down.md, G3).
 
 `item ID | items` is that one item's row, in its materialization.
 
@@ -458,6 +483,16 @@ followed, 300 lookups by id and 2,000 of what an event caused at most, said in t
 `writers` of a materialization reads its moves in the window by the source that made each, and the events of its newest 20
 items. `writers` and `readers` after `item ID` alone (no `items`) are refused: say `items` for the item's, or `materialization
 P` for its materialization's.
+
+**Over a wider slice** (2026-12-16). `writers` and `lineage` never refuse more than one: over several kinds of thing
+(`all | materializations | drop internal | writers`) or several items (`materialization question | items | lineage`)
+they sum. `writers` of several is the production chain: who writes each kind (`way` writes) and who reads it (`way`
+reads: a block that takes its items or is started by one of their types, as the model declares, and the blocks whose
+runs took one of them, from the item index), drawn `as graph` program → kind → program. `lineage` of several is a row
+per kind, field and writer, with on how many of the items it set the field; `as graph` draws writer → field → kind.
+One item's lineage `as graph` draws its fields, the runs (or events) that set them, and what each run took and what
+started it. Each kind's newest items are read (20 for one kind, 60 shared among several, at least 5 a kind, while they
+hold at most 20,000 events); the items given, at most 50 holding at most 60,000 events; each cut is said in the notes.
 
 **One item explored** (docs/stories/20-exploring-one-item.md). `changes` is what happened to it, field by field:
 each change from what to what, who made it (`by`, `rung`, `run`) and *where* in the model (`part`: the valve or other
@@ -490,7 +525,7 @@ all | item $item | since 1h | changes | where field = state | show time, from, t
 
 | step | a row for each | columns | example |
 |---|---|---|---|
-| `runs` | run | `id`, `block`, `started`, `ended`, `outcome`, `cost`, `session`, `rung`, `took`, `produced`, `error`, `tokens`, `item`, ... | `all \| where kind = block \| runs` |
+| `runs` | run | `id`, `block`, `agent`, `started`, `ended`, `outcome`, `cost`, `session`, `rung`, `took`, `produced`, `error`, `tokens`, `item`, ... | `all \| where kind = block \| runs` |
 | `episodes` | a continuous block's episode (a switch, a step, a daemon's start or restart), newest first | `id`, `block`, `started`, `ended`, `kind`, `why`, `woke`, `did`, `produced`, `rung` | `all \| where kind = block \| episodes` |
 | `queue` | what waits for a resident's next turn, the owner's words first | `arrived`, `kind` (message, answer, event, item), `type`, `item`, `text`, `from`, `id`, `priority` (owner or work), `block` | `all \| where kind = block and name = integrator \| queue \| as table` |
 | `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |

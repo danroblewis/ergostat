@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""The held-out check of one question's answer: reads EVERY module in its scope (read-module on each file, nothing
+kept in the record but this check's result), measures the question's hypotheses on the whole graph, and the
+least-crossing split of the whole graph (a candidate the loop never proposed). Prints fullread.checked: the best
+split the full read gives, how alike the loop's leader is to it (the Rand index over the modules with uses), and
+whether the loop's answer agrees: an answered question's leader, measured on the whole graph, within SETPOINT of the
+full read's best (so as good as reading everything, by the question's own standard); a contested one, the full read's
+best two within SETPOINT too. The loop never reads this; only the agreement goal does.
+
+usage: full-read SPLIT_WORTH SETPOINT, the question taken on stdin. A contested answer agrees when the full read
+leaves the best two within SETPOINT too."""
+
+import json
+import os
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(__file__))
+from splits import edges, f, given, in_scope, items, measure, mincut, say, short  # noqa: E402
+
+worth, setpoint = float(sys.argv[1]), float(sys.argv[2])
+q = given()["item"]
+qid, scope, flat = f(q, "question"), f(q, "scope"), bool(f(q, "flat"))
+mods = {f(m, "module"): m for m in items("module") if not f(m, "gone")}
+units = sorted(m for m, it in mods.items() if in_scope(m, scope, flat, bool(f(it, "package"))))
+reader = os.path.join(os.path.dirname(__file__), "read-module")
+full = {}
+for m in units:
+    out = subprocess.run([reader, f(mods[m], "path"), m], capture_output=True, text=True)
+    full[m] = json.loads(out.stdout)["data"] if out.returncode == 0 else {"uses": {}}
+w = edges(full, set(units))
+scores, crossings = {}, {}
+for h in items("hypothesis"):
+    if f(h, "question") != qid:
+        continue
+    apart = set(f(h, "apart") or [])
+    m = measure(w, {u: int(u in apart) for u in units})
+    scores[h["id"]] = worth if f(h, "rule") == "none" else m[0]
+    crossings[h["id"].rsplit("/", 1)[1]] = m[1]
+order = sorted(scores, key=lambda h: (round(scores[h], 6), h))
+parts = {h["id"]: set(f(h, "apart") or []) for h in items("hypothesis") if f(h, "question") == qid}
+best = None
+if "mincut" in (f(q, "rules") or []):
+    side = mincut(units, w)
+    s, c, _, _ = measure(w, side)
+    apart = sorted(u for u in units if side[u])
+    best = {"score": round(s, 4), "crossing": c, "apart": [short(a) for a in apart]}
+    if s < scores[order[0]]:
+        parts["full-mincut"] = set(apart)
+        scores["full-mincut"] = s
+        order = sorted(scores, key=lambda h: (round(scores[h], 6), h))
+
+
+linked = sorted({a for a, _ in w} | {b for _, b in w})
+
+
+def rand(a: set, b: set) -> float:
+    """The Rand index of two splits, over the modules with uses: the share of pairs both put together or both apart."""
+    n = len(linked)
+    same = sum(1 for i in range(n) for j in range(i + 1, n)
+               if ((linked[i] in a) == (linked[j] in a)) == ((linked[i] in b) == (linked[j] in b)))
+    return same / max(1, n * (n - 1) // 2)
+
+
+leader, top = f(q, "leader"), order[0] if order else None
+alike = round(rand(parts.get(leader, set()), parts.get(top, set())), 3) if leader and top and len(linked) < 400 else None
+full_margin = scores[order[1]] - scores[order[0]] if len(order) > 1 else 0.0
+if (f(q, "margin") or 0) < setpoint:                  # contested: under its margin
+    agrees = full_margin < setpoint                  # the full read leaves it contested too
+else:                                                 # answered: its leader, read in full, within SETPOINT of the best
+    agrees = bool(top) and leader in scores and scores[leader] - scores[top] < setpoint
+say("fullread.checked", None, {
+    "question": qid, "checked_for": f(q, "check_key"), "full_leader": top, "alike": alike,
+    "full_margin": round(full_margin, 4),
+    "full_scores": {h.rsplit("/", 1)[-1]: round(s, 4) for h, s in scores.items()},
+    "full_crossings": crossings, "agrees": agrees, "modules": len(units), "uses": sum(w.values()),
+    "full_mincut": best})

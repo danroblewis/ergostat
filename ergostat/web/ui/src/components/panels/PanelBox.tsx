@@ -45,6 +45,12 @@ const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
  *  parts lead with their id (`kind.name`): a copy also binds `name` (the part's name, its title) and its kind's word
  *  (`goal: events-explained`). At most 24. */
 export function useCopies(rep: unknown, opts: { every?: number | null; refreshKey?: unknown } = {}): Copy[] {
+  return useCopiesAnswered(rep, opts).copies;
+}
+
+/** The copies, and whether they are known yet: the query that makes them has answered (a busy answer is not an answer:
+ *  the page asks it again), so that no copy yet is never taken for none. */
+export function useCopiesAnswered(rep: unknown, opts: { every?: number | null; refreshKey?: unknown } = {}): { copies: Copy[]; answered: boolean } {
   const presets = usePresets();
   const { bound } = useScope();
   const name = typeof rep === "string" && rep.startsWith("$") ? rep.slice(1) : null;
@@ -57,7 +63,8 @@ export function useCopies(rep: unknown, opts: { every?: number | null; refreshKe
   }, [presets, JSON.stringify(by), bound]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel } = usePanelResults(panels, { every: opts.every, refreshKey: opts.refreshKey });
   const got = byPanel.get("by")?.[0];
-  return useMemo(() => {
+  const answered = !!name || (!!got && (got as { error_kind?: string }).error_kind !== "busy");
+  const copies = useMemo(() => {
     if (name) return (bound[name]?.values || []).slice(0, MOST).map((v) => ({ row: v, words: { [name]: v }, title: v }));
     const { columns, rows } = rowsOf(got);
     // (a model query's parts lead with their id, kind.name: each copy is titled by the part's name, as the model names it)
@@ -84,6 +91,7 @@ export function useCopies(rep: unknown, opts: { every?: number | null; refreshKe
     }
     return out;
   }, [name, bound, got, panels]);
+  return { copies, answered };
 }
 
 /** A panel drawn once per copy, each in its copy's scope, titled `TITLE: its words`. */

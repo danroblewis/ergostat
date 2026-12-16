@@ -186,11 +186,51 @@ def test_neighbours_as_a_table_and_a_graph(desk):
 
 
 def test_each_step_follows_one_item_s_row(desk):
-    for s in ("next", "lineage", "causes", "caused", "neighbours"):
+    for s in ("next", "causes", "caused", "neighbours"):
         with pytest.raises(QueryError, match="follows one item"):
             ask(desk, f"all | materialization ticket | {s}")
         with pytest.raises(QueryError, match="follows one item"):
             ask(desk, f"all | materialization ticket | items | {s}")
+
+
+# ---- writers and lineage of a wider slice: summed, never refused (the owner, 2026-12-16: filtering narrows, the
+# rendering comes last)
+
+def test_writers_of_several_materializations_is_the_production_chain(desk):
+    got = rows(ask(desk, "all | materializations | writers | as table"))
+    assert {"way", "materialization"} <= set(got[0])
+    w = {(r["writer"], r["way"], r["materialization"]): r for r in got}
+    assert w[("feed", "writes", "ticket")]["events"] == 5 and w[("feed", "writes", "user")]["types"] == ["user.seen"]
+    assert w[("router", "reads", "ticket")]["declared"] == "started by ticket.opened"   # (the model's on:)
+    g = ask(desk, "all | materializations | writers | as graph")
+    assert g["shape"] == "graph" and {"block.feed", "block.router", "materialization.ticket"} <= set(g["nodes"]["id"])
+    pairs = set(zip(g["edges"]["source"], g["edges"]["target"], g["edges"]["relation"], strict=True))
+    assert ("block.router", "materialization.ticket", "writes") in pairs
+    assert ("materialization.ticket", "block.router", "reads") in pairs
+    one = ask(desk, "all | materialization ticket | writers | as graph")      # (one: its rows as before, drawn too)
+    assert ("materialization.ticket", "block.router", "reads") in set(zip(one["edges"]["source"], one["edges"]["target"],
+                                                                         one["edges"]["relation"], strict=True))
+    items = {(r["writer"], r["way"]): r for r in rows(ask(desk, "all | materialization ticket | items | writers | as table"))}
+    assert items[("router", "writes")]["events"] == 5 and items[("owner", "writes")]["moves"] == 8
+
+
+def test_lineage_of_several_items_and_of_kinds_is_summed_per_kind(desk):
+    got = rows(ask(desk, "all | materialization ticket | items | lineage | as table"))
+    by = {(r["field"], r["set by"]): r for r in got}
+    assert by[("queue", "router")]["items"] == 5 and by[("queue", "router")]["of"] == 5
+    assert by[("queue", "router")]["runs"] == 5 and by[("queue", "router")]["event"] == "ticket.routed"
+    assert by[("state", "owner")]["changes"] == 8 and got[0]["field"] == "state"
+    kinds = rows(ask(desk, "all | materializations | drop internal | lineage | as table"))
+    assert {r["materialization"] for r in kinds} == {"ticket", "user"}
+    assert any(r["field"] == "name" and r["set by"] == "feed" for r in kinds)
+    g = ask(desk, "all | materialization ticket | items | lineage | as graph")
+    assert ("block.router", "field:ticket.queue") in set(zip(g["edges"]["source"], g["edges"]["target"], strict=True))
+    one = ask(desk, "all | item $item | items | lineage | as graph", {"item": "ticket/9"})
+    run = f"ergostat.run/router/{desk.ticket['run']['id']}"
+    pairs = set(zip(one["edges"]["source"], one["edges"]["target"], one["edges"]["relation"], strict=True))
+    assert (run, "field:queue", "ticket.routed") in pairs and ("field:queue", "ticket:ticket/9", "of") in pairs
+    with pytest.raises(QueryError, match="lineage follows items"):
+        ask(desk, "all | materialization ticket | states | lineage")
 
 
 # ---- story 6, built with it: representative fields (declared or inferred), link pairs, the list's order, the fault

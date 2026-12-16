@@ -1,0 +1,4 @@
+#!/bin/sh
+# Whether arXiv's API answers now (asked live, never from the cache): one source.checked event, up 1 or 0.
+up=$(FETCH_TTL=0 "$(dirname "$0")/fetch" 'https://export.arxiv.org/api/query?search_query=all:electron&max_results=1' 2>/dev/null | grep -c '<feed')
+echo "{\"event\": \"source.checked\", \"item\": \"source/arxiv\", \"data\": {\"source\": \"arxiv\", \"up\": $([ "$up" -gt 0 ] && echo 1 || echo 0)}}"

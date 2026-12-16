@@ -649,6 +649,7 @@
     "columns": [
      "id",
      "block",
+     "agent",
      "started",
      "ended",
      "woke",
@@ -670,6 +671,7 @@
      "cost known",
      "note",
      "asked",
+     "who",
      "failed"
     ]
    },
@@ -698,6 +700,7 @@
     "columns": [
      "id",
      "block",
+     "agent",
      "started",
      "ended",
      "woke",
@@ -719,6 +722,7 @@
      "cost known",
      "note",
      "asked",
+     "who",
      "failed"
     ],
     "ids": []
@@ -1012,36 +1016,8 @@
   {
    "query": "$slice | definition | as document",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query",
-    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query"
-   ],
-   "page": "part-gap",
-   "today": {
-    "shape": "document",
-    "parts": 54,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "text"
-    ],
-    "ids": [
-     "\n\nstopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {materialization: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough\n\ntasks-provisioning-held:\n  stock: tasks-provisioning\n  hold: \"<= 3\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks waiting in provisioning, where they arrive, at most 3\"\n\ntasks-running-held:\n  stock: tasks-running\n  hold: \"<= 10\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks in running, at most 10\"\n  on-delay: 10m           # missed this long: goal.delayed, a bad event on an item's timeline (Story 5)\n\ntasks-running-on-time:\n  auxiliary: oldest-task-running\n  hold: \"<= 45m\"\n  system: tasks\n  description: \"no task stays in running longer than 45 minutes\"\n\nquery: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "$slice | definition | as document",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "$slice | definition | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query",
-    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query"
    ],
    "page": "materialization",
    "today": {
@@ -1055,6 +1031,34 @@
     ],
     "ids": [
      "query: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | definition | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | definition | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query"
+   ],
+   "page": "part-gap",
+   "today": {
+    "shape": "document",
+    "parts": 54,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "\n\nstopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {materialization: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough\n\ntasks-provisioning-held:\n  stock: tasks-provisioning\n  hold: \"<= 3\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks waiting in provisioning, where they arrive, at most 3\"\n\ntasks-running-held:\n  stock: tasks-running\n  hold: \"<= 10\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks in running, at most 10\"\n  on-delay: 10m           # missed this long: goal.delayed, a bad event on an item's timeline (Story 5)\n\ntasks-running-on-time:\n  auxiliary: oldest-task-running\n  hold: \"<= 45m\"\n  system: tasks\n  description: \"no task stays in running longer than 45 minutes\"\n\nquery: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
     ]
    },
    "unstable": [],
@@ -1424,7 +1428,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$slice | items | associations | as table",
+   "query": "$slice | items | blocking | show block, agent, rung, why not | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
    ],
@@ -1432,32 +1436,21 @@
    "today": {
     "shape": "table",
     "parts": 8,
-    "of": "associations",
-    "rows": 2,
-    "total": 2,
+    "of": "blocking",
+    "rows": 1,
+    "total": 1,
     "columns": [
-     "association",
-     "role",
-     "materialization",
-     "way",
-     "count",
-     "cardinality",
-     "source",
-     "declared",
-     "item",
-     "said",
-     "state",
-     "facts",
-     "more",
-     "link"
+     "block",
+     "agent",
+     "rung",
+     "why not"
     ],
     "ids": [
-     "runs · ergostat.run · 1 (field ergostat.run.item)",
-     "sessions · session · 1 (field session.task)"
+     "stopper"
     ]
    },
    "unstable": [],
-   "rewrite": "$slice | items | associations | as table",
+   "rewrite": "$slice | items | blocking | show block, agent, rung, why not | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1596,7 +1589,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$slice | items | fields | show its fields | as document",
+   "query": "$slice | items | fields | show its content | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > query"
    ],
@@ -1608,7 +1601,6 @@
     "rows": 1,
     "total": null,
     "columns": [
-     "taskArn",
      "cluster",
      "group",
      "task_definition",
@@ -1621,11 +1613,11 @@
      "region"
     ],
     "ids": [
-     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66"
+     "arn:aws:ecs:eu-west-1:111111111111:cluster/batch"
     ]
    },
    "unstable": [],
-   "rewrite": "$slice | items | fields | show its fields | as document",
+   "rewrite": "$slice | items | fields | show its content | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1656,6 +1648,23 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | items | follow $row | show id, its content | first 50 | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
+   ],
+   "page": "item",
+   "today": {
+    "error": "materialization.task is not a relation of task either way (its relations: sessions, runs)"
+   },
+   "unstable": [],
+   "rewrite": "$slice | items | follow $row | show id, its content | first 50 | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | items | follow subagents | show id, observed_as, description, state, outcome, turns, seconds, cost_usd | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > session > panels > query"
@@ -1675,7 +1684,7 @@
   {
    "query": "$slice | items | lineage | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > query"
    ],
    "page": "item",
    "today": {
@@ -1770,41 +1779,6 @@
     "series"
    ],
    "rewrite": "$slice | items | numbers | as series",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "$slice | items | placed | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
-   ],
-   "page": "item",
-   "today": {
-    "shape": "table",
-    "parts": 8,
-    "of": "placed",
-    "rows": 6,
-    "total": 6,
-    "columns": [
-     "field",
-     "value",
-     "as",
-     "placed"
-    ],
-    "ids": [
-     "account",
-     "cluster",
-     "group",
-     "region",
-     "requested_by",
-     "task_definition"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "$slice | items | placed | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -1952,6 +1926,85 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | items | relations | count by relation | sort -count | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > repeat > by"
+   ],
+   "page": "item",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "aggregate",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "relation",
+     "count"
+    ],
+    "ids": [
+     "sessions"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | items | relations | count by relation | sort -count | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | items | runs | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
+   ],
+   "page": "item",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "runs",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "block",
+     "agent",
+     "started",
+     "ended",
+     "woke",
+     "did",
+     "outcome",
+     "cost",
+     "session",
+     "rung",
+     "took",
+     "produced",
+     "error",
+     "tokens",
+     "item",
+     "lease",
+     "given back",
+     "cpu",
+     "memory",
+     "said",
+     "cost known",
+     "note",
+     "asked",
+     "who",
+     "failed"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "$slice | items | runs | as spans",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | items | show expected done, expected by, expected why | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > says > query"
@@ -1975,37 +2028,6 @@
    },
    "unstable": [],
    "rewrite": "$slice | items | show expected done, expected by, expected why | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "$slice | items | show id, name, state, entered, events, latest, last | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: lists > ergostat.ladder > panels > query"
-   ],
-   "page": "materialization:ergostat.ladder",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "name",
-     "state",
-     "entered",
-     "events",
-     "latest",
-     "last"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "$slice | items | show id, name, state, entered, events, latest, last | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2043,6 +2065,37 @@
    },
    "unstable": [],
    "rewrite": "$slice | items | show id, materialization, name, state, entered, first, latest, last, sessions n, runs n, cost | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | items | show id, name, state, entered, events, latest, last | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: lists > ergostat.ladder > panels > query"
+   ],
+   "page": "materialization:ergostat.ladder",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "state",
+     "entered",
+     "events",
+     "latest",
+     "last"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$slice | items | show id, name, state, entered, events, latest, last | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2327,6 +2380,24 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | items | where state = $state | show $x, its numbers | as points",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query"
+   ],
+   "page": "materialization",
+   "today": {
+    "shape": "points",
+    "parts": 20
+   },
+   "unstable": [],
+   "rewrite": "$slice | items | where state = $state | show $x, its numbers | as points",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | items | where state = $state | show id, name, state, its fields, $with, entered, last | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > query"
@@ -2587,63 +2658,6 @@
    },
    "unstable": [],
    "rewrite": "$slice | kinds | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "$slice | moves | as graph",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query"
-   ],
-   "page": "materialization",
-   "today": {
-    "shape": "graph",
-    "parts": 20
-   },
-   "unstable": [],
-   "rewrite": "$slice | moves | as graph",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "$slice | parts | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > query"
-   ],
-   "page": "goal",
-   "today": {
-    "shape": "table",
-    "parts": 9,
-    "of": "parts",
-    "rows": 3,
-    "total": 3,
-    "columns": [
-     "n",
-     "kind",
-     "name",
-     "mode",
-     "agent",
-     "rung",
-     "filled",
-     "last",
-     "reading",
-     "stops",
-     "stop"
-    ],
-    "ids": [
-     "1",
-     "2",
-     "3"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "$slice | parts | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2926,6 +2940,63 @@
    },
    "unstable": [],
    "rewrite": "$slice | materializations | where name = $materialization | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | moves | as graph",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > materialization > panels > panels > query"
+   ],
+   "page": "materialization",
+   "today": {
+    "shape": "graph",
+    "parts": 20
+   },
+   "unstable": [],
+   "rewrite": "$slice | moves | as graph",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | parts | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > query"
+   ],
+   "page": "goal",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "n",
+     "kind",
+     "name",
+     "mode",
+     "agent",
+     "rung",
+     "filled",
+     "last",
+     "reading",
+     "stops",
+     "stop"
+    ],
+    "ids": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | parts | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4807,6 +4878,7 @@
     "columns": [
      "id",
      "block",
+     "agent",
      "started",
      "ended",
      "woke",
@@ -4828,6 +4900,7 @@
      "cost known",
      "note",
      "asked",
+     "who",
      "failed"
     ]
    },
@@ -4856,6 +4929,7 @@
     "columns": [
      "id",
      "block",
+     "agent",
      "started",
      "ended",
      "woke",
@@ -4877,6 +4951,7 @@
      "cost known",
      "note",
      "asked",
+     "who",
      "failed"
     ],
     "ids": []
@@ -5863,24 +5938,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
-   ],
-   "page": "inbox",
-   "today": {
-    "shape": "graph",
-    "parts": 1
-   },
-   "unstable": [],
-   "rewrite": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
@@ -5908,6 +5965,24 @@
    },
    "unstable": [],
    "rewrite": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | materializations | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
+   ],
+   "page": "inbox",
+   "today": {
+    "shape": "graph",
+    "parts": 1
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | materialization ergostat.inbox) | materialization ergostat.inbox | moves | as graph",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -8419,6 +8494,7 @@
     "columns": [
      "id",
      "block",
+     "agent",
      "started",
      "ended",
      "woke",
@@ -8440,6 +8516,7 @@
      "cost known",
      "note",
      "asked",
+     "who",
      "failed"
     ]
    },

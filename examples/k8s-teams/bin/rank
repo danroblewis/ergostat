@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Ranks one person's competing answers to "which team is this person on?" the ACH way (Heuer): arithmetic only.
+
+The hypotheses are every team some evidence names, and "on none". Each piece of evidence (a KEP they wrote or
+reviewed, a pull request into code a team owns, a team label on one of their pull requests) is consistent with the
+team it names and inconsistent (I) with every other hypothesis, "on none" included. A hypothesis's inconsistency is
+the sum of the I cells against it, each the weight of its kind of evidence (measured against the held-out lists: the
+arguments) halved for every half-life of its age. Least inconsistent leads; the margin is how far the runner-up is
+behind it. Arguments: the weights of kep-author, kep-authors (two KEPs or more for the team), kep-reviewer, label,
+area-pr (one or two pull requests), area-prs (three or more), then the half-life in hours. A label counts in
+proportion: by the share of the person's pull requests read for labels that carry it."""
+
+import json
+import sys
+import time
+
+KINDS = ["kep-author", "kep-authors", "kep-reviewer", "label", "area-pr", "area-prs"]
+weight = dict(zip(KINDS, (float(a) for a in sys.argv[1:7])))
+half_life = float(sys.argv[7]) * 3600
+item = json.load(sys.stdin)["item"]
+f = item["fields"]
+login = f.get("login") or item["id"]
+now = time.time()
+
+pieces: dict[tuple[str, str], list[float]] = {}          # (team, kind as found) -> the dates of its pieces
+for key, at in (f.get("evidence") or {}).items():
+    team, kind, _ = key.split("|", 2)
+    if team and team != "None":
+        pieces.setdefault((team, kind), []).append(float(at or 0))
+
+cells: dict[str, dict[str, float]] = {}                  # team -> kind (bucketed) -> strength
+for (team, kind), dates in pieces.items():
+    if kind == "kep-author" and len(dates) >= 2:
+        kind = "kep-authors"
+    elif kind == "area-pr" and len(dates) >= 3:
+        kind = "area-prs"
+    age = max(0.0, now - max(dates))
+    share = min(1.0, len(dates) / (f.get("labels_read") or len(dates))) if kind == "label" else 1.0
+    cells.setdefault(team, {})[kind] = round(weight[kind] * share * 0.5 ** (age / half_life), 3)
+
+support = {t: sum(c.values()) for t, c in cells.items()}
+total = sum(support.values())
+inconsistency = {t: total - s for t, s in support.items()}
+inconsistency["none"] = total
+order = sorted(inconsistency, key=lambda h: (round(inconsistency[h], 6), -support.get(h, 0), h))
+leader = order[0] if cells else None
+runner = order[1] if cells else None
+margin = round(inconsistency[runner] - inconsistency[leader], 3) if cells else 0.0
+
+keps = {t: len(d) for (t, k), d in pieces.items() if k == "kep-author"}
+most = sorted(keps.values(), reverse=True)
+kep_team = next((t for t, n in keps.items() if n == most[0]), None) if most and (len(most) == 1 or most[0] > most[1]) else None
+
+print(json.dumps({"event": "ach.ranked", "data": {
+    "login": login, "leader": leader, "runner": runner, "margin": margin, "none": round(total, 3),
+    "kep_team": kep_team, "ranked_n": f.get("evidence_n") or 0, "ranked_at": int(now), "was": f.get("leader"),
+    "weights": " ".join(f"{weight[k]:.1f}" for k in KINDS)}}))
+if f.get("leader") and f.get("leader") != leader:
+    print(json.dumps({"event": "ach.left", "data": {"login": login, "team": f.get("leader")}}))
+for rank, team in enumerate((h for h in order if h != "none"), 1):
+    print(json.dumps({"event": "ach.hypothesis", "data": {
+        "login": login, "team": team, "rank": rank, "inconsistency": round(inconsistency[team], 3),
+        "support": round(support[team], 3),
+        "cells": ", ".join(f"{k} {v:g}" for k, v in sorted(cells[team].items(), key=lambda kv: -kv[1]))}}))

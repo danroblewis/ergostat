@@ -1,0 +1,10 @@
+#!/bin/sh
+# Says the conditions every person's verdict shares, now: the time, whether GitHub will answer this client (its hourly
+# limit not spent), the margin a leader needs ($1, the bar the accuracy loop sets; null until it has a value), and the
+# measured weights of the kinds of evidence ($2 ..., to one decimal, as bin/rank writes them).
+up=$("$(dirname "$0")/fetch-limit")
+bar=$(echo "$1" | grep -E '^[0-9]+(\.[0-9]+)?$' || echo null)
+shift
+weights=$(printf "%.1f " "$@" 2>/dev/null | sed 's/ $//')
+jq -nc --argjson at "$(date +%s)" --argjson up "${up:-0}" --argjson bar "$bar" --arg weights "$weights" \
+  '{event: "clock.tick", data: {at: $at, github_up: $up, bar: $bar, weights: $weights}}'

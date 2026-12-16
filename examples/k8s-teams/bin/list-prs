@@ -1,0 +1,13 @@
+#!/bin/sh
+# Lists the pull requests merged into Kubernetes since the last listing: one pr.listed event each.
+cd "$(dirname "$0")/../data/kubernetes" || exit 1
+git fetch -q origin master 2>/dev/null
+head=$(git rev-parse origin/master)
+mark=$(cat ../prs.mark 2>/dev/null)
+git log --merges --format='%H%x09%P%x09%ct%x09%s' ${mark:+$mark..}$head |
+  jq -cR 'split("\t") | select(.[3] | test("^Merge pull request #[0-9]+ from [^/]+/"))
+    | (.[3] | capture("#(?<n>[0-9]+) from (?<login>[^/]+)/")) as $m
+    | {event: "pr.listed", item: ("pr/" + $m.n),
+       data: {number: $m.n, login: ($m.login | ascii_downcase), sha: .[0],
+              base: (.[1] | split(" ")[0]), head: (.[1] | split(" ")[1]), at: (.[2] | tonumber)}}'
+echo "$head" > ../prs.mark

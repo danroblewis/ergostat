@@ -13,7 +13,7 @@ import { usePanelResults } from "../charts/QueryPanel";
 import sliceView from "../../lib/designs/slice-view.json";
 import { expand, usePresets } from "../../lib/presets";
 import { isRow } from "./normalize";
-import { isRepeat, PanelBox, useCopies } from "./PanelBox";
+import { isRepeat, PanelBox, useCopies, useCopiesAnswered } from "./PanelBox";
 import type { PanelDef } from "./types";
 import { drawingPart, partsOf } from "../../lib/layout/split";
 import { diffOf, logTrace, type SolveTrace } from "../../lib/layout/trace";
@@ -301,7 +301,7 @@ function writtenOf(panels: PanelDef[], viewport: number): Written {
 }
 
 /** Each panel's answer as it is at load, asked once (the solver reads its shape: rows, columns, values' counts). */
-function Probe({ panels, onDone }: { panels: PanelDef[]; onDone: (m: Map<string, Result>) => void }) {
+function Probe({ panels, onDone, wait = 12000 }: { panels: PanelDef[]; onDone: (m: Map<string, Result>) => void; wait?: number }) {
   const { bound } = useScope();
   const presets = usePresets();
   const asked = useMemo<Panel[]>(() => (presets ? panels.filter((d) => !isRow(d)).flatMap((d) => {
@@ -312,7 +312,7 @@ function Probe({ panels, onDone }: { panels: PanelDef[]; onDone: (m: Map<string,
   }) : []), [presets, JSON.stringify(panels.map((d) => [d.id, d.query])), JSON.stringify(bound)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, loading } = usePanelResults(asked, { every: null });
   const [late, setLate] = useState(false);
-  useEffect(() => { const t = window.setTimeout(() => setLate(true), 12000); return () => window.clearTimeout(t); }, []);
+  useEffect(() => { const t = window.setTimeout(() => setLate(true), wait); return () => window.clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
@@ -325,22 +325,59 @@ function Probe({ panels, onDone }: { panels: PanelDef[]; onDone: (m: Map<string,
   return null;
 }
 
-/** A repeated row's panels probed in its first copy's scope (`$row` and its words bound), as the page will draw them:
- *  a panel of a repeated row asked without it says only that `$row` has no value. A repeat with no copy draws nothing:
- *  its panels' answers are empty. */
+/** A repeated row's panels probed in its copies' scopes (`$row` and its words bound), as the page will draw them:
+ *  a panel of a repeated row asked without it says only that `$row` has no value. Every copy is drawn at the one size
+ *  the row is given, so each panel's answer is the copy that needs the most room (its rows' words, wide and many), of its first MOST_PROBED copies. A repeat with no copy draws nothing: its panels' answers are
+ *  empty. */
+/** An answer the server had no time for (`error_kind: busy`, or its words say so): not an answer yet, asked again. */
+const isBusy = (r: Result | undefined) => !!r && ((r as { error_kind?: string }).error_kind === "busy" || /\bbusy\b/.test(String(r.error || "")));
+const MOST_PROBED = 6;
+const MOST_WAITED = 30000;   // (ms: past this the row's panels are laid out with what has answered)
 function RepeatProbe({ mark, members, onDone }: { mark: PanelDef; members: PanelDef[]; onDone: (m: Map<string, Result>) => void }) {
-  const copies = useCopies(mark.repeat, { every: null });
+  const { copies, answered } = useCopiesAnswered(mark.repeat, { every: null });
   const [late, setLate] = useState(false);
-  useEffect(() => { const t = window.setTimeout(() => setLate(true), 9000); return () => window.clearTimeout(t); }, []);
+  const lateRef = useRef(false);
   const sent = useRef(false);
-  const first = copies[0];
   useEffect(() => {
-    if (first || !late || sent.current) return;
+    const t = window.setTimeout(() => { lateRef.current = true; setLate(true); }, 9000);
+    const last = window.setTimeout(() => finish(), MOST_WAITED);     // (none answered by then: their answers unknown)
+    return () => { window.clearTimeout(t); window.clearTimeout(last); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const got = useRef<Map<number, Map<string, Result>>>(new Map());
+  const probed = copies.slice(0, MOST_PROBED);
+  const first = copies[0];
+  const finish = () => {
+    if (sent.current) return;
     sent.current = true;
-    onDone(new Map(members.map((d) => [String(d.id), { columns: [], rows: [] } as unknown as Result])));
-  }, [first, late]); // eslint-disable-line react-hooks/exhaustive-deps
+    onDone(new Map(members.flatMap((d): [string, Result][] => {      // (a panel no copy has answered yet is unknown, not empty)
+      const id = String(d.id);
+      const rs = [...got.current.values()].map((m) => m.get(id)).filter((r): r is Result => !!r && !isBusy(r));
+      return rs.length ? [[id, rs.reduce((a, b) => (roomOf(b) > roomOf(a) ? b : a))]] : [];
+    })));
+  };
+  useEffect(() => {
+    if (sent.current || !late) return;
+    // (no copy: its panels draw nothing, said only once the copies' query has answered none; not answered yet: unknown)
+    if (!first) { if (answered) { sent.current = true; onDone(new Map(members.map((d) => [String(d.id), { columns: [], rows: [] } as unknown as Result]))); } return; }
+    if (got.current.size) finish();
+  }, [first, late, answered]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!first) return null;
-  return <RowScope row={first.row} words={first.words}><Probe panels={members} onDone={(m) => { if (!sent.current) { sent.current = true; onDone(m); } }} /></RowScope>;
+  return <>{probed.map((c, i) => (
+    <RowScope key={i} row={c.row} words={c.words}><Probe panels={members} wait={MOST_WAITED} onDone={(m) => {
+      if (!m.size) return;                                            // (nothing answered: left to the row's own wait)
+      got.current.set(i, m);
+      if (got.current.size >= probed.length || lateRef.current) finish();   // (late: the copies probed so far)
+    }} /></RowScope>))}</>;
+}
+
+/** The room an answer needs drawn as a table: the widest of its rows' words summed over its columns (a cell's words
+ *  at most 120 characters), times its rows (at most 50). */
+function roomOf(r: Result | undefined): number {
+  if (!r || r.error || !Array.isArray(r.columns) || !Array.isArray(r.rows)) return -1;
+  const said = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "text" in (v as object) ? String((v as { text?: unknown }).text ?? "") : String(v ?? ""));
+  const rows = r.rows.slice(0, 50) as unknown[][];
+  const w = r.columns.reduce((a, c, i) => a + Math.min(120, Math.max(String(c.name).length, ...rows.map((x) => said(x?.[i]).length))), 0);
+  return w * Math.max(1, Math.min(r.rows.length, 50));
 }
 
 /** The panels of the page's repeated rows, by row. */
@@ -467,7 +504,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION_SEARCH = "solver-v4.5";
+const LAYOUT_VERSION_SEARCH = "solver-v5.18";
 /** The solver's version, and its backend when it is not the search (a layout one remembered is not the other's). */
 const layoutVersion = () => `${LAYOUT_VERSION_SEARCH}${solverBackend() ? `+${solverBackend()}` : ""}`;
 
@@ -578,6 +615,9 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     .map((d) => `${d.id}#${hash(JSON.stringify([d.panel ?? d.kind, (Array.isArray(d.query) ? d.query : [d.query]).map((q) => (q && typeof q === "object"
       ? ["model", "sql", "promql", "events", "preset"].map((k) => (q as Record<string, unknown>)[k] ?? null) : q ?? null))]))}`).sort(), [base]);
   const [firstBase, setFirst] = useState<Map<string, Result> | null>(null);
+  // (the plan (what the page is for, its candidates) asked on its own: a fact every other is read with, never held
+  // behind the slowest panel's answer)
+  const [baseParts, setBaseParts] = useState<{ base?: Map<string, Result>; plan?: Map<string, Result> }>({});
   // (a repeated row's panels, probed in its first copy's scope: each row's answers, by its id)
   const repeated = useMemo(() => repeatedOf(base.panels), [base]);
   const [firstRep, setFirstRep] = useState<Record<string, Map<string, Result>>>({});
@@ -595,6 +635,10 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   const [trace, setTrace] = useState<SolveTrace | null>(null);
   useEffect(() => { let live = true; fetchLayoutMemory(pageKey).then((m) => { if (live) setMemory(m); }); return () => { live = false; }; }, [pageKey]);
   const asks = useMemo(() => planAsks(base.planFrom, baseQuery).map((d) => (baseEntry ? { ...d, query: { ...baseEntry, ...(d.query as object) } } : d)), [base, baseQuery]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (firstBase || !baseParts.base || (asks.length > 0 && !baseParts.plan)) return;
+    setFirst(new Map([...baseParts.base, ...(baseParts.plan || [])]));
+  }, [baseParts]); // eslint-disable-line react-hooks/exhaustive-deps
   const words = useMemo(() => {
     if (baseEntry) { const { model: _m, bare: _b, id: _i, ...rest } = baseEntry; return rest; }
     const one = base.planFrom.find((d) => !isRow(d) && /^\s*\$slice\b/.test(modelText(d.query) || ""));
@@ -635,7 +679,7 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
         const sc = segmentScope(a, x.nodes);
         // (what is left out is said once, under the first part)
         return { ...d, id, title: `${d.title || d.id}: ${x.label}`, ...(sc ? { solverScope: sc } : {}),
-          draw: { ...(d.draw || {}), part: k, ...(k ? { loose: "quiet", legend: false } : {}) } } as PanelDef;
+          draw: { ...(d.draw || {}), part: k, parts: parts.length, ...(k ? { loose: "quiet", legend: false } : {}) } } as PanelDef;
       });
       if (loose.length) { out.set(String(d.id), drawingPart(a)); return [{ ...d, draw: { ...(d.draw || {}), loose: "drop" } } as PanelDef]; }
       return [d];
@@ -669,8 +713,10 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     for (const [id, z] of measured.sizes) { const a = A.get(id); if (a) A.set(id, { ...a, drawn: z } as typeof a); }
     const groups = new Map<string, PanelDef>(P.filter(isRow).map((r) => [String(r.id), r]));
     const groupOf = (d: PanelDef) => { const g = d.inRow ? groups.get(d.inRow) : undefined; return { id: d.inRow ?? null, repeated: !!g && isRepeat(g.repeat), folded: !!g?.collapsed }; };
-    const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d), "given", top)),
-      ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate", top))];
+    // (what the page is for: its base query's kind, as the plan says it; an item's page is for its content)
+    const purposeKind = planOf(first?.get("solver-plan"))?.kind;
+    const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d), "given", top, purposeKind)),
+      ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate", top, purposeKind))];
     registerFacts(facts);     // (the drawn page held to its prediction: lib/layout/elements/registry.ts)
     // (the first screen: the window's real height less where the page starts, the page opened at its top; no cap: a
     // tall screen shows more before any scroll; readers/viewport.ts)
@@ -679,7 +725,9 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     // a layout found with the proposed rules is another rule set's: remembered apart too)
     const scoring = scoringSetting();
     const proposed = proposedRules();
-    const key = hash(`${layoutVersion()}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}${proposed ? `|${JSON.stringify(proposed)}` : ""}`);
+    // (the panels not answered yet: a layout solved without their answers is another page's, never kept as this one's)
+    const unknown = [...P.filter((d) => !isRow(d) && d.query != null), ...C].filter((d) => !A.has(String(d.id)) || isBusy(A.get(String(d.id)))).map((d) => String(d.id)).sort();
+    const key = hash(`${layoutVersion()}|${bucketsOf(facts)}${unknown.length ? `|unknown:${unknown.join(",")}` : ""}${scoring !== "weighted" ? `|${scoring}` : ""}${proposed ? `|${JSON.stringify(proposed)}` : ""}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
     // (a layout remembered by another version of the solver is not this one's to keep near)
     // (nor one an experiment's scoring laid out: kept apart by its mode, so a page judged under "validated" is never
@@ -689,10 +737,14 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const fixed = writtenOf([...P, ...C], 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
     // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
     const yamlRead = new Set(fixed.flatMap((f) => f.readers));
+    // (a panel narrowed only by a range of time: empty over the whole window, it is empty over any part of it (more
+    // filters never mean more content): its emptiness is a fact, not a wait)
+    const TIME_NAMES = new Set(["from", "to"]);
+    const byTimeOnly = new Set([...yamlRead].filter((id) => fixed.filter((f) => f.readers.includes(id)).every((f) => f.names.every((n) => TIME_NAMES.has(n)))));
     // (and its answer waits on that choice: empty before the choice is made says nothing of what it will show, so it
     // is not a panel with nothing to draw (the page is laid out once, the choice made after): its empty words say
     // what to choose)
-    for (const f of facts) if (yamlRead.has(f.id)) { f.accepts = []; if (f.empty) { f.empty = false; f.waits = true; } }
+    for (const f of facts) if (yamlRead.has(f.id)) { f.accepts = []; if (f.empty && !byTimeOnly.has(f.id)) { f.empty = false; f.waits = true; } }
     const page: Page = { panels: facts, width: band.width, fold, last, fixed };
     // (for the experiment: what it is given, before it is solved, so a page that fails can be solved again outside it)
     window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { width: band.width, fixed,
@@ -706,7 +758,7 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const written = writtenOf(panels, window.innerWidth);
     const hand = critic({ panels: facts, width: band.width, fold }, written, undefined, scoring);
     given.current = { page, scoring, hand };
-    const info: Record<string, unknown> = { band: band.band, width: band.width, layout, quickMs, known, cacheKey, facts, hand, written,
+    const info: Record<string, unknown> = { band: band.band, width: band.width, fold, layout, quickMs, known, cacheKey, facts, hand, written,
       probe: [...A].map(([k, r]) => [k, r.error || r.shape, (r.rows || []).length]),
       // (for the experiment: what it was given, so the solver can be run again outside the page)
       given: P.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: A.get(String(d.id)) })),
@@ -715,22 +767,26 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const seenBy = window.__ergostatLayout;     // (the worker's result is told here, on the object the page shows)
     // the whole search, in the worker, unless this page, band and answers' shape were searched before: its result
     // remembered for the next load, never drawn over the page being looked at
-    if (!known) {
+    // (what is remembered is the solver's answer to these facts, never to the layout last seen: searched without it, so
+    // a layout once solved from facts half answered is not kept by its own stability. A page drawn from the memory is
+    // searched again too, once a load, and its memory replaced when the answer differs: the next load draws it)
+    const fromMemory = known && !SEARCHED.has(cacheKey);
+    if (!known || fromMemory) {
       const t1 = performance.now();
-      searchInWorker(page, WORKER_BUDGET, scoring).then((got) => {
+      searchInWorker({ ...page, last: null }, WORKER_BUDGET, scoring).then((got) => {
         if (!got) { seenBy.searched = "no worker"; return; }
         if (solverBackend()) setLive({ key: cacheKey, layout: got.layout });
         SEARCHED.set(cacheKey, got.layout);
         seenBy.searched = got.layout;
         seenBy.workerMs = got.ms;
         seenBy.roundTripMs = performance.now() - t1;
-        layoutSeen(pageKey, band.band, { ...remember(got.layout), given: askedIds, key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+        if (!unknown.length) layoutSeen(pageKey, band.band, { ...remember(got.layout), given: askedIds, key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
       });
     } else {
       seenBy.searched = "known";
       if (solverBackend() && SEARCHED.has(cacheKey)) queueMicrotask(() => setLive({ key: cacheKey, layout: SEARCHED.get(cacheKey)! }));
       // (the layout drawn is the remembered one: kept as seen, written only if it changed)
-      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), given: askedIds, key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+      if (!painted.current && !unknown.length) layoutSeen(pageKey, band.band, { ...remember(layout), given: askedIds, key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
     }
     (layout as Layout & { key?: string }).key = cacheKey;
     return layout;
@@ -786,7 +842,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     return (
       <div ref={box}><div className="dash-arrange" data-solving>
         <DashboardScope variables={base.variables} scope={scope}>
-          {!firstBase && <Probe panels={[...base.panels.filter((d) => !repeatIds.has(String(d.id))), ...asks]} onDone={setFirst} />}
+          {!firstBase && !baseParts.base && <Probe panels={base.panels.filter((d) => !repeatIds.has(String(d.id)))} onDone={(m) => setBaseParts((x) => ({ ...x, base: m }))} />}
+          {!firstBase && !baseParts.plan && asks.length > 0 && <Probe panels={asks} onDone={(m) => setBaseParts((x) => ({ ...x, plan: m }))} />}
           {!first && repeated.map((r) => <RepeatProbe key={String(r.mark.id)} mark={r.mark} members={r.members}
             onDone={(m) => setFirstRep((had) => ({ ...had, [String(r.mark.id)]: m }))} />)}
           {first && cands.length > 0 && <Probe panels={cands} onDone={(m) => setAnswers(new Map([...first, ...m]))} />}
@@ -797,7 +854,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   }
   const probing = !solved && (
     <DashboardScope variables={base.variables} scope={scope}>
-      {!firstBase && <Probe panels={[...base.panels.filter((d) => !repeatIds.has(String(d.id))), ...asks]} onDone={setFirst} />}
+      {!firstBase && !baseParts.base && <Probe panels={base.panels.filter((d) => !repeatIds.has(String(d.id)))} onDone={(m) => setBaseParts((x) => ({ ...x, base: m }))} />}
+      {!firstBase && !baseParts.plan && asks.length > 0 && <Probe panels={asks} onDone={(m) => setBaseParts((x) => ({ ...x, plan: m }))} />}
       {!first && repeated.map((r) => <RepeatProbe key={String(r.mark.id)} mark={r.mark} members={r.members}
         onDone={(m) => setFirstRep((had) => ({ ...had, [String(r.mark.id)]: m }))} />)}
       {first && cands.length > 0 && <Probe panels={cands} onDone={(m) => setAnswers(new Map([...first, ...m]))} />}

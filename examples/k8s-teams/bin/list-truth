@@ -1,0 +1,11 @@
+#!/bin/sh
+# Lists the project's own team lists (the SIG aliases in OWNERS_ALIASES): one truth.listed event per login and alias.
+# Held out: the inference never reads these. Each login falls in one half, by the parity of its characters' codes:
+# "calibration" (measures how much each kind of evidence is worth) or "test" (the accuracy goal's only).
+cd "$(dirname "$0")/../data/kubernetes" || exit 1
+git show origin/master:OWNERS_ALIASES |
+  awk '/^  [a-z0-9-]+:/ { alias = $1; sub(":", "", alias) } /^    - / { print alias "\t" $2 }' |
+  grep '^sig-' |
+  jq -cR 'split("\t") | (.[1] | ascii_downcase) as $login
+    | {event: "truth.listed", item: ("truth/" + $login + "/" + .[0]),
+       data: {login: $login, alias: .[0], half: (if ($login | explode | add) % 2 == 0 then "calibration" else "test" end)}}'

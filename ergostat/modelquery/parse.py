@@ -65,7 +65,7 @@ SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "mate
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episodes", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
-          "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
+          "next", "lineage", "blocking", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
           "queue", "moved", "turns", "scopes",
           "changes", "through",                    # (one item explored: docs/stories/20)
           "happened", "forecast", "progress",      # (the perspectives: docs/stories/16 to 19, owner 2026-12-05)
@@ -388,10 +388,11 @@ class _Parser:
             if not self.sym(")"):
                 self.fail("a ) closes the (")
             return inner
-        if t.kind != "word" or t.text in ("and", "or"):
+        if t.kind not in ("word", "var") or t.text in ("and", "or") and t.kind == "word":
             self.fail("a property goes here (kind, name, in, internal, rung, inferred, state, or a column)")
         self.next()
-        prop = t.text
+        prop = t.text if t.kind == "word" else "$" + t.text   # (a column the page names: where $field = $value, bound
+        #                                                         when answered; none chosen, no test: select.unfiltered)
         if self.tok.kind == "sym" and self.tok.text in ("=", "!=", "~", *ORDERED):
             op = self.next().text
             v = self.value("a value")

@@ -26,8 +26,9 @@ def story1_world(dest: Path) -> World:
               "goal": "tasks-running-held", "materialization": "task"}
     w = World("story1", p, Live(p), now, now - 960, now + 5, values)     # (the run started 900 s ago: none on the edge)
     from .adapter import run
-    runs = run("all | goal tasks-running-held | runs | as table", w, written=True)["rows"]
-    w.values["run"] = max(runs, key=lambda r: r[2])[0]          # (the latest run: its id is the record's own)
+    got = run("all | goal tasks-running-held | runs | as table", w, written=True)
+    started = [c["name"] for c in got["columns"]].index("started")
+    w.values["run"] = max(got["rows"], key=lambda r: r[started])[0]     # (the latest run: its id is the record's own)
     for materialization in ("ergostat.unexplained", "ergostat.model-change", "ergostat.run"):   # (an item page of each: its first)
         got = run(f"all | materialization {materialization} | items | sort id | first 1 | as table", w, written=True)["rows"]
         if got:

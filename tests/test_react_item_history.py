@@ -49,11 +49,10 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
     assert pg.locator(".panel-kind-log .history-move[data-to=open]").count() >= 1
     assert pg.locator(".panel-kind-log .history-kind").first.inner_text() == "raised"   # (less its materialization's name)
 
-    # its bookkeeping folded apart; a nested map as rows, never JSON (its fields: under "More about it", Story 4)
-    pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()
-    book = pg.locator("[data-panel=fields] details[data-apart]")
+    # its bookkeeping folded at the end of its fields (arranged by shape: "N more fields"); a nested map as rows, never JSON
+    book = pg.locator("[data-panel=what] details.fields-more")
     book.wait_for(timeout=WAIT)
-    assert book.locator("summary").inner_text().startswith("ergostat's bookkeeping (")
+    assert " more field" in book.locator("summary").inner_text() and "group" in book.locator("summary").inner_text()
     book.locator("summary").click()
     group = book.locator("[data-field=group]")
     group.wait_for(timeout=WAIT)
@@ -62,7 +61,7 @@ def test_a_modelling_requests_page_leads_to_its_group_with_one_history(browser, 
 
     assert settled(pg, 2500) == []
     assert pg.locator("[data-panel=why]").count() == 0                       # ergostat's own: no "Why isn't this done?"
-    for panel in ("summary", "fields", "work-log", "state-timeline"):
+    for panel in ("summary", "what", "work-log", "state-timeline"):
         assert pg.locator(f"[data-panel={panel}]").count() <= 1, panel       # no part twice
     for gone in ("item-path", "item-moves", "item-events", "item-changes"):
         assert pg.locator(f".panel-kind-{gone}").count() == 0, gone

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiSend } from "../../../lib/api";
-import { dur, fmt, nowS } from "../../../lib/format";
+import { dur, fmt, nowS, stamp } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, materializationHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
@@ -72,13 +72,17 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
         const vars = varsFor(q.text, q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
       }) }] : []), [exp, def.id, bound, steps, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey,
+  const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey, live: !!setsMoment(def),
     ...(def.panel === "time-chart" && Number(def.draw?.steps) >= 2 ? { points: Math.min(1000, Number(def.draw.steps)) } : {}) });   // (a Time chart's steps: how many the window is asked in)
   // none until its first answer comes (split gives [] before it): loading, never an answer of no shape drawn as wrong
   const got = panels.length ? byPanel.get(panels[0].id) : undefined;
   const results = got && !got.length && panels[0].queries?.some((q) => !q.hidden) ? undefined : got;
   const by = new Map((results || []).map((r) => [String(r.id), r]));
-  const draw: Record<string, any> = { ...(presets ? drawOf(def.query, presets) : {}), ...(def.draw || {}) };
+  // (the answer's own drawing, when it carries one (an ER diagram's: modelquery/associations.py), the defaults under its
+  // preset's and the panel's own options, as a document's answer carries its format)
+  const answered = (results || []).find((r) => r && !r.error && (r as { draw?: unknown }).draw && typeof (r as { draw?: unknown }).draw === "object");
+  const draw: Record<string, any> = { ...((answered as { draw?: Record<string, any> } | undefined)?.draw || {}),
+    ...(presets ? drawOf(def.query, presets) : {}), ...(def.draw || {}) };
   // (an empty panel says why: what the page's choices it reads narrowed it to, "nothing for part X from 11:00 to 14:30")
   const scope = useScope();
   const read = [...new Set((panels[0]?.queries || []).flatMap((q) => named(q.text, Object.keys(scope.declared), q.source)))];
@@ -114,16 +118,62 @@ function hrefOf(r: Row): string | null {
 /** What a click on one of its rows does, as the panel's `on: {click: ...}` says (undefined: nothing of its own). A
  *  variable it sets (B2) is set to the row's `from` column, and let go by a second click; the row it holds now is the
  *  chosen one (its first, while the variable takes `latest`). */
+/** B4's $at: a click that sets the page's moment (`on: {click: {set: at, from: COLUMN}}`, a spans panel's): its
+ *  column, a time. Such a panel is asked as of now whatever the moment, so it keeps the whole span to step through. */
+function setsMoment(def: PanelDef): string | null {
+  const click = def.on?.click as { set?: unknown; from?: unknown } | undefined;
+  return click && typeof click === "object" && click.set === "at" && typeof click.from === "string" ? click.from : null;
+}
+
+/** The moments a panel that sets the page's moment steps through (its rows' times, each once, in order), and the
+ *  earlier and later of them than the moment shown: ‹ and › step to them, Now lets it go. */
+function useMomentSteps(def: PanelDef, rows: Row[]) {
+  const from = setsMoment(def);
+  const { at, setAt } = useTime();
+  if (!from) return null;
+  const times = [...new Set(rows.map((r) => Number(r[from])).filter((t) => Number.isFinite(t) && t > 0).map((t) => Math.round(t)))]
+    .sort((a, b) => a - b);
+  const earlier = at == null ? times[times.length - 1] : [...times].reverse().find((t) => t < at);
+  const later = at == null ? undefined : times.find((t) => t > at);
+  return { at, times, earlier, later, go: (t: number | null | undefined) => { if (t !== undefined) setAt(t); } };
+}
+
+function MomentSteps({ steps }: { steps: NonNullable<ReturnType<typeof useMomentSteps>> }) {
+  const { at, times, earlier, later, go } = steps;
+  if (!times.length) return null;
+  const n = at == null ? null : times.filter((t) => t <= at).length;
+  return (
+    <p className="small muted moment-steps" data-moment-steps>
+      {at == null ? "Now" : `At ${stamp(at)}, event ${n} of ${times.length}`}
+      {" · "}<button type="button" className="name moment-step" disabled={earlier === undefined} onClick={() => go(earlier)}
+        title="The page as it was at the item's event before this">‹ earlier</button>
+      {" · "}<button type="button" className="name moment-step" disabled={later === undefined} onClick={() => go(later)}
+        title="The page as it was at the item's event after this">later ›</button>
+      {at != null && <>{" · "}<button type="button" className="name moment-step" onClick={() => go(null)} title="Back to now">now</button></>}
+    </p>
+  );
+}
+
 function usePick(def: PanelDef, rows: Row[]): Pick | undefined {
   const click = def.on?.click;
   const scope = useScope();
+  const time = useTime();
+  const moment = setsMoment(def);
   const detail = useDetail();
   const navigate = useNavigate();
   const dialog = useDialog();
   const beside = click && typeof click === "object" && typeof (click as { beside?: unknown }).beside === "string"
     ? String((click as { beside: string }).beside) : null;
-  const set = click && typeof click === "object" && !beside ? click as { set: string; from: string } : null;
+  const set = click && typeof click === "object" && !beside && !moment ? click as { set: string; from: string } : null;
   useOffer(set?.set, set && rows.length ? rows[0][set.from] : null);
+  if (moment) {             // B4's $at: the page as it was at the row's time; a second click lets it go (live again)
+    const t = (r: Row) => (Number.isFinite(Number(r[moment])) && r[moment] != null ? Math.round(Number(r[moment])) : null);
+    return {
+      label: "Show the page as it was at this moment (click again for now)",
+      picked: (r) => time.at != null && t(r) === time.at,
+      pick: (r) => { const x = t(r); if (x != null) time.setAt(time.at === x ? null : x); },
+    };
+  }
   if (beside) {             // B3 with a panel: the row's page's panel BESIDE, beside this page (the dialog)
     const to = (r: Row) => { const h = hrefOf(r); return h ? `${h.split("#")[0]}#${beside}` : null; };
     return {
@@ -491,20 +541,22 @@ function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   const shared = def.axis === "share";
   const hover = useHovered();
   const me = `spans:${def.id}`;
+  const steps = useMomentSteps(def, rows);
   const d = c.draw;
   const lane = d.lane && typeof d.lane === "object" ? d.lane : d.lane != null ? { column: String(d.lane) } : null;
   const lanes: string[] | undefined = Array.isArray(d.lanes) ? d.lanes.map(String) : typeof d.lanes === "string" ? d.lanes.split(",").map((x: string) => x.trim()) : undefined;
   if (def.quiet && c.results && !rows.length) return null;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => (rows.length || (lane && lanes?.length) ? perRow(def, rows, (rs) => <SpansView rows={rs} start={d.start || "start"} end={d.end || "end"} label={d.label ?? (rows[0] && "label" in rows[0] ? "label" : undefined)}
+      {() => <>{(rows.length || (lane && lanes?.length) ? perRow(def, rows, (rs) => <SpansView rows={rs} start={d.start || "start"} end={d.end || "end"} label={d.label ?? (rows[0] && "label" in rows[0] ? "label" : undefined)}
         strip={Number(d.height) > 0 && Number(d.height) < STRIP ? Number(d.height) : undefined}
         lane={lane?.column} laneLink={!!lane?.link} lanes={lanes} stillOpen={d.still_open} showNow={!!d.now} labelAt={d.label_at}
         emphasis={d.emphasis} hover={d.hover} now={nowS()} pick={pick}
         range={d.range === "window" || (shared && d.range !== "spans") ? window : undefined} shared={shared}
         onBrush={brush.onBrush} selected={brush.selected} onClear={brush.clear}
-        hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined} />)
+        hovered={shared && hover.t != null ? hover.t : steps?.at ?? undefined} onHover={shared ? (t) => hover.set(t, me) : undefined} />)
         : <p className="muted">{d.empty || "Nothing to show."}</p>)}
+      {steps && rows.length > 0 && <MomentSteps steps={steps} />}</>}
     </Framed>
   );
 }
@@ -715,6 +767,7 @@ function DocumentAsked({ def, every, refreshKey, tools }: FrameProps) {
         const units = Object.fromEntries(((rowsResult(c)?.columns || []) as { name: string; unit?: string }[]).map((x) => [x.name, x.unit]));
         return perRow(def, def.repeat === "row" ? rows : rows.slice(0, 1),
           (rs) => <DocumentView text={rs[0][col]} row={rs[0]} format={format} fold={c.draw.fold} layout={c.draw.layout}
+            arrange={typeof c.draw.arrange === "string" ? c.draw.arrange : undefined}
             head={head} against={otherOf(rs[0])} context={diff?.context} lines={typeof c.draw.lines === "number" ? c.draw.lines : undefined}
             types={types} units={units} columns={head ? undefined : fieldCols}
             meta={(rowsResult(c)?.columns || []) as FieldMeta[]} />);

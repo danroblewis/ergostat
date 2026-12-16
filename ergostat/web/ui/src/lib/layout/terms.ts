@@ -129,7 +129,8 @@ export const hidden: ReaderTerm = {
   id: "hidden", standsFor: "ARCHITECTURE M3 (perception) and the skeleton's hidden: what a smaller form takes away", placeholder: true,
   weight: 2, threshold: 1.5,
   // (what is hidden counts as much as the panel matters: a goals table cut to its key columns costs more than a footnote)
-  row(_row, placed, _b, ctx) { return placed.reduce((a, p) => a + (ctx.byId.get(p.id)!.silent ? 0 : p.form.hidden * Math.max(0.5, ctx.byId.get(p.id)!.importance)), 0); },
+  // (what the item says, hidden, costs twice: it is what the reader came for: content-first, SOLVER-RULES.md)
+  row(_row, placed, _b, ctx) { return placed.reduce((a, p) => { const f = ctx.byId.get(p.id)!; return a + (f.silent ? 0 : p.form.hidden * Math.max(0.5, f.importance) * (1 + (f.content ?? 0))); }, 0); },
 };
 
 /** White space that carries nothing, as a share of a screen's area: below a panel shorter than its row's tallest, and
@@ -247,7 +248,11 @@ export const coverage: ReaderTerm = {
       if (!best) continue;
       const got = Math.max(of(Object.keys(d.placed)) / best, 0.5 * of(d.folded) / best);
       if (got >= 1 - 1e-9) continue;
-      v += 1 - got;
+      // (a question about what the item says weighs as its page's purpose weighs it: up to 1.6 times one about how it
+      // was run; docs/SOLVER-RULES.md, content-first)
+      const c = Math.max(0, ...ctx.all.filter((p) => p.view === q && typeof p.content === "number").map((p) => p.content!));
+      const gain = ctx.all.some((p) => p.view === q && typeof p.content === "number") ? 0.4 + 1.2 * c : 1;
+      v += (1 - got) * gain;
       said.push(`${q} (a question inferred from the page's query): ${got === 0 ? "no panel answers it" : got <= 0.5 + 1e-9 ? "only in the folded row" : "answered by a lesser panel"}`);
     }
     return { value: v, said };

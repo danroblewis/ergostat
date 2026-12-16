@@ -566,6 +566,13 @@ The workhorse: most kinds become a table.
   together under its name). Boxes are joined square, each line leaving and entering a box's side at a place of its
   own; an edge of a node to itself is a loop over its box. S5's fields may hold words (`type: text`). The answer's
   `said` lines are drawn under it.
+- **Since 2026-12-16** (the owner, on the writers graph): pointing at an edge lights it and its two nodes, at a node it,
+  its edges and its neighbours, in the interaction accent, the rest faded (as the diagrams trace a line), leaving
+  restores it; `node.rung` (a field holding an agent's rung; none: `rung`, when the answer carries it, as `writers`
+  now does): a node with one is an agent's block, drawn in the Blocks diagram's ink with its rung's word small before
+  its name, one without (a kind of thing, a state) a plain box; an edge's words placed on its own line where they
+  overlap no box, no other edge's words and no end's words, and as few other lines as can be (its place as drawn
+  first, else the nearest better place along the line, over or under it, either side of it).
 - **Built from:** components/StateGraph.tsx and items.tsx MaterializationGraph. Seen on a materialization's page (Its states),
   and the Diagrams page (How they relate).
 
@@ -613,6 +620,16 @@ The workhorse: most kinds become a table.
   - `diff` (`{against: a query id or a column of the same row, context: all or N}`): each line added (+) or taken
     out (−) marked in the margin, the added on a grey wash: a model change's draft against the model as written,
     and the Inbox's change drawn the same way.
+  - `arrange: shape` (2026-12-15, the owner's mockup): each field placed by its value's shape, from facts the answer
+    gives (each column's typical text length and words, a list's typical items, across the materialization: `length`,
+    `words`, `items`; `key`; `about: process`; `section`), never a field's name (lib/fieldShape.ts): the item's own
+    words (typically 60 characters or 6 words) full width as prose, the first the lede, larger; maps of plain values
+    with the same keys one table, a row a key, a short field naming a key (or ending in /KEY) marking its row in words;
+    a list typically 6 items or more a line of its own, its items flowing, the first 16 and "and N more"; short values
+    a grid of label and value pairs, four across at most; the key, ergostat's and the loop's bookkeeping (a counter,
+    `about: process`) and empty fields folded, "N more fields"; with the materialization's `sections:` each a part under
+    a small grey label and a hairline. Its size is told to the solver as drawn (`format: shape`). The item page's
+    fields document.
 
   A time or a duration among the fields is said as one; `quiet:` honoured. Since round 5 of phase 6 (2026-11-30):
   `format: log-tail` (a log's end, in mono) and `lines` (1 to 1000 lines drawn, the rest behind "Show all N lines":
@@ -1218,7 +1235,13 @@ section 3, *Not a component: the dialog frame*); **B4** brush time (`drag: windo
 fold (a component's own `fold` option: a group, a long result, thinking); **B7** answer (C12's `answer:`: writes,
 then asks again); **B8** sort, search, page (C1's `sortable`, `search`, `page`, bound as `:sort`, `:q`, `:n`,
 `:offset`); **B9** repeat by (`repeat:`); **B10** hover detail (`hover: detail`; always on); **B11** live tail
-(`live: true`). Not built: B4's `$at` (one instant brushed, so a diagram draws as it was then).
+(`live: true`). B4's `$at` (built 2026-12-15 on a `spans` panel, docs/proposals/items-drill-down.md G7): `on: {click:
+{set: at, from: COLUMN}}` sets the page's own moment (`at=`, never a variable: `at` stays the page's) to the clicked
+span's time, so every panel draws as it was then; a second click lets it go. That panel is asked as of now whatever the
+moment (it keeps the whole span), marks the moment with the accent's hairline, and says under it "At TIME, event N of
+M · ‹ earlier · later › · now", stepping through its rows' times. `why` and `blocking` decline at a past moment (they
+say what holds it now), so a replay shows what it was, not why it waited then. Not built: one instant brushed on a
+time chart.
 
 ### 5.6 Page designs and the theme
 

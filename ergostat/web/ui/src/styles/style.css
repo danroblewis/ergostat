@@ -1472,6 +1472,21 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .state-graph .sg-edge.linked:hover path:not(.sg-hit) { stroke: var(--accent); }
 .state-graph .sg-edge.linked:hover text { fill: var(--accent); }
 .state-graph .sg-edge .sg-end { fill: var(--ink); }
+/* C6's node.rung: an agent's block drawn in the Blocks diagram's ink, its rung's word small before its name; a thing
+   (a kind of thing, a state) stays a plain box */
+.state-graph .sg-canvas .stbox.block { border: var(--hair) solid var(--ink); color: var(--ink); }
+.state-graph .sg-rung { font-size: var(--text-sm); color: var(--muted); font-weight: 400; margin-right: var(--sp-1); }
+/* pointing at a node lights it, its edges and its neighbours; at an edge, it and its two ends; the rest fades (as the
+   diagrams trace a line), and leaving restores the graph */
+.state-graph .sg-edge .sg-hit { pointer-events: stroke; }
+.state-graph .sg-edge text { pointer-events: auto; }
+.state-graph .sg-canvas .stbox, .state-graph .sg-edge, .state-graph .sg-entry { transition: opacity .12s; }
+.state-graph .sg-tracing .stbox:not(.lit), .state-graph .sg-tracing .sg-edge:not(.lit),
+.state-graph .sg-tracing .sg-entry:not(.lit) { opacity: .16; }
+.state-graph .sg-canvas .stbox.lit { border-color: var(--accent); }
+.state-graph .sg-edge.lit path:not(.sg-hit), .state-graph .sg-entry.lit path { stroke: var(--accent); stroke-width: 1.6; }
+.state-graph .sg-head.lit { fill: var(--accent); }
+.state-graph .sg-edge.lit text { fill: var(--ink); }
 /* a materialization card's small chart of its states over the window: what it plots said, its states as its colours */
 .flow-chart-fig { margin: 0; }
 .flow-legend { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); align-items: center; line-height: 1.4; }

@@ -1,0 +1,15 @@
+#!/bin/bash
+set -o pipefail
+# Research, one lead: the team labels (sig/...) on one pull request, as GitHub has them (through the cache). Each label
+# is one piece of evidence that the PR's author is on that team, keyed "TEAM|label|PR" and dated by the merge.
+# When GitHub does not answer (its hourly limit spent), it says so and gives the lead back, not counted as an attempt.
+in=$(cat)
+login=$(echo "$in" | jq -r .item.fields.login)
+pr=$(echo "$in" | jq -r .item.fields.number)
+at=$(echo "$in" | jq -c .item.fields.at)
+body=$("$(dirname "$0")/fetch" "https://api.github.com/repos/kubernetes/kubernetes/issues/$pr") ||
+  { echo '{"nack": {"why": "GitHub did not answer", "count": false, "after": "5m"}}'; exit 0; }
+echo "$body" | jq -c --arg login "$login" --arg pr "$pr" --argjson at "$at" \
+    '[.labels[].name | select(startswith("sig/")) | sub("^sig/"; "sig-")] as $sigs
+     | {event: "labels.read", data: {login: $login, pr: $pr, sigs: $sigs,
+                                     evidence: ($sigs | map({key: (. + "|label|" + $pr), value: $at}) | from_entries)}}'

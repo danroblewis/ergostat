@@ -1609,6 +1609,10 @@ class ItemKind:
     # of its work and who fills it, in order; none: the model names no steps
     steps: list = field(default_factory=list, compare=False)
 
+    order: list[str] = field(default_factory=list)     # how its items are listed when nothing else says: FIELD, -FIELD
+    # its fields in named sections, as an item's page draws them (``sections:``: label → fields, in order; display only)
+    sections: dict[str, list[str]] = field(default_factory=dict, compare=False)
+
     match = None                   # (the old syntax's; never set)
 
     def matches(self, id: str) -> bool:

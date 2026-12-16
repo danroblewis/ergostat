@@ -1,0 +1,10 @@
+#!/bin/bash
+set -o pipefail
+# Research: the GitHub login GitHub itself ties to one email, read from one of its commits (through the cache).
+# When GitHub does not answer (its hourly limit spent), it says so and gives the email back, not counted as an attempt.
+in=$(cat)
+email=$(echo "$in" | jq -r .item.fields.email)
+sha=$(echo "$in" | jq -r .item.fields.sha)
+body=$("$(dirname "$0")/fetch" "https://api.github.com/repos/kubernetes/kubernetes/commits/$sha") ||
+  { echo '{"nack": {"why": "GitHub did not answer", "count": false, "after": "5m"}}'; exit 0; }
+echo "$body" | jq -c --arg email "$email" '{event: "login.found", data: {email: $email, login: (.author.login // null | if . then ascii_downcase else . end)}}'

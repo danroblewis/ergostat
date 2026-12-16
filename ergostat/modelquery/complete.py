@@ -83,8 +83,9 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "events": (frozenset({None, "items", "sessions", "runs", "episodes", "made"}), "events"),
     "follow": (_ITEMS, "items"), "with": (_ITEMS, "items"), "field": (_ITEMS, "field"), "stays": (_ITEMS, "stays"),
     **{s: (_ITEMS, s) for s in ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next",
-                                "lineage", "causes", "caused", "neighbours")},
-    "writers": (frozenset({None, "items"}), "writers"), "readers": (frozenset({None, "items"}), "readers"),
+                                "causes", "caused", "neighbours", "blocking")},
+    "writers": (frozenset({None, "items"}), "writers"), "lineage": (frozenset({None, "items"}), "lineage"),
+    "readers": (frozenset({None, "items"}), "readers"),
     "associations": (frozenset({None, "items"}), "associations"),
     "feedback": (_PARTS, "loops"),                          # (the listing's word now: loops, D2)
     "overlap": (_PARTS, "overlap"),                         # (a group's coupling: section 10)
@@ -98,7 +99,7 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
 # (layout/candidates_gen.py), so a step added here is offered wherever its parts are, with no change there.
 READS: dict[str, tuple[str, ...]] = {
     **{s: ("materialization",) for s in ("states", "fields", "moves", "kinds", "counted", "moved", "writers",
-                                    "readers", "associations")},
+                                    "readers", "associations", "lineage")},
     "items": ("materialization", "item"),                     # (item I | items: the item's own row, in its materialization)
     **{s: ("goal",) for s in ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals")},
     **{s: ("block",) for s in ("runs", "made", "compared", "turns", "queue")},
@@ -108,11 +109,11 @@ READS: dict[str, tuple[str, ...]] = {
 }
 # the expand steps that follow ONE item's row (item I | items | STEP), as their errors say; and those that need words
 # after them (follow FIELD, field PATH, with REL), which no part's structure gives
-ONE_ITEM = ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next", "lineage", "causes",
-            "caused", "neighbours")
+ONE_ITEM = ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next", "causes",
+            "caused", "neighbours", "blocking")
 NEEDS_WORDS = ("follow", "field", "with")
 WORDS_ALL = {"with": "relations"}       # (with relations: every relation of it, either way: the words that need none)
-ONE_MATERIALIZATION = ("fields", "moves", "kinds", "writers")   # (of parts: "follows one materialization; these parts hold N")
+ONE_MATERIALIZATION = ("fields", "moves", "kinds")   # (of parts: "follows one materialization; these parts hold N")
 GROUP_ONLY = ("overlap",)                                  # (follows a group of two or more slices: (A ⏎ B) | overlap)
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
@@ -120,7 +121,7 @@ SHAPE_FOLLOWS: dict[str, frozenset] = {
     # (`loops` before a drawing widens the parts to every loop through them: docs/QUERYING.md, *Narrowing and widening*)
     "dynamics": frozenset({None, "loops"}), "control": frozenset({None, "loops"}), "process": frozenset({None, "loops"}),
     "response": _PARTS,
-    "graph": frozenset({None, "moves", "neighbours", "associations", "through"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
+    "graph": frozenset({None, "moves", "neighbours", "associations", "through", "writers", "lineage"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
     "series": frozenset({None, "states", "events", "numbers", "buckets", "costs", "aggregate"}), "distribution": frozenset({ANY}),
     "table": frozenset({None, ANY}), "pivot": frozenset({None, ANY}), "points": frozenset({None, ANY}),
     "document": frozenset({None, ANY}),

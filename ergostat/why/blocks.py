@@ -161,7 +161,7 @@ def taken(ctx, it, info) -> dict:
                     None, [ev(moved, item_link(it.id), at=it.entered)], since=it.entered)
     got = [r for r in (_block(ctx, b, it) for b in bs) if r is not None]
     if got:
-        return got[0]
+        return got[0]       # (the why: the first block's reason, in the dispatcher's order; every block's: each_block)
     names = ", ".join(b.name for b in bs)
     return root("unknown", it.id, f"nothing in the record holds it: {names} may take it from {it.state}, and no closed "
                 "gate, full pool, refusal or failing run is recorded for it", "the engine",
@@ -386,3 +386,28 @@ def _factors(ctx, c) -> tuple[list, str]:
         return unread, "unknown"
     zero = [x[0] for _, rs in out for x in rs.values()]
     return out, "closed" if zero and all(v == 0 for v in zero) else "gate"
+
+
+TAKES_NOW = "would take it now"        # a block's row in ``each_block`` when nothing holds it from taking the item
+
+
+def takers(ctx, it) -> list:
+    """The blocks that take an item of its materialization from its state (its ``takes:``), in the model's order."""
+    return [b for b in ctx.spec.blocks.values() if b.takes and b.takes.kind == it.kind and it.state in b.takes.at]
+
+
+def each_block(ctx, it, held: str | None = None) -> list[dict]:
+    """Every block that takes the item from its state, each with why it does not take it now (docs/proposals/
+    items-drill-down.md, G5): ``block``, ``agent``, ``rung`` (its agent's kind: invariant 4), ``why not`` (its reason,
+    as ``taken`` works it out for the first: its where:, a give-back's wait, the engine, the budget, a gate, its pool,
+    its runs failing; ``held``, what holds the item before any block looks, a lease or what it waits on, said for
+    each), ``kind`` (the root's kind; ``takes`` when nothing holds it: TAKES_NOW) and ``since``."""
+    from ..spec.ir import block_rung
+    out = []
+    for b in takers(ctx, it):
+        r = None if held is not None else _block(ctx, b, it)
+        out.append({"block": b.name, "agent": b.agent or None, "rung": block_rung(ctx.spec, b.name),
+                    "why not": held if held is not None else r["says"] if r is not None else TAKES_NOW,
+                    "kind": "held" if held is not None else r["kind"] if r is not None else "takes",
+                    "since": (r or {}).get("since")})
+    return out

@@ -79,7 +79,7 @@ SENSOR_KEYS = {"run", "query", "manual", "materialization", "builtin", "daemon",
 ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum", "leased"}
 EVENT_SENSOR_KEYS = {"value", "sum", "over"}          # a field of raw events read as a level or summed as a flow (SPEC §6)
 CHANGES = ("rises", "falls", "net", "rest")          # a flow measured from its stock's successive readings (rest: less its other flows)
-ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "formats", "lease", "relations", "join", "about", "final",
+ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "order", "sections", "formats", "lease", "relations", "join", "about", "final",
                       "finished", "lost", "moves-from", "if-unchanged", "attention", "pipeline", "risk-score", "group", "emit",
                       "dashboards", "steps"}
 STOCK_KEYS = COMMON | {"unit", "limit", "initial", "sensors", "sensor", "cumulative", "inferred", "rate-unit", "observe", "formerly",
@@ -1454,6 +1454,13 @@ class Compiler:
         if not isinstance(show, list):
             self.err(f"{what}.show: a list of field names", m.at("show"), "bad-show")
             show = []
+        sections = self.sections(m, what, declared, show)
+        order = m.get("order") or []
+        if isinstance(order, str):
+            order = [order]
+        if not isinstance(order, list) or any(str(x).lstrip("-") not in declared for x in order):
+            self.err(f"{what}.order: a list of its fields, each FIELD or -FIELD (descending)", m.at("order"), "bad-order")
+            order = []
         from .ir import FORMATS
         formats = {}
         raw = m.get("formats") or {}
@@ -1466,7 +1473,12 @@ class Compiler:
                 else:
                     formats[str(f)] = str(fmt)
         rules, bounds = {}, {}                       # a field's fold (but replace), a relation's: folded by their rule
+        rel_names = set(m.get("relations") or {}) if isinstance(m.get("relations"), dict) else set()
         for f, d in declared.items():
+            raw_f = (m.get("fields") or {}).get(f) if isinstance(m.get("fields"), dict) else None
+            if f in rel_names and isinstance(raw_f, dict) and raw_f.get("fold") == "replace":
+                rules[f] = "replace"                 # (a relation's field declared to fold by replace: one value, as
+                continue                             #  SPEC section 5a says; not the relation's set of ids)
             if d.fold not in ("replace",) and d.fold in fl.FOLDS:
                 rules[f] = {"add": "sum"}.get(d.fold, d.fold)
                 if d.bound:
@@ -1533,7 +1545,7 @@ class Compiler:
         risk = self.risk_score(m, what, states) if "risk-score" in m else None
         from . import emit as em
         emits = em.compile_emit(self, m, what, declared, states)
-        k = ItemKind(name, id, states=list(states), on=moves, show=[str(x) for x in show], formats=formats, pipeline=pipeline,
+        k = ItemKind(name, id, states=list(states), on=moves, show=[str(x) for x in show], order=[str(x) for x in order], sections=sections, formats=formats, pipeline=pipeline,
                         query=query, query_open=query_open, key=key, handlers=handlers, kinds=kinds, declared=declared,
                         own_time=own_time, ignore=ignore, functions=spec.functions,
                         risk=risk,
@@ -1758,6 +1770,35 @@ class Compiler:
             if m.where is None:
                 m.where = w
             yield name, m, what
+
+    def sections(self, m: Map, what: str, declared: dict, show: list) -> dict[str, list[str]]:
+        """A materialization's ``sections:`` (SPEC §5a): its fields in named sections, as an item's fields are drawn
+        (``arrange: shape``, C8): a map of a section's label to its fields, in order, each in one section at most.
+        Display only: nothing folds by it. None written, or a bad one (said): no sections."""
+        raw = m.get("sections")
+        if raw is None:
+            return {}
+        known = {str(f) for f in declared} | {str(f) for f in show if isinstance(f, str)}
+        why = None
+        if not isinstance(raw, dict) or not raw:
+            why = "a map of a section's label to a list of its fields"
+        else:
+            seen: set[str] = set()
+            for label, fs in raw.items():
+                if not isinstance(label, str) or not label.strip() or not isinstance(fs, list) or not fs \
+                        or not all(isinstance(f, str) for f in fs):
+                    why = f"{label}: a section's label and a list of its fields"
+                elif bad := [f for f in fs if known and f not in known]:
+                    why = f"{label}: {bad[0]} is not one of its fields"
+                elif twice := [f for f in fs if f in seen]:
+                    why = f"{label}: {twice[0]} is in another section already"
+                if why:
+                    break
+                seen.update(fs)
+        if why:
+            self.err(f"{what}.sections: {why}", m.at("sections") or m.where, "bad-sections")
+            return {}
+        return {str(label): [str(f) for f in fs] for label, fs in raw.items()}
 
     def group(self, m: Map, what: str) -> str | None:
         """A materialization's ``group:``: the nav bar's menu it is in (its name the menu's label); none, its own link."""

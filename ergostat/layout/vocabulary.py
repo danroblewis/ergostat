@@ -98,6 +98,11 @@ SPAN_AXIS = LINE_SM + SP[2]                             # .item-timeline-axis: a
 # YAML in small monospace lines). Its text's width is an estimate from characters (est).
 DOC_CHAR = TEXT * CHAR                                  # a letter of body text: 7 px (an estimate)
 FIELD_GAP_Y, FIELD_GAP_X, ROW_GAP_X = SP[1], SP[4], SP[5]
+# C8 fields arranged by shape (panels.css .fields-shape: parts 12 apart; the lede 17 px to 46em; prose to 60em; a grid
+# pair at least 13rem, 24 across)
+LEDE, PAIR_MIN = 17.0, 208.0
+LEDE_MEASURE, PROSE_MEASURE, SHAPE_GAP = 46 * LEDE, 60 * TEXT, SP[3]
+SHAPE_TABLE_W, SHAPE_MAX_W = 640.0, 1000.0                # a table of maps' width (an estimate); the widest it asks
 HEAD_NAME = TEXT_XL * LEADING                           # .page-head-name: --text-xl
 CRUMBS = LINE + SP[1]                                   # .page-crumbs: a line, 4 under it
 
@@ -716,6 +721,29 @@ def _doc_body(cfg: dict, stats: dict, w: float) -> tuple[float, list]:
         each = max(1, math.ceil((chars / n) * DOC_CHAR / dd))
         for i in range(n):
             lines.append((f"field{i}", "value", each * LINE + (FIELD_GAP_Y if i else 0), TEXT, "ink"))
+    elif fmt == "shape":
+        # (arranged by its values' shapes, lib/fieldShape.ts: the lede larger, the prose to a measure, the tables' rows,
+        #  the grid's pairs four across at most, the sections' labels and the folded line, each a part SHAPE_GAP apart)
+        g = lambda k: max(0, int(stats.get(k, 0) or 0))
+        lede, rows, pairs, heads = g("lede"), g("rows"), g("pairs"), g("heads")
+
+        start = len(lines)
+
+        def add(id_, role, h, font, fg):
+            lines.append((id_, role, h + (SHAPE_GAP if len(lines) > start else 0), font, fg))
+        if lede:
+            add("lede", "value", math.ceil(lede * LEDE * CHAR / max(40.0, min(w, LEDE_MEASURE))) * LEDE * LEADING,
+                LEDE, "ink")
+        if chars:
+            add("prose", "text", math.ceil(chars * DOC_CHAR / max(40.0, min(w, PROSE_MEASURE))) * LINE, TEXT, "ink")
+        if rows:
+            add("table", "value", rows * LOG_ROW, TEXT, "ink")
+        if pairs:
+            per = max(1, min(4, int((w + SP[5]) // (PAIR_MIN + SP[5]))))
+            k = math.ceil(pairs / per)
+            add("grid", "value", k * LINE + (k - 1) * SP[1], TEXT, "ink")
+        for i in range(heads):
+            add(f"head{i}", "text", LINE_SM + SP[0], TEXT_SM, "muted")
     elif fmt == "row" and n:
         one = max(1, int(stats.get("label_chars", 8) or 8)) * TEXT_SM * CHAR + SP[2] + (chars / n) * DOC_CHAR
         per = max(1, int((w + ROW_GAP_X) // (one + ROW_GAP_X)))
@@ -740,6 +768,16 @@ def document_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> 
         return {"minW": 160.0, "natW": 480.0, "minH": _r(top + LINE + BODY_PAD), "natH": _r(top + LINE + BODY_PAD)}
     body, _ = _doc_body(cfg, stats, w or 640.0)
     nat = max(1, int(stats.get("chars", 0) or 0)) * DOC_CHAR
+    if cfg.get("format") == "shape":
+        # (arranged: as wide as its lede and prose to their measures, its grid four pairs across, its tables; at least
+        #  two pairs across, so its grid is never a column of one)
+        g = lambda k: max(0, int(stats.get(k, 0) or 0))
+        pairs = min(4, g("pairs"))
+        natw = max(min(PROSE_MEASURE, 40 + nat if g("chars") else 0), min(LEDE_MEASURE, g("lede") * LEDE * CHAR),
+                   pairs * (PAIR_MIN + SP[5]) - SP[5] if pairs else 0, SHAPE_TABLE_W if g("rows") else 0, 160.0)
+        natw = min(SHAPE_MAX_W, natw)
+        return {"minW": _r(min(natw, 2 * PAIR_MIN + SP[5])), "natW": _r(natw), "minH": _r(top + min(body, LINE) + BODY_PAD),
+                "natH": _r(top + body + BODY_PAD)}
     return {"minW": 160.0, "natW": _r(min(760.0, 40 + nat)), "minH": _r(top + min(body, LINE) + BODY_PAD),
             "natH": _r(top + body + BODY_PAD)}
 

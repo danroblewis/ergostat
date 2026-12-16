@@ -1403,8 +1403,11 @@ def related(events, spec, it: Item, k) -> dict | None:
     ix = _index(events, spec, False) if any(x.relations for x in kinds_of(spec).values()) else None
     if ix is not None:
         with ix.snapshot():
-            for a, r, _ in ix.links_to([it.id]):
-                rel = relation_of(spec, a, r)
+            for a, r, _, held in ix.links_to_kinds([it.id]):
+                # (the relation of the materialization whose item holds the link, as the links table keeps it: an id
+                #  keyed by its data matches no materialization's query, and its links were dropped)
+                hk = kinds_of(spec).get(held or "")
+                rel = hk.relations.get(r) if hk is not None and r in (hk.relations or {}) else relation_of(spec, a, r)
                 if rel is not None and (k is None or k.name in rel.kinds):
                     out["in"].setdefault(rel.inverse, []).append(a)
             ids = {x for v in (*out["out"].values(), *out["in"].values()) for x in v}

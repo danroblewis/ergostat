@@ -15,8 +15,9 @@ import importlib
 ld = importlib.import_module("ergostat.spec.load")
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = sorted({*ROOT.glob("examples/**/*.yaml"), *ROOT.glob("tests/**/*.yaml"),
-                *ROOT.glob("ergostat/library/templates/*/template.yaml")})
+# (an example's data/ folder holds what its blocks downloaded, untracked: not ergostat's YAML)
+FILES = sorted({*(f for f in ROOT.glob("examples/**/*.yaml") if "data" not in f.relative_to(ROOT / "examples").parts[1:]),
+                *ROOT.glob("tests/**/*.yaml"), *ROOT.glob("ergostat/library/templates/*/template.yaml")})
 C = pytest.mark.skipif(not getattr(yaml, "__with_libyaml__", False), reason="PyYAML built without libyaml here")
 
 

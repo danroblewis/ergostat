@@ -1,0 +1,384 @@
+# Where should this package be split? A research system run as a control system (docs/proposals/research-as-control.md,
+# "Code"). The questions are the owner's (questions.jsonl); the hypotheses are candidate splits of a package's modules;
+# the documents are the modules, each read by a tiny program; a cell rates a module against a split, mechanically; the
+# leads are the modules not read yet, valued by how much reading one could change the leader. The loop stops reading
+# when no module left could: it says when you have read enough. The package is the folder named in ./package.
+name: code-split
+
+parameters:
+  split-worth: {value: 0.2, unit: share, description: "the most of its smaller side's uses a split may cross and still be worth making: the measure of 'do not split'"}
+  margin-needed: {value: 0.05, unit: share, description: "the margin (the runner-up's measure less the leader's) a question needs before its answer is acted on"}
+  reads-per-pass: {value: 4, unit: modules, description: "the modules read between two rankings of a question: the leads it wants at once"}
+  least-threat: {value: 0.005, unit: share, description: "a module whose reading is expected to move the margin less than this is not worth reading"}
+
+materializations:
+  question:
+    description: "one of the owner's questions about the package: its scope, the rules that propose its splits, and its verdict"
+    query: type in ('question.asked', 'question.ranked', 'fullread.checked')
+    key: [question]
+    fields:
+      question: text
+      words: text
+      scope: {type: text, description: "the dotted package whose modules it splits"}
+      flat: {type: boolean, description: "only the files directly in the scope's folder, not its subpackages"}
+      rules: {type: list, description: "how its hypotheses are proposed: prefix, mincut, apart:A,B, helpers:A, none"}
+      ranked: boolean
+      leader: text
+      runner: text
+      leader_says: text
+      leader_crossing: {type: number, description: "the uses read that cross the leading split"}
+      margin: {type: number, description: "the runner-up's measure less the leader's (crossing uses, normalized)"}
+      scores: map
+      crossings: {type: map, description: "each split's uses read that cross it"}
+      untested: {type: integer, description: "splits with nothing read on their smaller side yet"}
+      top_threat: {type: number, description: "the most any one module not read is expected to move the margin"}
+      threat_left: {type: number, description: "what every module not read is expected to move the margin, all together against the leader, and how far an inferred leading split still moved"}
+      open: {type: integer, description: "modules of its scope not read (or changed since)"}
+      drift: {type: number, description: "how far the leader or runner-up, if inferred from what was read, moved when last proposed (1 - Rand)"}
+      read: {type: integer, description: "modules of its scope read (for it or another question)"}
+      read_here: {type: integer, description: "modules read for its own leads"}
+      total: {type: integer, description: "modules in its scope"}
+      evidence: {type: number, description: "uses read within its scope"}
+      blocked: boolean
+      full_leader: {type: text, description: "held out: the leader when every module is read"}
+      full_margin: number
+      full_scores: map
+      full_crossings: {type: map, description: "held out: each split's crossing uses when every module is read"}
+      full_mincut: {type: map, description: "held out: the least-crossing split of the whole graph"}
+      alike: {type: number, description: "held out: the Rand index of the leader and the full read's best split"}
+      agrees: {type: boolean, description: "held out: the full read gives the same leader"}
+      checked_for: text
+      check_key: {type: text, from: "(leader or '') + '@' + str(read or 0)"}
+      check_due: {type: boolean, from: "state in ('answered', 'contested', 'absent') and checked_for != check_key"}
+      leading: {type: text, description: "its leading hypothesis's id now (the relation leading)", from: "leader"}
+      runner_up: {type: text, description: "its runner-up hypothesis's id now (the relation runner_up)", from: "runner"}
+      state:
+        values: [asked, researching, answered, contested, absent, blocked]
+        description: "asked: not ranked yet; researching: under its margin, or the modules left could close it; answered: the margin reached, and what is left, all together against the leader, could not close it (or no module left is worth reading); contested: under the margin with nothing left worth reading; absent: nothing read bears on it; blocked: the package cannot be read"
+        from: >-
+          'asked' if not ranked or not total else 'blocked' if blocked else
+          'absent' if (evidence or 0) == 0 and (top_threat or 0) < param['least-threat'] else
+          'answered' if (evidence or 0) > 0 and (untested or 0) == 0 and margin >= param['margin-needed'] and (threat_left < margin or top_threat < param['least-threat'] and (drift or 0) < margin) else
+          'contested' if (untested or 0) == 0 and (top_threat or 0) < param['least-threat'] and (margin < param['margin-needed'] or (drift or 0) >= margin and not open) else 'researching'
+    events:
+      asked: {when: "type == 'question.asked'", question: data.question, words: data.words, scope: data.scope, flat: data.flat, rules: data.rules}
+      ranked:
+        when: "type == 'question.ranked'"
+        question: data.question
+        ranked: true
+        "...": pick(data, 'leader', 'runner', 'leader_says', 'leader_crossing', 'crossings', 'margin', 'scores', 'untested', 'top_threat', 'threat_left', 'drift', 'open', 'read', 'read_here', 'total', 'evidence', 'blocked')
+      checked:
+        when: "type == 'fullread.checked'"
+        question: data.question
+        "...": pick(data, 'full_leader', 'full_margin', 'full_scores', 'full_crossings', 'full_mincut', 'alike', 'agrees', 'checked_for')
+    sections:
+      verdict: [leader, runner, margin, leader_says, scores, crossings]
+      evidence: [read, total, leader_crossing, evidence, untested, open]
+      scope: [scope, flat, rules]
+      held out: [full_leader, full_margin, agrees, alike]
+    relations:
+      leading: {materialization: hypothesis, inverse: leader_of, cardinality: "1:1", precedence: false, role: led by}
+      runner_up: {materialization: hypothesis, inverse: runner_up_of, cardinality: "1:1", precedence: false, role: runner-up}
+    show: [words, leader, runner, margin, read, total, agrees]
+
+  review:
+    description: "what is due for one question, as a state: its splits proposed again (modules were read for it since they were), or ranking again (modules read, changed or listed, or splits proposed, since it was last ranked)"
+    query: type in ('question.asked', 'question.proposed', 'question.ranked', 'module.read', 'module.changed', 'module.gone', 'module.listed', 'hypothesis.proposed')
+    key: [question]
+    fields:
+      question: text
+      scope: text
+      flat: boolean
+      rules: list
+      reads: {type: integer, fold: add, description: "modules read for it"}
+      touches: {type: integer, fold: add, description: "modules read, changed or listed, and splits proposed, for it"}
+      proposed_at: {type: integer, description: "its reads when its splits were last proposed"}
+      seen: {type: integer, description: "its touches when it was last ranked"}
+      state:
+        values: [propose, rank, done]
+        description: "propose: modules were read for it since its splits were proposed; rank: something changed since it was ranked; done: nothing due"
+        from: "'propose' if proposed_at == None or (reads or 0) > proposed_at else 'rank' if (touches or 0) > (seen if seen != None else -1) else 'done'"
+    events:
+      asked: {when: "type == 'question.asked'", question: data.question, scope: data.scope, flat: data.flat, rules: data.rules}
+      read: {when: "type == 'module.read' and data.question", question: data.question, reads: 1, touches: 1}
+      changed: {when: "type in ('module.changed', 'module.gone')", question: each(data.questions), touches: 1}
+      listed: {when: "type == 'module.listed'", question: every(), touches: 1}
+      hypothesis: {when: "type == 'hypothesis.proposed'", question: data.question, touches: 1}
+      proposed: {when: "type == 'question.proposed'", question: data.question, proposed_at: data.proposed_at}
+      ranked: {when: "type == 'question.ranked'", question: data.question, seen: data.seen}
+    show: [reads, touches, seen]
+
+  hypothesis:
+    description: "one candidate split of a question's scope: the modules apart from the rest (none: do not split), and its rank"
+    query: key.startswith('hypothesis/')
+    fields:
+      question: text
+      rule: text
+      says: text
+      apart: {type: list, description: "the modules on the smaller side"}
+      inferred: {type: boolean, description: "proposed from the uses read so far (mincut, helpers), not from names"}
+      moved: {type: number, description: "inferred: how far its sides moved when last proposed (1 - Rand index)"}
+      size: integer
+      of: integer
+      rank: integer
+      score: {type: number, description: "its measure: the uses crossing it over the uses touching its smaller side (conductance); for none, split-worth"}
+      crossing: {type: number, description: "the uses read that cross it"}
+      inconsistency: {type: integer, description: "ACH: 1 for each module read rated I against it, 2 for each II"}
+      tested: boolean
+      behind: number
+      state: {values: [open, leading, trailing]}
+      answers: {type: text, description: "its question's id (the relation answers)", from: "question"}
+    relations:
+      answers: {materialization: question, inverse: candidates, cardinality: "N:1", precedence: false, role: answers}
+    events:
+      proposed: {when: "type == 'hypothesis.proposed'", "...": data, state: set('open')}
+      ranked: {when: "type == 'hypothesis.ranked'", "...": data, state: set(data.state)}
+    show: [rule, score, crossing, rank, says]
+
+  module:
+    description: "one module (a .py file) of the package: listed with its hash, read for its uses of the package's other modules"
+    query: type in ('module.listed', 'module.read', 'module.changed', 'module.gone')
+    key: [module]
+    fields:
+      module: text
+      path: text
+      package: {type: boolean, description: "a package's __init__.py"}
+      hash: {type: text, description: "its git blob hash now"}
+      read_hash: {type: text, description: "the hash of what was read"}
+      lines: integer
+      imports: list
+      uses: {type: map, description: "the modules of the package it uses, and how many times (calls and other references)"}
+      calls: integer
+      gone: boolean
+      stale: {type: boolean, description: "changed since it was read", from: "read_hash != None and hash != read_hash"}
+      state:
+        values: [listed, read, stale]
+        from: "'stale' if stale else 'read' if read_hash else 'listed'"
+    events:
+      listed: {when: "type == 'module.listed'", "...": data}
+      read: {when: "type == 'module.read'", module: data.module, read_hash: data.read_hash, imports: data.imports, uses: data.uses, calls: data.calls, lines: data.lines}
+      changed: {when: "type == 'module.changed'", module: data.module, hash: data.hash, path: data.path}
+      gone: {when: "type == 'module.gone'", module: data.module, gone: true}
+    show: [lines, calls, read_hash]
+
+  lead:
+    description: "a module one question has not read (or that changed since), and the most reading it could move the margin"
+    query: key.startswith('lead/')
+    fields:
+      question: text
+      module: text
+      path: text
+      threat: {type: number, description: "how far reading it is expected to move the margin"}
+      left: {type: number, description: "the question's threat left (every module not read, together) when it was valued"}
+      drift: {type: number, description: "how far the question's leading inferred split still moved, when it was valued"}
+      margin: {type: number, description: "the question's margin when it was valued"}
+      imported_by: {type: integer, description: "modules read that use it"}
+      place: {type: integer, description: "its place among the question's leads, by threat over the margin"}
+      stale: boolean
+      done: boolean
+      how: {type: text, description: "read: read for this question; covered: read for another"}
+      value: {type: number, from: "(threat or 0) / ((margin or 0) + 0.01)"}
+      serves: {type: text, description: "its question's id (the relation serves)", from: "question"}
+      wants: {type: text, description: "the id of the module it wants read (the relation wants)", from: "module"}
+      state:
+        values: [wanted, later, read, dropped]
+        description: "wanted: what is left could close the question's margin and it is expected to move it by least-threat or more (or the leading split still moves), or the question is under its margin and it could move it, and it is among the reads-per-pass first; later: the same, after those; read: read (for this question or another); dropped: no outcome of reading it could change the answer"
+        from: >-
+          'read' if done else
+          ('wanted' if (place or 0) <= param['reads-per-pass'] else 'later')
+          if stale or (left >= margin and (threat >= param['least-threat'] or (drift or 0) >= margin)) or (margin < param['margin-needed'] and threat >= param['least-threat']) else 'dropped'
+    events:
+      valued: {when: "type == 'lead.valued'", "...": data}
+      read: {when: "type == 'module.read'", done: true, stale: false, how: "'read'"}
+      covered: {when: "type == 'lead.covered'", done: true, stale: false, how: "'covered'"}
+    relations:
+      serves: {materialization: question, inverse: leads, cardinality: "N:1", precedence: false, role: is a read for}
+      wants: {materialization: module, inverse: leads, cardinality: "N:1", precedence: false, role: wants read}
+    show: [module, threat, margin, imported_by]
+
+  cell:
+    description: "one module read, rated against one split: CC, C (its uses stay on its side), I, II (they cross), NA (it uses nothing in the scope)"
+    query: key.startswith('cell/')
+    fields:
+      question: text
+      hypothesis: text
+      module: text
+      rating: {values: [CC, C, N, I, II, NA]}
+      crossing: {type: number, description: "its uses that cross the split"}
+      uses: {type: number, description: "its uses within the scope"}
+      side: integer
+      bears_on: {type: text, description: "its question's id (the relation bears_on)", from: "question"}
+      rates: {type: text, description: "the id of the split it rates the module against (the relation rates)", from: "hypothesis"}
+      reads: {type: text, description: "the id of the module it rates (the relation reads)", from: "module"}
+    relations:
+      bears_on: {materialization: question, inverse: cells, cardinality: "N:1", precedence: false, role: bears on}
+      rates: {materialization: hypothesis, inverse: cells, cardinality: "N:1", precedence: false, role: rates against}
+      reads: {materialization: module, inverse: cells, cardinality: "N:1", precedence: false, role: rates}
+    events:
+      rated: {when: "type == 'cell.rated'", "...": data}
+    show: [hypothesis, module, rating, crossing, uses]
+
+stocks:
+  questions-asked:
+    unit: questions
+    description: questions not ranked yet
+    sensor: {materialization: question, state: asked, every: 30s}
+  questions-researching:
+    unit: questions
+    description: "questions under their margin, or with a module left that could change the leader"
+    sensor: {materialization: question, state: researching, every: 30s}
+  questions-answered:
+    unit: questions
+    description: questions whose margin holds and no module left could change the leader
+    sensor: {materialization: question, state: answered, every: 30s}
+  questions-contested:
+    unit: questions
+    description: "questions under their margin with nothing left worth reading: the owner's to decide"
+    sensor: {materialization: question, state: contested, every: 30s}
+  questions-unranked:
+    unit: questions
+    description: questions read or changed since they were last ranked
+    sensor: {materialization: review, state: rank, leased: true, every: 30s}
+  questions-unproposed:
+    unit: questions
+    description: questions with modules read since their hypotheses were proposed
+    sensor: {materialization: review, state: propose, leased: true, every: 30s}
+  questions-unchecked:
+    unit: questions
+    description: questions with a verdict not yet checked against reading every module (held out)
+    sensor: {materialization: question, where: {check_due: true}, every: 30s}
+  leads-wanted:
+    unit: modules
+    description: "modules a question wants read: their reading could change its leader, or move a margin still under its setpoint"
+    sensor: {materialization: lead, state: wanted, leased: true, every: 30s}
+  modules-stale:
+    unit: modules
+    description: modules changed (git) since they were read
+    sensor: {materialization: module, state: stale, every: 30s}
+  package-up:
+    unit: "1"
+    description: "1 while the package's folder can be read, else 0"
+    sensor: {run: "bin/package-up", every: 1m}
+
+flows:
+  asking: {to: questions-asked, unit: questions, description: the owner's questions, sensor: {materialization: question, entering: asked}}
+  opening: {from: questions-asked, to: questions-researching, unit: questions, description: questions ranked and still under their margin, sensor: {materialization: question, entering: researching, from: asked}}
+  settling: {from: questions-researching, to: questions-answered, unit: questions, description: questions whose margin was reached with nothing left that could change the leader, sensor: {materialization: question, entering: answered}}
+  contesting: {from: questions-researching, to: questions-contested, unit: questions, description: questions left under their margin with nothing worth reading, sensor: {materialization: question, entering: contested}}
+  contested-reopening: {from: questions-contested, to: questions-researching, unit: questions, description: "contested questions reopened: a module changed (git)", sensor: {materialization: question, entering: researching, from: contested}}
+  reopening: {from: questions-answered, to: questions-researching, unit: questions, description: "answered questions reopened: a module changed (git) and could change the leader", sensor: {materialization: question, entering: researching, from: answered}}
+  leads-valued: {to: leads-wanted, unit: modules, description: modules a question wants read, sensor: {materialization: lead, entering: wanted}}
+  leads-read: {from: leads-wanted, unit: modules, description: modules read, sensor: {materialization: lead, entering: read}}
+  leads-dropped: {from: leads-wanted, unit: modules, description: modules whose reading can no longer change an answer, sensor: {materialization: lead, entering: dropped}}
+  reviews-due: {to: questions-unproposed, unit: questions, description: "questions with modules read for them since their splits were proposed", sensor: {materialization: review, entering: propose}}
+  proposing: {from: questions-unproposed, to: questions-unranked, unit: questions, description: questions whose splits were proposed again, sensor: {materialization: review, entering: rank, from: propose}}
+  ranking: {from: questions-unranked, unit: questions, description: questions ranked on what has been read, sensor: {materialization: review, entering: done}}
+  modules-changing: {to: modules-stale, unit: modules, description: modules changed by new commits or edits, sensor: {materialization: module, entering: stale}}
+  modules-reread: {from: modules-stale, unit: modules, description: changed modules read again, sensor: {materialization: module, entering: read, from: stale}}
+
+auxiliaries:
+  disagreement:
+    unit: share
+    description: "held out: of the questions with a verdict checked against reading every module, the share whose leader the full read does not give"
+    driven-by: [-flow.leads-read]
+    sensor:
+      every: 1m
+      query: {source: sql, sql: "SELECT COALESCE(AVG(CASE WHEN agrees THEN 0.0 ELSE 1.0 END), 0) FROM question WHERE agrees IS NOT NULL"}
+
+goals:
+  asked-ranked:
+    stock: questions-asked
+    hold: "<= 0"
+    description: every question asked is ranked
+  settled:
+    stock: questions-researching
+    hold: "<= 0"
+    description: every question reaches a verdict (answered, contested or absent)
+  leads-made:
+    stock: leads-wanted
+    hold: "<= 0"
+    description: every module a question wants is read
+  ranked-in:
+    stock: questions-unranked
+    hold: "<= 0"
+    description: every question is ranked on what has been read
+  hypotheses-current:
+    stock: questions-unproposed
+    hold: "<= 0"
+    description: "every question's splits are proposed on what has been read (the mincut moves as more is read)"
+  fresh:
+    stock: modules-stale
+    hold: "<= 0"
+    description: "a module that changed is read again (the outer loop: the code changes, the margin moves, an answer reopens)"
+  none-contested:
+    stock: questions-contested
+    hold: "<= 0"
+    description: a contested question goes to the owner
+  checked:
+    stock: questions-unchecked
+    hold: "<= 0"
+    description: every verdict is checked against reading every module (held out)
+  agrees:
+    auxiliary: disagreement
+    hold: "<= 0"
+    tolerance: 0.1
+    description: "the loop's answers are those reading every module gives"
+
+blocks:
+  ask:
+    type: program
+    description: "the owner's questions (questions.jsonl), said again every 10 minutes (a question's own event: what a broadcast changed in it is looked at again)"
+    run: bin/ask
+    every: 10m
+    out: flow.asking
+  list-modules:
+    type: program
+    description: "lists every module of the package, its hash and lines (find, git hash-object)"
+    run: bin/list-modules
+    every: 1d
+    affects: stock.leads-wanted
+  git-changes:
+    type: program
+    description: "lists the modules changed since its last look: new commits and edits (git)"
+    run: bin/git-changes
+    every: 1m
+    out: flow.modules-changing
+
+  propose-splits:
+    type: program
+    description: "proposes one question's candidate splits: by name prefix, by subpackage, the least-crossing split of what has been read, and do not split"
+    takes: {materialization: review, at: propose, to: [rank, done], cycle: true}
+    goal: hypotheses-current
+    run: bin/propose-splits
+    out: flow.proposing
+  rank:
+    type: program
+    description: "ranks one question's splits on what has been read (cells, ACH), and values the modules not read"
+    takes: {materialization: review, at: rank, to: [done, propose], cycle: true}
+    pool: 2
+    goal: {any: [ranked-in, asked-ranked, settled]}
+    run: "bin/rank ${param.split-worth} ${param.margin-needed} ${param.least-threat} ${param.reads-per-pass}"
+    out: [flow.ranking, flow.opening, flow.settling, flow.contesting, flow.reopening, flow.contested-reopening, flow.leads-valued, flow.leads-dropped]
+  read-module:
+    type: program
+    description: "reads one module (ast): the package's modules it uses, and how often"
+    takes: {materialization: lead, at: wanted, to: [read], order: [-value, -imported_by], faults: {healthy: stock.package-up}}
+    pool: 4
+    goal: {any: [leads-made, fresh, settled]}
+    run: bin/read-module
+    out: [flow.leads-read, flow.modules-reread]
+    affects: stock.questions-researching
+  full-read:
+    type: program
+    description: "held out: reads every module of one question's scope and says whether the leader is the same"
+    takes: {materialization: question, at: [answered, contested, absent], where: {check_due: true}, cycle: true}
+    goal: checked
+    run: "bin/full-read ${param.split-worth} ${param.margin-needed}"
+    affects: [stock.questions-unchecked, auxiliary.disagreement]
+  owner:
+    type: person
+    description: "the owner decides a contested question, and looks into an answer the full read does not give"
+    goal: {any: [none-contested, agrees]}
+    ask: "A question is contested (two splits within the margin, nothing left worth reading), or its answer is not the full read's: look at its hypotheses (ergostat item --materialization hypothesis) and decide, or change margin-needed or least-threat"
+    affects: [stock.questions-contested, auxiliary.disagreement]
+

@@ -9,6 +9,7 @@ import { idOf, isMaterialization, keyOf, materializationsOfId } from "./lib/rout
 import { PAGED, resolve, type RouteTable } from "./lib/systemRoutes";
 import { keptDrop, keptGet, keptSet, newMaterializationKey } from "./lib/kept";
 import { ownOf, useDashboards, type DashboardListed } from "./state/dashboards";
+import { usePanelApi } from "./components/panels/usePanelApi";
 
 /* Every address but the server's, read one segment at a time from the top level by lib/systemRoutes.ts (the same rules
    as spec/routes.py, over GET /api/route-table): in each scope a segment is a dashboard (the model's, or a default:
@@ -28,6 +29,18 @@ const Agents = lazy(() => import("./pages/agents"));
 const Agent = lazy(() => import("./pages/agents/AgentPage"));
 const Materialization = lazy(() => import("./pages/items/MaterializationPage"));
 const Item = lazy(() => import("./pages/items/ItemPage"));
+
+/** An address under a materialization names its item's whole id (/doc/doc/q/2505.1); one that leaves out its glob's
+ *  prefix (/doc/q/2505.1, /question/spec for question/spec) names the same item when no item has the shorter id: sent
+ *  there once that is known. */
+function WholeId({ name, id, children }: { name: string; id: string; children: ReactNode }) {
+  const whole = idOf(name, id);
+  const got = usePanelApi<any>(whole !== id ? `items/${encodeURIComponent(id)}` : null, { materialization: name }, null);
+  const missing = whole !== id && !!got.error && !got.data;
+  const there = usePanelApi<any>(missing ? `items/${encodeURIComponent(whole)}` : null, { materialization: name }, null);
+  if (missing && there.data && !there.error) return <Navigate replace to={itemHref(whole, undefined, name)} />;
+  return <>{children}</>;
+}
 const Proposed = lazy(() => import("./pages/items/ProposedMaterialization"));
 const Query = lazy(() => import("./pages/query"));
 const MakeGoal = lazy(() => import("./pages/query/MakeGoal"));
@@ -114,7 +127,8 @@ export default function Resolve() {
   const template = (page: string) => list.find((d) => d.page === page);
   /** An item's page: its own, its kind's, its materialization's own show dashboard, the `page: item` dashboard, else the
    *  design's (ItemPage, lib/designs pageLevels). */
-  const itemPage = (name: string, id: string) => {
+  const itemPage = (name: string, id: string) => <WholeId key={`${name}:${id}`} name={name} id={id}>{itemPageOf(name, id)}</WholeId>;
+  const itemPageOf = (name: string, id: string) => {
     const key = keyOf(name, id), one = { materialization: name, key };
     // a query looked at or kept: a dashboard of its answer's panels (pages/query/SavedQueryPage.tsx)
     if (name === "ergostat.query" && !builtin && !itsOwn(name, key)) return <SavedQuery key={id} id={id} system={system} />;

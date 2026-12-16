@@ -1,0 +1,3 @@
+#!/bin/sh
+# 1 while the package's folder can be read, else 0.
+cd "$(dirname "$0")/.." && [ -r "$(cat package)/__init__.py" ] && echo 1 || echo 0

@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Ranks one question's hypotheses on the modules read so far, and values the modules not read yet. A program: no AI.
+
+usage: rank SPLIT_WORTH SETPOINT MIN_THREAT PER_PASS (the model's parameters), the question taken on stdin.
+
+- A split's measure is its conductance on the uses read so far (splits.py); `none` (do not split) measures
+  SPLIT_WORTH, the most a split may cross and still be worth making. Least first; the margin is the runner-up's
+  measure less the leader's.
+- Cells (Heuer's ACH, mechanical): each module read, against each split: CC when at most 10% of its uses in the scope
+  cross the split, C at most half, I more than half, II 90% or more, NA when it uses nothing in the scope. A
+  hypothesis's inconsistency is the sum of 1 (I) and 2 (II) over its cells, as in crab-kb.
+- A lead is a module not read (or changed since it was read). Its threat is how far reading it is expected to move
+  the margin: its uses (its lines times the uses per line read so far) crossing each of the top two splits at the rate
+  the modules read on its side cross it (even odds for a split fitted to what was read, which crosses little there by
+  construction), moved toward the share of the uses into it that cross (a module on the boundary between the top two
+  first). A split with nothing read on its smaller side cannot be measured yet: a module
+  there threatens 1. What is left is the sum of the threats: every module not read, each moving the margin the way it
+  is expected to, all against the leader.
+- Each lead's place: its order by threat (the modules the most read use first, among equals). The model wants the
+  first PER_PASS of those worth reading (stale; or, while what is left could close the margin, a threat of MIN_THREAT
+  or more, or any while the leading split still moves; or a threat of MIN_THREAT or more while the margin is under
+  SETPOINT), then this ranks again.
+- It prints cell.rated, hypothesis.ranked and lead.valued for what changed, and question.ranked. The verdict is the
+  model's (the question's state), from what this says."""
+
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(__file__))
+from splits import edges, f, given, in_scope, items, measure, say, smoothed  # noqa: E402
+
+worth, setpoint, least, per_pass = (float(x) for x in sys.argv[1:5])
+q = given()["item"]
+qid, scope, flat = f(q, "question"), f(q, "scope"), bool(f(q, "flat"))
+slug = qid.split("/", 1)[1]
+mods = {f(m, "module"): m for m in items("module") if not f(m, "gone")}
+units = sorted(m for m, it in mods.items() if in_scope(m, scope, flat, bool(f(it, "package"))))
+uset = set(units)
+isread = {m: bool(f(mods[m], "read_hash")) for m in units}
+stale = {m: isread[m] and f(mods[m], "hash") != f(mods[m], "read_hash") for m in units}
+read = {m: {"uses": f(mods[m], "uses") or {}} for m in units if isread[m]}
+w = edges(read, uset)
+evidence = sum(w.values())
+
+hyps = [h for h in items("hypothesis") if f(h, "question") == qid]
+sides = {h["id"]: {u: (1 if u in set(f(h, "apart") or []) else 0) for u in units} for h in hyps}
+rules = {h["id"]: f(h, "rule") for h in hyps}
+inferred = {h["id"]: bool(f(h, "inferred")) for h in hyps}
+score, cut, vol, tested = {}, {}, {}, {}
+for h in hyps:
+    hid = h["id"]
+    if rules[hid] == "none":
+        score[hid], cut[hid], vol[hid], tested[hid] = worth, 0.0, (0.0, 0.0), True
+        continue
+    s, c, v0, v1 = measure(w, sides[hid])
+    score[hid], cut[hid], vol[hid] = s, c, (v0, v1)
+    apart = [u for u in units if sides[hid][u] == 1]
+    tested[hid] = min(v0, v1) > 0 or bool(apart) and all(isread[u] for u in apart)
+order = sorted(score, key=lambda h: (round(score[h], 6), rules[h] != "none", h))
+leader = order[0] if order else None
+runner = order[1] if len(order) > 1 else None
+margin = round(score[runner] - score[leader], 4) if runner else 0.0
+
+# cells: each module read, against each split
+VAL = {"CC": 0, "C": 0, "N": 0, "NA": 0, "I": 1, "II": 2}
+old_cells = {c["id"]: c for c in items("cell") if f(c, "question") == qid}
+incons = {h: 0 for h in score}
+for h in hyps:
+    hid = h["id"]
+    if rules[hid] == "none":
+        continue
+    for m in read:
+        out = [(b, n) for (a, b), n in w.items() if a == m]
+        total = sum(n for _, n in out)
+        crossing = sum(n for b, n in out if sides[hid][b] != sides[hid][m])
+        share = crossing / total if total else None
+        rating = ("NA" if share is None else "CC" if share <= 0.1 else "C" if share <= 0.5
+                  else "II" if share >= 0.9 else "I")
+        incons[hid] += VAL[rating]
+        cid = f"cell/{slug}/{hid.rsplit('/', 1)[1]}/{m}"
+        c = old_cells.get(cid)
+        if c is None or f(c, "rating") != rating or f(c, "crossing") != crossing:
+            say("cell.rated", cid, {"question": qid, "hypothesis": hid, "module": m, "rating": rating,
+                                    "crossing": crossing, "uses": total, "side": sides[hid][m]})
+
+for i, hid in enumerate(order, 1):
+    h = next(x for x in hyps if x["id"] == hid)
+    new = {"rank": i, "score": round(score[hid], 4), "crossing": cut[hid], "inconsistency": incons[hid],
+           "tested": tested[hid], "behind": round(score[hid] - score[leader], 4)}
+    new["state"] = "leading" if hid == leader else "trailing"
+    if any((h["state"] if k == "state" else f(h, k)) != v for k, v in new.items()):
+        say("hypothesis.ranked", hid, new)
+
+
+# what a module not read is expected to do, per split: its uses (its lines times the uses per line read so far, with a
+# prior of 0.05 worth 2,000 lines), crossing at the rate its side's modules read do (starting from even odds worth 50
+# uses; the rate worth 20 uses of the module's own), moved toward the
+# share of the uses into it that cross; for a split fitted to what was read (mincut, helpers), at even odds worth 5 uses
+lines_read = sum(f(mods[m], "lines", 0) or 0 for m in read)
+rate = (evidence + 0.05 * 2000) / (lines_read + 2000)
+out_uses = {m: sum(n for (a, _), n in w.items() if a == m) for m in read}
+side_rate = {}
+for hid in (leader, runner):
+    if hid and rules[hid] != "none":
+        for s_ in (0, 1):
+            on = [m for m in read if sides[hid][m] == s_]
+            tot = sum(out_uses[m] for m in on)
+            crs = sum(n for (a, b), n in w.items() if a in read and sides[hid][a] == s_ and sides[hid][b] != s_)
+            side_rate[(hid, s_)] = (crs + 25.0) / (tot + 50.0)       # even odds, worth 50 uses, until read
+into: dict[str, list] = {}
+for (a, b), n in w.items():
+    into.setdefault(b, []).append((a, n))
+
+
+def delta(hid: str, m: str, e: float) -> float:
+    """The expected change of a split's measure once m is read."""
+    if rules[hid] == "none":
+        return 0.0
+    s_ = sides[hid][m]
+    known = into.get(m, [])
+    k_in = sum(n for _, n in known)
+    k_cross = sum(n for a, n in known if sides[hid][a] != s_)
+    if inferred[hid]:       # a split fitted to what was read crosses little there by construction: no side rate for it
+        p = (k_cross + 5 * 0.5) / (k_in + 5)
+    else:
+        p = (k_cross + 20 * side_rate[(hid, s_)]) / (k_in + 20)
+    c = e * p
+    v = list(vol[hid])
+    v[s_] += e + (e - c)
+    v[1 - s_] += c
+    return smoothed(cut[hid] + c, *v) - score[hid]
+
+
+def threat(m: str) -> float:
+    """How far reading m is expected to move the margin. With one hypothesis only (nothing read yet to propose a split
+    from), the share of the uses it would add. A split with nothing read on its smaller side cannot be measured: a
+    module there threatens 1."""
+    e = max(1.0, (f(mods[m], "lines", 0) or 0) * rate)
+    if not runner:
+        return round(e / (evidence + e), 4)
+    for hid in (leader, runner):
+        if not tested[hid] and sides[hid][m] == 1:
+            return 1.0
+    if stale[m]:
+        e += out_uses.get(m, 0)                           # what it said before may all be different now
+    return round(abs(delta(leader, m, e) - delta(runner, m, e)), 4)
+
+
+old_leads = {x["id"]: x for x in items("lead") if f(x, "question") == qid}
+users: dict[str, int] = {}
+for a, b in w:
+    users[b] = users.get(b, 0) + 1
+open_ = [m for m in units if not isread[m] or stale[m]]
+threats = {m: threat(m) for m in open_}
+# all of them together, each the way it is expected to go, and how far the leading splits fitted to what was read
+# still moved when last proposed (a split still moving has not settled, whatever its measure)
+drift = max([f(h, "moved") or 0 for h in hyps if h["id"] in (leader, runner) and inferred[h["id"]]] or [0])
+left = round(sum(threats.values()) + drift, 4)
+top = max(threats.values(), default=0.0)
+place = {m: i for i, m in enumerate(sorted(open_, key=lambda m: (-threats[m], -users.get(m, 0), m)), 1)}
+
+
+def could(t, mg, lf, st, dr):
+    return st or (lf >= mg and (t >= least or dr >= mg)) or (mg < setpoint and t >= least)
+
+
+for m in units:
+    lid = f"lead/{slug}/{m}"
+    lead = old_leads.get(lid)
+    if isread[m] and not stale[m]:
+        if lead is not None and not f(lead, "done"):
+            say("lead.covered", lid, {"read_hash": f(mods[m], "read_hash")})
+        continue
+    t = threats[m]
+    if lead is not None and not (stale[m] and f(lead, "done")):
+        was = f(lead, "threat", 0)
+        if (could(was, f(lead, "margin", 0), f(lead, "left", 0), f(lead, "stale"), f(lead, "drift", 0))
+                == could(t, margin, left, stale[m], drift)
+                and abs(t - was) <= 0.25 * was + 1e-4 and f(lead, "stale") == stale[m]
+                and (f(lead, "place", 0) <= per_pass) == (place[m] <= per_pass)):
+            continue
+    say("lead.valued", lid, {"question": qid, "module": m, "path": f(mods[m], "path"), "threat": t, "margin": margin,
+                             "left": left, "drift": drift, "place": place[m], "imported_by": users.get(m, 0), "stale": stale[m],
+                             "done": False})
+
+say("question.ranked", None, {
+    "question": qid, "leader": leader, "runner": runner, "margin": margin,
+    "leader_says": next((f(h, "says") for h in hyps if h["id"] == leader), None),
+    "leader_crossing": cut.get(leader), "crossings": {rules[h]: cut[h] for h in order}, "scores": {rules[h]: round(score[h], 4) for h in order},
+    "untested": sum(1 for h in score if not tested[h]), "top_threat": top, "threat_left": left, "drift": drift, "open": len(open_), "read": len(read), "total": len(units),
+    "read_here": sum(1 for x in old_leads.values() if f(x, "how") == "read"),
+    "evidence": evidence, "blocked": not os.path.isdir(os.path.dirname(f(mods[units[0]], "path"))) if units else True,
+    "seen": f(q, "touches", 0) or 0})

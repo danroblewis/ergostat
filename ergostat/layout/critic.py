@@ -210,7 +210,10 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
                 width[c.get("name")] = max(len(str(c.get("title", c.get("name")))), vals[int(0.9 * (len(vals) - 1))] if vals else 6)
         cfg["columns"] = [{"name": c.get("name"), "chars": min(40, width.get(c.get("name"), 8)), "format": c.get("format"),
                            "title": c.get("title")} for c in named]
-        return cfg, {"rows": rows or (series if series else 0), "columns": len(named)}, bool(ok)
+        n = rows or (series if series else 0)
+        if isinstance(d.get("page"), int) and not isinstance(d.get("page"), bool) and d["page"] > 0:
+            n = min(n, d["page"])                     # (a paged table draws a page of its rows at once: facts.ts)
+        return cfg, {"rows": n, "columns": len(named)}, bool(ok)
     if kind == "stat":
         if d.get("count"):                            # (a counted query: one tile, its number its rows)
             counted = [r for r in ok if d.get("count") is True or str(r.get("id")) in map(str, d.get("count") or [])]
@@ -238,6 +241,9 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
     if ok and ok[0].get("rows"):
         first = dict(zip(cols, ok[0]["rows"][0])) if isinstance(ok[0]["rows"][0], list) else dict(ok[0]["rows"][0])
     if kind == "document":
+        val = ok[0].get("value") if ok else None
+        if not first and isinstance(val, dict):     # (a document of fields answered as its value: its fields and words)
+            cols, first = list(val), {k: (", ".join(map(str, v)) if isinstance(v, list) else v) for k, v in val.items()}
         d = doc_draw(d, ok[0] if ok else None)
         cfg.update(document_cfg(d))
         return cfg, document_stats(d, cols, first), bool(ok)

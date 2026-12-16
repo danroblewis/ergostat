@@ -1,0 +1,7 @@
+#!/bin/sh
+# Lists every enhancement proposal (KEP) and the version of its kep.yaml: one kep.listed event each.
+cd "$(dirname "$0")/../data/enhancements" || exit 1
+git pull -q 2>/dev/null
+git ls-files -s 'keps/*/kep.yaml' |
+  jq -cR 'split("\t") as [$meta, $path] | ($path | split("/")) as $p
+    | {event: "kep.listed", item: ("kep/" + $p[-2]), data: {path: ("data/enhancements/" + $path), sig: $p[1], hash: ($meta | split(" ")[1])}}'

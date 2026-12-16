@@ -43,6 +43,8 @@ class State:
         self.sub: dict | None = None
         self.order: list[str] | None = None
         self.named: list[str] = []          # the parts a step named, in the order it named them (as points: X first)
+        self.numbers = False                 # a show named ``its numbers``: as points pairs the first two of them
+        self.followed: str | None = None     # the materialization a ``follow`` came from: its content's other ends
         self.text: str = ""                  # the query's text (a group's members are labelled by theirs: via)
 
 
@@ -404,6 +406,70 @@ def _cond_props(c) -> list[tuple[str, tuple[int, int]]]:
 
 ITS_FIELDS = "its fields"      # (a show's column after items: the fields its materialization's show: lists, in its order)
 ITS_OTHER = "its other fields"  # (a show's column after an item's fields: every field but those)
+ITS_NUMBERS = "its numbers"     # (a show's column after items: its fields that are numbers, declared, else as its values
+#                                  are: a points panel's two axes, chosen by no name of one model's: items-drill-down G2)
+MOST_NUMBERS = 12
+ITS_CONTENT = "its content"     # (a show's column after items, or an item's fields: what it says or is about, its
+#                                  process left out: modelquery/content.py; docs/solver/proposals/content-emphasis.md)
+
+
+def _its_content(a: Asker, k: str, s: Step, came: str | None = None) -> Step:
+    """A ``show`` after ``items`` with ``its content`` in its place: the materialization's content fields
+    (content.content_fields: declared ``about: content``, else inferred and said so), none named elsewhere in the
+    show; one whose every row holds the item's own id is left out once read (``its``). Reached by ``follow`` from
+    ``came``'s items: the other items each row names (an association's other ends, content.ends_shown) first, each by
+    its words (``of_paper.title``), in place of the ids that name them."""
+    from .content import content_fields, ends_shown
+    cols = s.args["columns"]
+    named = {c for c, _ in cols if c != ITS_CONTENT}
+    got, inferred = content_fields(a.spec, k)
+    if came:                                         # (a list of linked items: what its show: says is worth a
+        ends, gone = ends_shown(a.spec, k, came)     #  column, when it says)
+        said = [str(f) for f in (getattr((getattr(a.spec, "items", None) or {}).get(k), "show", None) or ()) if str(f) in got]
+        got = [*ends, *(f for f in (said or got) if f not in gone)]
+    if inferred and got:
+        a.note("its content: what each field is about inferred from the model (a field's about: says it)")
+    out: list = []
+    for c, at in cols:
+        if c != ITS_CONTENT:
+            out.append((c, at))
+            continue
+        out += [(f, at) for f in got if f not in named and all(f != x for x, _ in out)]
+    # (its id says no more than its row: every part of its key a linked item's, or a column shown)
+    bare = False
+    if came:
+        from .content import relation_feeds
+        kind = (getattr(a.spec, "items", None) or {}).get(k)
+        key = list(getattr(kind, "key", None) or ())
+        said_by = gone | relation_feeds(a.spec, k) | {c for c, _ in out} | {came}
+        bare = bool(key) and bool(ends) and all(p in said_by for p in key)
+    return Step(s.name, s.at, {**s.args, "columns": out, "its": [c for c, _ in out if c not in named],
+                               "inferred": inferred, "ends": ends if came else [], "bare": bare})
+
+
+def _its_numbers(a: Asker, k: str, s: Step) -> Step:
+    """A ``show`` after ``items`` with ``its numbers`` in its place: the fields its materialization declares a number
+    (or a duration), in its order; with none declared, the fields every item holding them holds a number in (inferred
+    from its values, said so in the answer's notes: invariant 11); none named elsewhere in the show, at most
+    MOST_NUMBERS."""
+    cols = s.args["columns"]
+    named = {c for c, _ in cols if c != ITS_NUMBERS}
+    types, _open = R.item_fields(a.spec, k)
+    nums = [f for f, t in types.items() if t in ("number", "duration")]
+    if not nums:
+        got = a.sql("select field from item_fields where materialization = :materialization group by field "
+                    "having sum(typeof(value) in ('integer', 'real')) = count(*) and count(*) > 0 order by field",
+                    {"materialization": k})
+        nums = [str(r[0]) for r in (got[1] if got else []) if str(r[0]) not in ("state", "lease")]
+        if nums:
+            a.note("its numbers: inferred from its values (no field is declared a number)")
+    out: list = []
+    for c, at in cols:
+        if c != ITS_NUMBERS:
+            out.append((c, at))
+            continue
+        out += [(f, at) for f in nums[:MOST_NUMBERS] if f not in named and all(f != x for x, _ in out)]
+    return Step(s.name, s.at, {**s.args, "columns": out, "numbers": True})
 
 
 def _its_fields(a: Asker, k: str, s: Step) -> Step:
@@ -455,6 +521,10 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
     while j < len(steps) and steps[j].name in ("where", "show", "sort", "first"):
         if steps[j].name == "show" and any(c == ITS_FIELDS for c, _ in steps[j].args["columns"]):
             steps[j] = _its_fields(a, k, steps[j])
+        if steps[j].name == "show" and any(c == ITS_NUMBERS for c, _ in steps[j].args["columns"]):
+            steps[j] = _its_numbers(a, k, steps[j])
+        if steps[j].name == "show" and any(c == ITS_CONTENT for c, _ in steps[j].args["columns"]):
+            steps[j] = _its_content(a, k, steps[j], st.followed if within else None)
         later.append(steps[j])
         j += 1
     nxt = steps[j] if j < len(steps) and steps[j].name in ("aggregate", "say") else None
@@ -482,6 +552,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
                                  + "".join(f", {f}" for f in types) + ")", at)
     computed = list(dict.fromkeys(n for n in named if n in R.ITEM_COMPUTED and n not in fielded))
     fields = list(dict.fromkeys(n for n in named if n not in R.ITEM_COLUMNS and n not in computed))
+    own = dict(types)                                # (its own fields, before the columns named are added)
     for n in fields:
         types.setdefault(n, None)
     expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items() if n not in fielded}
@@ -513,9 +584,16 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             expr[f] = ("(select count(*) from item_links x where x.materialization = :materialization and x.id = l.id "
                        f"and x.relation = :{_bound(params, 'rel', f)})")
             types[f] = "number"
-        elif f not in expr and f not in types and (fp := _field_path(f, types, open_)) is not None:
-            # (a key inside a JSON field, as a column: review.round, 21.7; its path bound)
-            expr[f] = f"json_extract({R.field_sql(_bound(params, 'n', fp[0]))}, :{_bound(params, 'jp', fp[1])})"
+        elif f not in expr and f not in own and (rp := _relation_path(st, k, f, _named_at(later, nxt, f))) is not None:
+            # (a related item's field, through a to-one relation the materialization declares: paper.published; the
+            #  relation wins over a path into a map field of that name; its names bound)
+            expr[f], types[f] = rp(params)
+        elif f not in expr and f not in own and (fp := _field_path(f, own, open_)) is not None:
+            # (a key inside a JSON field, as a column: review.round, 21.7; its path bound; a path no item's field holds
+            #  is an error, never a column of nulls)
+            _path_held(st, k, f, fp, _named_at(later, nxt, f))
+            v = R.field_sql(_bound(params, 'n', fp[0]))     # (a value that is no JSON: none, never the query's error)
+            expr[f] = f"(case when json_valid({v}) then json_extract({v}, :{_bound(params, 'jp', fp[1])}) end)"
             types[f] = None
         elif f not in expr and f in related:         # (a relation's ids, kept as a set: one id is that id, so a
             v = R.field_sql(_bound(params, "n", f))  #  where, a sort and a count by it read the id, not the set)
@@ -553,19 +631,69 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         listed = _listed(st, k, expr, types, params, wheres, fields, stated)
         if listed["order"]:
             order = listed["order"]
+    said_order = list(getattr((getattr(a.spec, "items", None) or {}).get(k), "order", None) or [])
+    if order is None and within is not None and said_order:    # (linked items, listed as their materialization says,
+        order = _sql_order([(o.lstrip("-"), o.startswith("-"), None) for o in said_order], expr, types, params)   # `order:`)
     if order is None and item is None and within is None:      # (a list filtered to one unfinished state: the oldest
         chosen = _state_chosen(later[:took], b)                #  still open first, story 6; else the newest first)
         if chosen is not None and chosen not in R.finished_of(a, k):
             order = "l.entered asc"
     its = [c for x in later if x.name == "show" for c in (x.args.get("its") or ())]
+    ends_ = [c for x in later if x.name == "show" for c in (x.args.get("ends") or ())]
+    # (as many as are needed: a first N the rest of the steps leave in the source's order reads N, else every item
+    #  up to ITEMS_MOST, its count said when there are more: never a silent cut)
+    left = later[took:]
+    fi = next((j for j, x in enumerate(left) if x.name == "first"), None)
+    most = R.ITEMS_MOST
+    if fi is not None and not ends_ and not (listed and listed["order"]) and all(
+            x.name == "show" or x.name == "sort" and rest and x is rest[0] and order is not None for x in left[:fi]):
+        most = left[fi].args["n"]
     got = R.items(a, k, {f: expr[f] for f in fields}, shown, " and ".join(wheres) or None, params, order, types,
-                  computed, listed["cut"] if listed else None, linked=its)
+                  computed, listed["cut"] if listed else None, linked=its, most=most)
+    if item is None and not (listed and listed["cut"]) and most == R.ITEMS_MOST and len(got.rows) >= R.ITEMS_MOST:
+        c = a.sql("select count(*) from item_list l where l.materialization = :materialization"
+                  + "".join(f" and ({w})" for w in wheres), {"materialization": k, **params})
+        n_all = int(c[1][0][0]) if c and c[1] else len(got.rows)
+        if n_all > len(got.rows):
+            a.note(f"items: read {len(got.rows):,} of {n_all:,} {k} items (the most one query reads"
+                   + (", newest first" if order is None else "") + "); narrow them with where, or page the table")
+            if not any(x.name == "where" for x in later[took:]):
+                got.doc = {**(got.doc or {}), "total": n_all, "read": len(got.rows)}
     if any(x.args.get("inferred") for x in later if x.name == "show"):
         for c in got.columns:                        # (said as inferred: invariant 11)
             if c["name"] in its:
                 c["inferred"] = True
+    ends = [c for x in later if x.name == "show" for c in (x.args.get("ends") or ())]
+    if ends and not any(x.name == "sort" for x in later) and got.rows:
+        # (linked items shown by the other items each names: grouped by them, in the order of their words; first in
+        # the order its materialization says its items are listed in, `order:`, by the columns of it shown)
+        got.rows.sort(key=lambda r: tuple((r.get(c) is None, str(r.get(c) or "")) for c in ends))
+        said = [o for o in (getattr((getattr(a.spec, "items", None) or {}).get(k), "order", None) or [])
+                if o.lstrip("-") in got.rows[0]]
+        for o in reversed(said):                     # (stable: the last said first)
+            f, down = o.lstrip("-"), o.startswith("-")
+            have = [r for r in got.rows if r.get(f) is not None]
+            have.sort(key=lambda r: (r[f] if isinstance(r[f], (int, float)) else str(r[f])), reverse=down)
+            got.rows[:] = have + [r for r in got.rows if r.get(f) is None]
+    if ends and len(got.rows) > 1:                   # (an end the same on every row says nothing of each: left out)
+        same = [c for c in ends if len({json.dumps(r.get(c), sort_keys=True, default=str) for r in got.rows}) == 1]
+        if same:
+            got.columns = [c for c in got.columns if c["name"] not in same]
+            for r in got.rows:
+                for c in same:
+                    r.pop(c, None)
+            ends = [c for c in ends if c not in same]
+            for x in later:
+                if x.name == "show":
+                    x.args["columns"] = [(c, at) for c, at in x.args["columns"] if c not in same]
+    if ends and got.rows:                            # (each named item's words a link to it)
+        _ends_linked(st, k, got.rows, ends)
+        if not any(x.args.get("bare") for x in later if x.name == "show") and _ids_said(st, k, got.rows):
+            for x in later:                          # (an id made only of the ids of the items it links: said by them)
+                if x.name == "show":
+                    x.args["bare"] = True
     if listed and listed["doc"]:
-        got.doc = listed["doc"]
+        got.doc = {**(got.doc or {}), **listed["doc"]}
     if item is None and any(x.name == "first" for x in later) and (got.doc or {}).get("total") is None:
         # (first N of them: the table says how many there were before the cut, from the item index's count, never by
         #  reading the rows: story 11's "first 20 of 59")
@@ -574,6 +702,153 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         if c and c[1]:
             got.doc = {**(got.doc or {}), "total": int(c[1][0][0])}
     return got, took
+
+
+def _ends_linked(st: State, k: str, rows: list[dict], ends: list[str]) -> None:
+    """Each end column (``of_paper.title``, its words; ``rates``, its id) a link pair to the item the row names by
+    that relation, read from the item index's links (one query a relation, for the rows read)."""
+    ids = [str(r["id"]) for r in rows if r.get("id") is not None]
+    if not ids:
+        return
+    ps = {f"e{j}": x for j, x in enumerate(ids)}
+    inside = ", ".join(f":e{j}" for j in range(len(ids)))
+    for c in ends:
+        rel = c.split(".", 1)[0]
+        from .content import relations_of
+        tos = {x["to"] for x in relations_of(st.a.spec, k) if x["name"] == rel}   # (its target, when one: its address)
+        at = next(iter(tos)) if len(tos) == 1 else None
+        got = st.a.sql(f"select id, target from item_links where materialization = :k and relation = :r and id in ({inside})",
+                       {"k": k, "r": rel, **ps})
+        to = {str(i): str(t) for i, t in (got[1] if got else [])}
+        for r in rows:
+            t = to.get(str(r.get("id")))
+            if t is not None and not isinstance(r.get(c), dict):
+                r[c] = {"text": r.get(c) if r.get(c) not in (None, "") else t, "to": R.item_at(t, at)}
+
+
+def _ids_said(st: State, k: str, rows: list[dict]) -> bool:
+    """Whether every row's id is made only of the ids of the items it links to (``doc/QUESTION/PAPER``: its question's
+    and its paper's), its materialization's word before them aside: such an id says nothing its links do not."""
+    ids = [str(r["id"]) for r in rows if r.get("id") is not None]
+    if not ids or len(ids) != len(rows):
+        return False
+    ps = {f"e{j}": x for j, x in enumerate(ids)}
+    inside = ", ".join(f":e{j}" for j in range(len(ids)))
+    got = st.a.sql(f"select id, target from item_links where materialization = :k and id in ({inside})", {"k": k, **ps})
+    to: dict[str, set[str]] = {}
+    for i, t in (got[1] if got else []):
+        to.setdefault(str(i), set()).add(str(t))
+    for i in ids:
+        parts = i.split("/")
+        if parts and parts[0] == k:
+            parts = parts[1:]
+        targets = to.get(i, set())
+        if not parts or not targets:
+            return False
+        rest = "/".join(parts)
+        for t in sorted(targets, key=len, reverse=True):
+            rest = "/".join(x for x in rest.split("/") if x) if t not in rest else rest.replace(t, "", 1)
+        if rest.strip("/"):
+            return False
+    return True
+
+
+def _named_at(later: list[Step], nxt: Step | None, c: str):
+    """Where a column is named in the steps after ``items`` (its place in the query, for an error)."""
+    for x in later:
+        got = (list(x.args["columns"]) if x.name == "show" else
+               [(n, at) for n, _d, at in x.args["columns"]] if x.name == "sort" else
+               _cond_props(x.args["where"]) if x.name == "where" else [])
+        for n, at in got:
+            if n == c:
+                return at
+    for n, at in (AG.columns_named(nxt) if nxt is not None else ()):
+        if n == c:
+            return at
+    return None
+
+
+TO_ONE = ("1:1", "N:1")         # a relation's cardinality naming one item from this end (SPEC section 5a; itemrefs)
+
+
+def _relation_path(st: State, k: str, c: str, at):
+    """``REL.FIELD`` (``paper.published``) when ``REL`` is a relation materialization ``k`` declares: a function binding
+    its words into the params and giving the column's SQL (the field of the one item it names, by the links the item
+    index keeps: ``item_links``) and its type. To one item only: ``cardinality: 1:1`` or ``N:1``, or none written and no
+    item holding more than one link (as a computed field reads a relation, SPEC section 5a); to many is an error saying
+    ``with`` or ``follow``; a remote's, or a field the related materialization does not have, an error. None when ``c``
+    is no such path."""
+    if not isinstance(c, str) or "." not in c:
+        return None
+    m = re.match(r"([^.\[\s]+)\.([A-Za-z0-9_\-]+)((?:\.[A-Za-z0-9_\-]+|\[\d+\])*)$", c)
+    if m is None:
+        return None
+    a = st.a
+    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    r = (getattr(kind, "relations", None) or {}).get(m.group(1))
+    if r is None:
+        return None
+    rel, field, rest = m.group(1), m.group(2), m.group(3)
+    if r.remote:
+        raise QueryError(f"{c}: {rel} names a remote's items; a column reads a local item's field (follow {rel})", at)
+    card = str(getattr(r, "cardinality", "") or "")
+    many = card and card not in TO_ONE
+    if not card:                                     # (none written: to one while no item holds more than one link)
+        got = a.sql("select 1 from item_links where materialization = :materialization and relation = :rel "
+                    "group by id having count(*) > 1 limit 1", {"materialization": k, "rel": rel})
+        many = bool(got and got[1])
+    if many:
+        why = f"cardinality {card}" if card else "an item holds more than one"
+        raise QueryError(f"{c}: {rel} names many items ({why}); a column reads one: with {rel} (each beside its item) "
+                         f"or follow {rel} (them as rows) | show {field}", at)
+    kinds = list(r.kinds)
+    ftypes = {}
+    for t in kinds:
+        ft, open_ = R.item_fields(a.spec, t)
+        if not open_ and field not in ft and field not in (*R.ITEM_COLUMNS, "state", "id"):
+            raise QueryError(f"{c}: {field} is not a field of {t}'s items (" + ", ".join(["id", "state", *ft]) + ")", at)
+        ftypes.update(ft)
+    jp = R._json_path(rest, at) if rest else None
+    related = {n for t in kinds for n in (getattr((getattr(a.spec, "items", None) or {}).get(t), "relations", None) or {})}
+
+    def sql(params: dict) -> tuple[str, str | None]:
+        rk = _bound(params, "rel", rel)
+        ks = ", ".join(":" + _bound(params, "relk", t) for t in kinds)
+        link = f"where x.materialization = :materialization and x.id = l.id and x.relation = :{rk}"
+        if field in ("state", "first", "last") and not rest:     # (its state and times: the item index's own)
+            return (f"(select t.{field} from item_links x join item_list t on t.id = x.target and t.materialization in "
+                    f"({ks}) {link} limit 1)", "text" if field == "state" else "time")
+        if field == "id" and not rest:
+            return f"(select x.target from item_links x {link} limit 1)", "text"
+        fk = _bound(params, "relf", field)
+        v = (f"(select f.value from item_links x join item_fields f on f.id = x.target and f.materialization in ({ks}) "
+             f"{link} and f.field = :{fk} limit 1)")
+        if jp is not None:
+            return f"(case when json_valid({v}) then json_extract({v}, :{_bound(params, 'jp', jp)}) end)", None
+        if field in related:                         # (a relation of the related item's: one id is that id, as items')
+            return (f"(select case when json_valid(w) and json_type(w) = 'array' and json_array_length(w) = 1 "
+                    f"then json_extract(w, '$[0]') else w end from (select {v} as w))"), None
+        return v, ftypes.get(field)
+    return sql
+
+
+def _path_held(st: State, k: str, c: str, fp: tuple[str, str], at) -> None:
+    """A path into a field (``review.round``) that no item's field holds, while some item holds the field: an error
+    saying what the field holds (a bare id is no map: a related item's field is read through a relation the
+    materialization declares), never a column of nulls. A field no item holds yet is no error (nothing to read it by)."""
+    a = st.a
+    got = a.sql("select f.value, (case when json_valid(f.value) then json_type(f.value, :p) is not null else 0 end) from item_fields f "
+                "where f.materialization = :materialization and f.field = :n order by 2 desc limit 1",
+                {"materialization": k, "n": fp[0], "p": fp[1]})
+    rows = got[1] if got else []
+    if not rows or rows[0][1]:
+        return
+    held = str(rows[0][0])
+    held = held if len(held) <= 40 else held[:37] + "..."
+    hint = (f"; a related item's field is read through a relation {k} declares (relations: {fp[0]}: "
+            "{materialization: ...})") if not held.lstrip().startswith(("{", "[")) else ""
+    raise QueryError(f"{c}: no item of {k} holds {c[len(fp[0]):].lstrip('.')} in its {fp[0]} ({fp[0]} holds "
+                     f"{held!r}){hint}", at)
 
 
 def _field_path(c: str, types: dict, open_: bool) -> tuple[str, str] | None:
@@ -779,7 +1054,7 @@ def materializations_of_parts(g, spec, parts: set[str]) -> list[str]:
 
 def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.Rows, int]:
     """``items`` on a slice covering several materializations (20.2, items(*)): each materialization's items, read as one
-    materialization's are, merged newest first, at most ``MOST_ROWS``; each row says its materialization."""
+    materialization's are, merged newest first, at most ``ITEMS_MOST``; each row says its materialization."""
     got, took = [], None
     for k in ks:
         rows, t = _items(st, k, list(steps), i)
@@ -800,7 +1075,9 @@ def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.
                               else 0))
     totals = [(rows.doc or {}).get("total") if isinstance(rows.doc, dict) else None for rows in got]
     total = sum(t if isinstance(t, int) else len(rows.rows) for t, rows in zip(totals, got, strict=True))
-    out = R.Rows("items", cols, every[:R.MOST_ROWS], materialization=None, doc={"total": total})
+    if len(every) > R.ITEMS_MOST:
+        st.a.note(f"items: the newest {R.ITEMS_MOST:,} of {len(every):,} read (the most one query reads)")
+    out = R.Rows("items", cols, every[:R.ITEMS_MOST], materialization=None, doc={"total": total})
     return out, took or 0
 
 
@@ -918,11 +1195,14 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             if not ks:
                 st.rows = R.no_rows(s.name, steps[i + 1:])
                 return 0
-            if s.name == "writers" and len(ks) > 1:
-                raise QueryError(f"writers follows one materialization; these parts hold {len(ks)}", s.at)
-            st.rows = node.writers(a, None, ks[0], s.at) if s.name == "writers" else node.readers(a, g, None, ks, s.at)
+            if s.name == "writers":                 # (several: the production chain, a row per writer and kind)
+                st.rows = node.writers(a, None, ks[0], s.at) if len(ks) == 1 else node.writers_slice(a, ks, None, s.at)
+            else:
+                st.rows = node.readers(a, g, None, ks, s.at)
         elif s.name == "writers":
-            st.rows = node.writers(a, prev, prev.materialization, s.at)
+            several = len({str(r["id"]) for r in prev.rows if r.get("id") is not None}) > 1
+            st.rows = node.writers_slice(a, None, prev, s.at) if several else node.writers(a, prev, prev.materialization,
+                                                                                            s.at)
         elif len(prev.rows) > 1:                    # (several items: each one's readers, as one set, 5.4 item 7)
             if len(prev.rows) > R.MOST_IDS:
                 raise QueryError(f"readers follows at most {R.MOST_IDS} items; these are {len(prev.rows)}: narrow "
@@ -963,12 +1243,31 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             raise QueryError(f"{s.name} follows one item: item I | {s.name}", s.at)
         st.rows = (itemx.changes if s.name == "changes" else itemx.through)(a, g, item, sel.windowed)
         return 0
-    if s.name in ("next", "lineage", "causes", "caused", "neighbours"):   # (one item as a node: story 7)
+    if s.name == "lineage":                         # (one item's fields; several items', or kinds of thing's, summed)
+        from . import node
+        if prev is not None and prev.kind != "items":
+            raise QueryError(f"lineage follows items (… | items | lineage) or kinds of thing (… | materializations | "
+                             f"lineage), not rows of {prev.kind}", s.at)
+        if prev is None and sel.item is not None:
+            raise QueryError("lineage of one item follows its row: item I | items | lineage; of its materialization's "
+                             "items: materialization P | lineage", s.at)
+        if prev is None:
+            ks = _covered_materializations(st) if sel.parts else []
+            if not ks:
+                st.rows = R.no_rows(s.name, steps[i + 1:])
+                return 0
+            st.rows = node.lineage_sum(a, None, ks, s.at)
+        elif len({str(r["id"]) for r in prev.rows if r.get("id") is not None}) > 1:
+            st.rows = node.lineage_sum(a, prev, None, s.at)
+        else:
+            st.rows = node.lineage(a, prev, s.at)
+        return 0
+    if s.name in ("next", "causes", "caused", "neighbours", "blocking"):   # (one item as a node: story 7)
         from . import node
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
-        st.rows = {"next": node.next_states, "lineage": node.lineage, "causes": node.causes, "caused": node.caused,
-                   "neighbours": node.neighbours}[s.name](a, prev, s.at)
+        st.rows = {"next": node.next_states, "causes": node.causes, "caused": node.caused,
+                   "neighbours": node.neighbours, "blocking": node.blocking}[s.name](a, prev, s.at)
         return 0
     if s.name in ("states", "fields", "moves", "items", "kinds", "counted"):
         if prev is not None:
@@ -1041,10 +1340,19 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is None or prev.kind != "items":
             raise QueryError("follow follows items' relation: materialization NAME | items | follow FIELD", s.at)
         name = b.text(s.args["name"])
-        ids = _ids_of(prev)[:R.MOST_ROWS]
+        if " " in name.strip():                      # (a relation as the relations step says it, its _ a space:
+            from .related import ways                #  "pull requests", the relation pull_requests)
+            under = "_".join(name.split())
+            if not ways(a.spec, prev.materialization, name) and ways(a.spec, prev.materialization, under):
+                name = under
+        ids = _ids_of(prev)
+        if len(ids) > R.MOST_ROWS:
+            a.note(f"follow: from the first {R.MOST_ROWS:,} of {len(ids):,} items")
+            ids = ids[:R.MOST_ROWS]
         plain = R.relation_of(a.spec, prev.materialization, name, s.args["name"].at)
         if plain is not None:                        # (a relation it declares, of one materialization: the links it holds)
             to, rel = plain
+            st.followed = prev.materialization
             params = {"rel_materialization": prev.materialization, "rel_name": rel, **{f"rel_id{j}": x for j, x in enumerate(ids)}}
             inside = ", ".join(f":rel_id{j}" for j in range(len(ids))) or "null"
             within = ("l.id in (select k.target from item_links k where k.materialization = :rel_materialization "
@@ -1067,6 +1375,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             return 0
         params = {f"fol_id{j}": x for j, (_, x, _) in enumerate(got)}
         within = (f"l.id in ({', '.join(f':fol_id{j}' for j in range(len(got)))})", params)
+        st.followed = prev.materialization
         st.rows, took = _items(st, ks[0], steps, i, within=within)
     elif s.name == "with":
         if prev is None or prev.kind != "items":
@@ -1109,6 +1418,21 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             raise QueryError(f"episodes follows blocks or daemons, not rows of {prev.kind}", s.at)
         st.rows = R.episodes(a, _slice_blocks(st, daemons=True), _pushed_id(steps, i, b))
         took = int(_pushed_id(steps, i, b) is not None)
+    elif s.name == "runs" and prev is not None and prev.kind == "items":
+        # the runs that touched these items (docs/proposals/items-drill-down.md, G6): the item index's run_links, each
+        # run with its block (a lane), agent and rung; never the slice's runs
+        if len(prev.rows) > R.MOST_IDS:
+            raise QueryError(f"runs follows at most {R.MOST_IDS} items; these are {len(prev.rows)}: narrow them first "
+                             "(| where ..., | first N)", s.at)
+        from .related import runs_of
+        got = runs_of(a, _ids_of(prev))
+        st.rows = R.runs(a, None, list(dict.fromkeys(r for _, r in got))[:R.MOST_ROWS])
+        took_ = {}
+        for x, r in got:
+            took_.setdefault(r, []).append(x)
+        for r in st.rows.rows:                       # (the item it touched among these: its row's own)
+            if r.get("item") is None and took_.get(r["id"]):
+                r["item"] = took_[r["id"]][0]
     elif s.name in ("runs", "sessions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks{' or items' if s.name == 'sessions' else ''}, not rows of {prev.kind}", s.at)
@@ -1397,18 +1721,22 @@ def _show(st: State, s: Step) -> None:
         st.rows.columns = [R.col(c) for c in cols]
         st.shown = cols
         return
-    if st.rows.kind == "fields" and st.rows.rows and any(c in (ITS_FIELDS, ITS_OTHER) for c in cols):
+    if st.rows.kind == "fields" and any(c in (ITS_FIELDS, ITS_OTHER, ITS_CONTENT) for c in cols):
         _own_fields_shown(st, cols)                  # (an item's fields: its representative ones, or the others)
         return
+    if s.args.get("bare") and st.rows.kind == "items":   # (linked items shown by what each names: their own
+        cols = [c for c in cols if c != "id"]                #  id says no more)
     if s.args.get("its") and st.rows.kind == "items" and st.rows.rows:    # (its fields: one repeating its id left out)
         cols = [c for c in cols if c not in s.args["its"]
                 or not all(r.get(c) is not None and str(r.get(c)) == str(r.get("id")) for r in st.rows.rows)]
+    if s.args.get("numbers"):
+        st.numbers = True
     _more_readings(st, cols, at, True)
     if "via" in cols and "via" not in st.rows.names() and any("via" in r for r in st.rows.rows):
         st.rows.columns.append(R.col("via", role="dim", cls=R.LITERAL))     # (a union's member, when named: 21.10)
     names = st.rows.names()
     # the row's own name (its category, its id) kept first; a field's rows are its elements: as shown
-    keep_first = [n for n in names[:1] if n not in cols] if st.rows.kind != "field" else []
+    keep_first = [n for n in names[:1] if n not in cols] if st.rows.kind != "field" and not s.args.get("bare") else []
     for c in cols:
         c2 = R.ALIASES.get(c, c) if c not in names else c
         if c2 not in names:
@@ -1423,12 +1751,21 @@ def _own_fields_shown(st: State, cols: list[str]) -> None:
     other fields`` (every field it holds but those: story 6's G5, so a page's second box does not repeat its first),
     with any field named beside them; a field it does not hold is left out, never an error."""
     from .node import representative
+    from .content import content_fields
+    if not st.rows.rows:                             # (an item holding no field yet: nothing to show, said by its
+        st.rows.columns, st.shown = [], []           #  panel's empty words)
+        return
     rep, _inferred = representative(st.a, st.rows.materialization)
     names = st.rows.names()
     out: list[str] = []
     for c in cols:
         if c == ITS_FIELDS:
             out += [n for n in rep if n in names]
+        elif c == ITS_CONTENT:
+            got, inferred = content_fields(st.a.spec, st.rows.materialization)
+            if inferred and got:
+                st.a.note("its content: what each field is about inferred from the model (a field's about: says it)")
+            out += [n for n in got if n in names]
         elif c == ITS_OTHER:
             out += [n for n in names if n not in rep and n not in cols]
         elif c in names:
@@ -2327,6 +2664,12 @@ def as_graph(st: State, at) -> dict:
     if st.rows is not None and st.rows.kind == "neighbours":     # (an item's neighbours, it in the middle: story 7)
         from .node import neighbours_graph
         return neighbours_graph(st.rows)
+    if st.rows is not None and st.rows.kind == "writers":       # (the production chain: program → kind → program)
+        from .node import writers_graph
+        return writers_graph(st.rows)
+    if st.rows is not None and st.rows.kind == "lineage":       # (fields ← what set them ← what that read)
+        from .node import lineage_graph
+        return lineage_graph(st.a, st.rows)
     if st.rows is not None and st.rows.kind == "through":       # (the parts one item passed through: story 20)
         ids = sorted({str(r["id"]) for r in st.rows.rows if str(r["id"]) in st.g.nodes})
         return _parts_graph(st, set(ids))
@@ -2336,9 +2679,9 @@ def as_graph(st: State, at) -> dict:
         from . import associations as AS
         return AS.graph(st.a, st.g, st.rows, (st.rows.doc or {}).get("start"))
     if st.rows is not None:
-        raise QueryError("as graph draws parts, a materialization's moves (materialization P | moves | as graph) or an item's "
-                         "neighbours (item I | items | neighbours | as graph): it comes before other rows are expanded",
-                         at)
+        raise QueryError("as graph draws parts, a materialization's moves (materialization P | moves | as graph), an item's "
+                         "neighbours (item I | items | neighbours | as graph), writers or lineage: it comes before other "
+                         "rows are expanded", at)
     return {**_parts_graph(st, st.sel.parts), "stubs": stubs(st.g, st.sel)}
 
 
@@ -2921,6 +3264,12 @@ def as_points(st: State, at) -> dict:
         shown = [c if c in by else R.ALIASES.get(c, c) for c in (st.shown or [])]
         nums = [n for n in shown if by.get(n, {}).get("type") in MEASURES] if shown else \
             [c["name"] for c in rows.columns if c.get("type") in MEASURES]
+        if len(nums) > 2 and st.numbers:             # (its numbers: X and Y its first two, a column chosen first)
+            nums = nums[:2]
+        if len(nums) < 2 and st.numbers:             # (fewer than two: nothing to draw, said, never an error)
+            return {"shape": "points", "order": None, "x": {"type": "field", "label": nums[0] if nums else "",
+                                                             "unit": "", "scale": "number"}, "unit": "", "of": rows.kind,
+                    "series": [], "empty": f"fewer than two of its fields are numbers ({', '.join(nums) or 'none'})"}
         if len(nums) != 2:
             raise QueryError(f"as points pairs two numbers of each row, X then Y: show them (these rows' numbers: "
                              f"{', '.join(c['name'] for c in rows.columns if c.get('type') in MEASURES) or 'none'})", at)
@@ -3179,6 +3528,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         out = _bounded(bare, out, st)
     if (said := slice_said(a.spec, text_, values)) is not None:
         out["slice"] = said                          # (its $slice as text: Open in Query writes it in its place)
+    R.item_links_placed(a, out)                      # (each link to an item at its materialization's address)
     return {**out, "took_ms": round((time.monotonic() - t0) * 1000, 1)}
 
 

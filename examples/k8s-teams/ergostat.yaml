@@ -1,0 +1,579 @@
+# Who is on which team: people, teams and projects of the Kubernetes project, inferred from public data and held to
+# goals on the dataset's quality (docs/proposals/research-system.md), each person a research question answered the ACH
+# way (docs/proposals/research-as-control.md, "People and teams"). The programs in bin/ each read or look up one thing;
+# deciding what to read, when, and what the evidence adds up to is this model's.
+name: k8s-teams
+
+parameters:
+  answer-margin: {value: 1.4, description: "the margin a person's leading team needs over the runner-up before it is an answer, in log-odds (1.4: about four times as likely), until the accuracy loop's bar is read"}
+  half-life: {value: 8760h, description: "evidence counts half as much for every year of its age (a KEP's last change, a pull request's merge)"}
+  recheck: {value: 24h, description: "a person's ranking is worked out again at least this often, so old evidence fades even when nothing new comes"}
+
+materializations:
+  pr:
+    description: "one pull request merged into Kubernetes, as git has it; a lead while its author's question is open and its labels are not read"
+    query: key.startswith('pr/')
+    fields:
+      number: text
+      login: text
+      sha: text
+      base: text
+      head: text
+      at: time
+      area: {type: text, description: "the part of the code its merge changed most (two levels of path; four under staging/)"}
+      email: {type: text, description: "the email on its last commit"}
+      area_done: {type: boolean, description: "it has been counted toward its area's owner"}
+      labels_read: {type: boolean, description: "its team labels were read from GitHub (a lead made)"}
+      sigs: {type: list, description: "its team labels"}
+      human: {type: boolean, from: "not (login.endswith('robot') or login.endswith('[bot]') or login.endswith('-bot'))"}
+      author_team: {type: text, description: "the team its author wrote the most KEPs for, when one team has the most", from: "item(login).get('kep_team') if login and item(login) else None"}
+      area_owner: {type: text, description: "the team that owns the area it changed, as inferred now", from: "item(area).get('team') if area and item(area) else None"}
+      area_n: {type: number, from: "(item(area).get('counts').get(author_team) or 0) if area and author_team and item(area) and item(area).get('counts') else 0"}
+      area_todo: {type: boolean, from: "human and area != None and author_team != None and not area_done"}
+      member_ready: {type: boolean, description: "its author ranked (so their KEP team is known), and its area credited first if they have one", from: "human and area_owner != None and item(login) != None and item(login).get('ranked_at') != None and (author_team == None or area_done == True)"}
+      lead:
+        type: boolean
+        description: "a lookup worth making: its labels are not read, and its author's question is being researched"
+        from: "human and not labels_read and item(login) != None and item(login).get('state') in ['researching', 'blocked']"
+      lead_value:
+        type: number
+        description: "what reading its labels could change, the ACH way: 1 / (its author's margin + 0.5), the top two tied worth most; divided by 1 + the labels already read for them, as each one moves the shares of their labels less"
+        from: "round(1 / (((item(login).get('margin') or 0) + 0.5) * (1 + (item(login).get('labels_read') or 0))), 3) if lead else None"
+      author: {type: text, description: "its author's id, their login (the relation author)", from: "login"}
+      changed: {type: text, description: "the id of the area its merge changed most (the relation changed)", from: "area"}
+      state:
+        values: [listed, read, credited]
+        description: "listed: merged, not read yet; read: its area and email known, waiting until its area has an owner; credited: counted as evidence for its author's team"
+    events:
+      listed: {when: "type == 'pr.listed'", "...": data}
+      read: {when: "type == 'pr.read'", area: data.area, email: data.email, state: set('read')}
+      area-credited: {when: "type == 'area.credited'", area_done: true}
+      credited: {when: "type == 'member.credited'", state: set('credited')}
+      labelled: {when: "type == 'labels.read'", labels_read: true, sigs: data.sigs}
+    relations:
+      author: {materialization: contributor, inverse: pull_requests, cardinality: "N:1", precedence: false, role: written by}
+      changed: {materialization: area, inverse: pull_requests, cardinality: "N:1", precedence: false, role: changed most}
+    show: [login, area, area_owner, author_team, sigs]
+
+  kep:
+    description: one enhancement proposal (a project), read from its kep.yaml
+    query: key.startswith('kep/') and type in ('kep.listed', 'kep.read')
+    fields:
+      path: text
+      hash: {type: text, description: "the version of its kep.yaml now"}
+      read_hash: {type: text, description: "the version last read"}
+      title: text
+      sig: {type: text, description: "its owning SIG (team)"}
+      stage: text
+      milestone: text
+      at: {type: time, description: "the last change to its kep.yaml: the date of the evidence it gives"}
+      stale: {type: boolean, description: "its kep.yaml changed since it was read", from: "hash != read_hash"}
+      owned_by: {type: text, description: "its owning team's id (the relation owned_by)", from: "sig"}
+      state: {values: [listed, read]}
+    events:
+      listed: {when: "type == 'kep.listed'", path: data.path, hash: data.hash, sig: data.sig}
+      read: {when: "type == 'kep.read'", "...": data, state: set('read')}
+    relations:
+      owned_by: {materialization: team, inverse: proposals, cardinality: "N:1", precedence: false, role: owned by}
+    show: [title, sig, stage, milestone]
+
+  contributor:
+    description: "one person, by their GitHub login, and the research question \"which team are they on?\", answered the ACH way"
+    query: type in ('pr.listed', 'kep.authors', 'kep.reviewers', 'member.credited', 'labels.read', 'ach.ranked', 'clock.tick')
+    key: [login]
+    fields:
+      login: text
+      prs: {type: integer, fold: add, description: "pull requests of theirs merged in the window read"}
+      last_pr: {type: text, about: process}
+      evidence: {type: map, about: process, description: "every piece of evidence, \"TEAM|KIND|ID\": its date (KIND: kep-author, kep-reviewer, area-pr, label)"}
+      evidence_n: {type: integer, fold: add, description: "pieces of evidence seen"}
+      labels_read: {type: integer, fold: add, description: "pull requests of theirs whose labels were read (leads made)"}
+      keps: {type: list, fold: union}
+      leader: {type: text, description: "the team least inconsistent with the evidence"}
+      runner: {type: text, description: "the runner-up: another team, or none"}
+      margin: {type: number, description: "how far the runner-up's inconsistency is past the leader's (log-odds, decayed)"}
+      none: {type: number, description: "the inconsistency of \"on no team\": all the evidence"}
+      kep_team: {type: text, description: "the team they wrote the most KEPs for, when one has the most (credits code areas)"}
+      ranked_n: {type: integer, about: process, description: "the pieces of evidence the last ranking saw"}
+      ranked_at: {type: number, about: process, description: "when it was last ranked (epoch seconds)"}
+      now: {type: number, about: process, description: "the clock, as the last tick said it"}
+      github_up: {type: number, about: process, description: "1 while GitHub answers this client, as the last tick said"}
+      bar: {type: number, about: process, description: "the margin an answer needs now (the accuracy loop's setting), as the last tick said"}
+      weights: {type: text, about: process, description: "the measured weights of the kinds of evidence now, as the last tick said"}
+      ranked_weights: {type: text, about: process, description: "the weights the last ranking used"}
+      human: {type: boolean, from: "not (login.endswith('robot') or login.endswith('[bot]') or login.endswith('-bot'))"}
+      active: {type: boolean, description: "a person with a pull request merged in the window", from: "(prs or 0) > 0 and human"}
+      leading_team: {type: text, description: "the id of the team that leads for them now (the relation leading_team)", from: "leader"}
+      leads: {type: integer, about: process, description: "lookups left that could separate the top two: their pull requests whose labels are not read", from: "max(0, (prs or 0) - (labels_read or 0)) if human else 0"}
+      due:
+        type: boolean
+        description: "its ranking is out of date: new evidence since, the measured weights changed, or older than the recheck period"
+        from: "ranked_at == None or (ranked_n or 0) != (evidence_n or 0) or (weights != None and weights != ranked_weights) or (now != None and now - ranked_at > param.recheck * 3600)"
+      state:
+        values: [open, researching, blocked, answered, contested, absent]
+        description: "open: not ranked yet; researching: under the bar with leads left; blocked: the same, GitHub's limit spent; answered: the leader's margin at the bar or over; contested: under it, no lead left; absent: no evidence and nothing left to look up"
+        from: >-
+          'open' if ranked_at == None else
+          'answered' if leader != None and margin >= (bar or param['answer-margin']) else
+          'absent' if leader == None and leads <= 0 else
+          'blocked' if leads > 0 and github_up == 0 else
+          'researching' if leads > 0 else
+          'contested'
+    events:
+      listed: {when: "type == 'pr.listed'", login: lower(data.login), prs: 1, last_pr: data.number}
+      authored: {when: "type == 'kep.authors'", login: each(data.authors), evidence: merge(data.evidence), evidence_n: 1, keps: data.kep}
+      reviewed: {when: "type == 'kep.reviewers'", login: each(data.reviewers), evidence: merge(data.evidence), evidence_n: 1}
+      credited: {when: "type == 'member.credited'", login: data.login, evidence: merge(data.evidence), evidence_n: 1}
+      labelled: {when: "type == 'labels.read'", login: data.login, evidence: merge(data.evidence), evidence_n: 1, labels_read: 1}
+      ranked:
+        when: "type == 'ach.ranked'"
+        login: data.login
+        leader: data.leader
+        runner: data.runner
+        margin: data.margin
+        none: data.none
+        kep_team: data.kep_team
+        ranked_n: data.ranked_n
+        ranked_at: data.ranked_at
+        ranked_weights: data.weights
+      ticked: {when: "type == 'clock.tick'", login: every(), now: data.at, github_up: data.github_up, bar: data.bar, weights: data.weights}
+    relations:
+      leading_team: {materialization: team, inverse: people, cardinality: "N:1", precedence: false, role: leads to team}
+      keps: {materialization: kep, inverse: authors, cardinality: "N:M", precedence: false, role: wrote}
+    show: [leader, runner, margin, kep_team, prs, keps]
+
+  membership:
+    description: "a hypothesis: this person is on this team; its evidence (the cells), and its rank among the person's teams"
+    query: type in ('kep.authors', 'kep.reviewers', 'member.credited', 'labels.read', 'ach.hypothesis')
+    key: [login, team]
+    fields:
+      login: text
+      team: text
+      keps: {type: list, fold: union, description: "the team's KEPs they wrote"}
+      kep_reviewer: {type: boolean, description: "they review or approve the team's KEPs"}
+      prs: {type: list, fold: union, description: "their pull requests that changed code the team owns"}
+      labels: {type: list, fold: union, description: "their pull requests that carry the team's label"}
+      rank: {type: integer, description: "its place among the person's teams, least inconsistent first"}
+      inconsistency: {type: number, description: "the evidence for other teams, weighted and decayed"}
+      support: {type: number, description: "the evidence for this team, weighted and decayed"}
+      cells: {type: text, description: "each kind of evidence for it and what it counts for now"}
+      person: {type: text, description: "the person's id, their login (the relation person)", from: "login"}
+      on_team: {type: text, description: "the team's id (the relation on_team)", from: "team"}
+    relations:
+      person: {materialization: contributor, inverse: memberships, cardinality: "N:1", precedence: false, role: of}
+      on_team: {materialization: team, inverse: memberships, cardinality: "N:1", precedence: false, role: on}
+    events:
+      authored: {when: "type == 'kep.authors'", login: each(data.authors), team: data.sig, keps: union(data.kep)}
+      reviewed: {when: "type == 'kep.reviewers'", login: each(data.reviewers), team: data.sig, kep_reviewer: true}
+      credited: {when: "type == 'member.credited'", login: data.login, team: data.team, prs: union(data.number)}
+      labelled: {when: "type == 'labels.read'", login: data.login, team: each(data.sigs), labels: union(data.pr)}
+      ranked: {when: "type == 'ach.hypothesis'", login: data.login, team: data.team, rank: data.rank, inconsistency: data.inconsistency, support: data.support, cells: data.cells}
+    show: [rank, support, inconsistency, cells]
+    order: [-support]
+
+  team:
+    description: "a team (a SIG): its proposals, the people with evidence of being on it, the people it leads for, and the code its proposal authors change"
+    query: type in ('kep.authors', 'kep.reviewers', 'member.credited', 'labels.read', 'area.credited', 'ach.ranked', 'ach.left')
+    key: [team]
+    fields:
+      team: text
+      keps: {type: list, description: "its KEPs"}
+      authors: {type: list, description: "people who wrote one of its KEPs"}
+      reviewers: {type: list, description: "people who review or approve its KEPs"}
+      contributors: {type: list, description: "people whose merged pull requests changed code it owns"}
+      labelled: {type: list, description: "people with one of its labels on a pull request"}
+      leading: {type: list, description: "people whose leading team it is now (the ACH ranking)"}
+      prs: {type: integer, fold: add, description: "merged pull requests that changed code it owns"}
+      areas: {type: list, description: "code its KEP authors' pull requests changed most (its owned areas are those whose team is it)"}
+    events:
+      authored: {when: "type == 'kep.authors'", team: data.sig, keps: union(data.kep), authors: union(data.authors)}
+      reviewed: {when: "type == 'kep.reviewers'", team: data.sig, reviewers: union(data.reviewers)}
+      credited: {when: "type == 'member.credited'", team: data.team, contributors: union(data.login), prs: 1}
+      labelled: {when: "type == 'labels.read'", team: each(data.sigs), labelled: union(data.login)}
+      area: {when: "type == 'area.credited' and data.team", team: data.team, areas: union(data.area)}
+      led: {when: "type == 'ach.ranked' and data.leader != None", team: data.leader, leading: union(data.login)}
+      left: {when: "type == 'ach.left'", team: data.team, leading: remove(data.login)}
+    show: [leading, keps, authors, contributors]
+
+  area:
+    description: "a part of the code, and the team whose KEP authors change it most (a claim, inferred)"
+    query: type == 'area.credited'
+    key: [area]
+    fields:
+      area: text
+      counts: {type: map, description: "pull requests by each team's KEP authors that changed it most"}
+      best: {type: map}
+      team: {type: text, from: "best.get('of') if best else None"}
+      owner: {type: text, description: "the id of the team that owns it, as inferred now (the relation owner)", from: "team"}
+    relations:
+      owner: {materialization: team, inverse: owned_areas, cardinality: "N:1", precedence: false, role: owned by}
+    events:
+      credited: {when: "type == 'area.credited'", area: data.area, counts: merge(data.counts), best: "argmax(data.n, data.team)"}
+    show: [team, counts]
+
+  account:
+    description: one email seen on commits, and the GitHub login it belongs to
+    query: type in ('pr.read', 'login.found')
+    key: [email]
+    fields:
+      email: text
+      logins: {type: list, fold: union, description: "the authors of the pull requests it was seen in"}
+      sha: {type: text, description: "a commit with this email"}
+      researched: boolean
+      found: {type: text, description: "the login GitHub ties to it, when researched"}
+      contested: {type: boolean, from: "logins != None and logins[0] != logins[-1]"}
+      login: {type: text, from: "found if researched else (logins[0] if logins and not contested else None)"}
+      belongs_to: {type: text, description: "the id of the person it belongs to (the relation belongs_to)", from: "login"}
+      state:
+        values: [linked, contested, resolved, absent]
+        description: "linked: seen with one login only; contested: with several; resolved: GitHub says whose; absent: researched, GitHub ties it to no one"
+        from: "'resolved' if researched and found else 'absent' if researched else 'contested' if contested else 'linked'"
+    events:
+      seen: {when: "type == 'pr.read'", email: data.email, logins: data.login, sha: data.head}
+      found: {when: "type == 'login.found'", email: data.email, researched: true, found: data.login}
+    relations:
+      belongs_to: {materialization: contributor, inverse: emails, cardinality: "N:1", precedence: false, role: belongs to}
+    show: [login, logins]
+
+  truth:
+    description: "held out: the project's own team lists (OWNERS_ALIASES). The inference never reads them; the calibration half measures what each kind of evidence is worth, the test half only the accuracy goal"
+    query: key.startswith('truth/')
+    fields:
+      login: text
+      alias: text
+      half: {type: text, description: "calibration or test, by the login's characters (bin/list-truth)"}
+      sig:
+        type: text
+        from: >-
+          'sig-api-machinery' if alias.startswith('sig-api-machinery') else
+          'sig-cloud-provider' if alias.startswith('sig-cloud-provider') else
+          'sig-cluster-lifecycle' if alias.startswith('sig-cluster-lifecycle') else
+          'sig-contributor-experience' if alias.startswith('sig-contributor-experience') else
+          'sig-' + alias.split('-')[1]
+    events:
+      listed: {when: "type == 'truth.listed'", "...": data}
+    show: [login, sig, half]
+
+stocks:
+  prs-waiting:
+    unit: pull requests
+    description: merged pull requests not read yet
+    sensor: {materialization: pr, state: listed, leased: true, every: 30s}
+  prs-unattributed:
+    unit: pull requests
+    description: pull requests read, waiting until the area they changed has an owner
+    sensor: {materialization: pr, state: read, every: 30s}
+  keps-unread:
+    unit: proposals
+    description: KEPs not read yet
+    sensor: {materialization: kep, state: listed, leased: true, every: 30s}
+  accounts-contested:
+    unit: emails
+    description: emails seen with more than one login, not researched yet
+    sensor: {materialization: account, state: contested, leased: true, every: 30s}
+  people-unranked:
+    unit: people
+    description: "people whose ranking is out of date: new evidence since it was worked out, or older than the recheck period"
+    sensor: {materialization: contributor, where: {due: true}, every: 30s}
+  people-unsettled:
+    unit: people
+    description: "active people (a pull request merged in the window) with no verdict yet: open, researching or blocked"
+    sensor: {materialization: contributor, state: [open, researching, blocked], where: {active: true}, every: 30s}
+  github-up:
+    unit: "1"
+    description: "1 while GitHub's API will answer this client (its hourly limit not spent), else 0"
+    sensor: {run: "bin/fetch-limit", every: 30s}
+
+flows:
+  prs-arriving: {to: prs-waiting, unit: pull requests, description: pull requests merged, sensor: {materialization: pr, entering: listed}}
+  prs-reading: {from: prs-waiting, to: prs-unattributed, unit: pull requests, description: pull requests read, sensor: {materialization: pr, entering: read}}
+  prs-attributed: {from: prs-unattributed, unit: pull requests, description: pull requests counted as a team's evidence, sensor: {materialization: pr, entering: credited}}
+  accounts-resolved: {from: accounts-contested, unit: emails, description: contested emails GitHub tied to one login, sensor: {materialization: account, entering: resolved}}
+  accounts-unresolved: {from: accounts-contested, unit: emails, description: contested emails GitHub ties to no login (evidence absent), sensor: {materialization: account, entering: absent}}
+  people-answered: {from: people-unsettled, unit: people, description: "people whose leading team reached the bar", sensor: {materialization: contributor, entering: answered}}
+  people-contested: {from: people-unsettled, unit: people, description: "people under the bar with no lead left: two teams too close to call", sensor: {materialization: contributor, entering: contested}}
+  people-absent: {from: people-unsettled, unit: people, description: "people researched with no evidence for any team", sensor: {materialization: contributor, entering: absent}}
+
+auxiliaries:
+  # What each kind of evidence is worth (its diagnosticity), measured, never chosen: on the calibration half of the
+  # held-out lists, the share of the person-team cells holding this kind whose team the lists name (smoothed), as
+  # log-odds over the prior p (the share of all person-team pairs the lists name, worked out again in each query so
+  # that a weight never waits on another reading). The rank program reads these.
+  prior:
+    unit: share
+    description: "of every pair of a calibration person and a team, the share the held-out lists name"
+    exogenous: true
+    sensor:
+      every: 5m
+      query:
+        source: sql
+        sql: >-
+          SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+          / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep))
+  w-kep-author:
+    unit: log-odds
+    description: "what one KEP written for a team is worth, measured on the calibration half"
+    driven-by: [+auxiliary.prior]
+    sensor:
+      every: 2m
+      query:
+        source: sql
+        sql: >-
+          SELECT MAX(0.05, w - LN(p / (1 - p))) FROM
+          (SELECT LN((COALESCE(SUM(hit), 0) + 1.0) / (COUNT(*) - COALESCE(SUM(hit), 0) + 1.0)) AS w
+           FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = m.login AND t.sig = m.team) THEN 1 ELSE 0 END AS hit
+                 FROM membership m WHERE m.login IN (SELECT login FROM truth WHERE half = 'calibration')
+                 AND json_array_length(m.keps) = 1)),
+          (SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+                / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep)) AS p)
+  w-kep-authors:
+    unit: log-odds
+    description: "what two KEPs or more written for a team are worth"
+    driven-by: [+auxiliary.prior]
+    sensor:
+      every: 2m
+      query:
+        source: sql
+        sql: >-
+          SELECT MAX(0.05, w - LN(p / (1 - p))) FROM
+          (SELECT LN((COALESCE(SUM(hit), 0) + 1.0) / (COUNT(*) - COALESCE(SUM(hit), 0) + 1.0)) AS w
+           FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = m.login AND t.sig = m.team) THEN 1 ELSE 0 END AS hit
+                 FROM membership m WHERE m.login IN (SELECT login FROM truth WHERE half = 'calibration')
+                 AND json_array_length(m.keps) >= 2)),
+          (SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+                / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep)) AS p)
+  w-kep-reviewer:
+    unit: log-odds
+    description: "what reviewing or approving a team's KEPs is worth"
+    driven-by: [+auxiliary.prior]
+    sensor:
+      every: 2m
+      query:
+        source: sql
+        sql: >-
+          SELECT MAX(0.05, w - LN(p / (1 - p))) FROM
+          (SELECT LN((COALESCE(SUM(hit), 0) + 1.0) / (COUNT(*) - COALESCE(SUM(hit), 0) + 1.0)) AS w
+           FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = m.login AND t.sig = m.team) THEN 1 ELSE 0 END AS hit
+                 FROM membership m WHERE m.login IN (SELECT login FROM truth WHERE half = 'calibration')
+                 AND m.kep_reviewer)),
+          (SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+                / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep)) AS p)
+  w-label:
+    unit: log-odds
+    description: "what a team's label on one of their pull requests is worth"
+    driven-by: [+auxiliary.prior]
+    sensor:
+      every: 2m
+      query:
+        source: sql
+        sql: >-
+          SELECT MAX(0.05, w - LN(p / (1 - p))) FROM
+          (SELECT LN((COALESCE(SUM(hit), 0) + 1.0) / (COUNT(*) - COALESCE(SUM(hit), 0) + 1.0)) AS w
+           FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = m.login AND t.sig = m.team) THEN 1 ELSE 0 END AS hit
+                 FROM membership m WHERE m.login IN (SELECT login FROM truth WHERE half = 'calibration')
+                 AND json_array_length(m.labels) >= 1)),
+          (SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+                / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep)) AS p)
+  w-area-pr:
+    unit: log-odds
+    description: "what one or two pull requests into code a team owns are worth"
+    driven-by: [+auxiliary.prior]
+    sensor:
+      every: 2m
+      query:
+        source: sql
+        sql: >-
+          SELECT MAX(0.05, w - LN(p / (1 - p))) FROM
+          (SELECT LN((COALESCE(SUM(hit), 0) + 1.0) / (COUNT(*) - COALESCE(SUM(hit), 0) + 1.0)) AS w
+           FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = m.login AND t.sig = m.team) THEN 1 ELSE 0 END AS hit
+                 FROM membership m WHERE m.login IN (SELECT login FROM truth WHERE half = 'calibration')
+                 AND json_array_length(m.prs) BETWEEN 1 AND 2)),
+          (SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+                / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep)) AS p)
+  w-area-prs:
+    unit: log-odds
+    description: "what three pull requests or more into code a team owns are worth"
+    driven-by: [+auxiliary.prior]
+    sensor:
+      every: 2m
+      query:
+        source: sql
+        sql: >-
+          SELECT MAX(0.05, w - LN(p / (1 - p))) FROM
+          (SELECT LN((COALESCE(SUM(hit), 0) + 1.0) / (COUNT(*) - COALESCE(SUM(hit), 0) + 1.0)) AS w
+           FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = m.login AND t.sig = m.team) THEN 1 ELSE 0 END AS hit
+                 FROM membership m WHERE m.login IN (SELECT login FROM truth WHERE half = 'calibration')
+                 AND json_array_length(m.prs) >= 3)),
+          (SELECT 1.0 * (SELECT COUNT(DISTINCT login || ' ' || sig) FROM truth WHERE half = 'calibration')
+                / MAX(1, (SELECT COUNT(DISTINCT login) FROM truth WHERE half = 'calibration') * (SELECT COUNT(DISTINCT sig) FROM kep)) AS p)
+  unsettled-share:
+    unit: share
+    description: "of the active people (a pull request merged in the window), the share with no verdict yet"
+    driven-by: [+stock.people-unsettled, -flow.people-answered]
+    sensor:
+      every: 1m
+      query:
+        source: sql
+        sql: >-
+          SELECT COALESCE(AVG(CASE WHEN state IN ('open', 'researching', 'blocked') THEN 1.0 ELSE 0.0 END), 0) FROM contributor WHERE active
+  contested-people:
+    unit: people
+    description: "active people under the bar with no lead left: two teams too close to call"
+    driven-by: [+flow.people-contested, +stock.bar]
+    sensor:
+      every: 1m
+      query: {source: sql, sql: "SELECT COUNT(*) FROM contributor WHERE active AND state = 'contested'"}
+  identity-gap:
+    unit: share
+    description: "the share of emails tied to more than one login and not yet researched"
+    driven-by: [+stock.accounts-contested]
+    sensor:
+      every: 1m
+      query: {source: sql, sql: "SELECT COALESCE(1.0 * SUM(CASE WHEN state = 'contested' THEN 1 ELSE 0 END) / MAX(COUNT(*), 1), 0) FROM account"}
+  disagreement:
+    unit: share
+    description: "of the test half of the held-out lists' people who have an answer, the share whose leading team the lists do not name for them"
+    driven-by: [-stock.bar]
+    sensor:
+      every: 1m
+      query:
+        source: sql
+        sql: >-
+          SELECT COALESCE(AVG(CASE WHEN EXISTS (SELECT 1 FROM truth t WHERE t.login = c.login AND t.sig = c.leader) THEN 0.0 ELSE 1.0 END), 0)
+          FROM contributor c WHERE c.state = 'answered' AND c.login IN (SELECT login FROM truth WHERE half = 'test')
+
+goals:
+  prs-read-in:
+    stock: prs-waiting
+    hold: "<= 0"
+    description: every merged pull request is read
+  keps-read-in:
+    stock: keps-unread
+    hold: "<= 0"
+    description: every KEP is read, and read again when it changes (freshness)
+  identity:
+    auxiliary: identity-gap
+    hold: "<= 0.02"
+    description: "at most 2% of emails tied to more than one person and not researched"
+  ranked-in:
+    stock: people-unranked
+    hold: "<= 0"
+    tolerance: 5
+    description: "every person's ranking is up to date with their evidence and its age (freshness: old evidence fades, and a person who moved drifts under the bar)"
+  settle:
+    auxiliary: unsettled-share
+    hold: "<= 0.05"
+    tolerance: 0.01
+    description: "at most 5% of active people without a verdict (answered, contested or absent)"
+  contested:
+    auxiliary: contested-people
+    hold: "<= 10"
+    description: "at most 10 active people whose top two teams are too close to call with nothing left to look up"
+  accuracy:
+    auxiliary: disagreement
+    hold: "<= 0.15"
+    tolerance: 0.02
+    description: "at most 15% of the answered people of the lists' test half have a leading team the lists do not name"
+    stall: {by: 0.01, within: 30m}
+    adapt: {setting: bar, unit: log-odds, start: 1.4, gain: -1, limits: [0.5, 6], leak: 0.05, base: 1.4}
+
+blocks:
+  list-prs:
+    type: program
+    description: lists the pull requests merged since its last look (git)
+    run: bin/list-prs
+    every: 10m
+    out: flow.prs-arriving
+  list-keps:
+    type: program
+    description: lists every KEP and the version of its kep.yaml (git)
+    run: bin/list-keps
+    every: 1h
+    affects: stock.keps-unread
+  list-truth:
+    type: program
+    description: "lists the project's own team lists, held out for calibration and the accuracy goal (git)"
+    run: bin/list-truth
+    every: 1d
+    affects: auxiliary.prior
+  tick:
+    type: program
+    description: "says the conditions every person's verdict shares: the time, whether GitHub answers, the bar, and the measured weights"
+    run: "bin/tick ${bar} ${aux.w-kep-author} ${aux.w-kep-authors} ${aux.w-kep-reviewer} ${aux.w-label} ${aux.w-area-pr} ${aux.w-area-prs}"
+    every: 5m
+    in: [stock.bar, stock.github-up]
+    affects: stock.people-unsettled
+
+  read-pr:
+    type: program
+    description: reads one pull request's area and email
+    takes: {materialization: pr, at: listed, to: [read]}
+    pool: 4
+    goal: prs-read-in
+    run: bin/read-pr
+    out: flow.prs-reading
+  read-kep:
+    type: program
+    description: reads one KEP's team, stage, date, authors and reviewers
+    takes: {materialization: kep, at: [listed, read], where: {stale: true}, to: [read], cycle: true}
+    pool: 4
+    goal: keps-read-in
+    run: bin/read-kep
+    affects: stock.keps-unread
+
+  credit-area:
+    type: emit
+    description: "counts a pull request by a team's KEP author toward that team owning the area it changed (the team they wrote the most KEPs for, when one has the most)"
+    takes: {materialization: pr, at: read, where: {area_todo: true}, cycle: true}
+    emit:
+      event: area.credited
+      data:
+        area: data.area
+        team: data.author_team
+        n: data.area_n + 1
+        counts[data.author_team]: data.area_n + 1
+  credit-member:
+    type: emit
+    description: "counts a pull request as evidence that its author is on the team owning the area it changed"
+    takes: {materialization: pr, at: read, where: {member_ready: true}, to: [credited]}
+    emit:
+      event: member.credited
+      data:
+        login: data.login
+        team: data.area_owner
+        number: data.number
+        evidence[data.area_owner + '|area-pr|' + data.number]: data.at
+    out: flow.prs-attributed
+    affects: stock.people-unranked
+
+  rank:
+    type: program
+    description: "ranks one person's teams the ACH way: inconsistency by the measured weights, decayed by age; the leader, the runner-up and the margin"
+    takes: {materialization: contributor, at: [open, researching, blocked, answered, contested, absent], where: {due: true}, cycle: true, faults: {healthy: auxiliary.w-label}}
+    pool: 4
+    in: [auxiliary.w-kep-author, auxiliary.w-kep-authors, auxiliary.w-kep-reviewer, auxiliary.w-label, auxiliary.w-area-pr, auxiliary.w-area-prs]
+    goal: ranked-in
+    run: "bin/rank ${aux.w-kep-author} ${aux.w-kep-authors} ${aux.w-kep-reviewer} ${aux.w-label} ${aux.w-area-pr} ${aux.w-area-prs} ${param.half-life}"
+    affects: stock.people-unranked
+  research-labels:
+    type: program
+    description: "makes the most valuable lead: reads the team labels on one pull request whose author's top two are closest (GitHub, cached)"
+    takes: {materialization: pr, at: [read, credited], where: {lead: true}, order: -lead_value, cycle: true, faults: {healthy: stock.github-up}}
+    goal: settle
+    run: bin/pr-labels
+    affects: auxiliary.unsettled-share
+  research-login:
+    type: program
+    description: "research for an email seen with two logins: whose GitHub says it is (GitHub, cached)"
+    takes: {materialization: account, at: contested, to: [resolved, absent], faults: {healthy: stock.github-up}}
+    goal: identity
+    run: bin/commit-author
+    out: [flow.accounts-resolved, flow.accounts-unresolved]
+
+  owner:
+    type: person
+    description: the owner decides the people whose top two teams are too close to call
+    goal: contested
+    ask: "Some people's top two teams are too close to call and nothing is left to look up: look at their hypotheses (ergostat item --materialization membership) and say which is right, or that both are"
+    affects: auxiliary.contested-people
+

@@ -42,6 +42,9 @@ export interface PanelFacts extends AnswerFacts {
   /** how much its answer says, 0 to 1 (facts.ts `informationOf`): 1 every cell filled, every series moving, every
    *  part of a drawing wired; a flat line, a table of blanks, parts wired to nothing say less. Scales its importance. */
   info?: number;
+  /** its content share, 0 to 1: how much of what it shows is what the item says rather than how ergostat ran it
+   *  (facts.ts contentShareOf; docs/solver/proposals/content-emphasis.md); none: not known */
+  content?: number;
   /** what lowered its information, in words (none: nothing) */
   infoSaid?: string;
   /** a document of prose (sentences, no numbers or fields): words without a figure go unread (the owner, 2026-12-06,

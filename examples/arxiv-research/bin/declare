@@ -1,0 +1,11 @@
+#!/bin/sh
+# Declares the owner's questions and their competing hypotheses (questions.json), once each time the file changes:
+# one question.declared and one hypothesis.declared per hypothesis.
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p data
+sum=$(shasum questions.json | cut -d' ' -f1)
+[ "$sum" = "$(cat data/questions.mark 2>/dev/null)" ] && exit 0
+jq -c '.[] | . as $q
+  | (.hypotheses[] | {event: "hypothesis.declared", data: (del(.terms) + {question: $q.question, core: $q.core, terms: .terms})}),
+    {event: "question.declared", data: (del(.hypotheses) + {hypotheses: [.hypotheses[].hypothesis]})}' questions.json
+echo "$sum" > data/questions.mark

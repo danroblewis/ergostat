@@ -1,0 +1,14 @@
+#!/bin/sh
+# Lists every module of the package (the folder named in ./package): its dotted name, file, git blob hash and lines.
+cd "$(dirname "$0")/.." || exit 1
+pkg=$(cd "$(cat package)" && pwd) || exit 1
+parent=$(dirname "$pkg")
+cd "$parent" || exit 1
+find "$(basename "$pkg")" -name '*.py' -not -path '*/__pycache__/*' | sort > "${TMPDIR:-/tmp}/code-split.$$"
+git hash-object --stdin-paths < "${TMPDIR:-/tmp}/code-split.$$" |
+  paste "${TMPDIR:-/tmp}/code-split.$$" - |
+  while IFS="$(printf '\t')" read -r file hash; do printf '%s\t%s\t%s\n' "$file" "$hash" "$(wc -l < "$file" | tr -d ' ')"; done |
+  jq -cR --arg parent "$parent" 'split("\t") | (.[0] | sub("\\.py$"; "") | sub("/__init__$"; "") | gsub("/"; ".")) as $m
+    | {event: "module.listed", data: {module: $m, path: ($parent + "/" + .[0]), hash: .[1], lines: (.[2] | tonumber),
+       package: (.[0] | endswith("/__init__.py"))}}'
+rm -f "${TMPDIR:-/tmp}/code-split.$$"

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Reads one pull request: the part of the code its merge changed most, and the email on its last commit.
+in=$(cat)
+base=$(echo "$in" | jq -r .item.fields.base)
+head=$(echo "$in" | jq -r .item.fields.head)
+sha=$(echo "$in" | jq -r .item.fields.sha)
+login=$(echo "$in" | jq -r .item.fields.login)
+cd "$(dirname "$0")/../data/kubernetes" || exit 1
+area=$(git diff --name-only "$base" "$sha" |
+  awk -F/ '{ print (NF == 1) ? $1 : ($1 == "staging" && NF > 4) ? $1 "/" $2 "/" $3 "/" $4 : $1 "/" $2 }' |
+  sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')
+email=$(git log -1 --format=%ae "$head" | tr 'A-Z' 'a-z')
+jq -nc --arg area "$area" --arg email "$email" --arg login "$login" --arg head "$head" \
+  '{event: "pr.read", data: {area: (if $area == "" then null else $area end), email: $email, login: $login, head: $head}}'

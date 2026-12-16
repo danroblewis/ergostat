@@ -137,6 +137,9 @@ def parse_type(raw) -> Type:
                    "bad-type")
 
 
+ABOUT = ("content", "process")     # what a field is about (a field's ``about:``; none: inferred, modelquery/content.py)
+
+
 @dataclass
 class Field:
     name: str
@@ -145,6 +148,8 @@ class Field:
     bound: int | None = None         # append(N): the last N kept
     description: str = ""
     expr: str = ""                   # from: its expression over the object's other fields (computed: never folded)
+    about: str = ""                  # content (what the item says or is about) or process (what the loop keeps to run
+    #                                  it: counters, leases, health); "" not declared (inferred: modelquery/content.py)
     computed: object = field(default=None, compare=False)   # that expression compiled (handlers.Value), by compile.py
 
     def spec(self) -> dict:
@@ -152,7 +157,8 @@ class Field:
                 **({"values": list(self.type.values)} if self.type.base == "values" else {}),
                 "fold": self.fold + (f"({self.bound})" if self.bound else ""),
                 **({"from": self.expr} if self.expr else {}),
-                **({"description": self.description} if self.description else {})}
+                **({"description": self.description} if self.description else {}),
+                **({"about": self.about} if self.about else {})}
 
 
 def fits(fold: str, t: Type) -> bool:
@@ -170,9 +176,14 @@ def parse_field(name: str, raw, functions: dict) -> Field:
         return Field(name, parse_type(raw))
     if not isinstance(raw, dict):
         raise BadField(f"{json.dumps(raw, default=str)[:60]}: a field is {{type, values, fold, from, description}}")
-    bad = set(raw) - {"type", "values", "fold", "from", "description"}
+    bad = set(raw) - {"type", "values", "fold", "from", "description", "about"}
     if bad:
-        raise BadField(f"{', '.join(sorted(map(str, bad)))}: a field says only type, values, fold, from and description")
+        raise BadField(f"{', '.join(sorted(map(str, bad)))}: a field says only type, values, fold, from, description "
+                       "and about")
+    about = raw.get("about")
+    if about not in (None, "", *ABOUT):
+        raise BadField(f"about: {about!r}: a field is about the item's content (what it says or is about) or its "
+                       "process (what the loop keeps to run it: a counter, a lease, health)", "bad-about")
     expr = raw.get("from")
     if expr is not None:
         if not isinstance(expr, str) or not expr.strip():
@@ -201,7 +212,8 @@ def parse_field(name: str, raw, functions: dict) -> Field:
                        "unknown-function")
     if not fits(fold, t):
         raise BadField(f"fold: {fold} does not fit a {t} (it folds {', '.join(FITS[fold])})", "bad-fold")
-    return Field(name, t, fold, bound, str(raw.get("description") or ""), expr.strip() if expr is not None else "")
+    return Field(name, t, fold, bound, str(raw.get("description") or ""), expr.strip() if expr is not None else "",
+                 about=str(about or ""))
 
 
 def wrapped(f: Field, text: str) -> str:

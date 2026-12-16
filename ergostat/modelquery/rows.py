@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from .ask import Asker, label, regex, selector, text
 from .graph import ModelGraph, Node
@@ -21,6 +21,7 @@ COMPILED, LITERAL, COMPUTED = "compiled", "literal", "computed"
 RUN = "ergostat.run"
 INBOX = "ergostat.inbox"
 MOST_ROWS = 500
+ITEMS_MOST = 5000       # a materialization's items read at most (as `first` takes): past it, the read is said, of the count
 MOST_IDS = 50
 DAY = 86400.0
 
@@ -3033,13 +3034,70 @@ def field_sql(name_param: str) -> str:
     return f"(select f.value from item_fields f where f.materialization = :materialization and f.id = l.id and f.field = :{name_param})"
 
 
+def _stored(v):
+    """A value as item_fields keeps it: a map or a list is its JSON."""
+    if isinstance(v, str) and v[:1] in ("{", "[") and v[-1:] in ("}", "]"):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
+class _LateReader:
+    """The item index as itemrefs.fill reads it, over the item_list and item_fields SQL the query reads (a field that
+    reads another item is never stored: SPEC section 5a; the rows read, one query each, never the record)."""
+
+    def __init__(self, a: Asker):
+        self.a, self.spec = a, a.spec
+        self.kinds = dict(getattr(a.spec, "items", None) or {})
+
+    def items(self, ids=(), moves=False, refs=False, **_):
+        from types import SimpleNamespace
+        ids = [i for i in ids if isinstance(i, str)][:MOST_ROWS]
+        if not ids:
+            return []
+        ps = {f"i{j}": x for j, x in enumerate(ids)}
+        inside = ", ".join(f":i{j}" for j in range(len(ids)))
+        got = self.a.sql(f"select materialization, id, state from item_list where id in ({inside})", ps)
+        out = {}
+        for k, i, st in (got[1] if got else []):
+            out[(k, i)] = SimpleNamespace(kind=k, id=i, state=st, fields={})
+        got = self.a.sql(f"select materialization, id, field, value from item_fields where id in ({inside})", ps)
+        for k, i, f, v in (got[1] if got else []):
+            if (k, i) in out:
+                out[(k, i)].fields[f] = _stored(v)
+        return list(out.values())
+
+    def linked(self, kind: str, id: str, rel: str) -> list[str]:
+        got = self.a.sql("select target from item_links where materialization = :k and id = :i and relation = :r",
+                         {"k": kind, "i": id, "r": rel})
+        return [str(r[0]) for r in (got[1] if got else [])]
+
+
+def _late_fields(a: Asker, k: str, kind, rows: list[dict], late: list[str]) -> None:
+    """Each row's computed fields that read another item (``item(question).ach``, ``model.w0``), worked out over the
+    item index now (itemrefs.fill), as the item's own page works them out; a row it cannot work out keeps none."""
+    from ..spec.itemrefs import fill
+    ix = _LateReader(a)
+    try:
+        got = {it.id: it for it in ix.items(ids=[r["id"] for r in rows]) if it.kind == k}
+        fill(ix, list(got.values()), {k: kind})
+    except Exception:                                # (what it reads cannot be read now: no value, never an error)
+        return
+    for r in rows:
+        it = got.get(r["id"])
+        for n in late:
+            r[n] = it.fields.get(n) if it is not None else None
+
+
 def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str | None = None, params: dict | None = None,
           order: str | None = None, types: dict[str, str | None] | None = None, named: list[str] | None = None,
-          cut: tuple[int, int] | None = None, linked: list[str] | None = None) -> Rows:
+          cut: tuple[int, int] | None = None, linked: list[str] | None = None, most: int = ITEMS_MOST) -> Rows:
     """A materialization's items: ``id``, ``state``, ``first`` and ``last``, and the ``fields`` named after it (its fields,
     ``entered``, ``events``: each its SQL), each a column when it is ``shown``; ``where`` and ``order`` the SQL the
     steps after it were compiled to (``params`` their words, and the fields' names, bound), so the source answers them
-    before the rows are cut to ``MOST_ROWS``. Compiled SQL over ``item_list`` and ``item_fields``; the computed
+    before the rows are cut to ``most`` (``ITEMS_MOST``). Compiled SQL over ``item_list`` and ``item_fields``; the computed
     columns ``named`` (why it is not done, its estimate: ``ITEM_COMPUTED``) added to the rows read. ``cut``: a table's
     page of them (rows, offset: B8's :n and :offset), asked of the source. ``linked``: the fields (its representative
     ones) whose value naming another object of the model is a link pair to it (story 6's G2), as an item's own fields
@@ -3053,7 +3111,7 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
     w = f" and ({where})" if where else ""
     sql = (f"select {', '.join(sel)} from item_list l where l.materialization = :materialization{w} "
            f"order by {order + ', ' if order else ''}l.last desc limit "
-           + (f"{min(cut[0], MOST_ROWS)} offset {cut[1]}" if cut else f"{MOST_ROWS}"))
+           + (f"{min(cut[0], MOST_ROWS)} offset {cut[1]}" if cut else f"{max(1, min(most, ITEMS_MOST))}"))
     got = a.sql(sql, params)
     names = [*ITEM_COLUMNS, *extra]
     rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]
@@ -3077,12 +3135,16 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
         if n in shown:
             cols.append(col(n, ty, "measure" if ty in ("number", "duration") else None,
                             unit="s" if n == "took" and n not in item_fields(a.spec, k)[0] else ""))
+    late = [n for n in extra if n in {f for f, _ in (getattr(kind, "computed_late", None) or ())}]
+    if late and rows:                                # (a computed field that reads another item: worked out now)
+        _late_fields(a, k, kind, rows, late)
     if linked and rows:                              # (a value naming another object: a link pair to it)
         known = known_ids(a, [r.get(n) for n in linked for r in rows])
+        targets = relation_targets(a.spec, k)
         for n in linked:
             for r in rows:
                 if n in r and r["id"] != r[n]:
-                    r[n] = _linked(r[n], known)
+                    r[n] = _linked(r[n], known, to=targets.get(n))
     if k == AGENT and "state" in shown:              # (an agent with a run open: "running for 11m" in its state's place)
         _agents_running(a, rows)
     if k == RUN and "log" in shown:                  # (a run's log: its file's end, while kept; else what it said)
@@ -3204,6 +3266,53 @@ def _events_at(q: str) -> str:
 def item_at(i: str, materialization: str | None = None) -> str:
     """An item's address as ergostat's own answers write it (the page leads it to its materialization's)."""
     return f"/item/{i}" + (f"?materialization={quote(materialization, safe='')}" if materialization else "")
+
+
+LINKS_PLACED_MOST = 2000                      # the item links one answer's materializations are looked up for
+
+
+def item_links_placed(a, out) -> None:
+    """Each link pair in an answer to an item (``/item/ID``) that does not say its materialization given it, when one
+    materialization holds the id: by the materializations' id patterns, else the item index (one query for the ids in
+    the answer, at most ``LINKS_PLACED_MOST``). The page then opens it at ``/MATERIALIZATION/ID``, its own address; an id
+    two materializations hold, or none, is left as it is (the page asks which)."""
+    from ..spec.items import materializations_of
+    pairs: list[dict] = []
+
+    def walk(x, depth=0):
+        if depth > 8 or len(pairs) >= LINKS_PLACED_MOST:
+            return
+        if isinstance(x, dict):
+            to = x.get("to")
+            if isinstance(to, str) and to.startswith("/item/") and "?" not in to and "text" in x:
+                pairs.append(x)
+            for v in x.values():
+                if isinstance(v, (dict, list)):
+                    walk(v, depth + 1)
+        elif isinstance(x, list):
+            for v in x:
+                if isinstance(v, (dict, list)):
+                    walk(v, depth + 1)
+
+    for key in ("rows", "value", "events", "nodes", "sections"):
+        if key in out:
+            walk(out[key])
+    if not pairs:
+        return
+    ids = list(dict.fromkeys(unquote(p["to"][len("/item/"):]) for p in pairs))
+    where: dict[str, set[str]] = {}
+    if not getattr(a, "dry", False):                  # (the materializations that hold it, as the item index says)
+        got = a.sql("select id, materialization from item_list where id in ("
+                    + ", ".join(f":pl{j}" for j in range(len(ids))) + ")", {f"pl{j}": x for j, x in enumerate(ids)})
+        for i, k in (got[1] if got else []):
+            where.setdefault(str(i), set()).add(str(k))
+    for i in ids:                                     # (none holds it yet: the one whose id pattern tells it, if one)
+        if i not in where and len(ks := materializations_of(a.spec, i)) == 1:
+            where[i] = {ks[0].name}
+    for p in pairs:
+        ks = where.get(unquote(p["to"][len("/item/"):])) or set()
+        if len(ks) == 1:
+            p["to"] = p["to"] + "?materialization=" + quote(next(iter(ks)), safe="")
 
 
 def part_at(about: str) -> str | None:
@@ -3391,8 +3500,19 @@ def own_fields(a: Asker, k: str | None, ids: list[str]) -> Rows:
         return Rows("fields", [], [], materialization=k)
     kind = (getattr(a.spec, "items", None) or {}).get(k)
     shown = [str(x) for x in (getattr(kind, "show", None) or ()) if str(x) in fields]
-    order = [*dict.fromkeys(shown), *sorted(x for x in fields if x not in shown)]
+    # (its sections' fields first, each section's in its order; then its show:'s, then the rest in the model's order,
+    #  then those it does not declare, by name)
+    sections = {str(s): [str(f) for f in fs] for s, fs in (getattr(kind, "sections", None) or {}).items()}
+    section_of = {f: s for s, fs in sections.items() for f in fs}
+    declared_order = [str(f) for f in (getattr(kind, "declared", None) or {})]
+    order = [*dict.fromkeys([*(f for fs in sections.values() for f in fs if f in fields), *shown,
+                             *(f for f in declared_order if f in fields)]),
+             *sorted(x for x in fields if x not in shown and x not in declared_order and x not in section_of)]
     built_in = k.startswith("ergostat.")
+    profile = text_profile(a, k)
+    lists = list_profile(a, k)
+    keys = {str(x) for x in (getattr(kind, "key", None) or ())}
+    process = process_fields(kind)
     every = ((getattr(kind, "events", None) or {}).get("*") or {}) if isinstance(getattr(kind, "events", None), dict) else {}
     fold = getattr(kind, "fold", None) or {}
     cols = []
@@ -3407,10 +3527,77 @@ def own_fields(a: Asker, k: str | None, ids: list[str]) -> Rows:
             c["note"] = str(rule)
         if built_in and f not in shown:
             c["apart"] = "ergostat's bookkeeping"
+        # (facts for its arrangement, C8 ``arrange: shape``: its text's typical length and words (a list's items) across the
+        #  materialization, whether it is the key, whether it is the loop's bookkeeping, and its section)
+        if f in profile:
+            c["length"], c["words"] = profile[f]
+        if f in lists:
+            c["items"] = lists[f]
+        if f in keys:
+            c["key"] = True
+        if f in process:
+            c["about"] = "process"
+        if f in section_of:                  # (its section, and where it is in the model's order of them: [section, field])
+            c["section"] = section_of[f]
+            c["section_at"] = [list(sections).index(section_of[f]), sections[section_of[f]].index(f)]
         cols.append(c)
     held = known_ids(a, _strings(list(fields.values())))
     known = (lambda v: v != i and held(v))
-    return Rows("fields", cols, [{f: _linked(fields[f], known) for f in order}], materialization=k)
+    targets = relation_targets(a.spec, k)
+    return Rows("fields", cols, [{f: _linked(fields[f], known, to=targets.get(f)) for f in order}], materialization=k)
+
+
+TEXT_PROFILE = (
+    # (each text field's typical length and words, over the materialization's objects: maps and lists left out)
+    "select field, median(length(value)), median(length(value) - length(replace(value, ' ', '')) + 1) "
+    "from item_fields where materialization = :materialization and typeof(value) = 'text' "
+    "and substr(value, 1, 1) not in ('{', '[') and value != '' group by field")
+
+
+LIST_PROFILE = (
+    # (each list field's typical number of items, over the materialization's objects)
+    "select field, median(json_array_length(value)) from item_fields where materialization = :materialization "
+    "and typeof(value) = 'text' and substr(value, 1, 1) = '[' and json_valid(value) group by field")
+
+
+def text_profile(a: Asker, k: str) -> dict[str, tuple[float, float]]:
+    """Each text field of ``k``: its value's typical (median) length in characters and in words, over every object
+    that holds it (the item index's ``item_fields``, compiled SQL: never the record)."""
+    got = a.sql(TEXT_PROFILE, {"materialization": k})
+    return {str(f): (float(n or 0), float(w or 0)) for f, n, w in (got[1] if got else [])}
+
+
+def list_profile(a: Asker, k: str) -> dict[str, float]:
+    """Each list field of ``k``: its typical (median) number of items, over every object that holds it."""
+    got = a.sql(LIST_PROFILE, {"materialization": k})
+    return {str(f): float(n or 0) for f, n in (got[1] if got else [])}
+
+
+PROCESS_FOLDS = ("add", "count")      # a counter folded from moves: what the loop keeps to run an item
+
+
+def process_fields(kind) -> set[str]:
+    """The fields of a materialization that are its loop's bookkeeping, not what the item is or says: those the model
+    marks so (a field's ``about: process``, where the model has it), a counter folded from moves (``fold: add`` or
+    ``count``), and a computed field that reads only those (inferred, invariant 11)."""
+    declared = getattr(kind, "declared", None) or {}
+    out = {f for f, d in declared.items()
+           if str(getattr(d, "about", "") or "") == "process"
+           or (not str(getattr(d, "about", "") or "") and str(getattr(d, "fold", "") or "") in PROCESS_FOLDS)}
+    word = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    for _ in range(4):                  # (read through another: until nothing moves)
+        more = set()
+        for f, d in declared.items():
+            expr = str(getattr(d, "expr", "") or "")
+            if f in out or not expr or str(getattr(d, "about", "") or ""):
+                continue
+            reads = {w for w in word.findall(expr) if w in declared and w != f}
+            if reads and reads <= out:
+                more.add(f)
+        if not more:
+            break
+        out |= more
+    return {str(f) for f in out}
 
 
 ID_LIKE = re.compile(r"[^\s/]+/\S+")
@@ -3455,18 +3642,35 @@ def _typed_of(v) -> str:
             else "json" if isinstance(v, dict) else "text")
 
 
-def _linked(v, known, depth: int = 0):
+def _linked(v, known, depth: int = 0, to: str | None = None):
     """A value with each id of an item of the model in it a link pair to that item (a map's and a list's too, to a
-    depth)."""
+    depth); ``to``: the materialization its ids name (a relation's field: its one target), its links' address."""
     if known(v):
-        return {"text": v, "to": item_at(v)}
+        return {"text": v, "to": item_at(v, to)}
     if depth > 4:
         return v
     if isinstance(v, list):
-        return [_linked(x, known, depth + 1) for x in v]
+        return [_linked(x, known, depth + 1, to) for x in v]
     if isinstance(v, dict):
-        return {x: _linked(y, known, depth + 1) for x, y in v.items()}
+        return {x: _linked(y, known, depth + 1, to) for x, y in v.items()}
     return v
+
+
+def relation_targets(spec, k: str) -> dict[str, str]:
+    """``k``'s fields that are a relation's (its own field, or the field its ``from:`` copies) naming one
+    materialization: field → that materialization (a field naming items of two is left out: its links say neither)."""
+    kind = (getattr(spec, "items", None) or {}).get(k)
+    declared = getattr(kind, "declared", None) or {}
+    out: dict[str, str] = {}
+    for name, r in (getattr(kind, "relations", None) or {}).items():
+        ts = [t for t in (getattr(r, "kinds", None) or ()) if t in (getattr(spec, "items", None) or {})]
+        if getattr(r, "remote", "") or len(ts) != 1:
+            continue
+        out[name] = ts[0]
+        expr = str(getattr(declared.get(name), "expr", "") or "").strip()
+        if expr in declared and expr not in out:
+            out[expr] = ts[0]
+    return out
 
 
 MOST_RUN_LOGS = 10                 # runs whose log files one answer reads, at most (a page's chosen run is one)
@@ -3648,11 +3852,14 @@ RUN_FIELDS = {"outcome": "outcome", "cost_usd": "cost", "rung": "rung", "seconds
               "cpu": "cpu", "memory": "memory", "said": "said", "cost": "cost known", "note": "note"}
 
 
-def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
-    inside, params = _ranges(blocks, "l.id")
+def runs(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -> Rows:
+    """The runs of ``blocks`` (``ids`` among them: a ``where id``); with no blocks (None), the runs ``ids`` names, up to
+    MOST_ROWS (an item's runs: ``items | runs``). Each with its ``block`` (a lane), ``agent`` and ``rung``."""
+    inside, params = _ranges(blocks, "l.id") if blocks is not None else ("1", {})
     if ids is not None:
-        params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
-        inside += " and l.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
+        most = MOST_IDS if blocks is not None else MOST_ROWS
+        params.update({f"id{i}": x for i, x in enumerate(ids[:most])})
+        inside += " and l.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:most]))) or "null") + ")"
     # (a run links its sessions when it ends; before that, or when it linked none, its session is the one its block
     #  started as it began (a session's role its block, engine.py), and its cost the session's when it says none)
     started = ("(select s.id from item_list s join item_fields r on r.materialization = s.materialization and r.id = s.id "
@@ -3699,6 +3906,7 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     from ..spec.runitems import run_of
     for r in got.rows:
         r["block"] = (run_of(r["id"]) or ("", ""))[0]
+        r["agent"] = getattr((getattr(a.spec, "blocks", None) or {}).get(r["block"]), "agent", None) or None
         if not r.get("rung"):                        # (the rung its start wrote; else its agent's in the model now)
             r["rung"] = getattr(a.model.agents.get(r["block"]), "kind", None)
         for k in ("cost", "took", "tokens", "cpu", "memory"):
@@ -3714,12 +3922,18 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
         r["did"] = traces.did_words(trace.get(r["id"], {}).get("did"), r.get("said"))
         r["said"] = traces.last_line(r.get("said"))      # (its last line, read for its words: the rest on the run's page)
     asked = _asked(a, [x["id"] for x in got.rows])
+    from ..assist import RUNG_WORDS
     for r in got.rows:
         r["asked"] = asked.get(r["id"], [])
+        # (who ran it, in words: its block, its rung and its agent, invariant 4; a lane of the runs that touched an item)
+        rung = RUNG_WORDS.get(str(r.get("rung") or ""), r.get("rung") or "rung not known")
+        r["who"] = f"{r['block']} ({rung}" + (f" {r['agent']}" if r.get("agent") and r["agent"] != r["block"] else "") + ")"
         r["failed"] = r.get("outcome") in FAILED_OUTCOMES     # (Spans' emphasis: a failed run in full ink)
     got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
     got.columns[4:4] = [col("woke", cls=COMPUTED), col("did", cls=COMPUTED)]
+    got.columns.insert(2, col("agent", role="dim", cls=COMPUTED))
     got.columns.append(col("asked", "list", cls=COMPUTED))
+    got.columns.append(col("who", role="lane", cls=COMPUTED))
     got.columns.append(col("failed", "bool", cls=COMPUTED))
     if len(got.rows) >= MOST_ROWS:                   # (more than were read: how many, from the item index's count)
         c = a.sql(f"select count(*) from item_list l where l.materialization = :materialization and {inside}",

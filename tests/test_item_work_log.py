@@ -253,3 +253,21 @@ def test_an_item_with_no_relations_reads_its_own_history_as_its_work_log(work):
     assert {e["via"] for e in got["events"]} == {"itself", "sessions"}
     alone = ask(work, T + " | events | as log")                 # (one item alone: its history, as before)
     assert alone.get("profile") != "work" and all(e.get("via") is None for e in alone["events"])
+
+
+# ---- items | runs: the runs that touched the items (docs/proposals/items-drill-down.md, G6)
+def test_runs_after_items_are_the_runs_that_touched_them_with_block_agent_and_rung(work):
+    got = ask(work, T + " | runs | show block, agent, rung, started, ended, item | as table")
+    rows = table(got)
+    assert len(rows) == 2 and {r["block"] for r in rows} == {"tester"} and {r["item"] for r in rows} == {"task/42"}
+    assert all(r["rung"] == "program" for r in rows)
+    lane = next(c for c in got["columns"] if c["name"] == "block")
+    assert lane["role"] == "lane"
+    assert table(ask(work, T + " | runs | as table", {"item": "task/7"})) == []      # (none touched it: none)
+
+
+def test_runs_after_too_many_items_is_refused_never_the_slice_s_runs(work, monkeypatch):
+    from ergostat.modelquery import rows as R
+    monkeypatch.setattr(R, "MOST_IDS", 1)
+    with pytest.raises(QueryError, match="runs follows at most 1 items; these are 2"):
+        ask(work, "all | materialization task | items | runs | as table")

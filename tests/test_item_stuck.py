@@ -206,8 +206,12 @@ def test_the_item_page_is_story_5_s_mockup_as_configuration():
     page = json.loads((Path(__file__).parents[1] / "ergostat/web/ui/src/lib/designs/current.json").read_text())["pages"]["item"]
     every = [y for x in page["panels"] for y in (x["panels"] if "row" in x else [x])]   # (story 7: its parts as rows)
     ids = [x.get("id") for x in every]
-    assert ids[:17] == ["page-query", "head", "what", "stands-out", "summary", "life-strip", "through", "changed", "record",
-                        "touched", "where", "next", "why", "fields", "lineage", "writers", "stuck-goals"]
+    # (the items drill-down, 2026-12-15: lineage after the head, why beside what; each block's reason after why; the
+    #  runs that touched it before its writers)
+    # (what it says, then what its linked items say, one table a relation: content-emphasis.md)
+    assert ids[:20] == ["page-query", "head", "lineage", "what", "stands-out", "summary", "linked", "life-strip",
+                        "through", "changed", "record", "touched", "where", "next", "why", "blocking", "fields", "worked",
+                        "writers", "stuck-goals"]
     assert ids.index("goal") < ids.index("work-log")
     by = {x.get("id"): x for x in every}
     assert by["life-strip"]["draw"]["range"] == "spans" and "| changes | as spans" in by["life-strip"]["query"]["model"]

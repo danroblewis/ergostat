@@ -11,8 +11,9 @@ import { useTime } from "../../state/time";
  *  whenever ``refreshKey`` changes (a page's "Refresh now"). A query the server had no time left to read (its result
  *  ``error_kind: busy``) is never shown as failing: its panel keeps its last answer, or stays loading, and the request
  *  is asked again on its own (2 s, then longer, at most 30 s), so a slow page fills in without being loaded again. */
-export function usePanelResults(panels: Panel[], { every = 30000, points = 120, refreshKey }: { every?: number | null; points?: number; refreshKey?: unknown } = {}) {
-  const { span, at } = useTime();
+export function usePanelResults(panels: Panel[], { every = 30000, points = 120, refreshKey, live }: { every?: number | null; points?: number; refreshKey?: unknown; live?: boolean } = {}) {
+  const { span, at: moment } = useTime();
+  const at = live ? null : moment;                          // (live: asked as of now whatever the moment: B4's $at strip)
   const { queries, wanted } = useMemo(() => plan(panels), [panels]);
   const q = queries.length ? encodeQuery({ since: span, until: at, points, queries }) : null;
   const answer = useApi<Answer>(q ? "query" : null, { q }, { window: false, every: every || null });

@@ -39,6 +39,9 @@ export interface PanelCfg {
 /** What its answer looks like (bucketed sizes, never its values). */
 export interface Stats { rows?: number; columns?: number; tiles?: number; series?: number; panes?: number; lanes?: number;
   lane_chars?: number; labels?: number; said?: number; fields?: number; chars?: number; label_chars?: number; lines?: number;
+  /** C8 fields arranged by shape (lib/fieldShape.ts arrangedStats): its lede's characters, its tables' rows, its grid's
+   *  pairs, its lines of their own (sections' labels, the folded fields) */
+  lede?: number; pairs?: number; heads?: number;
   nodes?: number; entries?: number;
   /** a log drawn as an item's history: the field changes its events made, a small line each */
   change_lines?: number;
@@ -83,6 +86,10 @@ const ROOMY = 560;
 const DOC_CHAR = TEXT * CHAR, FIELD_GAP_Y = SP[1], FIELD_GAP_X = SP[4], ROW_GAP_X = SP[5], HEAD_NAME = TEXT_XL * LEADING, CRUMBS = LINE + SP[1];
 const DRAW_SIDES = 40, DRAW_FOOT = 12, DRAW_TOP = 12, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
 const DRAW_MAX_W = 3000, DRAW_MAX_H = 1200;
+// C8 fields arranged by shape (panels.css .fields-shape: parts 12 apart; the lede 17 px to 46em; prose to 60em; a grid
+// pair at least 13rem, 24 across)
+const LEDE = 17, LEDE_MEASURE = 46 * LEDE, PROSE_MEASURE = 60 * TEXT, PAIR_MIN = 208, SHAPE_GAP = SP[3];
+const SHAPE_TABLE_W = 640, SHAPE_MAX_W = 1000;     // a table of maps' width (an estimate); the widest it asks
 const LOG_ROW = SP[1] + LINE + SP[1] + HAIR, LOG_ROW_FULL = ROW_H, LOG_CHANGES_ROW = LINE + LINE_SM + SP[2], LOG_NAT_CHARS = 84;
 const BAR_ROW = LINE_SM, BAR_LABEL_MAX = 16 * TEXT_SM, BAR_NUM_W = 4 * TEXT_SM;
 const WAIT_PAD = SP[3], WAIT_BUTTON = 28, WAIT_CHAR = TEXT_SM * CHAR;
@@ -465,6 +472,20 @@ function docBody(cfg: PanelCfg, stats: Stats, w: number): [number, DocLine[]] {
     const dt = Math.max(1, int(stats.label_chars, 8) || 8) * DOC_CHAR, dd = Math.max(40, w - dt - FIELD_GAP_X);
     const each = Math.max(1, Math.ceil(((chars / n) * DOC_CHAR) / dd));
     for (let i = 0; i < n; i++) lines.push([`field${i}`, "value", each * LINE + (i ? FIELD_GAP_Y : 0), TEXT, "ink"]);
+  } else if (fmt === "shape") {
+    // (arranged by its values' shapes, lib/fieldShape.ts: the lede larger, the prose to a measure, the tables' rows, the
+    //  grid's pairs four across at most, and the sections' labels and the folded line, each a part SHAPE_GAP apart)
+    const lede = int(stats.lede, 0), rows = int(stats.rows, 0), pairs = int(stats.pairs, 0), heads = int(stats.heads, 0);
+    let first = true;
+    const add = (id: string, role: string, h: number, font: number, fg: string) => { lines.push([id, role, h + (first ? 0 : SHAPE_GAP), font, fg]); first = false; };
+    if (lede) add("lede", "value", Math.ceil((lede * LEDE * CHAR) / Math.max(40, Math.min(w, LEDE_MEASURE))) * LEDE * LEADING, LEDE, "ink");
+    if (chars) add("prose", "text", Math.ceil((chars * DOC_CHAR) / Math.max(40, Math.min(w, PROSE_MEASURE))) * LINE, TEXT, "ink");
+    if (rows) add("table", "value", rows * LOG_ROW, TEXT, "ink");
+    if (pairs) {
+      const per = Math.max(1, Math.min(4, Math.floor((w + SP[5]) / (PAIR_MIN + SP[5])))), k = Math.ceil(pairs / per);
+      add("grid", "value", k * LINE + (k - 1) * SP[1], TEXT, "ink");
+    }
+    for (let i = 0; i < heads; i++) add(`head${i}`, "text", LINE_SM + SP[0], TEXT_SM, "muted");
   } else if (fmt === "row" && n) {
     const one = Math.max(1, int(stats.label_chars, 8) || 8) * TEXT_SM * CHAR + SP[2] + (chars / n) * DOC_CHAR;
     const per = Math.max(1, Math.floor((w + ROW_GAP_X) / (one + ROW_GAP_X)));
@@ -485,6 +506,15 @@ function docSize(f: string, cfg: PanelCfg, stats: Stats, w?: number | null): Siz
   if (f === "lead") return { minW: 160, natW: 480, minH: r2(top + LINE + BODY_PAD), natH: r2(top + LINE + BODY_PAD) };
   const [body] = docBody(cfg, stats, w || 640);
   const nat = Math.max(1, int(stats.chars, 0)) * DOC_CHAR;
+  if (cfg.format === "shape") {
+    // (arranged: as wide as its lede and prose to their measures, its grid four pairs across, its tables; at least two
+    //  pairs across, so its grid is never a column of one)
+    const pairs = Math.min(4, int(stats.pairs, 0));
+    const natW = Math.min(SHAPE_MAX_W, Math.max(int(stats.chars, 0) ? Math.min(PROSE_MEASURE, 40 + nat) : 0,
+      Math.min(LEDE_MEASURE, int(stats.lede, 0) * LEDE * CHAR), pairs ? pairs * (PAIR_MIN + SP[5]) - SP[5] : 0,
+      int(stats.rows, 0) ? SHAPE_TABLE_W : 0, 160));
+    return { minW: r2(Math.min(natW, 2 * PAIR_MIN + SP[5])), natW: r2(natW), minH: r2(top + Math.min(body, LINE) + BODY_PAD), natH: r2(top + body + BODY_PAD) };
+  }
   return { minW: 160, natW: r2(Math.min(760, 40 + nat)), minH: r2(top + Math.min(body, LINE) + BODY_PAD), natH: r2(top + body + BODY_PAD) };
 }
 function docLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Form[] {

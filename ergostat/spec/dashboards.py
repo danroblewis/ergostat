@@ -302,6 +302,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "text": ("text", "its own words, drawn in its format (Markdown when none), with no query: a note"),
         "layout": ("choice", "fields only: row, the fields as one row of labelled values (a page's head facts); none: "
                              "a name and its value a line"),
+        "arrange": ("choice", "fields only: shape, each field placed by its value's shape (the item's words full width, "
+                              "the first the lede; maps of the same keys one table; short values a grid of pairs; the "
+                              "key and the bookkeeping folded; the materialization's sections:, each a part); none: "
+                              "a name and its value a line"),
         "crumbs": ("choice", "fields only: address, the page's head: its breadcrumbs from the page's address (system "
                              "path / kind / name), its name after its kind word, its other fields beside it"),
         "kind": ("text", "a head's kind word, small and grey before its name: a column, or {column}s (a rung said in "
@@ -463,7 +467,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
-    "document": {"layout": ("row",), "crumbs": ("address",)},
+    "document": {"layout": ("row",), "arrange": ("shape",), "crumbs": ("address",)},
     "table": {"finished": ("hide",)},
     "graph": {"layout": ("right", "down")},
     "bars": {"sort": ("none", "value-desc", "value-asc"), "reduce": ("last", "avg", "min", "max", "sum")},
@@ -1054,6 +1058,8 @@ VARIABLE = __import__("re").compile(r"[a-z][a-z0-9_]{0,63}\Z")
 VARIABLE_KEYS = {"values", "default", "title"}
 # names a variable cannot take: the window's and the system's (the header's), a repeated copy's $row and a list's
 # :n :offset :q :sort (B8), each the page's own
+MOMENT = "at"                  # B4's $at: a click on a span sets the page's moment (at=), stepping through the rows' times
+MOMENT_PANELS = ("spans",)
 NOT_VARIABLES = {"since", "until", "step", "window", "system", "row", "n", "offset", "q", "sort", "finished", "at"}
 DEFAULTS_WORDS = ("all", "latest", "first", "none")       # every value; the first its values (or a panel) offers (first: the
 #                                                         same, said as a list's first row: the one waiting longest); none
@@ -1653,6 +1659,11 @@ def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
                     c.err(f"{what}.on.{ev}: {{set: VARIABLE, from: COLUMN}}: the variable set, and the column of the "
                           "row clicked it is set to", at("on"), "bad-dashboard")
                     ok = False
+                elif does.get("set") == MOMENT:        # B4's $at: the page's moment, the row's time (never a variable)
+                    if kind not in MOMENT_PANELS:
+                        c.err(f"{what}.on.{ev}.set: at (the page's moment) is set by a click on a time: a "
+                              f"{' or a '.join(sorted(MOMENT_PANELS))} panel's", at("on"), "bad-dashboard")
+                        ok = False
                 elif does.get("set") not in variables:
                     c.err(f"{what}.on.{ev}.set: {does.get('set')!r} is not a variable of this dashboard" + (
                           f" (its variables: {', '.join(variables)})" if variables else

@@ -1815,6 +1815,25 @@ class Index:
         return out
 
     @_reading
+    def links_to_kinds(self, ids) -> list[tuple[str, str, str, str | None]]:
+        """``links_to``, each with the materialization whose item holds the link (as the links table keeps it): the
+        relation is that materialization's, even for an id keyed by its data that no materialization's query matches."""
+        ids, out = list(ids), []
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            got = self.db.execute(f"select distinct rid, rel, dst, kind from links where dst in ({','.join('?' * len(part))})",
+                                  part).fetchall()
+            rids = sorted({r for r, _, _, _ in got})
+            idof: dict[int, str] = {}
+            for j in range(0, len(rids), 500):
+                some = rids[j:j + 500]
+                idof.update(self.db.execute(f"select rid, id from items where rid in ({','.join('?' * len(some))})",
+                                            some).fetchall())
+            out += list(dict.fromkeys((idof[r], self.name(rel), d, self.name(kn)) for r, rel, d, kn in got
+                                      if r in idof and self.name(rel) != ABOUT))
+        return out
+
+    @_reading
     def runs_of(self, ids, most: int = 200) -> list[tuple[str, str, float]]:
         """(item, run, when it started) of the runs that took each of ``ids`` (``ergostat.run``'s ``item``, its inverse
         ``runs``), the newest first, at most ``most`` an item: ``run_links`` by the item, kept past the cap on a block's

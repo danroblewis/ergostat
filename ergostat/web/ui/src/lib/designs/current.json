@@ -708,30 +708,6 @@
       "model": "$slice | materializations | drop internal | associations | as graph"
      },
      "draw": {
-      "layout": "right",
-      "counts": false,
-      "node": {
-       "lines": [
-        "{says}",
-        "key {key}"
-       ]
-      },
-      "edge": {
-       "text": [
-        "{role} ▸",
-        [
-         "{cardinality} · {source} · {links|number}",
-         "{source} · {links|number}"
-        ]
-       ],
-       "ends": {
-        "from": "from end",
-        "to": "to end"
-       },
-       "dashed": "declared",
-       "link": "link"
-      },
-      "group": "group",
       "empty": "No materialization here."
      }
     },
@@ -3750,18 +3726,74 @@
      }
     },
     {
-     "id": "what",
-     "name": "What it is",
+     "id": "lineage",
+     "name": "Each field, and who set it",
      "size": "l",
      "fit": true,
-     "quiet": true,
      "query": {
-      "model": "$slice | items | fields | show its fields | as document"
+      "model": "$slice | items | lineage | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "field",
+        "format": "code"
+       },
+       {
+        "name": "value"
+       },
+       {
+        "name": "set by",
+        "format": "link",
+        "to": "agent",
+        "aside": "{kind}"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "event",
+        "format": "code"
+       },
+       {
+        "name": "run",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "run"
+        ],
+        "none": ""
+       },
+       {
+        "name": "when",
+        "format": "ago"
+       },
+       {
+        "name": "why"
+       },
+       {
+        "name": "declared by",
+        "title": "declared by",
+        "none": ""
+       }
+      ],
+      "flex": "why",
+      "empty": "Nothing has set a field of it yet."
+     }
+    },
+    {
+     "id": "what",
+     "name": "What it says",
+     "size": "l",
+     "fit": true,
+     "query": {
+      "model": "$slice | items | fields | show its content | as document"
      },
      "draw": {
       "format": "fields",
-      "layout": "row",
-      "empty": "Its materialization shows no fields, and none could be inferred."
+      "arrange": "shape",
+      "empty": "It holds nothing it says yet."
      },
      "says": {
       "query": {
@@ -3835,6 +3867,30 @@
      "quiet": true
     },
     {
+    "row": "Its {row} ({count})",
+    "repeat": {
+     "by": {
+      "model": "$slice | items | relations | count by relation | sort -count | as table"
+     }
+    },
+    "panels": [
+     {
+      "id": "linked",
+      "name": "What they say",
+      "size": "full",
+      "fit": true,
+      "quiet": true,
+      "query": {
+       "model": "$slice | items | follow $row | show id, its content | first 50 | as table"
+      },
+      "draw": {
+       "page": 15,
+       "empty": "Nothing is linked to it by this relation."
+      }
+     }
+    ]
+   },
+   {
      "row": "Explore it",
      "panels": [
       {
@@ -3859,6 +3915,10 @@
           "from",
           "to"
          ]
+        },
+        "click": {
+         "set": "at",
+         "from": "start"
         }
        },
        "fit": true
@@ -4017,6 +4077,38 @@
        }
       },
       {
+       "id": "blocking",
+       "name": "Each block that could take it, and why not",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "$slice | items | blocking | show block, agent, rung, why not | as table"
+       },
+       "draw": {
+        "columns": [
+         {
+          "name": "block",
+          "format": "link",
+          "to": "agent"
+         },
+         {
+          "name": "agent",
+          "none": ""
+         },
+         {
+          "name": "rung",
+          "format": "rung"
+         },
+         {
+          "name": "why not"
+         }
+        ],
+        "flex": "why not",
+        "empty": "No block takes it from its state, or it is done."
+       }
+      },
+      {
        "id": "fields",
        "name": "Its other fields",
        "size": "s",
@@ -4036,60 +4128,23 @@
      "row": "Who shapes it",
      "panels": [
       {
-       "id": "lineage",
-       "name": "Each field, and who set it",
+       "id": "worked",
+       "name": "Who worked on it",
        "size": "full",
        "fit": true,
+       "quiet": true,
        "query": {
-        "model": "$slice | items | lineage | as table"
+        "model": "$slice | items | runs | as spans"
        },
        "draw": {
-        "columns": [
-         {
-          "name": "field",
-          "format": "code"
-         },
-         {
-          "name": "value"
-         },
-         {
-          "name": "set by",
-          "format": "link",
-          "to": "agent",
-          "aside": "{kind}"
-         },
-         {
-          "name": "rung",
-          "format": "rung"
-         },
-         {
-          "name": "event",
-          "format": "code"
-         },
-         {
-          "name": "run",
-          "format": "link",
-          "to": "item",
-          "text": [
-           "run"
-          ],
-          "none": ""
-         },
-         {
-          "name": "when",
-          "format": "ago"
-         },
-         {
-          "name": "why"
-         },
-         {
-          "name": "declared by",
-          "title": "declared by",
-          "none": ""
-         }
-        ],
-        "flex": "why",
-        "empty": "Nothing has set a field of it yet."
+        "lane": "who",
+        "start": "started",
+        "end": "ended",
+        "range": "spans",
+        "now": true,
+        "emphasis": "failed",
+        "hover": "{who}: {outcome}; {did}",
+        "empty": "No run has touched it."
        }
       },
       {
@@ -4283,59 +4338,6 @@
      ]
     },
     {
-     "row": "Related",
-     "panels": [
-      {
-       "id": "related",
-       "name": "Related",
-       "size": "full",
-       "fit": true,
-       "query": {
-        "model": "$slice | items | associations | as table"
-       },
-       "draw": {
-        "group": [
-         "association"
-        ],
-        "group_head": "{association}",
-        "columns": [
-         {
-          "name": "item",
-          "format": "link",
-          "to": "item",
-          "text": "{item}",
-          "none": ""
-         },
-         {
-          "name": "said",
-          "title": "what it is",
-          "none": ""
-         },
-         {
-          "name": "state",
-          "none": ""
-         },
-         {
-          "name": "facts",
-          "title": "the link says",
-          "none": ""
-         },
-         {
-          "name": "link",
-          "title": "",
-          "format": "link",
-          "to": "path",
-          "text": "{more}",
-          "none": ""
-         }
-        ],
-        "flex": "said",
-        "empty": "Nothing is linked to it."
-       }
-      }
-     ]
-    },
-    {
      "id": "work-log",
      "name": "Its work log",
      "size": "full",
@@ -4389,28 +4391,6 @@
          }
         ],
         "hover": "{state}: {took} (p50 {p50}, p90 {p90}, over {stays} stays)"
-       }
-      },
-      {
-       "id": "placed",
-       "name": "Its fields among its peers'",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "query": {
-        "model": "$slice | items | placed | as table"
-       },
-       "draw": {
-        "columns": [
-         {
-          "name": "field",
-          "format": "code"
-         },
-         {
-          "name": "placed",
-          "title": "where it stands"
-         }
-        ]
        }
       },
       {
@@ -4870,7 +4850,28 @@
         ],
         "empty": "Nothing is folded into its objects yet."
        },
-       "kind": "table"
+       "kind": "table",
+       "on": {
+        "click": {
+         "set": "x",
+         "from": "field"
+        }
+       }
+      },
+      {
+       "id": "numbers-xy",
+       "kind": "xy",
+       "name": "Two of its numbers, an item a dot (a field clicked in its schema goes across)",
+       "size": "m",
+       "quiet": true,
+       "query": {
+        "model": "$slice | items | where state = $state | show $x, its numbers | as points"
+       },
+       "draw": {
+        "form": "scatter",
+        "opacity": 0.6,
+        "empty": "Fewer than two of its fields are numbers."
+       }
       },
       {
        "id": "model",
@@ -5124,6 +5125,10 @@
      "default": "none"
     },
     "with": {
+     "values": null,
+     "default": "none"
+    },
+    "x": {
      "values": null,
      "default": "none"
     }

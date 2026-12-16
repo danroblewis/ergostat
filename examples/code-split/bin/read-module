@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Reads one module (one .py file) with ast: the modules of its package it imports, and how many times it uses a name
+from each (calls and other references), counted per module. Prints one event; decides nothing.
+
+Input: the taken item on stdin (its fields `path`, the file, and `module`, its dotted name, and the question it was
+read for, said back with what was read); or, run by hand, `read-module PATH MODULE`. A module of the package is a file under the package's folder: `a.b.c` is `a/b/c.py` or
+`a/b/c/__init__.py` under the folder that holds the package."""
+
+import ast
+import hashlib
+import json
+import os
+import sys
+
+if len(sys.argv) == 3:
+    path, module = sys.argv[1], sys.argv[2]
+    item = {}
+else:
+    item = json.load(sys.stdin).get("item") or {}
+    path, module = item["fields"]["path"], item["fields"]["module"]
+
+top = module.split(".")[0]
+root = path[: -len(module.replace(".", "/") + ("/__init__.py" if path.endswith("__init__.py") else ".py"))].rstrip("/")
+is_pkg = path.endswith("__init__.py")
+
+
+def is_module(name):
+    p = os.path.join(root, *name.split("."))
+    return os.path.isfile(p + ".py") or os.path.isfile(os.path.join(p, "__init__.py"))
+
+
+def absolute(node):
+    """The dotted module an ImportFrom names, made absolute."""
+    if not node.level:
+        return node.module or ""
+    base = module.split(".") if is_pkg else module.split(".")[:-1]
+    base = base[: len(base) - (node.level - 1)] if node.level > 1 else base
+    return ".".join(base + ([node.module] if node.module else []))
+
+
+data = open(path, "rb").read()
+tree = ast.parse(data, filename=path)
+bound = {}            # local name -> the package module it stands for (or a name from it)
+imports = set()
+for node in ast.walk(tree):
+    if isinstance(node, ast.Import):
+        for a in node.names:
+            if a.name.split(".")[0] != top:
+                continue
+            if a.asname:
+                bound[a.asname] = ("mod", a.name)
+            else:                          # `import a.b.c` binds `a`: its uses are resolved by attribute chain
+                bound.setdefault(a.name.split(".")[0], ("root", top))
+            imports.add(a.name)
+    elif isinstance(node, ast.ImportFrom):
+        src = absolute(node)
+        if src.split(".")[0] != top:
+            continue
+        for a in node.names:
+            sub = f"{src}.{a.name}"
+            target = sub if is_module(sub) else src
+            bound[a.asname or a.name] = ("mod", target) if target == sub else ("name", src)
+            imports.add(target)
+
+
+def chain(n):
+    parts = []
+    while isinstance(n, ast.Attribute):
+        parts.append(n.attr)
+        n = n.value
+    return (n.id, parts[::-1]) if isinstance(n, ast.Name) else (None, [])
+
+
+uses = {}
+seen = set()
+for node in ast.walk(tree):
+    if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+        name, parts = chain(node)
+        if name not in bound or id(node) in seen:
+            continue
+        kind, target = bound[name]
+        if kind == "root":                 # a.b.c.f: the longest prefix that is a module
+            dotted = [name] + parts
+            target = next((".".join(dotted[:k]) for k in range(len(dotted), 0, -1) if is_module(".".join(dotted[:k]))), None)
+        elif kind == "mod":                # mod.sub.f: a submodule named through it counts as that submodule
+            for p in parts:
+                if is_module(f"{target}.{p}"):
+                    target = f"{target}.{p}"
+                else:
+                    break
+        # count the outermost chain once: mark the inner attributes as seen
+        inner = node.value
+        while isinstance(inner, ast.Attribute):
+            seen.add(id(inner))
+            inner = inner.value
+        seen.add(id(inner))
+        if target and target != module:
+            uses[target] = uses.get(target, 0) + 1
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in bound and id(node) not in seen:
+        kind, target = bound[node.id]
+        if kind != "root" and target != module:
+            uses[target] = uses.get(target, 0) + 1
+
+imports.discard(module)
+print(json.dumps({"event": "module.read", "data": {
+    "module": module, "imports": sorted(imports), "uses": dict(sorted(uses.items())),
+    "calls": sum(uses.values()), "lines": data.count(b"\n"),
+    "read_hash": hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest(),
+    "question": (item.get("fields") or {}).get("question")}}))

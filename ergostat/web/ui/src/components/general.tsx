@@ -6,6 +6,7 @@ import { agentHref, goalHref, itemHref, materializationHref, routeTable, scopeHr
 import { RUNG_NAMES } from "../lib/rung";
 import { scaleCount, sparkScaleOf, sharedScales, type SparkScale } from "../lib/sparkScale";
 import { fill, sayFirst, sayFirstParts } from "../lib/says";
+import { arrange as arrange_, fieldWords, LIST_FIRST, type Arrangement, type Block, type ShapeMeta } from "../lib/fieldShape";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
 import { timeTicks } from "./charts/forms/plotMath";
@@ -1126,14 +1127,17 @@ export function FieldSaid({ k, v, types = {}, units = {}, depth = 0 }: { k: stri
 
 /** A column of an answer as a document of fields reads it: `note` said small beside its name (how it folds), `apart`
  *  the label its field is folded under, apart from the rest (a built-in's bookkeeping). */
-export interface FieldMeta { name: string; note?: string; apart?: string }
+export interface FieldMeta { name: string; note?: string; apart?: string; about?: string; key?: boolean; section?: string;
+  items?: number;
+  section_at?: [number, number];
+  length?: number; words?: number }
 
 /** C8 `format: fields`: each field a line, its name then its value (FieldSaid; with `columns`, those alone, in order,
  *  each as its column draws it, a title "" no name, and one with no value whose `none` is "" left out); the fields a
  *  column puts `apart` after the rest, folded under that label. `layout: row`: in one wrapped row, none with no value,
  *  one titled "" a line of its own. */
-function FieldLines({ row, columns, meta = [], types, units, layout }: { row: Row; columns?: ColumnDef[]; meta?: FieldMeta[];
-  types?: Record<string, string | undefined>; units?: Record<string, string | undefined>; layout?: string }) {
+function FieldLines({ row, columns, meta = [], types, units, layout, arrange }: { row: Row; columns?: ColumnDef[]; meta?: FieldMeta[];
+  types?: Record<string, string | undefined>; units?: Record<string, string | undefined>; layout?: string; arrange?: string }) {
   const inRow = layout === "row";
   // (a value drawn as rows or items, not words: a line of its own in a row)
   const block = (v: unknown) => !!v && typeof v === "object" && !linkPair(v)
@@ -1153,6 +1157,12 @@ function FieldLines({ row, columns, meta = [], types, units, layout }: { row: Ro
       </div>
     );
   };
+  if (arrange === "shape" && !inRow) {
+    const value = (n: string) => { const c = cols.get(n); return c && (c.format || c.text != null) ? <Cell v={row[n]} c={c} most={0} row={row} />
+      : <FieldSaid k={n} v={row[n]} types={types} units={units} />; };
+    return <FieldShape row={row} a={arrange_(row, names, meta as ShapeMeta[])} value={value} line={line}
+      title={(n) => cols.get(n)?.title ?? fieldWords(n)} />;
+  }
   const labels = [...new Set(names.map((n) => of.get(n)?.apart).filter(Boolean))] as string[];
   const own = names.filter((n) => !of.get(n)?.apart);
   return (
@@ -1172,10 +1182,90 @@ function FieldLines({ row, columns, meta = [], types, units, layout }: { row: Ro
   );
 }
 
+/** A long list of names or links on a line of its own, its items flowing (links as links), the first LIST_FIRST
+ *  drawn and the rest behind "and N more". */
+function ListLine({ k, v }: { k: string; v: unknown[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? v : v.slice(0, LIST_FIRST);
+  const more = v.length - shown.length;
+  return (
+    <span data-items={v.length}>
+      <FieldSaid k={k} v={shown} depth={1} />
+      {more > 0 && <>{" "}<button type="button" className="transcript-more fields-more-items" data-more={more}
+        onClick={() => setAll(true)}>and {more} more</button></>}
+    </span>
+  );
+}
+
+/** C8 fields with `arrange: shape` (lib/fieldShape.ts): the lede first and larger, then each section (a small grey
+ *  label over a hairline, when the materialization declares them), its prose full width, its maps of the same keys one
+ *  table (a row a key, the rows its short fields name marked in words), its short values a grid of label and value
+ *  pairs; the rest folded at the end, "N more fields". */
+function FieldShape({ row, a, value, line, title }: { row: Row; a: Arrangement; value: (n: string) => ReactNode;
+  line: (n: string) => ReactNode; title: (n: string) => string }) {
+  const num = (v: unknown) => typeof v === "number" || (typeof v === "string" && v !== "" && Number.isFinite(Number(v)));
+  const block = (b: Block, i: number) => {
+    if (b.kind === "list") return (
+      <div key={b.field} className="fields-prose fields-items" data-field={b.field}>
+        <span className="fields-label">{title(b.field)}</span>{" "}<ListLine k={b.field} v={row[b.field] as unknown[]} />
+      </div>
+    );
+    if (b.kind === "prose" || b.kind === "whole") return (
+      <div key={b.field} className={`fields-prose${b.kind === "whole" ? " fields-whole" : ""}`} data-field={b.field}>
+        {title(b.field) && <span className="fields-label">{title(b.field)}</span>}{" "}{value(b.field)}
+      </div>
+    );
+    if (b.kind === "grid") return (
+      <dl key={`grid${i}`} className="fields-grid" data-grid={b.fields.length}>
+        {b.fields.map((n) => <div key={n} data-field={n}><dt>{title(n)}</dt><dd>{value(n)}</dd></div>)}
+      </dl>
+    );
+    const t = b.table;
+    const marked = t.keys.some((k) => t.marks[k]?.length);
+    const numeric = t.maps.map((m) => t.keys.every((k) => { const v = (row[m] as Record<string, unknown>)[k]; return v == null || num(v); }));
+    return (
+      <table key={`table${t.maps[0]}`} className="fields-table" data-maps={t.maps.join(" ")}>
+        <thead><tr><th>{t.keyTitle}</th>{t.maps.map((m, j) => <th key={m} className={numeric[j] ? "num" : undefined}>{title(m)}</th>)}
+          {marked && <th />}</tr></thead>
+        <tbody>
+          {t.keys.map((k) => (
+            <tr key={k} data-key={k}>
+              <td>{k}</td>
+              {t.maps.map((m, j) => <td key={m} className={numeric[j] ? "num" : undefined}>
+                <FieldSaid k={m} v={(row[m] as Record<string, unknown>)[k]} depth={1} /></td>)}
+              {marked && <td className="fields-mark" data-mark={(t.marks[k] || []).join(" ")}>{(t.marks[k] || []).join(", ")}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
+  const n = a.folded.length;
+  return (
+    <div className="fields-shape" data-arrange="shape">
+      {a.lede && <p className="fields-lede" data-field={a.lede}>{value(a.lede)}</p>}
+      {a.sections.map((s, i) => (
+        <section key={s.label ?? `s${i}`} className="fields-section" data-section={s.label ?? ""}>
+          {s.label && <h4 className="fields-section-label">{s.label}</h4>}
+          {s.blocks.map(block)}
+        </section>
+      ))}
+      {n > 0 && (
+        <details className="bookkeeping fields-more" data-folded={n}>
+          <summary>{n} more field{n > 1 ? "s" : ""}: {a.folded.slice(0, 6).map(title).join(", ")}{n > 6 ? ", …" : ""}</summary>
+          <dl className="dl general-fields">{a.folded.map(line)}</dl>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /** C8: a text as its format draws it (Markdown, YAML, JSON, code, a log's end), or a row as its fields; folded when
  *  asked; `lines` of it drawn (a log-tail's last N, any other text's first N), the rest a click away; a row of fields
  *  with `head` the page's head (its breadcrumbs, kind word and name, facts beside them). */
-export function DocumentView({ text, row, format, fold, layout, head, against, context, lines, types = {}, units = {}, columns, meta }: { text?: unknown; row?: Row; format?: string; fold?: string;
+export function DocumentView({ text, row, format, fold, layout, arrange, head, against, context, lines, types = {}, units = {}, columns, meta }: { text?: unknown; row?: Row; format?: string; fold?: string;
+  /** fields only: shape, each field placed by its value's shape (lib/fieldShape.ts); none, a line each */
+  arrange?: string;
   /** fields only: the fields drawn, in order, each as its column says (C1's column options) */
   columns?: ColumnDef[];
   /** fields only: the answer's columns' `note` and `apart` (FieldMeta) */
@@ -1204,7 +1294,7 @@ export function DocumentView({ text, row, format, fold, layout, head, against, c
   const shown = cut ? (tail ? ls.slice(-lines!) : ls.slice(0, lines!)).join("\n") : whole;
   const more = cut ? <button type="button" className="transcript-more doc-more" data-more onClick={() => setAll(true)}>{`Show all ${ls.length} lines`}</button> : null;
   if (against !== undefined) body = <DiffView was={String(against ?? "")} now={String(text ?? "")} context={context} />;
-  else if (format === "fields") body = <FieldLines row={row || {}} columns={columns} meta={meta} types={types} units={units} layout={layout} />;
+  else if (format === "fields") body = <FieldLines row={row || {}} columns={columns} meta={meta} types={types} units={units} layout={layout} arrange={arrange} />;
   else if (tail) body = <>{more}<pre className="log-tail" data-lines={cut ? lines : ls.length}>{shown}</pre></>;
   else if (format === "markdown") body = <><Markdown source={shown} />{more}</>;
   else body = <><Code code={shown} lang={format === "code" ? undefined : format} />{more}</>;
@@ -1792,7 +1882,10 @@ type Words = string | string[];
 
 export interface GraphOptions {
   layout?: string; counts?: boolean; empty?: string;
-  node?: { label?: string; value?: string; finished?: string; faded?: string; lines?: Words[] };
+  node?: { label?: string; value?: string; finished?: string; faded?: string; lines?: Words[];
+    /** a field holding an agent's rung (none: `rung`, when the answer has it): a node with one is an agent's block,
+     *  drawn as the Blocks diagram draws one with its rung's word in it; one without, a thing, a plain box */
+    rung?: string };
   edge?: { label?: string; text?: Words[]; ends?: { from?: string; to?: string }; dashed?: string; link?: string };
   /** a field the nodes are boxed together by, each group under its name (a model graph's `system`) */
   group?: string;
@@ -1824,8 +1917,10 @@ export function GraphView({ g, o, picked, pick, says }: {
   const finished = pickField(o.node?.finished, "finished");
   const faded = pickField(o.node?.faded, "entered");
   const arrivals = g.field("arrivals");
+  const rungs = pickField(o.node?.rung, "rung");
   const label = o.node?.label && o.node.label !== "label"
     ? (o.node.label === "id" ? g.ids : (g.field(o.node.label) || []).map((v, i) => (v == null ? g.labels[i] : fmt(v)))) : g.labels;
+  // (a graph whose nodes hold no measure, a production chain or a lineage, numbers none of them: never a 0 it does not mean)
   const counts = Object.fromEntries(g.ids.map((id, i) => [id, value ? Number(value[i] ?? 0) : 0]));
   const moves = [
     ...g.ids.flatMap((id, i) => (arrivals && Number(arrivals[i]) > 0 ? [{ from: null, to: id, n: Number(arrivals[i]) }] : [])),
@@ -1856,7 +1951,7 @@ export function GraphView({ g, o, picked, pick, says }: {
   return (
     <div className="graph-view" data-graph={g.graphKind || "graph"} data-nodes={g.ids.length} data-edges={g.edges.length}>
       <StateGraph k={k} state={picked ?? null} onState={pick} counts={o.counts !== false}
-        how={{ label: (id) => label[at.get(id) ?? 0] ?? id, href, down: o.layout === "down", edgeLabel, says,
+        how={{ label: (id) => label[at.get(id) ?? 0] ?? id, href, down: o.layout === "down", edgeLabel, says, bare: value == null,
           reached: new Set(g.ids.filter((_, i) => !faded || Number(faded[i]) > 0)),
           ...(o.node?.lines ? { lines: (id: string) => linesOf(o.node!.lines, nodeRow(at.get(id) ?? 0)) } : {}),
           ...(e.text ? { edgeText: (i: number) => linesOf(e.text, edgeRow(i)) } : {}),
@@ -1867,7 +1962,8 @@ export function GraphView({ g, o, picked, pick, says }: {
           } } : {}),
           ...(e.dashed ? { dashed: (i: number) => dashedOf(g.edges[i]?.fields[e.dashed!]) } : {}),
           ...(edgeHref ? { edgeHref } : {}),
-          ...(groupOf ? { group: groupOf } : {}) }} />
+          ...(groupOf ? { group: groupOf } : {}),
+          ...(rungs ? { rung: (id: string) => { const v = rungs[at.get(id) ?? -1]; return v == null || v === "" ? null : RUNG_SAID[String(v)] || String(v); } } : {}) }} />
       {g.said && g.said.length > 0 && <ul className="tc-said small">{g.said.map((x) => <li key={x} data-said>{x}</li>)}</ul>}
     </div>
   );

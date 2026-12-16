@@ -636,3 +636,67 @@ def _timed(f) -> float:
     t = time.perf_counter()
     f()
     return time.perf_counter() - t
+
+
+# ---- every block's reason (docs/proposals/items-drill-down.md, G5): ``blocking``, beside the why's first
+
+TWO = MODEL.replace("""  reviewer:
+    type: ai""", """  helper:
+    type: program
+    run: "true"
+    takes: {materialization: ticket, at: todo, to: [review], where: {team: a}}
+  reviewer:
+    type: ai""")
+
+
+def test_blocking_gives_every_block_s_reason_and_the_why_stays_the_first(tmp_path):
+    from ergostat.why import blocking
+    p = project(tmp_path, TWO)
+    gate_open(p)
+    for i in (1, 2):
+        p.events.add("ticket.opened", item=f"ticket/{i}", at=NOW - 100 + i, data={"team": "b"})
+    take(p, "ticket/1", "worker")
+    got = blocking(p, "ticket/2", now=NOW, engine=UP)
+    rows = {r["block"]: r for r in got["rows"]}
+    assert list(rows) == ["worker", "helper"]
+    assert rows["worker"]["kind"] == "pool-full" and "1 of 1" in rows["worker"]["why not"]
+    assert rows["helper"]["kind"] == "nothing" and "team is 'b' (it takes 'a')" in rows["helper"]["why not"]
+    assert rows["worker"]["rung"] == rows["helper"]["rung"] == "program"
+    assert why(p, "ticket/2")["root"]["kind"] == "pool-full"          # (why: still the first block's reason)
+
+
+def test_blocking_says_a_block_would_take_it_now(tmp_path):
+    from ergostat.why import TAKES_NOW, blocking
+    p = project(tmp_path, TWO)
+    gate_open(p)
+    p.events.add("ticket.opened", item="ticket/1", at=NOW - 100, data={"team": "a"})
+    rows = blocking(p, "ticket/1", now=NOW, engine=UP)["rows"]
+    assert [(r["block"], r["why not"], r["kind"]) for r in rows] == [("worker", TAKES_NOW, "takes"),
+                                                                    ("helper", TAKES_NOW, "takes")]
+
+
+def test_blocking_says_what_holds_it_before_any_block_looks(tmp_path):
+    from ergostat.why import blocking
+    p = project(tmp_path, TWO)
+    gate_open(p)
+    p.events.add("ticket.opened", item="ticket/1", at=NOW - 200)
+    p.events.add("ticket.opened", item="ticket/2", at=NOW - 100, data={"blocked_by": "ticket/1"})
+    rows = blocking(p, "ticket/2", now=NOW, engine=UP)["rows"]
+    assert rows and all(r["kind"] == "held" and "waits on ticket/1 (blocked by)" in r["why not"] for r in rows)
+    p.events.add("note.opened", item="note/1", at=NOW - 100)
+    got = blocking(p, "note/1", now=NOW, engine=UP)
+    assert got["rows"] == [] and "no block takes note items from open" in got["said"]
+    p.events.add("ticket.done", item="ticket/1", at=NOW - 50)
+    assert blocking(p, "ticket/1", now=NOW, engine=UP)["said"] == "it is done"
+
+
+def test_blocking_as_a_model_query_step(tmp_path):
+    from ergostat.modelquery.answer import answer as mq
+    from ergostat.web.server import Live
+    p = project(tmp_path, TWO)
+    p.events.add("ticket.opened", item="ticket/1", at=NOW - 100, data={"team": "b"})
+    got = mq(Live(p), p, "all | item $item | items | blocking | show block, agent, rung, why not | as table",
+             {"item": "ticket/1"}, NOW - 3600, NOW + 5, 60, time.monotonic() + 10, False)
+    assert not got.get("error"), got
+    assert [c["name"] for c in got["columns"]] == ["block", "agent", "rung", "why not"]
+    assert [r[0] for r in got["rows"]] == ["worker", "helper"] and all(r[3] for r in got["rows"])

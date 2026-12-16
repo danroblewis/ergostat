@@ -80,8 +80,8 @@ def test_an_items_own_fields_shown_first_maps_whole_ids_linked(noted):
     names = [c["name"] for c in got["columns"]]
     assert names[0] == "owner" and set(names) == {"owner", "blocks", "meta"}       # (its show: first; never its state)
     f = row(got)
-    assert f["blocks"] == {"text": "ticket/2", "to": "/item/ticket/2"}             # another item: a link pair
-    assert f["meta"] == {"team": "core", "depends": [{"text": "ticket/2", "to": "/item/ticket/2"}, "x"]}
+    assert f["blocks"] == {"text": "ticket/2", "to": "/item/ticket/2?materialization=ticket"}   # another item: a link pair, at its own address
+    assert f["meta"] == {"team": "core", "depends": [{"text": "ticket/2", "to": "/item/ticket/2?materialization=ticket"}, "x"]}
     by = {c["name"]: c for c in got["columns"]}
     assert by["meta"]["note"] == "merge" and "note" not in by["owner"] and "apart" not in by["owner"]   # (how it folds)
     assert ask(noted, "all | item $item | items | fields | as document", "missioner/7")["rows"] == []
@@ -93,7 +93,7 @@ def test_a_built_ins_unshown_fields_are_its_bookkeeping(noted):
     from ergostat.modelquery.ask import Asker
     a = Asker(live, p, NOW - 3600, NOW, 60, time.monotonic() + 10, False)
     a.sql = lambda sql, params: (["field", "value"], [("title", "t"), ("group", '{"source": "deployer"}'),
-                                                      ("lease", "x")])
+                                                      ("lease", "x")]) if "median" not in sql else ([], [])
     got = R.own_fields(a, "ergostat.modelling-request", ["ergostat.modelling-request/1"])
     by = {c["name"]: c for c in got.columns}
     assert "lease" not in by and by["group"]["apart"] == "ergostat's bookkeeping" and "note" not in by["group"]

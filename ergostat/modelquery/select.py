@@ -124,6 +124,13 @@ def unfiltered(cond: Cond, b: Binding) -> Cond:
             raise QueryError(f"${v.text} is all, or none is chosen: not (... = ${v.text}) would match nothing; "
                              "choose one", v.at)
         return cond
+    if cond.op in ("cmp", "in", "test") and isinstance(cond.prop, str) and cond.prop.startswith("$"):
+        # (a column a variable names: its value, the page's; none chosen, all or empty, no test, as show $with)
+        v = b.values.get(cond.prop[1:])
+        if v is None or v is ALL or v == "" or isinstance(v, list | tuple):
+            return _TRUE
+        cond = Cond(cond.op, cond.args, str(v), cond.value, cond.at)
+        return unfiltered(cond, b)
     if cond.op == "in" and any(b.any(v) for v in cond.value):
         return _TRUE
     if cond.op == "cmp" and b.any(cond.value[1]):

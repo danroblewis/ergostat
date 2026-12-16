@@ -1,0 +1,4 @@
+{"question": "question/spec", "words": "Where should ergostat/spec be split in two?", "scope": "ergostat.spec", "flat": true, "rules": ["prefix", "mincut", "none"]}
+{"question": "question/query", "words": "Where should ergostat/query be split in two?", "scope": "ergostat.query", "flat": true, "rules": ["prefix", "mincut", "none"]}
+{"question": "question/top", "words": "Which of ergostat's top-level modules belong together (the files directly in ergostat/, in two groups)?", "scope": "ergostat", "flat": true, "rules": ["prefix", "mincut", "none"]}
+{"question": "question/web", "words": "Is ergostat/web separable from the engine, and how many call sites cross?", "scope": "ergostat", "flat": false, "rules": ["apart:ergostat.web", "apart:ergostat.web,ergostat.cli", "helpers:ergostat.web", "none"]}

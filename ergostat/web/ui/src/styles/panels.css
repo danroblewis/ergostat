@@ -68,6 +68,29 @@
 .general-fields dt { color: var(--muted); }
 .general-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .general-fields .field-list { padding-left: var(--sp-4); }
+/* C8 fields with arrange: shape (lib/fieldShape.ts): the lede, larger; each section under a small grey label and a
+   hairline; prose full width (a measure's length); maps of the same keys one table; short values a grid of label and
+   value pairs, four across at most (fewer when narrow); the rest folded */
+.fields-shape { display: flex; flex-direction: column; gap: var(--sp-3); }
+.fields-lede { margin: 0; font-size: var(--text-lg); max-width: 46em; overflow-wrap: anywhere; }
+.fields-section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fields-section-label { margin: var(--sp-1) 0 0; font-size: var(--text-sm); font-weight: 400; color: var(--muted);
+  border-bottom: var(--hair) solid var(--line); padding-bottom: var(--sp-0); }
+.fields-prose { max-width: 60em; overflow-wrap: anywhere; }
+.fields-prose > .markdown { display: inline; }
+.fields-label { color: var(--muted); margin-right: var(--sp-1); }
+.fields-whole > .fields-label { display: block; }
+.fields-grid { display: grid; margin: 0; gap: var(--sp-1) var(--sp-5);
+  grid-template-columns: repeat(auto-fill, minmax(max(13rem, calc((100% - 3 * var(--sp-5)) / 4)), 1fr)); }
+.fields-grid > div { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
+.fields-grid dt { color: var(--muted); white-space: nowrap; }
+.fields-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fields-table { width: auto; max-width: 100%; align-self: flex-start; }
+.fields-table td, .fields-table th { padding-right: var(--sp-4); }
+.fields-table td.num { font-variant-numeric: tabular-nums; }
+.fields-shape > .fields-more { margin-top: 0; }
+.fields-items .field-lines, .fields-items .field-list { display: inline; }
+.fields-items .fields-more-items { min-height: 0; }
 /* C8 as the page's head (crumbs): its breadcrumbs, its name after its kind in small grey type, its facts beside it */
 .page-head { margin: 0; padding-right: calc(var(--sp-7) * 1.5); }       /* (the page's Edit sits at its right) */
 /* the page's head panel: no rule above it (the page's top is its edge) and no empty title row */
@@ -512,3 +535,8 @@ article.panel.panel-source { outline: 1px dashed var(--accent); outline-offset: 
 .panel-c8 { grid-column: span 8; } .panel-c9 { grid-column: span 9; } .panel-c12 { grid-column: span 12; }
 .dash-solved .panel-grid { gap: var(--solved-row-gap) var(--solved-col-gap); }
 .dash-solved .dash-sections { gap: var(--solved-group-gap); }
+/* B4's $at on a spans panel: the moment shown, stepped through the rows' times (plain words; the accent is for the
+   interaction alone) */
+.moment-steps { margin: var(--sp-1) 0 0; }
+.moment-steps button.moment-step { color: var(--accent); cursor: pointer; }
+.moment-steps button.moment-step:disabled { color: var(--muted); cursor: default; }

@@ -252,9 +252,12 @@ export function knit(units: string[][], byId: Map<string, PanelFacts>): string[]
 
 /** Writers before their readers in reading order (row, then column: earlier in the order). The hard rule. */
 function legal(order: string[], links: Link[], heads?: Set<string>, leads?: Set<string>): boolean {
-  if (heads && heads.size && !heads.has(order[0])) return false;        // hard: head-first
+  // (every head on the page before anything else: the query bar and the page's head document alike; a page with both
+  // once had a repeated row drawn between them)
+  const nHeads = heads && heads.size ? order.filter((id) => heads.has(id)).length : 0;
+  if (heads && heads.size && (order[0] !== [...heads][0] || order.slice(0, nHeads).some((id) => !heads.has(id)))) return false;   // hard: head-first
   // (what the page is for is read first: right after the head, else first)
-  if (leads && leads.size) { const at = heads && heads.size ? 1 : 0; if (!leads.has(order[at])) return false; }   // hard: lead-first
+  if (leads && leads.size) { const at = nHeads; if (!leads.has(order[at])) return false; }   // hard: lead-first
   const at = new Map(order.map((id, i) => [id, i]));
   return links.every((l) => l.readers.every((r) => at.get(l.writer)! < at.get(r)!));   // hard: writers-first
 }
@@ -549,7 +552,8 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const headsOf = (ps: PanelFacts[]): Set<string> => {
     const on = [...heads0].filter((h) => ps.some((p) => p.id === h));
     const q = on.filter((h) => byId.get(h)?.query);
-    return new Set(q.length ? q : on);
+    // (every head on the page, the one that must be first first: the query bar when it is on the page)
+    return new Set([...q, ...on.filter((h) => !q.includes(h))]);
   };
   let heads = headsOf(shown.panels);
   const leadsShown = () => new Set(shown.panels.filter((p) => p.lead).map((p) => p.id).slice(0, 1));

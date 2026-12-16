@@ -35,6 +35,7 @@ PANELS = {
     "spans": ({"title": "p", "lane": True, "writes": {"drag": True, "click": "x"}}, {"lanes": 4, "lane_chars": 14}),
     "spans-one": ({"title": "p", "fit": True}, {"labels": 3}),
     "document-fields": ({"title": "d", "format": "fields"}, {"fields": 5, "chars": 240, "label_chars": 11}),
+    "document-shape": ({"title": "d", "format": "shape"}, {"lede": 57, "chars": 210, "rows": 5, "pairs": 9, "heads": 2}),
     "document-head": ({"title": "", "format": "row", "head": True}, {"fields": 4, "chars": 40, "label_chars": 6}),
     "document-text": ({"title": "d", "format": "text", "lines": 6}, {"chars": 1400}),
     "document-code": ({"title": "d", "format": "code", "lines": 15}, {"lines": 40}),

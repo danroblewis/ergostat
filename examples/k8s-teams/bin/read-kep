@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Reads one KEP's kep.yaml: its title, owning SIG, stage, milestone and date, and the logins of its authors and
+reviewers. Each author and reviewer is one piece of evidence, keyed "TEAM|KIND|KEP" and dated by the last change to
+the KEP's file (git), else the date the file says."""
+
+import calendar
+import json
+import re
+import subprocess
+import sys
+import time
+
+item = json.load(sys.stdin)["item"]
+f = item["fields"]
+text = open(f["path"]).read().lower()
+
+
+def value(key):
+    m = re.search(rf'^{key}:[ \t]*"?([^"\n]*)"?[ \t]*$', text, re.M)
+    return m.group(1).strip() or None if m else None
+
+
+def logins(key):
+    m = re.search(rf"^{key}:[ \t]*\n((?:[ \t]*-.*\n?)+)", text, re.M)
+    return sorted(set(re.findall(r'-[ \t]*"?@?([a-z0-9][a-z0-9-]*)', m.group(1)))) if m else []
+
+
+def date(key):
+    m = re.search(rf"^{key}:[ \t]*\"?(\d{{4}}-\d{{2}}-\d{{2}})", text, re.M)
+    return calendar.timegm(time.strptime(m.group(1), "%Y-%m-%d")) if m else None
+
+
+sig = value("owning-sig") or f.get("sig")
+kep = item["id"].split("/", 1)[1]
+changed = subprocess.run(["git", "-C", "data/enhancements", "log", "-1", "--format=%ct", "--",
+                          f["path"].removeprefix("data/enhancements/")], capture_output=True, text=True).stdout.strip()
+at = int(changed) if changed else date("last-updated") or date("creation-date")
+print(json.dumps({"event": "kep.read", "data": {"title": value("title"), "sig": sig, "stage": value("stage"),
+                                                "milestone": value("latest-milestone"), "at": at,
+                                                "read_hash": f["hash"]}}))
+print(json.dumps({"event": "kep.authors", "data": {"kep": item["id"], "sig": sig, "authors": logins("authors"),
+                                                   "evidence": {f"{sig}|kep-author|{kep}": at}}}))
+print(json.dumps({"event": "kep.reviewers", "data": {"kep": item["id"], "sig": sig,
+                                                     "reviewers": sorted(set(logins("reviewers") + logins("approvers"))),
+                                                     "evidence": {f"{sig}|kep-reviewer|{kep}": at}}}))

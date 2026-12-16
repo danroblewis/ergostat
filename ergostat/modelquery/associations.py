@@ -210,7 +210,18 @@ def graph(a, g, rows: Rows, start: str | None) -> dict:
     inferred = sum(1 for r in es if r["declared"] == "inferred")
     out["said"] = [*out.get("said", []), f"{kinds} kind{'' if kinds == 1 else 's'} of thing, {len(es)} "
                    f"association{'' if len(es) == 1 else 's'}" + (f", {inferred} inferred" if inferred else "")]
+    out["draw"] = DRAWN                               # (how it is drawn unless the panel says: its options' defaults)
     return out
+
+
+# The ER diagram's drawing, carried by its answer as the defaults of C6's options (a panel's own `draw:` over them, as a
+# document's answer carries its format): left to right, each kind with what it says and its key, each association
+# with its role, its cardinality, where its links come from and how many, its ends' words, dashed when only inferred,
+# linked to its links, grouped by system.
+DRAWN = {"layout": "right", "counts": False, "node": {"lines": ["{says}", "key {key}"]},
+         "edge": {"text": ["{role} ▸", ["{cardinality} · {source} · {links|number}", "{source} · {links|number}"]],
+                  "ends": {"from": "from end", "to": "to end"}, "dashed": "declared", "link": "link"},
+         "group": "group"}
 
 
 def fmt(v) -> str:

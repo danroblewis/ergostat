@@ -53,7 +53,9 @@ def test_one_item_s_steps_come_after_one_item(story1):
     for step in ("lineage", "next", "changes", "through", "readers"):
         assert f"| {step} |" in qs, step
     got = CG.generate(story1.p.model, "chirp", story1.values, probe=None, most=5000)
-    assert not any("| lineage |" in c["query"] for c in got["candidates"])   # (never after many)
+    assert not any("| next |" in c["query"] for c in got["candidates"])   # (never after many)
+    # (lineage sums over many items and kinds of thing since 2026-12-16: offered there too)
+    assert any("| lineage |" in c["query"] for c in got["candidates"])
 
 
 def test_the_steps_a_part_takes_are_the_language_s(story1):

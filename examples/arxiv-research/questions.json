@@ -1,0 +1,366 @@
+[
+ {
+  "question": "cot-small",
+  "asks": "Does chain-of-thought prompting help small language models (under about 10B parameters) on math word problems?",
+  "core": "(abs:\"chain of thought\" OR abs:\"chain-of-thought\")",
+  "setpoint": 3,
+  "screen": [
+   "small",
+   "math",
+   "arithmetic",
+   "gsm8k",
+   "word problem",
+   "parameters",
+   "7b",
+   "scale",
+   "distill",
+   "prompting",
+   "reasoning"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "helps",
+    "says": "chain-of-thought prompting by itself improves small models' accuracy on math word problems",
+    "terms": [
+     "small language models",
+     "abs:GSM8K AND abs:small"
+    ]
+   },
+   {
+    "hypothesis": "needs-scale",
+    "says": "chain-of-thought prompting helps only past a model size (an emergent ability of large models); below it, it does not help",
+    "terms": [
+     "emergent",
+     "abs:scale AND abs:arithmetic"
+    ]
+   },
+   {
+    "hypothesis": "needs-training",
+    "says": "small models gain from chain of thought only once fine-tuned or distilled on reasoning traces, not from prompting alone",
+    "terms": [
+     "distillation AND abs:small",
+     "fine-tuning AND abs:math"
+    ]
+   },
+   {
+    "hypothesis": "no-effect",
+    "says": "chain-of-thought prompting makes no real difference to small models on math word problems",
+    "terms": [
+     "abs:\"does not\" AND abs:small"
+    ]
+   },
+   {
+    "hypothesis": "hurts",
+    "says": "chain-of-thought prompting makes small models worse on math word problems (they reason themselves into errors)",
+    "terms": [
+     "abs:hurts OR abs:degrades OR abs:\"worse\""
+    ]
+   }
+  ]
+ },
+ {
+  "question": "long-context",
+  "asks": "Which way of extending a transformer's context past its training length holds up best: RoPE interpolation or scaling, ALiBi, no positional encoding, or retrieval?",
+  "core": "(abs:\"length extrapolation\" OR abs:\"context extension\" OR abs:\"context window\" OR abs:\"long context\")",
+  "setpoint": 3,
+  "screen": [
+   "rope",
+   "rotary",
+   "interpolation",
+   "alibi",
+   "positional",
+   "retrieval",
+   "extrapolat",
+   "perplexity",
+   "longer",
+   "context length",
+   "yarn",
+   "ntk"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "rope-scaling",
+    "says": "RoPE interpolation or scaling (position interpolation, NTK-aware, YaRN and the like) extends context best",
+    "terms": [
+     "abs:\"position interpolation\"",
+     "abs:RoPE AND abs:scaling"
+    ]
+   },
+   {
+    "hypothesis": "alibi",
+    "says": "ALiBi (attention with linear biases) extrapolates past the training length best",
+    "terms": [
+     "abs:ALiBi"
+    ]
+   },
+   {
+    "hypothesis": "nope",
+    "says": "no positional encoding at all (NoPE) extrapolates best",
+    "terms": [
+     "abs:\"no positional encoding\" OR abs:NoPE"
+    ]
+   },
+   {
+    "hypothesis": "retrieval",
+    "says": "retrieval (or memory) over chunks beats extending the attention window itself",
+    "terms": [
+     "abs:retrieval AND abs:\"long context\"",
+     "abs:memory AND abs:retrieval"
+    ]
+   },
+   {
+    "hypothesis": "none-holds",
+    "says": "none of them truly holds up: every method degrades well before its nominal length on real tasks",
+    "terms": [
+     "abs:\"effective context\"",
+     "abs:\"lost in the middle\" OR abs:benchmark"
+    ]
+   }
+  ]
+ },
+ {
+  "question": "grokking-wd",
+  "asks": "Does grokking need weight decay?",
+  "core": "abs:grokking",
+  "setpoint": 3,
+  "screen": [
+   "weight decay",
+   "regulariz",
+   "norm",
+   "initializ",
+   "without",
+   "dropout",
+   "long training",
+   "delayed generalization"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "needs-wd",
+    "says": "grokking needs weight decay specifically: without it, the network memorizes and never generalizes",
+    "terms": [
+     "abs:\"weight decay\""
+    ]
+   },
+   {
+    "hypothesis": "any-reg",
+    "says": "any regularization (weight decay, dropout, a norm constraint, a small initialization) can bring grokking; weight decay is one of several",
+    "terms": [
+     "abs:regularization",
+     "abs:dropout OR abs:\"weight norm\""
+    ]
+   },
+   {
+    "hypothesis": "no-reg",
+    "says": "no regularization is needed: grokking comes from long training alone (the optimizer's dynamics, large initialization or the loss)",
+    "terms": [
+     "abs:\"without weight decay\" OR abs:\"without regularization\"",
+     "abs:initialization"
+    ]
+   },
+   {
+    "hypothesis": "artifact",
+    "says": "grokking is an artifact of the setup (the loss, the metric or the data) rather than a real phase of learning",
+    "terms": [
+     "abs:artifact OR abs:illusion OR abs:mirage"
+    ]
+   }
+  ]
+ },
+ {
+  "question": "kan-vs-mlp",
+  "asks": "Do Kolmogorov-Arnold networks (KANs) beat MLPs at equal parameters?",
+  "core": "(abs:\"Kolmogorov-Arnold\" OR abs:KAN)",
+  "setpoint": 3,
+  "screen": [
+   "mlp",
+   "multilayer perceptron",
+   "parameters",
+   "fair",
+   "comparison",
+   "outperform",
+   "symbolic",
+   "accuracy",
+   "benchmark"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "generally",
+    "says": "KANs beat MLPs generally, on most kinds of task, at equal parameters",
+    "terms": [
+     "abs:MLP AND abs:outperform"
+    ]
+   },
+   {
+    "hypothesis": "symbolic-only",
+    "says": "KANs beat MLPs only on symbolic formulas or smooth functions (science, function fitting, PDEs), not in general",
+    "terms": [
+     "abs:symbolic AND abs:MLP",
+     "abs:\"function fitting\" OR abs:PDE"
+    ]
+   },
+   {
+    "hypothesis": "no",
+    "says": "at equal parameters (or FLOPs), MLPs match or beat KANs; their advantage disappears in a fair comparison",
+    "terms": [
+     "abs:\"fair comparison\" OR abs:\"fairer comparison\"",
+     "abs:MLP AND abs:\"same number of parameters\""
+    ]
+   },
+   {
+    "hypothesis": "interpretability",
+    "says": "KANs are not more accurate; their only advantage is interpretability",
+    "terms": [
+     "abs:interpretability AND abs:MLP"
+    ]
+   }
+  ]
+ },
+ {
+  "question": "moe-benefit",
+  "asks": "Is the benefit of mixture-of-experts mostly from more parameters at the same compute, or from experts specializing?",
+  "core": "(abs:\"mixture of experts\" OR abs:\"mixture-of-experts\")",
+  "setpoint": 3,
+  "screen": [
+   "specializ",
+   "routing",
+   "parameters",
+   "compute",
+   "dense",
+   "random",
+   "scaling",
+   "capacity",
+   "expert"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "parameters",
+    "says": "the benefit is mostly more parameters for the same compute; which expert a token goes to matters little",
+    "terms": [
+     "abs:\"random routing\" OR abs:\"hash routing\"",
+     "abs:\"scaling laws\" AND abs:dense"
+    ]
+   },
+   {
+    "hypothesis": "specialization",
+    "says": "the benefit comes mostly from experts specializing (by topic, token kind or task) under a learned router",
+    "terms": [
+     "abs:specialization AND abs:expert",
+     "abs:\"expert specialization\""
+    ]
+   },
+   {
+    "hypothesis": "both",
+    "says": "both matter in comparable measure: parameters set the ceiling, specialization reaches it",
+    "terms": [
+     "abs:router AND abs:\"parameter count\""
+    ]
+   },
+   {
+    "hypothesis": "neither",
+    "says": "neither: MoE's gains come from training stability or engineering, and a well-tuned dense model at equal compute matches it",
+    "terms": [
+     "abs:\"dense model\" AND abs:\"equal compute\" OR abs:\"compute-matched\""
+    ]
+   }
+  ]
+ },
+ {
+  "question": "icl-gd",
+  "asks": "Do transformers learn in context by implicitly running gradient descent?",
+  "core": "(abs:\"in-context learning\" OR abs:\"in context learning\")",
+  "setpoint": 3,
+  "screen": [
+   "gradient descent",
+   "linear regression",
+   "mechanism",
+   "implicit",
+   "optimizer",
+   "attention",
+   "trained",
+   "llm",
+   "large language models"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "yes",
+    "says": "transformers learn in context by implementing gradient descent (or a close variant) in their forward pass, in real models too",
+    "terms": [
+     "abs:\"gradient descent\" AND abs:implicit"
+    ]
+   },
+   {
+    "hypothesis": "toy-only",
+    "says": "the gradient-descent account holds for small transformers trained on toy regression, not for large pretrained language models",
+    "terms": [
+     "abs:\"linear regression\" AND abs:transformers",
+     "abs:\"large language models\" AND abs:\"gradient descent\""
+    ]
+   },
+   {
+    "hypothesis": "other-algorithm",
+    "says": "they run another algorithm (higher-order optimization, Bayesian inference, retrieval of tasks), not gradient descent",
+    "terms": [
+     "abs:Bayesian OR abs:\"Newton\"",
+     "abs:\"task retrieval\" OR abs:\"task recognition\""
+    ]
+   },
+   {
+    "hypothesis": "no-learning",
+    "says": "no learning happens in context: the model only recognises a task it learned in pretraining",
+    "terms": [
+     "abs:\"task recognition\" AND abs:\"task learning\""
+    ]
+   }
+  ]
+ },
+ {
+  "question": "dropout-llm",
+  "asks": "Does dropout help when pretraining large language models?",
+  "core": "abs:dropout AND (abs:\"language model\" OR abs:\"language models\" OR abs:pretraining)",
+  "setpoint": 3,
+  "screen": [
+   "pretraining",
+   "pre-training",
+   "single epoch",
+   "overfit",
+   "large",
+   "repeated",
+   "epochs",
+   "regulariz"
+  ],
+  "hypotheses": [
+   {
+    "hypothesis": "helps",
+    "says": "dropout helps LLM pretraining in general",
+    "terms": [
+     "abs:improves AND abs:pretraining",
+     "abs:regularization AND abs:\"large language model\""
+    ]
+   },
+   {
+    "hypothesis": "hurts",
+    "says": "dropout hurts single-epoch LLM pretraining; it should be off",
+    "terms": [
+     "abs:\"single epoch\" OR abs:\"one epoch\"",
+     "abs:\"without dropout\"",
+     "abs:\"no dropout\" OR abs:\"remove dropout\""
+    ]
+   },
+   {
+    "hypothesis": "repeated-data",
+    "says": "dropout helps only when data is repeated over several epochs (data-constrained), not in single-epoch pretraining",
+    "terms": [
+     "abs:\"multi-epoch\" OR abs:\"repeated data\" OR abs:\"data-constrained\"",
+     "abs:overfitting AND abs:pretraining"
+    ]
+   },
+   {
+    "hypothesis": "finetune-only",
+    "says": "dropout matters only at fine-tuning, not in pretraining",
+    "terms": [
+     "abs:\"fine-tuning\" AND abs:overfitting"
+    ]
+   }
+  ]
+ }
+]

@@ -1,0 +1,574 @@
+# Questions answered from the literature: a research system run as a control system
+# (docs/proposals/research-as-control.md, "Papers (arXiv)"). The owner declares questions and their competing
+# hypotheses (questions.json); each hypothesis's search terms are leads; the controller makes the lead of highest
+# value next (one arXiv search), a cheap screen passes over papers off the subject, a narrow AI reads one abstract
+# against one question's hypotheses, and Heuer's ACH (ach.py, a fold) ranks them, until each question's margin
+# reaches its setpoint or no lead is left. README.md says what it shows and how to run it.
+name: arxiv-research
+purpose: answer research questions from arXiv abstracts, each held to a margin between its leading hypothesis and the runner-up
+
+functions: [ach.py]
+
+agents:
+  owner:
+    kind: person
+    description: the owner, who asks the questions and names their competing hypotheses (questions.json)
+  programs:
+    kind: program
+    at-once: 6
+    description: the small programs in bin/, one thing each
+  rules:
+    kind: rule
+    description: event rules written in the model, run by ergostat
+  reader-ai:
+    kind: narrow-ai
+    at-once: 5
+    model: haiku
+    description: rates one abstract against one question's hypotheses (CC to II, with a quote), nothing else
+  checker-ai:
+    kind: narrow-ai
+    at-once: 2
+    model: sonnet
+    description: the second reader, a larger model, rates a sample of the abstracts again to measure the first reader
+
+systems:
+  questions:
+    description: the questions asked, their hypotheses, and what the evidence adds up to (ACH)
+  leads:
+    description: the searches the system could make next, and the searches made
+  papers:
+    description: papers found by the searches, screened, and read against a question's hypotheses
+
+budget: {daily: 4, max-cost: 0.05}     # dollars a day for the AI reader, and what one read may reserve
+
+parameters:
+  per-page: {value: 8, unit: papers, description: "papers one search lists (one page of arXiv's results)"}
+  min-hits: {value: 2, unit: words, description: "the question's screening words a paper's title and abstract must hold to be read"}
+  min-relevant: {value: 8, unit: papers, description: "papers that bear on a question before its margin may answer it"}
+  min-coverage: {value: 0.5, unit: share, description: "the share of a question's relevant papers its leader must have been rated against (not NA) to answer it: a hypothesis does not lead by going untested"}
+  max-depth: {value: 2, unit: pages, description: "how many times a question's searches may go a page deeper before it is called contested or absent"}
+
+materializations:
+  question:
+    system: questions
+    description: "a question the owner asked, its competing hypotheses, and its verdict: answered, contested, absent or blocked"
+    query: >-
+      type in ('question.declared', 'hypothesis.declared', 'cell.rated', 'leads.deepened', 'source.checked')
+      or (source == 'materialization:lead' and type == 'lead.state-changed')
+      or (source == 'materialization:doc' and type == 'doc.state-changed')
+    key: [question]
+    fields:
+      question: text
+      asks: text
+      core: {type: text, about: process, description: "the arXiv search clause every lead of the question starts with"}
+      setpoint: {type: number, description: "the margin (in ACH inconsistency) the leader must hold over the runner-up to answer it"}
+      screen: {type: list, about: process, description: "words a paper must hold some of to be read for it"}
+      hypotheses: {type: list, about: process}
+      says: {type: map, description: "each hypothesis, in words"}
+      ach: {type: map, about: process, description: "its ACH matrix and ranking (ach.py)"}
+      leads_seen: {type: integer, fold: add, description: "leads made for it"}
+      leads_open: {type: integer, fold: add, description: "its leads not yet searched"}
+      docs_seen: {type: integer, fold: add, description: "papers its searches found"}
+      docs_closed: {type: integer, fold: add, description: "its papers screened out, read, or given up on (dead)"}
+      docs_open: {type: integer, description: "its papers found or to read, not yet screened out or read", from: "(docs_seen or 0) - (docs_closed or 0)"}
+      depth: {type: integer, fold: add, description: "how many times its searches went a page deeper"}
+      arxiv_up: {type: number, about: process, description: "1 while arXiv's API answers, 0 while it does not (the last check)"}
+      leader: {type: text, about: content, description: "the hypothesis least inconsistent with the evidence", from: "ach.get('leader') if ach else None"}
+      runner: {type: text, about: content, description: "the runner-up hypothesis", from: "ach.get('runner') if ach else None"}
+      margin: {type: number, about: content, description: "how far the runner-up's inconsistency is above the leader's", from: "ach.get('margin') if ach else 0"}
+      relevant: {type: integer, about: content, description: "papers that bear on it", from: "ach.get('relevant') if ach else 0"}
+      diagnostic: {type: integer, about: content, description: "papers whose ratings tell its hypotheses apart", from: "ach.get('diagnostic') if ach else 0"}
+      leader_tested: {type: integer, description: "papers rated against its leader (not NA)", from: "ach.tested.get(leader) if ach and leader else 0"}
+      covered: {type: boolean, description: "its leader was rated against enough of its relevant papers", from: "(leader_tested or 0) >= param['min-coverage'] * (relevant or 0)"}
+      gap: {type: number, description: "how far its margin is short of its setpoint", from: "max((setpoint or 0) - (margin or 0), 0)"}
+      state:
+        values: [asked, researching, starved, blocked, answered, contested, absent]
+        description: >-
+          asked: no lead made yet; researching: under its setpoint, with leads or papers left; starved: under its
+          setpoint, nothing left at this depth (the lead supply goes deeper); blocked: only searches left and arXiv not
+          answering; answered: the margin at its setpoint or over it, its leader rated against at least min-coverage of
+          its papers; contested: nothing left, and two hypotheses close or the leader too little tested; absent: nothing found bore on it
+        from: >-
+          'asked' if not leads_seen or setpoint == None else
+          'answered' if (margin or 0) >= setpoint and (relevant or 0) >= param['min-relevant'] and covered else
+          'researching' if (docs_open or 0) > 0 else
+          'blocked' if (leads_open or 0) > 0 and arxiv_up == 0 else
+          'researching' if (leads_open or 0) > 0 else
+          'starved' if (depth or 0) < param['max-depth'] else
+          'contested' if (relevant or 0) > 0 else
+          'absent'
+    events:
+      declared:
+        when: type == 'question.declared'
+        question: data.question
+        "...": pick(data, 'asks', 'core', 'setpoint', 'screen', 'hypotheses')
+        ach: ach('declared', None, data)
+      hypothesis:
+        when: type == 'hypothesis.declared'
+        question: data.question
+        says: put(data.hypothesis, data.says)
+      rated:
+        when: type == 'cell.rated'
+        question: key.split('/')[1]
+        ach: ach('cell', key.split('/')[2], data)
+      deepened:
+        when: type == 'leads.deepened'
+        question: data.question
+        depth: 1
+      lead-moved:
+        when: type == 'lead.state-changed'
+        question: data.key.question
+        leads_seen: "1 if data['from'] == None else 0"
+        leads_open: "(1 if data.to in ['wanted', 'leased'] else 0) - (1 if data['from'] in ['wanted', 'leased'] else 0)"
+      doc-moved:
+        when: type == 'doc.state-changed'
+        question: data.id.split('/')[1]
+        docs_seen: "1 if data['from'] == None else 0"
+        docs_closed: "1 if data.to in ['off-topic', 'rated', 'not-relevant', 'dead'] else 0"
+      checked:
+        when: type == 'source.checked' and data.source == 'arxiv'
+        question: every()
+        arxiv_up: data.up
+    show: [asks, leader, runner, margin, setpoint, says]
+
+  hypothesis:
+    system: questions
+    description: one competing answer to a question, the unlikely ones included; its inconsistency and rank (from the question's ACH)
+    query: type == 'hypothesis.declared'
+    key: [question, hypothesis]
+    fields:
+      question: text
+      hypothesis: text
+      says: text
+      terms: {type: list, about: process, description: "its search terms: a lead each"}
+      inconsistency: {type: number, from: "item(question).ach.scores.get(hypothesis) if item(question) and item(question).ach else None"}
+      tested: {type: integer, description: "papers rated against it", from: "item(question).ach.tested.get(hypothesis) if item(question) and item(question).ach else None"}
+      leading: {type: boolean, from: "item(question).leader == hypothesis if item(question) else None"}
+      answers: {type: text, description: "its question's id (the relation answers)", from: "question"}
+    relations:
+      answers: {materialization: question, inverse: candidates, cardinality: "N:1", precedence: false, role: answers}
+    events:
+      declared:
+        when: type == 'hypothesis.declared'
+        question: data.question
+        hypothesis: data.hypothesis
+        says: data.says
+        terms: data.terms
+    show: [says, inconsistency]
+
+  lead:
+    system: leads
+    description: "one search the system could make for a question: a hypothesis's terms, within the question's subject, one page of results"
+    query: type in ('hypothesis.declared', 'lead.searched', 'leads.deepened')
+    key: [question, terms]
+    emit: {state: transitions}
+    fields:
+      question: text
+      terms: text
+      hypothesis: text
+      core: {type: text, about: process}
+      page: {type: integer, fold: add, description: "the page of results it asks for next (0 the first)"}
+      listed: {type: integer, description: "papers its last search listed"}
+      total: {type: integer, description: "papers its search holds in all"}
+      query: {type: text, about: process, description: "its arXiv search", from: "core + ' AND (' + (terms if ':' in terms else 'abs:\"' + terms + '\"') + ')'"}
+      value:
+        type: number
+        about: process
+        description: "what it might change: 2 for the leader's or runner-up's terms, else 1, over (margin + 0.5), less for a deeper page"
+        from: >-
+          (2.0 if item(question).leader == None or hypothesis in [item(question).leader, item(question).runner] else 1.0)
+          / ((item(question).margin or 0) + 0.5) / (1 + (page or 0))
+      open: {type: boolean, about: process, description: "its question is still being researched", from: "item(question).state in ['researching', 'blocked']"}
+      serves: {type: text, description: "its question's id (the relation serves)", from: "question"}
+      tests: {type: text, description: "the id of the hypothesis whose terms it searches (the relation tests)", from: "question + '/' + hypothesis if hypothesis else None"}
+      state:
+        values: [wanted, searched, exhausted]
+        description: "wanted: not searched at its page yet; searched: searched, more pages left; exhausted: its search holds no more"
+    relations:
+      serves: {materialization: question, inverse: leads, cardinality: "N:1", precedence: false, role: searches for}
+      tests: {materialization: hypothesis, inverse: leads, cardinality: "N:1", precedence: false, role: searches the terms of}
+    events:
+      made:
+        when: type == 'hypothesis.declared'
+        question: data.question
+        terms: each(data.terms)
+        hypothesis: data.hypothesis
+        core: data.core
+      searched:
+        when: type == 'lead.searched'
+        question: data.question
+        terms: data.terms
+        listed: data.listed
+        total: data.total
+        state: "'exhausted' if ((item.page or 0) + 1) * param['per-page'] >= data.total else 'searched'"
+      deepened:
+        when: type == 'leads.deepened'
+        question: data.question
+        terms: every('searched')
+        page: 1
+        state: set('wanted')
+    show: [query, value]
+
+  doc:
+    system: papers
+    description: one paper an arXiv search found for one question, its abstract, and what the reader made of it
+    query: type in ('doc.found', 'doc.screened', 'doc.read', 'doc.checked')
+    emit: {state: transitions}
+    fields:
+      question: text
+      paper: {type: text, description: "its arXiv id"}
+      title: text
+      abstract: text
+      published: text
+      leads: {type: list, fold: union, about: process, description: "the searches that found it (their terms)"}
+      found_by: {type: list, description: "the ids of the leads whose searches found it (the relation found_by)"}
+      bears_on: {type: text, description: "its question's id (the relation bears_on)", from: "question"}
+      of_paper: {type: text, description: "the paper's id, its arXiv id (the relation of_paper)", from: "paper"}
+      hits: {type: integer, about: process, description: "the question's screening words its title and abstract hold"}
+      relevant: {type: boolean, description: "the reader found it bears on the question"}
+      finding: {type: text, description: "its finding on the question, as the reader put it"}
+      checked: {type: boolean, description: "the second reader rated it again"}
+      check_relevant: {type: boolean, description: "the second reader found it bears on the question"}
+      sample: {type: boolean, about: process, description: "in the second reader's sample (a tenth of the papers, by the last digit of the arXiv id)", from: "paper != None and paper[-1] == '0'"}
+      asks: {type: text, about: process, from: "item(question).asks if item(question) else None"}
+      screen: {type: list, about: process, from: "item(question).screen if item(question) else None"}
+      hypotheses: {type: map, about: process, description: "the question's hypotheses, for the reader", from: "item(question).says if item(question) else None"}
+      open: {type: boolean, about: process, from: "item(question).state in ['researching', 'blocked'] if item(question) else False"}
+      need:
+        type: number
+        about: process
+        description: "how much its question needs evidence: its gap to the setpoint over 1 + the papers that bore on it (the reader takes the neediest first)"
+        from: "(item(question).gap or 0) / (1 + (item(question).relevant or 0)) if item(question) else 0"
+      state:
+        values: [found, to-read, off-topic, rated, checked, not-relevant]
+        description: "found: not screened; to-read: screened in; off-topic: too few of the question's words; rated: read, it bears on the question; checked: rated, and rated again by the second reader; not-relevant: read, it does not"
+        from: >-
+          'checked' if checked == True else 'rated' if relevant == True else 'not-relevant' if relevant == False else
+          'found' if hits == None else 'to-read' if hits >= param['min-hits'] else 'off-topic'
+    relations:
+      bears_on: {materialization: question, inverse: papers, cardinality: "N:1", precedence: false, role: found for}
+      found_by: {materialization: lead, inverse: found, cardinality: "N:M", precedence: false, role: found by}
+      of_paper: {materialization: paper, inverse: seen_in, cardinality: "N:1", precedence: false, role: reads}
+    events:
+      found:
+        when: type == 'doc.found'
+        "...": pick(data, 'question', 'paper', 'title', 'abstract', 'published')
+        leads: data.lead
+        found_by: data.question + '/' + data.lead
+      screened: {when: "type == 'doc.screened'", hits: data.hits}
+      read: {when: "type == 'doc.read'", relevant: data.relevant, finding: data.finding}
+      checked: {when: "type == 'doc.checked'", checked: true, check_relevant: data.relevant}
+    show: [title, finding, relevant, published]
+    order: [-relevant, -published]
+
+  paper:
+    system: papers
+    description: "one paper on arXiv, by its arXiv id, whichever questions' searches found it: its docs (one per question) and its cells"
+    query: type == 'doc.found'
+    key: [paper]
+    fields:
+      paper: {type: text, description: "its arXiv id"}
+      title: text
+      abstract: text
+      published: text
+    events:
+      found:
+        when: type == 'doc.found'
+        paper: data.paper
+        "...": pick(data, 'title', 'abstract', 'published')
+    show: [title, published]
+
+  cell:
+    system: questions
+    description: one paper's abstract rated against one hypothesis (CC, C, N, I, II or NA), with the quote it rests on
+    query: type in ('cell.rated', 'cell.checked')
+    key: [question, hypothesis, paper]
+    fields:
+      question: text
+      hypothesis: text
+      paper: text
+      rating: {values: [CC, C, N, I, II, NA]}
+      quote: text
+      by: {type: text, about: process, description: "the block that rated it"}
+      check: {values: [CC, C, N, I, II, NA], description: "the second reader's rating, when it rated this paper again"}
+      check_quote: text
+      agrees:
+        type: boolean
+        description: "the two readers agree on what ranks: both inconsistent (I or II), or both not"
+        from: "None if check == None or rating == None else ((rating in ['I', 'II']) == (check in ['I', 'II']))"
+      reads: {type: text, description: "the id of the paper's doc it rates (the relation reads)", from: "'doc/' + question + '/' + paper"}
+      rates: {type: text, description: "the id of the hypothesis it rates the paper against (the relation rates)", from: "question + '/' + hypothesis"}
+      of_paper: {type: text, description: "the paper's id, its arXiv id (the relation of_paper)", from: "paper"}
+      of_question: {type: text, description: "its question's id (the relation of_question)", from: "question"}
+    relations:
+      of_question: {materialization: question, inverse: cells, cardinality: "N:1", precedence: false, role: weighs evidence for}
+      reads: {materialization: doc, inverse: cells, cardinality: "N:1", precedence: false, role: rates the abstract of}
+      rates: {materialization: hypothesis, inverse: cells, cardinality: "N:1", precedence: false, role: rates against}
+      of_paper: {materialization: paper, inverse: cells, cardinality: "N:1", precedence: false, role: rates}
+    events:
+      rated:
+        when: type == 'cell.rated'
+        question: key.split('/')[1]
+        hypothesis: data.hypothesis
+        paper: key.split('/')[2]
+        "...": pick(data, 'rating', 'quote', 'by')
+      checked:
+        when: type == 'cell.checked'
+        question: key.split('/')[1]
+        hypothesis: data.hypothesis
+        paper: key.split('/')[2]
+        check: data.rating
+        check_quote: data.quote
+    show: [rating, quote]
+
+  source:
+    system: leads
+    description: an outside source the leads need (arXiv's API), and whether it answers
+    query: type == 'source.checked'
+    fields:
+      up: number
+      state: {values: [up, down], from: "'up' if up == 1 else 'down'"}
+    events:
+      checked: {when: "type == 'source.checked'", up: data.up}
+
+stocks:
+  questions-asked:
+    system: questions
+    unit: questions
+    description: questions declared, no lead made yet
+    sensor: {materialization: question, state: asked}
+  questions-researching:
+    system: questions
+    unit: questions
+    description: questions under their setpoint with leads or papers left
+    sensor: {materialization: question, state: researching}
+  questions-starved:
+    system: questions
+    unit: questions
+    description: questions under their setpoint with nothing left at this depth
+    sensor: {materialization: question, state: starved}
+  questions-blocked:
+    system: questions
+    unit: questions
+    description: questions whose next step is a search while arXiv does not answer
+    sensor: {materialization: question, state: blocked}
+  questions-answered:
+    system: questions
+    unit: questions
+    description: questions whose leader holds its setpoint margin
+    cumulative: true
+    sensor: {materialization: question, state: answered}
+  questions-contested:
+    system: questions
+    unit: questions
+    description: questions with nothing left to search and two hypotheses still close (for the owner)
+    cumulative: true
+    sensor: {materialization: question, state: contested}
+  questions-absent:
+    system: questions
+    unit: questions
+    description: questions researched with nothing found that bore on them
+    cumulative: true
+    sensor: {materialization: question, state: absent}
+  leads-wanted:
+    system: leads
+    unit: searches
+    description: leads not searched yet at their page
+    sensor: {materialization: lead, state: wanted, leased: true}
+  leads-searched:
+    system: leads
+    unit: searches
+    description: leads searched, with more pages left
+    sensor: {materialization: lead, state: searched}
+  leads-exhausted:
+    system: leads
+    unit: searches
+    description: leads whose search holds nothing more
+    cumulative: true
+    sensor: {materialization: lead, state: exhausted}
+  papers-unscreened:
+    system: papers
+    unit: papers
+    description: papers found, not screened yet
+    sensor: {materialization: doc, state: found, leased: true}
+  papers-to-read:
+    system: papers
+    unit: papers
+    description: papers screened in, not read yet
+    sensor: {materialization: doc, state: to-read, leased: true}
+  papers-off-topic:
+    system: papers
+    unit: papers
+    description: papers screened out (too few of the question's words), never read
+    cumulative: true
+    sensor: {materialization: doc, state: off-topic}
+  papers-rated:
+    system: papers
+    unit: papers
+    description: papers read that bear on their question, rated against its hypotheses
+    sensor: {materialization: doc, state: rated}
+  papers-checked:
+    system: papers
+    unit: papers
+    cumulative: true
+    description: papers rated, and rated again by the second reader
+    sensor: {materialization: doc, state: checked}
+  papers-not-relevant:
+    system: papers
+    unit: papers
+    description: papers read that do not bear on their question
+    cumulative: true
+    sensor: {materialization: doc, state: not-relevant}
+  arxiv-up:
+    system: leads
+    unit: "1"
+    description: "1 while arXiv's API answers, else 0"
+    sensor: {materialization: source, state: up}
+
+flows:
+  questions-arriving: {system: questions, to: questions-asked, unit: questions, description: questions the owner declared, sensor: {materialization: question, entering: asked}}
+  questions-opening: {system: questions, from: questions-asked, to: questions-researching, unit: questions, description: questions whose first leads were made, sensor: {materialization: question, entering: researching}}
+  questions-settling: {system: questions, from: questions-researching, to: questions-answered, unit: questions, description: questions whose margin reached the setpoint, sensor: {materialization: question, entering: answered}}
+  questions-starving: {system: questions, from: questions-researching, to: questions-starved, unit: questions, description: questions with nothing left at this depth, sensor: {materialization: question, entering: starved}}
+  questions-deepened: {system: questions, from: questions-starved, to: questions-researching, unit: questions, description: questions given deeper searches, sensor: {materialization: question, leaving: starved}}
+  questions-blocking: {system: questions, from: questions-researching, to: questions-blocked, unit: questions, description: questions whose next search waits on arXiv, sensor: {materialization: question, entering: blocked}}
+  questions-unblocking: {system: questions, from: questions-blocked, to: questions-researching, unit: questions, description: questions whose searches go on once arXiv answers, sensor: {materialization: question, leaving: blocked}}
+  questions-contesting: {system: questions, from: questions-starved, to: questions-contested, unit: questions, description: questions out of leads with two hypotheses close, sensor: {materialization: question, entering: contested}}
+  questions-finding-nothing: {system: questions, from: questions-starved, to: questions-absent, unit: questions, description: questions out of leads with nothing that bore on them, sensor: {materialization: question, entering: absent}}
+  leads-made: {system: leads, to: leads-wanted, unit: searches, description: leads made from the hypotheses' terms, sensor: {materialization: lead, entering: wanted}}
+  searches-made: {system: leads, from: leads-wanted, to: leads-searched, unit: searches, description: searches made with more pages left, sensor: {materialization: lead, entering: searched}}
+  searches-ending: {system: leads, from: leads-wanted, to: leads-exhausted, unit: searches, description: searches made that hold nothing more, sensor: {materialization: lead, entering: exhausted}}
+  leads-deepened: {system: leads, from: leads-searched, to: leads-wanted, unit: searches, description: searches sent a page deeper, sensor: {materialization: lead, entering: wanted, from: searched}}
+  papers-found: {system: papers, to: papers-unscreened, unit: papers, description: papers the searches found, sensor: {materialization: doc, entering: found}}
+  papers-screened-in: {system: papers, from: papers-unscreened, to: papers-to-read, unit: papers, description: papers screened in, sensor: {materialization: doc, entering: to-read}}
+  papers-screened-out: {system: papers, from: papers-unscreened, to: papers-off-topic, unit: papers, description: papers screened out, sensor: {materialization: doc, entering: off-topic}}
+  papers-rating: {system: papers, from: papers-to-read, to: papers-rated, unit: papers, description: papers read and rated, sensor: {materialization: doc, entering: rated}}
+  papers-checking: {system: papers, from: papers-rated, to: papers-checked, unit: papers, description: rated papers the second reader rated again, sensor: {materialization: doc, entering: checked}}
+  papers-dismissed: {system: papers, from: papers-to-read, to: papers-not-relevant, unit: papers, description: papers read that do not bear on the question, sensor: {materialization: doc, entering: not-relevant}}
+
+auxiliaries:
+  questions-unsettled:
+    system: questions
+    unit: questions
+    description: "questions under their setpoint with leads or papers left (researching, or blocked on arXiv)"
+    driven-by: [+stock.questions-researching, +stock.questions-blocked]
+    sensor: {every: 5s, query: {source: sql, sql: "SELECT COUNT(*) FROM question WHERE state IN ('researching', 'blocked')"}}
+  reader-spend:
+    system: papers
+    unit: dollars
+    description: what the two AI readers spent over the last day
+    driven-by: [+flow.papers-rating, +flow.papers-dismissed, +flow.papers-checking]
+    sensor: {builtin: ergostat.cost.usd, every: 1m}
+  reader-disagreement:
+    system: papers
+    unit: share
+    description: "of the cells both readers rated, the share where they disagree on what ranks (inconsistent or not)"
+    driven-by: [+flow.papers-checking]
+    sensor: {every: 1m, query: {source: sql, sql: "SELECT COALESCE(AVG(CASE WHEN agrees THEN 0.0 ELSE 1.0 END), 0) FROM cell WHERE agrees IS NOT NULL"}}
+
+goals:
+  settle:
+    auxiliary: questions-unsettled
+    hold: "<= 0"
+    description: no question under its setpoint with leads or papers left
+  lead-supply:
+    stock: questions-starved
+    hold: "<= 0"
+    description: no question under its setpoint with nothing left to search
+  screened-in:
+    stock: papers-unscreened
+    hold: "<= 0"
+    description: every paper found is screened
+  spend:
+    auxiliary: reader-spend
+    hold: "<= 3"
+    description: the AI readers spend at most 3 dollars a day
+  calibration:
+    auxiliary: reader-disagreement
+    hold: "<= 0.2"
+    description: "the two readers disagree on at most a fifth of the cells both rated"
+
+blocks:
+  declare:
+    type: program
+    agent: programs
+    system: questions
+    description: declares the owner's questions and hypotheses (questions.json) each time the file changes
+    run: bin/declare
+    every: 10m
+    out: [flow.questions-arriving, flow.leads-made]
+  check-arxiv:
+    type: program
+    agent: programs
+    system: leads
+    description: asks arXiv's API whether it answers (live, never cached)
+    run: bin/arxiv-up
+    every: 3m
+    affects: stock.arxiv-up
+
+  search:
+    type: program
+    agent: programs
+    system: leads
+    description: makes one lead's arXiv search (one page, cached) and lists the papers it finds
+    takes: {materialization: lead, at: wanted, to: [searched, exhausted], where: {open: true}, order: -value, faults: {healthy: stock.arxiv-up}}
+    goal: {name: settle, fresh: true}     # one search per fresh reading of the goal (every 5 s): arXiv asks for 3 s or more
+    run: bin/arxiv-search ${param.per-page}
+    out: [flow.searches-made, flow.searches-ending]
+    affects: goal.settle
+  screen:
+    type: program
+    agent: programs
+    system: papers
+    description: counts the question's screening words in one paper's title and abstract
+    takes: {materialization: doc, at: found, to: [to-read, off-topic]}
+    pool: 4
+    goal: screened-in
+    run: bin/screen
+    out: [flow.papers-screened-in, flow.papers-screened-out]
+  read-paper:
+    type: ai
+    agent: reader-ai
+    system: papers
+    description: rates one abstract against one question's hypotheses (CC to II, with a quote), or says it does not bear on it
+    prompt: prompts/read-paper.md
+    takes: {materialization: doc, at: to-read, to: [rated, not-relevant], where: {open: true}, order: -need, faults: {healthy: goal.spend}}
+    pool: 5      # (no goal gate: a gate paces a block to one take per fresh reading; the spend goal is its fault instead)
+    tools: []
+    actions: []
+    timeout: 3m
+    out: [flow.papers-rating, flow.papers-dismissed]
+    affects: [goal.settle, auxiliary.reader-spend]
+  check-paper:
+    type: ai
+    agent: checker-ai
+    system: papers
+    description: the second reader rates a sample of the rated papers again, without seeing the first reader's cells
+    prompt: prompts/check-paper.md
+    takes: {materialization: doc, at: rated, to: [checked], where: {sample: true}, faults: {healthy: goal.spend}}
+    pool: 2
+    tools: []
+    actions: []
+    timeout: 3m
+    out: flow.papers-checking
+    affects: auxiliary.reader-disagreement
+  owner-review:
+    type: person
+    agent: owner
+    system: papers
+    description: the owner looks at the cells the two readers disagree on, and the reader's prompt
+    goal: calibration
+    ask: "The two AI readers disagree on more than a fifth of the cells both rated. Look at them (ergostat item --materialization cell, agrees false) and change prompts/read-paper.md, or the questions' hypotheses, so the first reader rates as you would."
+    affects: auxiliary.reader-disagreement
+  deepen:
+    type: emit
+    agent: rules
+    system: leads
+    description: "a question with nothing left at this depth: its searches that hold more go a page deeper"
+    takes: {materialization: question, at: starved, to: [researching, contested, absent, answered], cycle: true}
+    goal: lead-supply
+    emit:
+      event: leads.deepened
+      data: {question: data.question}
+    out: [flow.questions-deepened, flow.leads-deepened]
+

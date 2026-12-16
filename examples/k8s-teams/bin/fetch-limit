@@ -1,0 +1,3 @@
+#!/bin/sh
+# Prints 1 while GitHub's API will still answer this client this hour, else 0 (asked live, never from the cache).
+FETCH_TTL=0 "$(dirname "$0")/fetch" https://api.github.com/rate_limit | jq '.resources.core.remaining > 0 | if . then 1 else 0 end'

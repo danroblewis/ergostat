@@ -155,6 +155,89 @@ export function layoutStates(states: string[], counts: Record<string, number>, m
   };
 }
 
+/** Points along a path this component wrote (absolute M, L, H, V, C, Q), every `step` along its length, each with which
+ *  way the line runs there: where an edge's words may sit on it. */
+function along(d: string, step = 6): { x: number; y: number; flat: boolean; t: number }[] {
+  const toks = d.match(/[MLHVCQ]|-?\d*\.?\d+(?:e-?\d+)?/g) || [];
+  const pts: [number, number][] = [];
+  let i = 0, x = 0, y = 0, cmd = "M";
+  const num = () => Number(toks[i++]);
+  while (i < toks.length) {
+    if (/[MLHVCQ]/.test(toks[i])) cmd = toks[i++];
+    if (cmd === "M" || cmd === "L") { x = num(); y = num(); pts.push([x, y]); }
+    else if (cmd === "H") { x = num(); pts.push([x, y]); }
+    else if (cmd === "V") { y = num(); pts.push([x, y]); }
+    else if (cmd === "C" || cmd === "Q") {
+      const c = cmd === "C" ? [num(), num(), num(), num()] : [num(), num()];
+      const x3 = num(), y3 = num(), x0 = x, y0 = y;
+      for (let k = 1; k <= 12; k++) {
+        const t = k / 12, u = 1 - t;
+        pts.push(cmd === "C"
+          ? [u * u * u * x0 + 3 * u * u * t * c[0] + 3 * u * t * t * c[2] + t * t * t * x3, u * u * u * y0 + 3 * u * u * t * c[1] + 3 * u * t * t * c[3] + t * t * t * y3]
+          : [u * u * x0 + 2 * u * t * c[0] + t * t * x3, u * u * y0 + 2 * u * t * c[1] + t * t * y3]);
+      }
+      x = x3; y = y3;
+    } else i++;
+  }
+  const seg = pts.slice(1).map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]));
+  const total = seg.reduce((a, b) => a + b, 0);
+  const out: { x: number; y: number; flat: boolean; t: number }[] = [];
+  let k = 0, run = 0;
+  for (let s = step; s < total - step; s += step) {
+    while (k < seg.length - 1 && run + seg[k] < s) run += seg[k++];
+    const f = seg[k] ? (s - run) / seg[k] : 0, [ax, ay] = pts[k], [bx, by] = pts[k + 1];
+    out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, flat: Math.abs(bx - ax) >= Math.abs(by - ay), t: s / total });
+  }
+  return out;
+}
+
+type Box = { x0: number; x1: number; y0: number; y1: number };
+const hits = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+// the room an edge's words take, a line each as `lines` draws them (the first over the line, the rest under it;
+// down: each under the last), from where they are anchored
+function room(lx: number, ly: number, anchor: string, words: string[], down: boolean): Box {
+  const w = Math.max(0, ...words.map((x) => x.length * LABEL_CH));
+  const x0 = anchor === "middle" ? lx - w / 2 : anchor === "end" ? lx - w : lx;
+  const above = down ? 1 : Math.ceil(words.length / 2), below = words.length - above;
+  return { x0: x0 - 2, x1: x0 + w + 2, y0: ly - above * LABEL_H + 2,
+    y1: down ? ly + (words.length - 1) * LABEL_H + 3 : below ? ly + 16 + (below - 1) * LABEL_H + 3 : ly + 3 };
+}
+
+const placedCache = new Map<string, { lx: number; ly: number; anchor: string }[]>();
+/** Where each edge's words go: on its own line, never over a box, another edge's words or the words at an edge's end
+ *  (`taken`), and over as little of the other lines as can be. Its place as drawn first (the middle of its run, the top of
+ *  its lane); else the nearest place along its line that is better (over or under a run along the rows, either side of a
+ *  run across them). A label-placement search over candidates along each line, as cartography places a road's name. */
+function placeWords(es: { d: string; lx: number; ly: number; anchor: string; words: string[] }[], fixed: Box[], down: boolean) {
+  const key = JSON.stringify([es, fixed, down]);
+  const hit = placedCache.get(key);
+  if (hit) return hit;
+  const taken = [...fixed];
+  const lines = es.map((x) => along(x.d, 4));
+  const out = es.map((x, j) => {
+    const tries = [{ lx: x.lx, ly: x.ly, anchor: x.anchor },
+      ...along(x.d).sort((p, q) => Math.abs(p.t - 0.5) - Math.abs(q.t - 0.5))
+        .flatMap((p) => (p.flat ? [{ lx: p.x, ly: p.y - 4, anchor: "middle" }, { lx: p.x, ly: p.y + LABEL_H, anchor: "middle" }]
+          : [{ lx: p.x + 5, ly: p.y + 4, anchor: "start" }, { lx: p.x - 5, ly: p.y + 4, anchor: "end" }]))];
+    let best = tries[0], least = Infinity;
+    for (const c of tries) {
+      const r = room(c.lx, c.ly, c.anchor, x.words, down);
+      let score = 1000 * taken.filter((t) => hits(r, t)).length;
+      if (score >= least) continue;
+      for (let k = 0; k < lines.length && score < least; k++)
+        if (k !== j) for (const p of lines[k]) if (p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1) score++;
+      if (score < least) { best = c; least = score; }
+      if (!least) break;
+    }
+    taken.push(room(best.lx, best.ly, best.anchor, x.words, down));
+    return best;
+  });
+  if (placedCache.size > 64) placedCache.clear();
+  placedCache.set(key, out);
+  return out;
+}
+
 /** A graph wider than its box scrolls sideways, and says so: a fade at the edge with more past it, and "more →".
  *  Never cut off unseen. */
 function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
@@ -186,6 +269,8 @@ function Scrolled({ children, moves }: { children: ReactNode; moves: number }) {
 /** What a node is beyond the materialization listing's states: its words, where a click on it goes, the nodes reached
  *  besides those a move names, and what an edge says (none: its count). The Graph component (C6) draws any graph so. */
 export interface GraphHow {
+  /** the nodes hold no measure (a production chain, a lineage): their boxes unnumbered, the edges' counts still said */
+  bare?: boolean;
   label?: (st: string) => string;
   href?: (st: string) => string | null;
   reached?: Set<string>;
@@ -205,6 +290,9 @@ export interface GraphHow {
   edgeHref?: (i: number) => string | null;
   /** a node's group (C6's `group`): a group's nodes boxed together under its name; "" none */
   group?: (st: string) => string;
+  /** a node that is an agent's block (C6's `node.rung`): its rung's word, drawn small in it, the box in the Blocks
+   *  diagram's ink; null a thing (a kind of thing, a state): a plain box */
+  rung?: (st: string) => string | null;
 }
 
 /** `onState`: a chip chosen filters the page's list (none: it leads to the materialization's list in that state); `counts`
@@ -214,11 +302,25 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   k: any; state?: string | null; onState?: (st: string | null) => void; counts?: boolean; reached?: boolean; how?: GraphHow;
 }) {
   const go = useNavigate();
+  // what the pointer is on: a node (it, its edges and its neighbours lit) or an edge (it and its two ends); the rest fades
+  const [hov, setHov] = useState<{ node?: string; edge?: string } | null>(null);
   const counts: Record<string, number> = k.counts || {};
   const moves: Move[] = k.moves || [];
   const ends = new Set<string>(k.lives_on ? [] : [...(k.finished || []), ...(k.final || [])]);
   const states: string[] = (k.states || []).filter((s: string) => !reached || counts[s] || moves.some((m) => m.from === s || m.to === s));
   const said = (st: string) => (how.label ? how.label(st) : st);
+  const rungOf = (st: string) => (how.rung ? how.rung(st) : null);
+  const edgeKey = (m: { from: string | null; to: string; i?: number }) => `${m.from}>${m.to}>${m.i ?? ""}`;
+  let litNodes: Set<string> | null = null, litEdges: Set<string> | null = null;
+  if (hov?.node) {
+    const mine = moves.filter((m) => m.from === hov.node || m.to === hov.node);
+    litEdges = new Set(mine.map(edgeKey));
+    litNodes = new Set([hov.node, ...mine.flatMap((m) => [m.from, m.to]).filter((x): x is string => !!x)]);
+  } else if (hov?.edge) {
+    const m = moves.find((x) => edgeKey(x) === hov.edge);
+    litEdges = new Set([hov.edge]);
+    litNodes = new Set(m ? [m.from, m.to].filter((x): x is string => !!x) : []);
+  }
   // boxes (C6's node.lines): each node its name and a few lines under it, all as tall as the one with most lines; the
   // columns as far apart as the widest edge's words and its ends need
   const boxed = !!how.lines;
@@ -232,9 +334,9 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   const colGap = boxed ? Math.max(COL_GAP, Math.ceil(wideText + 56), Math.ceil(wideEnds + 60)) : undefined;
   const grouped = !!how.group && states.some((s) => how.group!(s));
   const L = layoutStates(states, counts, moves, ends, {
-    down: how.down, label: how.label, reached: how.reached, ...(boxed ? {
+    down: how.down, label: how.rung ? (s: string) => [rungOf(s), said(s)].filter(Boolean).join("  ") : how.label, reached: how.reached, ...(boxed ? {
       height: H, rowGap: grouped ? 2 * GROUP_PAD + 22 : 26, colGap,
-      width: (s: string) => Math.ceil(Math.max(wordsWidth(said(s)), ...linesOf(s).map((x) => wordsWidth(x) * 0.93)) + PAD),
+      width: (s: string) => Math.ceil(Math.max(wordsWidth([rungOf(s), said(s)].filter(Boolean).join("  ")), ...linesOf(s).map((x) => wordsWidth(x) * 0.93)) + PAD),
     } : {}), ...(grouped ? { group: how.group } : {}),
   });
   const at = new Map(L.nodes.map((n) => [n.st, n]));
@@ -244,13 +346,16 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
     const to = hrefOf(st);
     const title = (ends.has(st) ? `${said(st)}: finishes (an end, boxed double)` : said(st)) + (unreached ? " (no item has reached it yet)" : "")
       + (how.says ? `: ${how.says}` : "");
-    const cls = `stbox${counts[st] ? " some" : ""}${state === st ? " on" : ""}${ends.has(st) ? " final" : ""}${unreached ? " unreached" : ""}${boxed ? " box" : ""}`;
+    const rung = rungOf(st);
+    const cls = `stbox${counts[st] ? " some" : ""}${state === st ? " on" : ""}${ends.has(st) ? " final" : ""}${unreached ? " unreached" : ""}${boxed ? " box" : ""}${rung ? " block" : ""}${litNodes?.has(st) ? " lit" : ""}`;
+    const rungWord = rung ? <span className="sg-rung">{rung}</span> : null;
     const body = boxed
-      ? <><span className="sg-name">{said(st)}</span>{linesOf(st).map((x, i) => <span key={i} className="sg-line">{x}</span>)}</>
-      : <>{numbered && <span className="n">{String(counts[st] || 0)}</span>}{said(st)}</>;
-    if (!to && !onState) return <span key={st} style={style} data-state={st} className={cls} title={title}>{body}</span>;
+      ? <><span className="sg-name">{rungWord}{said(st)}</span>{linesOf(st).map((x, i) => <span key={i} className="sg-line">{x}</span>)}</>
+      : <>{numbered && !how.bare && <span className="n">{String(counts[st] || 0)}</span>}{rungWord}{said(st)}</>;
+    const point = style ? { onMouseEnter: () => setHov({ node: st }), onMouseLeave: () => setHov(null) } : {};
+    if (!to && !onState) return <span key={st} style={style} data-state={st} data-rung={rung || undefined} className={cls} title={title} {...point}>{body}</span>;
     return (
-      <a key={st} href={to || "#"} style={style} data-state={st} className={cls} aria-pressed={state === st} title={title}
+      <a key={st} href={to || "#"} style={style} data-state={st} data-rung={rung || undefined} className={cls} aria-pressed={state === st} title={title} {...point}
         onClick={(ev) => {
           if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
           ev.preventDefault();
@@ -272,17 +377,6 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   const entry = (n: { x: number; y: number; w: number }) => (L.down
     ? { d: `M${n.x + n.w / 2},${n.y - ENTRY + 2} L${n.x + n.w / 2},${n.y - 1}`, x: n.x + n.w / 2 + 6, y: n.y - ENTRY / 2 + 4, anchor: "start" }
     : { d: `M${n.x - ENTRY + 2},${mid(n)} L${n.x - 1},${mid(n)}`, x: n.x - ENTRY / 2, y: mid(n) - 4, anchor: "middle" });
-  // each move's path and where its count goes: in the gap just after its source (a move that skips columns too, never
-  // over a chip), then moved down a line at a time until it overlaps no count already placed
-  const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  const place = (lx: number, ly: number, anchor: string, words: string) => {
-    const w = words.length * LABEL_CH;
-    const x0 = anchor === "middle" ? lx - w / 2 : anchor === "end" ? lx - w : lx;
-    let y = ly;
-    for (let i = 0; i < 12 && taken.some((t) => x0 < t.x1 + 3 && x0 + w > t.x0 - 3 && y - LABEL_H < t.y1 && y > t.y0); i++) y += LABEL_H;
-    taken.push({ x0, x1: x0 + w, y0: y - LABEL_H, y1: y });
-    return y;
-  };
   // a move that skips columns: an arc over the chips on a lane of its own (no two arcs that overlap on one lane), its
   // count at the arc's top, leaving the right half of its source's top and coming down into the left half of its
   // target's, each at its own place there
@@ -369,10 +463,16 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
       lx = (x1 + x2) / 2; ly = (y1 + y2) / 2 - 4;
       [fx, fy, tx, ty] = [x1 + 4, y1 - 4, x2 - 8, y2 - 4];
     }
-    const text = textOf(e);
-    const first = text.length ? text[0] : edgeSaid(e);
-    return { e, d, lx, ly: shown ? place(lx, ly, anchor, first) : ly, anchor, text, end: endsOf(e), fx, fy, tx, ty, fa, ta };
+    return { e, d, lx, ly, anchor, text: textOf(e), end: endsOf(e), fx, fy, tx, ty, fa, ta };
   });
+  // where each edge's words go (placed once for what is drawn, not again as the pointer moves over it)
+  if (shown) {
+    const placed = placeWords(drawn.map((x) => ({ d: x.d, lx: x.lx, ly: x.ly, anchor: x.anchor, words: x.text.length ? x.text : [edgeSaid(x.e)] })),
+      [...L.nodes.map((n) => ({ x0: n.x - 2, x1: n.x + n.w + 2, y0: n.y - 2, y1: n.y + H + 2 })),
+        ...drawn.flatMap((x) => [x.end.from ? room(x.fx, x.fy, x.fa, [x.end.from], true) : null, x.end.to ? room(x.tx, x.ty, x.ta, [x.end.to], true) : null])
+          .filter((b): b is Box => !!b)], !!L.down);
+    drawn.forEach((x, j) => Object.assign(x, placed[j]));
+  }
   // a group's boxes (C6's group): one rectangle round them, its name at its top left, under the lines and boxes
   const groups: { name: string; x: number; y: number; w: number; h: number }[] = [];
   if (grouped) {
@@ -402,7 +502,7 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
   return (
     <Scrolled moves={moves.length}>
       {L.nodes.length > 0 && (
-        <div className={`sg-canvas${boxed ? " boxes" : ""}`} style={{ width: wide + 2 * gx, height: tall + oy + gy + gx }} data-layout={L.down ? "down" : "right"}>
+        <div className={`sg-canvas${boxed ? " boxes" : ""}${litNodes ? " sg-tracing" : ""}`} style={{ width: wide + 2 * gx, height: tall + oy + gy + gx }} data-layout={L.down ? "down" : "right"}>
           <div className="sg-under" style={{ position: "absolute", left: gx, top: oy + gy, width: wide, height: tall }}>
           {groups.map((g) => (
             <div key={`g-${g.name}`} className="sg-group" data-group={g.name} style={{ left: g.x, top: g.y, width: g.w, height: g.h }}>
@@ -414,12 +514,15 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
               <marker id="sg-head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L8,4 L0,8 z" className="sg-head" />
               </marker>
+              <marker id="sg-head-lit" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L8,4 L0,8 z" className="sg-head lit" />
+              </marker>
             </defs>
             {L.entries.map((e) => {
               const n = at.get(e.to)!, p = entry(n);
               return (
-                <g key={`in-${e.to}`} className="sg-entry" data-to={e.to}>
-                  <path d={p.d} markerEnd="url(#sg-head)" />
+                <g key={`in-${e.to}`} className={`sg-entry${litEdges?.has(edgeKey({ from: null, to: e.to })) ? " lit" : ""}`} data-to={e.to}>
+                  <path d={p.d} markerEnd={`url(#sg-head${litEdges?.has(edgeKey({ from: null, to: e.to })) ? "-lit" : ""})`} />
                   {numbered && <text x={p.x} y={p.y} textAnchor={p.anchor}>{e.n}</text>}
                 </g>
               );
@@ -428,13 +531,15 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
               const i = (e as Move).i;
               const to = how.edgeHref && i != null ? how.edgeHref(i) : null;
               const dashed = how.dashed && i != null ? how.dashed(i) : false;
+              const key = edgeKey(e), lit = !!litEdges?.has(key);
               return (
-                <g key={`${e.from}>${e.to}:${i ?? j}`} className={`sg-edge${e.back ? " back" : ""}${dashed ? " dashed" : ""}${to ? " linked" : ""}`}
+                <g key={`${e.from}>${e.to}:${i ?? j}`} className={`sg-edge${e.back ? " back" : ""}${dashed ? " dashed" : ""}${to ? " linked" : ""}${lit ? " lit" : ""}`}
                   data-from={e.from} data-to={e.to} data-n={e.n} data-dashed={dashed ? 1 : undefined} data-href={to || undefined}
-                  onClick={to ? follow(to) : undefined} role={to ? "link" : undefined}>
+                  onClick={to ? follow(to) : undefined} role={to ? "link" : undefined}
+                  onMouseEnter={() => setHov({ edge: key })} onMouseLeave={() => setHov(null)}>
                   <title>{`${said(e.from)} → ${said(e.to)}: ${text.length ? text.join(" · ") : edgeSaid(e)}${how.edgeLabel || text.length ? "" : ` time${e.n === 1 ? "" : "s"}`}`}</title>
-                  {to && <path d={d} className="sg-hit" />}
-                  <path d={d} markerEnd={boxed ? undefined : "url(#sg-head)"} />
+                  <path d={d} className="sg-hit" />
+                  <path d={d} markerEnd={boxed ? undefined : `url(#sg-head${lit ? "-lit" : ""})`} />
                   {shown && (text.length ? lines(text, lx, ly, anchor, !!L.down) : <text x={lx} y={ly} textAnchor={anchor}>{edgeSaid(e)}</text>)}
                   {end.from && <text className="sg-end" x={fx} y={fy} textAnchor={fa}>{end.from}</text>}
                   {end.to && <text className="sg-end" x={tx} y={ty} textAnchor={ta}>{end.to}</text>}
@@ -446,11 +551,13 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
               const to = how.edgeHref && i != null ? how.edgeHref(i) : null;
               const dashed = how.dashed && i != null ? how.dashed(i) : false;
               const text = textOf(m), end = endsOf(m);
+              const key = edgeKey(m);
               return (
-                <g key={`self-${m.to}:${i ?? j}`} className={`sg-edge self${dashed ? " dashed" : ""}${to ? " linked" : ""}`} data-from={m.to}
-                  data-to={m.to} data-dashed={dashed ? 1 : undefined} data-href={to || undefined} onClick={to ? follow(to) : undefined}>
+                <g key={`self-${m.to}:${i ?? j}`} className={`sg-edge self${dashed ? " dashed" : ""}${to ? " linked" : ""}${litEdges?.has(key) ? " lit" : ""}`} data-from={m.to}
+                  data-to={m.to} data-dashed={dashed ? 1 : undefined} data-href={to || undefined} onClick={to ? follow(to) : undefined}
+                  onMouseEnter={() => setHov({ edge: key })} onMouseLeave={() => setHov(null)}>
                   <title>{`${said(m.to)} → ${said(m.to)}: ${text.join(" · ")}`}</title>
-                  {to && <path d={`M${x - 30},${y} C${x - 30},${y - 30} ${x + 18},${y - 30} ${x},${y + 12}`} className="sg-hit" />}
+                  <path d={`M${x - 30},${y} C${x - 30},${y - 30} ${x + 18},${y - 30} ${x},${y + 12}`} className="sg-hit" />
                   <path d={`M${x - 30},${y} C${x - 30},${y - 30} ${x + 18},${y - 30} ${x},${y + 12}`} />
                   {text.length > 0 && <text x={x + 14} y={y - 20} textAnchor="start">{text.join(" · ")}</text>}
                   {end.to && <text className="sg-end" x={x + 4} y={y + 24} textAnchor="start">{end.to}</text>}

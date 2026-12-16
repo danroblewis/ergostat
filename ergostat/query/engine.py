@@ -428,6 +428,10 @@ def _model_asked(live, p, q: SourceQuery, values, since, until, points, past, wo
     except Exception as e:                            # one query's failure is its own: the others still answer
         log.warning("ergostat: model query %s failed: %s", q.id, e, exc_info=True)
         return {"id": q.id, "error": f"model: could not be answered ({type(e).__name__}: {e})", "read_log": False}
+    # (a part of it not read for want of time (modelquery/ask.py: "busy: ... ran out of time") is not its answer: what
+    # was left out would read as nothing recorded. Busy, never kept: the page asks it again, its panel still loading)
+    if any("busy: this request ran out of time" in str(n) for n in got.get("notes") or ()):
+        return {"id": q.id, "error": f"model: {BUSY} {REQUEST_SECONDS:g} s; try again", "error_kind": "busy", "read_log": False}
     got = {**got, "read_log": False}
     kept.put(key, got)
     if q.bare in ("plan", "plan-general") and not got.get("plan"):     # (not a bare slice: its answer is the plain query's too)

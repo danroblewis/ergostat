@@ -4030,6 +4030,7 @@
     "columns": [
      "id",
      "block",
+     "agent",
      "started",
      "ended",
      "woke",
@@ -4051,6 +4052,7 @@
      "cost known",
      "note",
      "asked",
+     "who",
      "failed"
     ]
    },

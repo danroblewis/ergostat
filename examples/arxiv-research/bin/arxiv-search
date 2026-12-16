@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""One lead: its arXiv search, one page of results (through the cache), as events: a doc.found for each paper listed
+(its title and abstract), then lead.searched with how many it listed and how many the search holds in all."""
+
+import json
+import subprocess
+import sys
+import urllib.parse
+import xml.etree.ElementTree as ET
+
+per_page = int(sys.argv[1])
+f = json.load(sys.stdin)["item"]["fields"]
+url = "https://export.arxiv.org/api/query?" + urllib.parse.urlencode(
+    {"search_query": f["query"], "start": (f.get("page") or 0) * per_page, "max_results": per_page, "sortBy": "relevance"})
+feed = ET.fromstring(subprocess.run([sys.path[0] + "/fetch", url], capture_output=True, check=True).stdout)
+A, O = "{http://www.w3.org/2005/Atom}", "{http://a9.com/-/spec/opensearch/1.1/}"
+entries = feed.findall(A + "entry")
+for e in entries:
+    paper = e.findtext(A + "id").rsplit("/abs/", 1)[1].rsplit("v", 1)[0]
+    words = lambda tag: " ".join((e.findtext(A + tag) or "").split())
+    print(json.dumps({"event": "doc.found", "item": f"doc/{f['question']}/{paper}",
+                      "data": {"question": f["question"], "paper": paper, "title": words("title"),
+                               "abstract": words("summary"), "published": words("published")[:10],
+                               "lead": f["terms"]}}))
+print(json.dumps({"event": "lead.searched", "data": {"question": f["question"], "terms": f["terms"],
+                                                     "listed": len(entries), "total": int(feed.findtext(O + "totalResults") or 0)}}))

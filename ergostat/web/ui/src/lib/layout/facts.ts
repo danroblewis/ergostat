@@ -2,6 +2,7 @@
    like at load (bucketed: rows, columns, lanes, the distinct values of each column), the dimensions it splits on, the
    selections it can write (its gestures) and the narrowings it can take (where its query can read a name). Pure. */
 
+import { arrange, arrangedStats, type ShapeMeta } from "../fieldShape";
 import type { Result } from "../query";
 import { splitPipes } from "./solve";
 import { layeredOf } from "./split";
@@ -50,6 +51,12 @@ function partsLevel(text: string, kind: string): boolean {
 }
 
 const rowsOfResult = (r?: Result): { cols: string[]; rows: Record<string, unknown>[] } => {
+  // (a document of fields answered as its value, not rows: its fields and their words, a list's joined)
+  const value = (r as { value?: unknown } | undefined)?.value;
+  if (r && !r.error && !Array.isArray(r.rows) && value && typeof value === "object" && !Array.isArray(value)) {
+    const v = value as Record<string, unknown>;
+    return { cols: Object.keys(v), rows: [Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Array.isArray(x) ? x.join(", ") : x]))] };
+  }
   if (!r || r.error || !Array.isArray(r.columns) || !Array.isArray(r.rows)) return { cols: [], rows: [] };
   const cols = r.columns.map((c) => c.name);
   return { cols, rows: r.rows.map((row) => Object.fromEntries(cols.map((c, i) => [c, (row as unknown[])[i]]))) };
@@ -96,7 +103,10 @@ function viewOf(text: string | null, kind: string, entity: string): string | und
 export function factsOf(def: Def, yaml: number, result: Result | undefined, group: { id: string | null; repeated: boolean; folded: boolean },
   origin: "given" | "candidate" = "given",
   /** the heading level that heads the page the panel is on: 1 on a page, 2 in the side panel (its page has the h1) */
-  top = 1): PanelFacts {
+  top = 1,
+  /** what the page is for, as its base query's kind says (DashboardView: the plan's `kind`): on an item's page, its
+   *  content (docs/solver/proposals/content-emphasis.md), so a panel not known to show content shows its process */
+  purpose?: string): PanelFacts {
   const kind = def.panel;
   const text = modelText(def.query);
   const entity = text ? entityOf(text) : "";
@@ -118,7 +128,8 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   }
   const timed = cols.some((c) => dimOf(c, rows.map((r) => r[c]), entity) === "time") || series > 0 || kind === "spans";
   // what it splits on: a table, bars or spans its filterable columns; a time chart or spans its time too
-  const silent = !!def.quiet && !rows.length && !series && !(result && countOf((result as { nodes?: unknown }).nodes));
+  // (quiet and answered with nothing: drawn as nothing; one not answered yet is not known to say nothing)
+  const silent = !!def.quiet && !!result && !rows.length && !series && !countOf((result as { nodes?: unknown }).nodes);
   const splits: PanelFacts["splits"] = [];
   if (["table", "bars", "spans", "stat"].includes(kind)) for (const x of dims.values()) if (x.distinct >= 2) splits.push({ dim: x.dim, distinct: x.distinct });
   if ((kind === "spans" || kind === "time-chart") && (rows.length > 1 || series > 0)) splits.push({ dim: "time", distinct: 30 });
@@ -165,12 +176,23 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   const { importance: imp0, why: why0 } = importanceOf(def, kind, cols, rows.length, entity, group.folded, loop, offGoal);
   // (what it says scales what it is worth: a flat line, a table of blanks, a drawing of parts wired to nothing say less;
   // prose with no figure goes unread: the owner, 2026-12-06)
-  const proseCut = told.prose && !(kind === "document" && (!!draw.crumbs || draw.heading === 1)) ? 0.4 : 1;
+  // (its content share: how much of what it shows is what the item says rather than how ergostat ran it; a fact of
+  // its query (`show its content`); none said: not known, not weighed.
+  // An item's page is for its content: a content panel weighs up to 1.6 times its kind's worth (the owner, 2026-12-15,
+  // docs/solver/proposals/content-emphasis.md; docs/SOLVER-RULES.md, content-first))
+  const isHead = (kind === "document" && (!!draw.crumbs || draw.heading === top)) || kind === "page-query";
+  const content = contentShareOf(def, text) ?? (purpose === "item" && !isHead ? 0 : null);
+  const contentGain = content == null ? 1 : 0.4 + 1.2 * content;
+  // (an answer, a quote, an abstract is the content itself, never prose about a figure)
+  const proseCut = told.prose && !(content != null && content >= 0.5) && !(kind === "document" && (!!draw.crumbs || draw.heading === 1)) ? 0.4 : 1;
   // (a part of the model's view says that share of what the whole says: its question answered in part)
   const share = scopeOf(def)?.share;
-  const partCut = typeof share === "number" && share > 0 && share < 1 ? share : 1;
-  const importance = imp0 * (0.35 + 0.65 * told.info) * proseCut * partCut;
+  // (its share not known: one of the n parts the drawing was cut into says a part of it, never the whole again)
+  const cutInto = typeof draw.part === "number" && typeof draw.parts === "number" && draw.parts > 1 ? 1 / draw.parts : 1;
+  const partCut = typeof share === "number" && share > 0 && share < 1 ? share : cutInto;
+  const importance = imp0 * (0.35 + 0.65 * told.info) * proseCut * partCut * contentGain;
   const why = [why0, told.said, proseCut < 1 ? "prose with no figure: words alone go unread" : "",
+    content != null ? `${Math.round(100 * content)}% what the item says (×${contentGain.toFixed(1)})` : "",
     partCut < 1 ? `about ${Math.round(100 * partCut)}% of its view's parts` : ""].filter(Boolean).join("; ");
   return {
     id: String(def.id), title: String(def.title || def.id), kind, group: group.id, repeated: group.repeated, folded: group.folded, yaml,
@@ -185,7 +207,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     empty: !noneSaid && !(kind === "diagram" && !!result && !result.error && !!notADiagram(def.query, [result as { shape?: unknown }])) && ((!Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !countOf((result as { nodes?: unknown }).nodes) && !countOf((result as { events?: unknown }).events) && !countOf((result as { known?: unknown }).known) && kind !== "document")
       || (!silent && told.info === 0)),
     ...(noneSaid ? { none: true } : {}),
-    info: told.info, ...(told.said ? { infoSaid: told.said } : {}), ...(told.prose ? { prose: true } : {}),
+    info: told.info, ...(told.said ? { infoSaid: told.said } : {}), ...(content != null ? { content } : {}), ...(told.prose ? { prose: true } : {}),
     // (the page's head: a document with crumbs or the page's top heading, or the page's query bar, pinned first, full
     // width, never folded)
     head: (kind === "document" && (!!draw.crumbs || draw.heading === top)) || ["page-query"].includes(kind),
@@ -376,14 +398,23 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   if (kind === "table") {
     let named: { name: string; format?: string; title?: string }[] = (Array.isArray(d.columns) ? d.columns : [])
       .map((c: unknown) => (c && typeof c === "object" ? c as { name: string } : { name: String(c) })).filter((c: { name: string }) => c.name !== "...");
-    if (!named.length) named = cols.filter((c) => c !== "id").map((c) => ({ name: c }));
+    // (no columns said: the answer's, its id too when it is the row's own name, drawn first as a link)
+    if (!named.length) named = cols.filter((c) => c !== "id" || cols.length > 1 && cols[0] === "id").map((c) => ({ name: c }));
+    // (a cell's words: a link pair's its text, never its object)
+    const said = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && "text" in (v as object) ? String((v as { text?: unknown }).text ?? "") : String(v ?? ""));
     const width = (c: { name: string; title?: string }) => {
-      const vals = rows.slice(0, 200).map((r) => String(r[c.name] ?? "").length).sort((a, b) => a - b);
+      const vals = rows.slice(0, 200).map((r) => said(r[c.name]).length).sort((a, b) => a - b);
       const p90 = vals.length ? vals[Math.floor(0.9 * (vals.length - 1))] : 6;
       return Math.max(String(c.title ?? c.name).length, cols.includes(c.name) ? p90 : 6);
     };
-    cfg.columns = named.map((c): Column => ({ name: c.name, chars: Math.min(40, width(c)), format: c.format, title: c.title }));
-    return { cfg, stats: { rows: rows.length || series, columns: named.length } };
+    // (one column is cut short with an ellipsis, its flex: the one of the longest words unless said; the rest are
+    // drawn whole, no column wrapping: Design Bible C1)
+    const ws = named.map(width);
+    const flexAt = typeof d.flex === "string" ? named.findIndex((c) => c.name === d.flex) : d.flex === "none" ? -1 : ws.indexOf(Math.max(...ws));
+    cfg.columns = named.map((c, i): Column => ({ name: c.name, chars: Math.min(i === flexAt ? 40 : 120, ws[i]), format: c.format, title: c.title }));
+    // (a paged table draws a page of its rows at once, the rest a page away: those are the rows it is drawn with)
+    const paged = typeof d.page === "number" && d.page > 0 ? d.page : Infinity;
+    return { cfg, stats: { rows: Math.min(rows.length || series, paged), columns: named.length } };
   }
   if (kind === "stat") {
     const tiles = series || rows.length;
@@ -399,7 +430,7 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
     const key = (s: S, i: number) => (d.split === "series" ? String(i) : `${s.kind}|${s.unit ?? ""}`);   // (one unit a pane: lib/timechart panes)
     return { cfg, stats: { series: Math.max(1, series), panes: Math.max(1, new Set(ss.map(key)).size) } };
   }
-  if (kind === "document") { const dd = docDraw(d, result); return { cfg: { ...cfg, ...documentCfg(dd) }, stats: documentStats(dd, cols, rows) }; }
+  if (kind === "document") { const dd = docDraw(d, result); return { cfg: { ...cfg, ...documentCfg(dd) }, stats: documentStats(dd, cols, rows, (result as { columns?: ShapeMeta[] } | undefined)?.columns) }; }
   if (kind === "diagram") {
     const nodes = ok.slice(0, 1).reduce((a, r) => a + (Array.isArray((r as { nodes?: unknown[] }).nodes) ? (r as unknown as { nodes: unknown[] }).nodes.length : 0), 0);
     const lay = ok.length ? layeredOf(ok[0]) : null;
@@ -448,16 +479,25 @@ export function docDraw(d: Record<string, any>, result: Result | undefined): Rec
  *  text, code), whether it is a page's head, the lines it is cut to. */
 export function documentCfg(d: Record<string, any>): PanelCfg {
   const f = String(d.format || "markdown");
-  const format = f === "fields" ? (d.layout === "row" ? "row" : "fields") : f === "yaml" || f === "log-tail" || f === "code" ? "code" : "text";
+  const format = f === "fields" ? (d.layout === "row" ? "row" : d.arrange === "shape" ? "shape" : "fields")
+    : f === "yaml" || f === "log-tail" || f === "code" ? "code" : "text";
   return { format, head: !!(d.crumbs || d.heading), ...(typeof d.lines === "number" ? { lines: d.lines } : {}) };
 }
 
 /** What a document says, as the vocabulary reads it (critic.py document_stats): its fields, their characters, its
  *  labels' longest, its text's lines. */
-export function documentStats(d: Record<string, any>, cols: string[], rows: Record<string, unknown>[]): Stats {
+export function documentStats(d: Record<string, any>, cols: string[], rows: Record<string, unknown>[], meta?: ShapeMeta[]): Stats {
   const r = rows[0] || {};
   const named = Array.isArray(d.columns) ? d.columns.map((c: unknown) => (c && typeof c === "object" ? String((c as { name?: unknown }).name ?? "") : String(c))) : [];
   const f = String(d.format || "markdown");
+  // (arranged by its values' shapes: what the page draws, lib/fieldShape.ts, sized as drawn)
+  if (f === "fields" && d.arrange === "shape" && d.layout !== "row") {
+    const shown = named.length ? named : cols;
+    const a = arrange(r, shown.filter((c: string) => c in r), meta || []);
+    const st = arrangedStats(a, r);
+    return { chars: st.chars, lede: st.lede, rows: st.rows, pairs: st.pairs, heads: st.heads,
+      label_chars: Math.max(1, ...shown.map((c: string) => c.length)) };
+  }
   if (f === "fields") {
     const shown = named.length ? named : cols;
     const chars = shown.reduce((a: number, c: string) => a + String(r[c] ?? "").length, 0);
@@ -465,6 +505,13 @@ export function documentStats(d: Record<string, any>, cols: string[], rows: Reco
   }
   const text = String(r[String(d.column || cols[0] || "")] ?? "");
   return { chars: text.length, lines: text.split("\n").length };
+}
+
+/** A panel's content share (0 to 1): 1 for a query showing an item's content (`show its content`: modelquery/content.py
+ *  says which fields are content); null when not known. */
+export function contentShareOf(_def: Def, text?: string | null): number | null {
+  if (text && /\bshow\s+([^|]*,\s*)?its content\b/.test(text)) return 1;
+  return null;
 }
 
 /** A panel's importance (no page here says its questions: these are the guide's rules of thumb, by what it is). */

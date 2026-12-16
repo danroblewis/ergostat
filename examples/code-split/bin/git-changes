@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Lists the package's .py files changed since its last look: those the commits since its mark changed, and those
+edited and not committed, each once per new content (module.changed with its new hash, or module.gone). Its mark,
+and the hash it last said for each file, are kept in data/git.mark and data/git.said."""
+
+import json
+import os
+import pathlib
+import shlex
+import subprocess
+
+here = pathlib.Path(__file__).resolve().parent.parent
+pkg = (here / (here / "package").read_text().strip()).resolve()
+data = here / "data"
+data.mkdir(exist_ok=True)
+
+
+def git(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=cwd or top, capture_output=True, text=True, check=True).stdout
+
+
+top = pkg
+top = pathlib.Path(git("rev-parse", "--show-toplevel").strip())
+rel = str(pkg.relative_to(top))
+head = git("rev-parse", "HEAD").strip()
+markf, saidf = data / "git.mark", data / "git.said"
+mark = markf.read_text().strip() if markf.exists() else ""
+said = json.loads(saidf.read_text()) if saidf.exists() else {}
+if not mark:                                  # the first look: only the mark
+    markf.write_text(head)
+    raise SystemExit(0)
+files = set(said)
+if mark != head:
+    files |= set(git("diff", "--name-only", mark, head, "--", rel).split())
+files |= set(git("diff", "--name-only", "HEAD", "--", rel).split())
+questions = []          # the questions there are, so each is told a module changed (ids only)
+if os.environ.get("ERGOSTAT_READ"):
+    got = subprocess.run(shlex.split(os.environ["ERGOSTAT_READ"]) + ["items", "--materialization", "question", "--all"],
+                         capture_output=True, text=True)
+    questions = sorted(i["id"] for i in json.loads(got.stdout or "[]")) if got.returncode == 0 else []
+for f in sorted(x for x in files if x.endswith(".py")):
+    path = top / f
+    module = str(pathlib.Path(f).relative_to(pathlib.Path(rel).parent).with_suffix("")).replace("/", ".")
+    module = module.removesuffix(".__init__")
+    h = git("hash-object", str(path)).strip() if path.exists() else None
+    if said.get(f) == h:
+        continue
+    said[f] = h
+    print(json.dumps({"event": "module.changed", "data": {"module": module, "hash": h, "path": str(path),
+                                                          "questions": questions}} if h else
+                     {"event": "module.gone", "data": {"module": module, "questions": questions}}), flush=True)
+saidf.write_text(json.dumps(said))
+markf.write_text(head)

@@ -113,6 +113,13 @@ class AsOf:
         out = [x for x in rows or [] if x[0] not in self.late_ids]
         return out + sorted({(it.id, r, t) for it in self._pool(rows).values() for r, t in self._links_of(it) if t in want})
 
+    def links_to_kinds(self, ids) -> list[tuple[str, str, str, str | None]]:
+        want = set(ids)
+        rows = self._rows("links_to_kinds", lambda: self.ix.links_to_kinds(list(want)))
+        out = [x for x in rows or [] if x[0] not in self.late_ids]
+        return out + sorted({(it.id, r, t, it.kind) for it in self._pool(rows).values() for r, t in self._links_of(it)
+                             if t in want}, key=lambda x: tuple(str(y) for y in x))
+
     def left(self, kind: str) -> set[str]:
         return self.ix.left(kind)
 

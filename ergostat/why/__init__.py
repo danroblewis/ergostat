@@ -253,3 +253,40 @@ def answer(p, iid: str, now: float | None = None, engine: dict | None = None) ->
             out["missing"].append(r["missing"])
     out["summary"] = summary(out)
     return out
+
+
+from .blocks import TAKES_NOW  # noqa: E402  (a block's row when nothing holds it: blocking)
+
+
+def blocking(p, iid: str, now: float | None = None, engine: dict | None = None) -> dict:
+    """Each block that could take one item, and why each does not (the expand step ``blocking``; docs/proposals/
+    items-drill-down.md, G5): ``rows`` (blocks.each_block), and ``said`` when there are none (it is done, unknown, or
+    nothing takes it from its state). What holds it before any block looks (a lease on it, what it waits on, parked) is
+    each block's reason. The record as it is now."""
+    from ..spec.itemindex import index_for
+    from .blocks import each_block, holder, takers
+    now = time.time() if now is None else now
+    spec = getattr(p.model, "spec", None)
+    ix = index_for(p.events, spec, False) if spec is not None else None
+    if ix is None:
+        return {"rows": [], "said": "this record keeps no item index"}
+    ctx = Ctx(p, spec, ix, now, engine)
+    it = ctx.items([iid]).get(iid)
+    if it is None:
+        return {"rows": [], "said": f"nothing is recorded about {iid}"}
+    info = ctx.info(it.kind)
+    if info is not None and status(it, info, []) == "done":
+        return {"rows": [], "said": "it is done"}
+    if not takers(ctx, it):
+        return {"rows": [], "said": f"no block takes {it.kind} items from {it.state}"}
+    held = None
+    if it.state == DEAD or (info is not None and it.state in info["paused"]):
+        held = f"it is {'a dead letter' if it.state == DEAD else 'paused'} in {it.state}"
+    elif _held(it.fields):
+        held = holder(ctx, it)["says"]
+    else:
+        w = waits(ctx, it)
+        if w:
+            held = "it waits on " + ", ".join(f"{d} ({r.replace('_', ' ')})" for r, d, _ in w[:5]) + \
+                (f" and {len(w) - 5} more" if len(w) > 5 else "") + ", not finished"
+    return {"rows": each_block(ctx, it, held), "said": None}

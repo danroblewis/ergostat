@@ -40,6 +40,9 @@ CYCLE = {   # kind: (whether a cycle is a warning, what it means). The kind sets
     "service": (False, "calls that go round are normal, but a cold start of them needs one to go first"),
     "lineage": (True, "a cycle in lineage is a defect: nothing is its own source"),
     "sequence": (False, "a message back is a reply, not a defect"),
+    # (the model's own graphs: its parts, the production chain of writers and readers, a lineage; a line back is a
+    #  feedback loop or a relation that goes round, which control is made of)
+    "model": (False, "a line back is a feedback loop or a relation that goes round, not a defect"),
 }
 UNSAID = (True, "it has a cycle, and what a cycle means in a graph of this kind is not known")   # (a kind not above: warned)
 _KEPT: dict = {}

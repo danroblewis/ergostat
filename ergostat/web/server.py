@@ -576,6 +576,26 @@ def _kind_now(p, spec, kind: str, snap: dict) -> dict | None:
     return fp
 
 
+_DETAILS: dict = {}                  # (events, spec, item, at, the record's last seq) → its detail: an item page's
+MOST_DETAILS = 64                    #  forty panels each draw its slice, one fold of it, not forty
+
+
+def _detail_kept(p, spec, item: str, at):
+    """``items.detail`` of one item (no history), kept while the record has nothing newer: a page's panels ask it
+    once each, at once."""
+    from ..spec import items as its
+    try:
+        seq = p.events.last_seq()
+    except Exception:                # (a record that cannot say: folded each time)
+        return its.detail(p.events, spec, item, until=at, history=0)
+    key = (id(p.events), id(spec), item, at, seq)
+    if key not in _DETAILS:
+        if len(_DETAILS) >= MOST_DETAILS:
+            _DETAILS.pop(next(iter(_DETAILS)))
+        _DETAILS[key] = its.detail(p.events, spec, item, until=at, history=0)
+    return _DETAILS[key]
+
+
 def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
     """The parts the Dynamics and Blocks views draw alone for ``item=`` (what it passed through, as of the moment) or
     ``materialization=`` (what it touches): ``graph.touched``, with ``about`` for the page's chip; no parts when nothing counts it."""
@@ -585,7 +605,7 @@ def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
     from ..spec.footprint import item_path, kind_footprint
     d = None
     if item:
-        d = its.detail(p.events, spec, item, until=snap["at"], history=0) if spec is not None else None
+        d = _detail_kept(p, spec, item, snap["at"]) if spec is not None else None
         kind = (d or {}).get("materialization")
         fp = kind_footprint(spec, kind or "")
         steps = item_path(spec, SimpleNamespace(kind=kind, moves=d["moves"], fields=d["fields"])) if d and fp else []

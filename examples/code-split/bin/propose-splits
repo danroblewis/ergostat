@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Proposes one question's hypotheses, the candidate splits of its scope, from its rules and the uses read so far:
+`prefix` (the largest group of modules sharing a name prefix, apart), `mincut` (the split of least crossing on the
+graph read so far: inferred), `apart:A,B` (those subpackages apart), `helpers:A` (A apart with the modules only A is
+seen to use) and `none` (do not split). Prints hypothesis.proposed for each that is new or changed (an inferred one
+with how far it moved: one less the Rand index of its old and new sides over the modules with uses known), then
+question.proposed."""
+
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, __import__("os").path.dirname(__file__))
+from splits import edges, f, given, in_scope, items, mincut, prefix_group, say, short  # noqa: E402
+
+q = given()["item"]
+qid, scope, flat = f(q, "question"), f(q, "scope"), bool(f(q, "flat"))
+slug = qid.split("/", 1)[1]
+mods = {f(m, "module"): m for m in items("module") if not f(m, "gone")}
+units = sorted(m for m, it in mods.items() if in_scope(m, scope, flat, bool(f(it, "package"))))
+read = {m: {"uses": f(mods[m], "uses") or {}} for m in units if f(mods[m], "read_hash")}
+w = edges(read, set(units))
+old = {f(h, "rule"): h for h in items("hypothesis") if f(h, "question") == qid}
+
+for rule in f(q, "rules") or []:
+    kind, _, arg = rule.partition(":")
+    inferred = False
+    if kind == "none":
+        apart, says = [], "do not split: no split crosses few enough uses to be worth it"
+    elif kind == "prefix":
+        g = prefix_group(units)
+        if not g:
+            continue
+        apart, says = g[1], f"the {len(g[1])} modules named {g[0]}* apart from the rest"
+    elif kind == "mincut":
+        if not w:
+            continue
+        side = mincut(units, w)
+        apart = sorted(u for u, s in side.items() if s == 1)
+        inferred = True
+        says = (f"the least-crossing split of the uses read so far ({len(read)} modules read): "
+                f"{len(apart)} apart: " + ", ".join(short(a) for a in apart[:12]) + (" ..." if len(apart) > 12 else ""))
+    elif kind in ("apart", "helpers"):
+        roots = arg.split(",")
+        apart = {u for u in units if any(u == r or u.startswith(r + ".") for r in roots)}
+        if kind == "helpers":
+            inferred = True
+            users: dict[str, set] = {}
+            for a, b in w:
+                users.setdefault(b, set()).add(a)
+            grew = True
+            while grew:
+                grew = False
+                for u in units:
+                    if u not in apart and users.get(u) and users[u] <= apart:
+                        apart.add(u)
+                        grew = True
+            extra = sorted(apart - {u for u in units if any(u == r or u.startswith(r + ".") for r in roots)})
+            says = (f"{' and '.join(roots)} apart, with the {len(extra)} modules only it is seen to use: "
+                    + ", ".join(short(e) for e in extra[:10]) + (" ..." if len(extra) > 10 else ""))
+        else:
+            says = f"{' and '.join(roots)} apart from the rest ({len(apart)} modules)"
+        apart = sorted(apart)
+    else:
+        continue
+    hid = f"hypothesis/{slug}/{rule.replace(':', '-').replace(',', '+')}"
+    h = old.get(rule)
+    moved = 0.0
+    if inferred and h is not None:               # how far it moved since last proposed: 1 - Rand, over the linked modules
+        was, now = set(f(h, "apart") or []), set(apart)
+        linked = sorted({a for a, _ in w} | {b for _, b in w})
+        n = len(linked)
+        same = sum(1 for i in range(n) for j in range(i + 1, n)
+                   if ((linked[i] in was) == (linked[j] in was)) == ((linked[i] in now) == (linked[j] in now)))
+        moved = round(1 - same / max(1, n * (n - 1) // 2), 4)
+    if h is None or f(h, "apart") != apart or f(h, "says") != says or (f(h, "moved") or 0) != moved:
+        say("hypothesis.proposed", hid, {"question": qid, "rule": rule, "says": says, "apart": apart,
+                                         "inferred": inferred, "size": len(apart), "of": len(units), "moved": moved})
+say("question.proposed", None, {"question": qid, "proposed_at": f(q, "reads", 0)})

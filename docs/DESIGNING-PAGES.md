@@ -290,7 +290,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   fields beside the name, each as a table's column), `under` (a column said as a paragraph under the head's line), `format` (markdown, yaml, json, code, log-tail, fields), `column` (the column holding the text;
   none: the first), `rows` (the query of its text; the others: a diff's other side), `fold`, `empty`, `lines` (the
   lines drawn, 1 to 1000, the rest behind "Show all N lines": a `log-tail`'s last N, in mono; any other text's first
-  N). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
+  N), `arrange: shape` (fields: each placed by its value's shape, the item's words full width and the first the lede,
+  maps of the same keys one table, long lists a line of their own, short values a grid of pairs, the bookkeeping
+  folded, the materialization's `sections:` each a part; Bible C8). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
   `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true`; for fields `layout:
   row` (the fields as one row of labelled values); `diff: {against, context}` (`against` a query id or a column of
   the same row; `context` all or N lines). **A page's head** is a fields document with `crumbs: address`: the
