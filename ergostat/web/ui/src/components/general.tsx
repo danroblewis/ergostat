@@ -1833,7 +1833,7 @@ export interface GraphData {
   fieldNames?: string[];
   /** the nodes' groups (S5 `group`: a model graph's systems) */
   groups?: (string | null)[];
-  edges: { from: string; to: string; n: number; fields: Record<string, number | string | null> }[];
+  edges: { from: string; to: string; n: number; relation?: string; fields: Record<string, number | string | null> }[];
   units: Record<string, string>; materialization?: string; graphKind?: string;
   /** what the answer says under the drawing (S5 `said`) */
   said?: string[];
@@ -1852,6 +1852,7 @@ export function graphOf(results: Result[]): GraphData | null {
       fieldNames: [...fields.keys()], groups: n.group, said: Array.isArray(s5.said) ? s5.said.map(String) : undefined,
       edges: (e.id || []).map((_: string, i: number) => ({
         from: String(e.source[i]), to: String(e.target[i]), n: Number(e.n?.[i] ?? 1),
+        ...(e.relation?.[i] != null ? { relation: String(e.relation[i]) } : {}),
         fields: Object.fromEntries((e.fields || []).map((f: any) => [f.name, f.values[i]])),
       })),
     };
@@ -1935,7 +1936,7 @@ export function GraphView({ g, o, picked, pick, says }: {
   } : undefined;
   const nodeRow = (i: number): Record<string, unknown> => ({
     id: g.ids[i], label: g.labels[i], ...Object.fromEntries((g.fieldNames || []).map((f) => [f, g.field(f)?.[i] ?? null])) });
-  const edgeRow = (i: number): Record<string, unknown> => ({ from: g.edges[i].from, to: g.edges[i].to, n: g.edges[i].n, ...g.edges[i].fields });
+  const edgeRow = (i: number): Record<string, unknown> => ({ from: g.edges[i].from, to: g.edges[i].to, n: g.edges[i].n, relation: g.edges[i].relation, ...g.edges[i].fields });
   const linkOf = (id: string): string | null => {             // (a folded subsystem's own address: its diagrams)
     const v = g.field("link")?.[at.get(id) ?? -1];
     return typeof v === "string" && v.startsWith("/") ? listHref(v) : null;
@@ -1947,6 +1948,11 @@ export function GraphView({ g, o, picked, pick, says }: {
     return v == null ? "" : String(v);
   } : undefined;
   const e = o.edge || {};
+  // (a lineage's edges, an item's neighbours or a production chain, say what joins its ends: each its relation, and
+  //  how many it stands for, unless the panel says its own words or a field: the line is the relation, never a bare count)
+  const relations = new Set(g.edges.map((x) => x.relation).filter(Boolean));
+  const ownText = !e.text && !edgeField && g.graphKind === "lineage" && relations.size > 1
+    ? (i: number) => { const x = g.edges[i]; return x?.relation ? [x.n > 1 ? `${x.relation} (${fmt(x.n)})` : x.relation] : []; } : undefined;
   const edgeHref = e.link ? (i: number) => { const v = g.edges[i]?.fields[e.link!]; return typeof v === "string" && v.startsWith("/") ? listHref(v) : null; } : undefined;
   return (
     <div className="graph-view" data-graph={g.graphKind || "graph"} data-nodes={g.ids.length} data-edges={g.edges.length}>
@@ -1954,7 +1960,7 @@ export function GraphView({ g, o, picked, pick, says }: {
         how={{ label: (id) => label[at.get(id) ?? 0] ?? id, href, down: o.layout === "down", edgeLabel, says, bare: value == null,
           reached: new Set(g.ids.filter((_, i) => !faded || Number(faded[i]) > 0)),
           ...(o.node?.lines ? { lines: (id: string) => linesOf(o.node!.lines, nodeRow(at.get(id) ?? 0)) } : {}),
-          ...(e.text ? { edgeText: (i: number) => linesOf(e.text, edgeRow(i)) } : {}),
+          ...(e.text ? { edgeText: (i: number) => linesOf(e.text, edgeRow(i)) } : ownText ? { edgeText: ownText } : {}),
           ...(e.ends ? { ends: (i: number) => {
             const f = g.edges[i]?.fields || {};
             return { from: e.ends!.from && f[e.ends!.from] != null ? String(f[e.ends!.from]) : undefined,

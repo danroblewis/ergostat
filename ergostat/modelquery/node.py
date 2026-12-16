@@ -1331,36 +1331,33 @@ def neighbours_graph(rows: Rows) -> dict:
                    and len(rows.rows) == min(len(every), NEIGHBOURS)) else rows.rows
     total = doc.get("total") if rs is every else None
     ids, labels, kinds, groups = [me], [str(doc.get("name") or me)], ["the item"], [None]
-    src, dst, rel = [], [], []
-    seen: set[str] = {me}
-    nodes = {r["item"] or f"{r['way']}:{r['name']}" for r in rs}
+    nodes = {r["item"] or f"{r['way']}:{r['name']}" for r in rs} - {me}
     grouped = len(nodes) > NEIGHBOURS_ALONE
+    held: dict[str, set] = {}                        # (a group's node: the neighbours it stands for)
+    edges: dict[tuple, dict] = {}                    # (an edge a pair of ends: its words, each with its count)
     for r in rs:
-        nid = r["item"] or f"{r['way']}:{r['name']}"
-        kind = str(r.get("materialization") or ("item" if r["item"] else "event"))
-        if grouped:
-            nid = f"group:{kind}"
-        if nid not in seen:
-            seen.add(nid)
+        one = r["item"] or f"{r['way']}:{r['name']}"
+        if one == me:                                # (an event of its own that wrote back to it: it, in the middle)
+            continue
+        kind = str(r.get("materialization") or ("other items" if r["item"] else "events"))
+        out = r["way"] in ("downstream", "both") or (r["way"] == "related" and not str(r["how"]).endswith("(names it)"))
+        # (grouped: a materialization's on each side of it, those before it on its left and those after on its right)
+        nid = f"group:{kind}:{'after' if out else 'before'}" if grouped else one
+        if nid not in held:
+            held[nid] = set()
             ids.append(nid)
             name = str(r["name"] or r["item"] or nid)
             labels.append(kind if grouped else f"{name} · {r['state']}" if r.get("state") else name)
             kinds.append("item" if r["item"] else "event")
             groups.append(kind)
-        out = r["way"] in ("downstream", "both") or (r["way"] == "related" and not str(r["how"]).endswith("(names it)"))
-        src.append(me if out else nid)
-        dst.append(nid if out else me)
-        rel.append(_edge_words(str(r["how"] or r["way"])) if grouped else str(r["how"] or r["way"]))
-    edges: dict[tuple, int] = {}
-    for e in zip(src, dst, rel, strict=True):
-        edges[e] = edges.get(e, 0) + 1
-    es = list(edges)
+        held[nid].add(one)
+        words = edges.setdefault((me, nid) if out else (nid, me), {})
+        w = _edge_words(r) if grouped else str(r["how"] or r["way"])
+        words[w] = words.get(w, 0) + 1
     if grouped:                                      # (a group's count in its label: the neighbours it stands for)
-        firsts: dict[str, set] = {}
-        for r in rs:
-            firsts.setdefault(f"group:{r.get('materialization') or ('item' if r['item'] else 'event')}",
-                              set()).add(r["item"] or f"{r['way']}:{r['name']}")
-        labels = [f"{lab} ({len(firsts[i])})" if i in firsts else lab for i, lab in zip(ids, labels, strict=True)]
+        labels = [f"{lab} ({len(held[i]):,})" if i in held else lab for i, lab in zip(ids, labels, strict=True)]
+    es = list(edges)
+    rel = [", ".join(edges[e]) for e in es]
     said = []
     if grouped:
         said.append(f"{len(nodes)} neighbours, grouped by materialization (each with how many); "
@@ -1369,18 +1366,21 @@ def neighbours_graph(rows: Rows) -> dict:
         said.append(f"the first {len(rs):,} of {total:,} neighbours drawn")
     full = {"kind": "lineage",
             "nodes": {"id": ids, "label": labels, "type": kinds, "group": groups, "fields": []},
-            "edges": {"id": [f"{s}->{d}:{i}" for i, (s, d, _) in enumerate(es)], "source": [e[0] for e in es],
-                      "target": [e[1] for e in es], "relation": [e[2] for e in es],
-                      "evidence": ["observed"] * len(es), "n": [edges[e] for e in es], "fields": []},
+            "edges": {"id": [f"{s}->{d}" for s, d in es], "source": [e[0] for e in es],
+                      "target": [e[1] for e in es], "relation": rel,
+                      "evidence": ["observed"] * len(es), "n": [sum(edges[e].values()) for e in es], "fields": []},
             "semantics": {"paths_real": True}, "time": {"mode": "snapshot"},
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     return panel(_graph(full), {"note": "; ".join(said)} if said else {})
 
 
-def _edge_words(how: str) -> str:
-    """An edge's words when its neighbours are grouped: the relation, or the kind of cause, without the one event's
-    own (``caused its ticket.routed``, kept; ``a run of X``'s run id never in it)."""
-    return re.sub(r"\b[0-9a-f]{8,}\b", "…", how)
+def _edge_words(r: dict) -> str:
+    """An edge's words when its neighbours are grouped: the relation's name (``cells``, ``leads (names it)``), or which
+    way the cause ran (``caused it``, ``it caused``, ``both ways``), never one event's own types: a group's edges are
+    then one an each way, each with its count."""
+    if r["way"] == "related":
+        return str(r["how"] or "related")
+    return {"upstream": "caused it", "downstream": "it caused", "both": "both ways"}.get(r["way"], str(r["way"]))
 
 
 # ---- what it is: a materialization's representative fields (story 6, G1)

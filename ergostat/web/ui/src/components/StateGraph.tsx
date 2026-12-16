@@ -337,6 +337,10 @@ export function StateGraph({ k, state, onState, counts: numbered = true, reached
     down: how.down, label: how.rung ? (s: string) => [rungOf(s), said(s)].filter(Boolean).join("  ") : how.label, reached: how.reached, ...(boxed ? {
       height: H, rowGap: grouped ? 2 * GROUP_PAD + 22 : 26, colGap,
       width: (s: string) => Math.ceil(Math.max(wordsWidth([rungOf(s), said(s)].filter(Boolean).join("  ")), ...linesOf(s).map((x) => wordsWidth(x) * 0.93)) + PAD),
+    } : how.edgeText && wideText > 0 && !how.down ? {
+      // (an edge's own words on unboxed chips: the columns as far apart as its widest words, the rows apart enough
+      //  that words fanning from one chip do not fall on each other)
+      colGap: Math.max(COL_GAP, Math.ceil(wideText + 48)), rowGap: 18,
     } : {}), ...(grouped ? { group: how.group } : {}),
   });
   const at = new Map(L.nodes.map((n) => [n.st, n]));

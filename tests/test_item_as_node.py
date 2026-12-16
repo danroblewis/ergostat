@@ -183,6 +183,17 @@ def test_neighbours_as_a_table_and_a_graph(desk):
     g = ask(desk, "all | item $item | items | neighbours | as graph", {"item": "ticket/9"})
     assert g["shape"] == "graph" and g["nodes"]["id"][0] == "ticket/9" and g["nodes"]["label"][0] == "help 9"
     assert "user/7" in g["nodes"]["id"] and len(g["edges"]["id"]) == len(got)
+    assert "requester" in g["edges"]["relation"]                 # (each edge its relation, or which way it caused)
+
+
+def test_many_neighbours_drawn_grouped_by_materialization(desk, monkeypatch):
+    from ergostat.modelquery import node
+    monkeypatch.setattr(node, "NEIGHBOURS_ALONE", 1)
+    got = rows(ask(desk, "all | item $item | items | neighbours | as table", {"item": "ticket/9"}))
+    g = ask(desk, "all | item $item | items | neighbours | as graph", {"item": "ticket/9"})
+    assert g["nodes"]["id"][0] == "ticket/9" and all(i.startswith("group:") for i in g["nodes"]["id"][1:])
+    assert any(x.startswith("user (1)") for x in g["nodes"]["label"])
+    assert sum(g["edges"]["n"]) == len(got) and any("grouped by materialization" in x for x in g.get("said") or [])
 
 
 def test_each_step_follows_one_item_s_row(desk):
@@ -267,7 +278,7 @@ def test_an_items_other_fields_leave_out_its_representative_ones(desk):
     other = rows(ask(desk, "all | item $item | items | fields | show its other fields | as document",
                      {"item": "ticket/9"}))
     assert set(one[0]) == {"subject", "queue"} and "subject" not in other[0] and "requester" in other[0]
-    assert other[0]["requester"] == [{"text": "user/7", "to": "/item/user/7"}]   # (an object it names: a link pair)
+    assert other[0]["requester"] == [{"text": "user/7", "to": "/item/user/7?materialization=user"}]   # (an object it names: a link pair)
 
 
 def test_a_fault_is_named_by_what_failed_and_says_what_to_do():

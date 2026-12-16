@@ -125,3 +125,35 @@ def test_finished_are_hidden_unless_a_state_is_chosen_or_searched(listed):
     assert [r[0] for r in searched["rows"]] == ["host/2"] and "hidden" not in searched
     words = ask(listed, q, {"q": "HOST 4"})                     # (each word in its id or one of its fields)
     assert [r[0] for r in words["rows"]] == ["host/2"]
+
+
+@pytest.fixture(scope="module")
+def many(tmp_path_factory):
+    d = tmp_path_factory.mktemp("mq") / "many"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text(MODEL)
+    p = Project(mdl.load(d))
+    for i in range(620):
+        p.events.add("host.up", item=f"host/{i}", data={"arn": f"host/{i}", "zone": "a", "size": i}, at=NOW - 3000 + i)
+    return p, Live(p)
+
+
+def test_every_item_is_read_and_counted_past_500(many, monkeypatch):
+    got = ask(many, "all | materialization host | items | show id, size | as table")
+    assert len(got["rows"]) == 620 and got["total"] == 620 and not got.get("notes")
+    assert len(ask(many, "all | materialization host | items | show id | first 600 | as table")["rows"]) == 600
+    first = ask(many, "all | materialization host | items | show id, size | sort -size | first 3 | as table")
+    assert [r[1] for r in first["rows"]] == [619, 618, 617] and first["total"] == 620
+    page = ask(many, "all | materialization host | items | show id | as table", {"n": "50", "offset": "600"})
+    assert len(page["rows"]) == 20 and page["total"] == 620       # (paged to its end)
+    assert ask(many, "all | materialization host | items | show size | as distribution")["n"] == 620
+    pts = ask(many, "all | materialization host | items | show size, size | as points")
+    assert pts["shape"] == "points"
+    # (past the most one query reads: the true count, and the cut said)
+    from ergostat.modelquery import rows as R
+    monkeypatch.setattr(R, "ITEMS_MOST", 550)
+    cut = ask(many, "all | materialization host | items | show id | as table")
+    assert len(cut["rows"]) == 550 and cut["total"] == 620
+    assert any("read 550 of 620" in n for n in cut["notes"])
+    dist = ask(many, "all | materialization host | items | show size | as distribution")
+    assert dist["n"] == 550 and any("read 550 of 620" in n for n in dist["notes"])

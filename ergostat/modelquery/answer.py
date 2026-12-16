@@ -1702,6 +1702,16 @@ def _where(st: State, s: Step) -> None:
                 raise QueryError(f"{p_} is not a column of these rows ({', '.join(st.rows.names())})", at)
             return r.get(p_)
         return value
+    doc = st.rows.doc if isinstance(st.rows.doc, dict) else {}
+    if st.rows.kind == "neighbours" and doc.get("every") is not None:   # (all of them, kept beside the first rows:
+        from .node import NEIGHBOURS                                     #  filtered too, so a where finds any of them)
+        every = [r for r in doc["every"] if test(cond, held(r), st.b)]
+        st.rows.doc = {**doc, "every": every, "total": len(every)}
+        st.rows.rows = every[:NEIGHBOURS]
+        st.a.notes[:] = [x for x in st.a.notes if not x.startswith("neighbours: the first ")]
+        if len(every) > NEIGHBOURS:
+            st.a.note(f"neighbours: the first {NEIGHBOURS} of {len(every)}")
+        return
     st.rows.rows = [r for r in st.rows.rows if test(cond, held(r), st.b)]
     if st.rows.log is not None:
         keep = {r.get("seq") for r in st.rows.rows}
@@ -2663,6 +2673,7 @@ def as_graph(st: State, at) -> dict:
         return _moves_graph(st)
     if st.rows is not None and st.rows.kind == "neighbours":     # (an item's neighbours, it in the middle: story 7)
         from .node import neighbours_graph
+        st.a.notes[:] = [x for x in st.a.notes if not x.startswith("neighbours: the first ")]   # (the graph draws them all)
         return neighbours_graph(st.rows)
     if st.rows is not None and st.rows.kind == "writers":       # (the production chain: program → kind → program)
         from .node import writers_graph
