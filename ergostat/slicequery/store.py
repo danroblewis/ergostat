@@ -75,7 +75,9 @@ def build(p, until: float | None = None) -> Graph:
     nodes, contains, rel = [], [], []
     nodes.append({"id": ROOT, "kind": "system", "name": sysname, "attrs": {}})
 
-    def node(i, kind, name, parent=ROOT, **attrs):
+    def node(i, kind, name, /, parent=ROOT, fields=None, **attrs):
+        # an item's own fields come as a dict, so a field called name, kind or parent cannot clash with the arguments
+        attrs = {**attrs, **(fields or {})}
         nodes.append({"id": i, "kind": kind, "name": name, "attrs": {k: v for k, v in attrs.items() if v is not None}})
         if parent is not None:
             contains.append([parent, i])
@@ -319,7 +321,7 @@ def _item(k, iid, st, fields, first, last, node, states, item_by):
     if st is not None and sid not in states:           # a state no longer declared, still held by items
         node(sid, "state", st, parent=f"materialization.{k}")
         states.add(sid)
-    node(key, "item", iid, parent=sid if st is not None else f"materialization.{k}", **{"materialization": k, **attrs})
+    node(key, "item", iid, parent=sid if st is not None else f"materialization.{k}", fields={"materialization": k, **attrs})
     item_by[(k, iid)] = key
 
 
