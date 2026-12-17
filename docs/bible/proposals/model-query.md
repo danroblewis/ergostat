@@ -926,13 +926,16 @@ yes."* Each says what the model gives meaning to, so the designs' SQL that said 
     item` is one per item, stacked (at most 20, then "and N more"), with no links between them. `of fields` (what it
     holds) and `of readings` (what is measured of it) say which attributes. `of` and `per` follow only `as datasheet`
     (no clash with `as of TIME`: that `of` comes straight after `as`).
-  - A bracket of the component's declared options may follow the shape: `as datasheet (first 5)`, `as datasheet
-    (fields 8)`, `as graph (nodes as schema)` (also `nodes as datasheet`). After a shape with no declared options it is
-    an error; the fork's bracket comes straight after `as`, so one token tells them apart. The same option in the
-    bracket and in the panel's `draw:` is a `check` error: "say it once, in the query or in draw:".
+  - The component's declared options are words after the shape, `as KIND WORD VALUE ...` (the owner, 2026-12-16: one
+    way to choose a rendering in a query): `as datasheet fields 8`, `as datasheet per item fields 8`, `as graph nodes
+    as schema` (also `nodes as datasheet`), each said once, in any order. After a shape with no declared options a word
+    another shape takes is an error naming it. What changes the data is a step before `as` (`| first 5 | as
+    datasheet`), never a word after it. The same option in the words and in the panel's `draw:` is a `check` error:
+    "say it once, in the query or in draw:". The bracket after a shape (`as graph (nodes as schema)`) is gone: an error
+    naming the words; the fork's bracket comes straight after `as` and stays.
   - `as schema` is drawn by C19 as a datasheet of the materialization's fields (each its name, type's word, "inferred"
     when not declared, description, values, and fill only when not full; the key in the head).
-  - `as graph (nodes as schema)` on materializations is the ERD (C6's `node.datasheet`), and the default drawing of
+  - `as graph nodes as schema` on materializations is the ERD (C6's `node.datasheet`), and the default drawing of
     `associations | as graph`: each box its kind's datasheet, relation fields its edges, each edge its fan-out ("4 →
     12", "3 each (2–4)"); the layers from the relations' declared `precedence:`.
   - `items | as table` with no `show`: its columns are id, state, first, last and all the items' own fields (declared

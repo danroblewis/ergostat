@@ -31,9 +31,10 @@ which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query i
     lens       = "fold" systems | "open" systems | "drop" "edges" kinds ;
     render     = "as" ( ( SHAPE | KIND ) tail | "(" rendering { SEP rendering } ")" ) ;   (* the fork: a list of renderings *)
     rendering  = { step "|" } ( SHAPE | KIND ) tail ;
-    tail       = [ "of" ( "fields" | "readings" ) ] [ "per" "item" ] [ "(" option { "," option } ")" ] ;
-                                                  (* of and per: as datasheet's alone; the bracket: the component's
-                                                     declared options, in words (OPTIONS): as graph (nodes as schema) *)
+    tail       = { WORD value } ;                 (* the rendering's choices in words (TAIL), each said once, in any
+                                                     order: as datasheet of fields, as datasheet per item fields 8,
+                                                     as graph nodes as schema; what changes the data is a step before
+                                                     as (| first 5 | as datasheet), never a word after it *)
     sub        = "(" query ")" ;
     cond       = conj { "or" conj } ;   conj = term { "and" term } ;
     term       = "not" term | "(" cond ")" | prop [ ( "=" | "!=" | "~" | "<" | ">" | "<=" | ">=" ) value
@@ -116,11 +117,18 @@ MANY = {"heatmap": ("table", "points", "graph"), "diagram": ("dynamics", "contro
 PANELS["datasheet"] = "table"
 DATASHEET_OF = ("fields", "readings")
 GRAINS = ("item",)
-# the bracket after a rendering (``as graph (nodes as schema)``): each phrase one of the component's declared options
-# (spec/dashboards.py DRAW), spelled in words, and the option it sets; a panel's ``draw:`` setting the same one is a
-# check error (spec/dashboards.py), never an override
-OPTIONS = {"graph": ("nodes as schema", "nodes as datasheet"), "datasheet": ("first N", "fields N")}
-MOST_SHEETS = 200          # first N and fields N, at most
+# the words after a rendering (the owner, 2026-12-16: one way to choose a rendering in a query's text): ``as KIND
+# {WORD value}``, each word once, in any order, its value a word, a whole number (N) or a rendering of a part (``as
+# schema``). ``of`` and ``per`` say what a datasheet lists and its grain; the others set one of the component's
+# declared options (spec/dashboards.py DRAW), and a panel's ``draw:`` setting the same one is a check error
+# (spec/dashboards.py), never an override. What changes the data is a step before ``as`` (``| first 5 | as
+# datasheet``). The bracket after ``as`` (``as graph (nodes as schema)``) is gone: an error naming the words.
+TAIL = {"datasheet": {"of": DATASHEET_OF, "per": GRAINS, "fields": "N"},
+        "graph": {"nodes": ("as schema", "as datasheet")}}
+TAIL_ABOUT = {"of": "what it lists", "per": "one a thing", "fields": "the fields drawn before \"N more fields\"",
+              "nodes": "how each node is drawn: its kind's datasheet"}
+TAIL_WORDS = {w for ws in TAIL.values() for w in ws}
+MOST_SHEETS = 200          # fields N, at most
 PANEL_WORDS = {"datasheet": "Datasheet", "stat": "Stat tiles", "bars": "Bars", "spans": "Spans", "decisions": "Decisions", "time-chart": "Time chart",
                "candlestick": "Candlestick", "xy": "XY", "frequency": "Frequency", "transcript": "Transcript",
                "heatmap": "Heatmap", "diagram": "Diagram"}
@@ -636,7 +644,7 @@ class _Parser:
             last = self.peek()
             ends = last.kind == "end" or (last.kind == "sym" and last.text in (";", ")", "(")) or (
                 last.nl and not (last.kind == "sym" and last.text in ("|", ")"))) or (
-                last.kind == "word" and last.text in ("of", "per") and not last.nl)
+                last.kind == "word" and last.text in TAIL_WORDS and not last.nl)
             if t.kind == "word" and (t.text in SHAPES or t.text in PANELS) and ends:
                 self.next()
                 shape, panel = (PANELS[t.text], t.text) if t.text in PANELS else (t.text, None)
@@ -821,77 +829,88 @@ class _Parser:
         return Step(name, (t.at, self.toks[self.i - 1].end), a)
 
     def tail(self, a: dict, shape: Tok) -> None:
-        """What may follow a rendering's word: ``of fields`` or ``of readings`` and ``per item`` (a datasheet's: what it
-        lists, and one a thing), then a bracket of the component's options in words (``(nodes as schema)``), kept as
-        ``draw`` (the options it sets) and ``draw_at`` (where the bracket is)."""
+        """The words after a rendering's word (TAIL): ``of fields`` or ``of readings`` and ``per item`` (a datasheet's:
+        what it lists, and one a thing), kept as ``of`` and ``per``; the others the component's options in words
+        (``fields 8``, ``nodes as schema``), kept as ``draw`` (the options they set), ``options`` (each as said) and
+        ``draw_at`` (where they are). A bracket after them is the old spelling: an error naming the words."""
         word = shape.text
-        if self.tok.kind == "word" and self.tok.text == "of" and not self.member_ends():
-            t = self.next()
-            if word != "datasheet":
-                raise QueryError(f"of fields or of readings follows as datasheet, not as {word}", (t.at, t.end))
-            w = self.tok
-            if w.kind != "word" or w.text not in DATASHEET_OF:
-                self.fail("of fields or of readings goes here: what a datasheet lists")
-            a["of"] = self.next().text
-        if self.tok.kind == "word" and self.tok.text == "per" and not self.member_ends():
-            t = self.next()
-            if word != "datasheet":
-                raise QueryError(f"per item follows as datasheet (one a thing), not as {word}", (t.at, t.end))
-            w = self.tok
-            if w.kind != "word" or w.text not in GRAINS:
-                self.fail(f"per {' or per '.join(GRAINS)} goes here: one datasheet a thing")
-            a["per"] = self.next().text
-        if not (self.tok.kind == "sym" and self.tok.text == "(" and not self.tok.nl):
-            return
-        b = self.next()
         kind = a.get("panel") or a.get("shape") or word
-        offered = OPTIONS.get(kind)
-        if not offered:
-            raise QueryError(f"as {word} takes no options in brackets (a panel's draw: sets them)", (b.at, b.end))
+        offered = TAIL.get(kind) or TAIL.get(word) or {}
         draw: dict = {}
         said: list[str] = []
-        while True:
+        seen: set[str] = set()
+        at0 = None
+        while self.tok.kind == "word" and self.tok.text in TAIL_WORDS and not self.member_ends():
             t = self.tok
-            if t.kind == "sym" and t.text == ")":
-                if not said:
-                    raise QueryError(f"empty brackets: as {word} ({', '.join(offered)})", (b.at, t.end))
-                break
-            said.append(self.option(kind, word, offered, draw))
-            if self.sym(","):
-                continue
-            if not (self.tok.kind == "sym" and self.tok.text == ")"):
-                self.fail(f"a , or a ) goes here, after {said[-1]}")
-        e = self.next()
-        a["draw"], a["draw_at"], a["options"] = draw, (b.at, e.end), said
+            if t.text not in offered:
+                takes = [k for k, ws in TAIL.items() if t.text in ws]
+                if t.text == "of":
+                    raise QueryError(f"of fields or of readings follows as datasheet, not as {word}", (t.at, t.end))
+                if t.text == "per":
+                    raise QueryError(f"per item follows as datasheet (one a thing), not as {word}", (t.at, t.end))
+                raise QueryError(f"{t.text} follows as {' or as '.join(takes)}, not as {word}"
+                                 + (f" (as {word} takes {', '.join(offered)})" if offered else ""), (t.at, t.end))
+            if t.text in seen:
+                raise QueryError(f"{t.text} is said once after as {word}", (t.at, t.end))
+            seen.add(t.text)
+            self.next()
+            at0 = t.at if at0 is None else at0
+            if t.text == "of":
+                w = self.tok
+                if w.kind != "word" or w.text not in DATASHEET_OF:
+                    self.fail("of fields or of readings goes here: what a datasheet lists")
+                a["of"] = self.next().text
+            elif t.text == "per":
+                w = self.tok
+                if w.kind != "word" or w.text not in GRAINS:
+                    self.fail(f"per {' or per '.join(GRAINS)} goes here: one datasheet a thing")
+                a["per"] = self.next().text
+            elif t.text == "fields":
+                draw["fields"] = self.whole("fields", MOST_SHEETS)
+                said.append(f"fields {draw['fields']}")
+            elif t.text == "nodes":
+                if not (self.tok.kind == "word" and self.tok.text == "as"):
+                    self.fail("as schema goes here (nodes as schema): how each node is drawn")
+                self.next()
+                n = self.tok
+                if n.kind != "word" or n.text not in ("schema", "datasheet"):
+                    self.fail("a node is drawn as schema or as datasheet (its fields)")
+                self.next()
+                if n.text == "datasheet" and self.tok.kind == "word" and self.tok.text == "of":
+                    self.next()
+                    if not (self.tok.kind == "word" and self.tok.text == "fields"):
+                        self.fail("a node's datasheet lists its fields: of fields goes here")
+                    self.next()
+                draw["node"] = {"datasheet": {"of": "fields"}}
+                said.append(f"nodes as {n.text}")
+        if self.tok.kind == "sym" and self.tok.text == "(" and not self.tok.nl:
+            self.bracket(a, shape)
+        if said:
+            a["draw"], a["draw_at"], a["options"] = draw, (at0, self.toks[self.i - 1].end), said
 
-    def option(self, kind: str, word: str, offered: tuple, draw: dict) -> str:
-        """One phrase of the bracket (OPTIONS), its option set in ``draw``; the phrase as said."""
-        t = self.tok
-        if kind == "graph" and t.kind == "word" and t.text == "nodes":
-            self.next()
-            if not (self.tok.kind == "word" and self.tok.text == "as"):
-                self.fail("nodes as schema goes here: how each node is drawn")
-            self.next()
-            n = self.tok
-            if n.kind != "word" or n.text not in ("schema", "datasheet"):
-                self.fail("a node is drawn as schema or as datasheet (its fields)")
-            self.next()
-            if n.text == "datasheet" and self.tok.kind == "word" and self.tok.text == "of":
-                self.next()
-                if not (self.tok.kind == "word" and self.tok.text == "fields"):
-                    self.fail("a node's datasheet lists its fields: of fields goes here")
-                self.next()
-            if "node" in draw:
-                raise QueryError("nodes as … is said once", (t.at, self.toks[self.i - 1].end))
-            draw["node"] = {"datasheet": {"of": "fields"}}
-            return f"nodes as {n.text}"
-        if kind == "datasheet" and t.kind == "word" and t.text in ("first", "fields"):
-            self.next()
-            if t.text in draw:
-                raise QueryError(f"{t.text} N is said once", (t.at, t.end))
-            draw[t.text] = self.whole(t.text, MOST_SHEETS)
-            return f"{t.text} {draw[t.text]}"
-        self.fail(f"as {word} takes ({', '.join(offered)})")
+    def bracket(self, a: dict, shape: Tok) -> None:
+        """The old bracket after a rendering (``as graph (nodes as schema)``, 2026-12-16): an error naming the words
+        that say it now (migrate.py ``unbracket``, the same rewrite ``check --migrate-queries`` writes)."""
+        from .migrate import unbracket
+        b, depth, j = self.tok, 0, self.i
+        while j < len(self.toks) and self.toks[j].kind != "end":
+            t = self.toks[j]
+            depth += t.kind == "sym" and t.text == "("
+            depth -= t.kind == "sym" and t.text == ")"
+            if depth == 0:
+                break
+            j += 1
+        end = self.toks[j].end if j < len(self.toks) and self.toks[j].kind != "end" else len(self.text)
+        head = self.text[shape.at:b.at].strip()
+        got = unbracket(head, self.text[b.end:end - 1] if end > b.end else "")
+        if got is None:
+            raise QueryError(f"as {shape.text} takes no bracket: its choices are words after it (as KIND WORD VALUE)",
+                             (b.at, end))
+        steps, words = got
+        k = next(i for i, t in enumerate(self.toks) if t.at == shape.at)
+        as_ = "as " if k and self.toks[k - 1].kind == "word" and self.toks[k - 1].text == "as" else ""
+        raise QueryError(f"the bracket after as is gone: write `{''.join(x + ' | ' for x in steps)}{as_}{words}`"
+                         + (" (what changes the data is a step before as)" if steps else ""), (b.at, end))
 
     def source(self) -> Val | Group:
         t = self.tok

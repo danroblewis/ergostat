@@ -675,7 +675,7 @@ simply not there, never an error. With `say` after them, words said only when so
 | `pivot` | a table grouped by its first columns | `all \| where kind = block \| show rung, name, runs in window \| as pivot` | Table, Stat tiles, Bars, Document, XY, Distribution, Heatmap |
 | `distribution` | a histogram and a box of one number | `all \| where kind = block \| runs \| show took \| as distribution` | Distribution, Bars, Table, Stat tiles |
 | `points` | pairs of numbers: X, Y | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points` | XY, Heatmap, Table, Stat tiles |
-| `graph` | nodes and edges; `as graph (nodes as schema)` on materializations is the ERD, each box its kind's datasheet | `chirp \| materialization task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
+| `graph` | nodes and edges; `as graph nodes as schema` on materializations is the ERD, each box its kind's datasheet | `chirp \| materialization task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
 | `dynamics` | the stock-and-flow diagram | `chirp \| as dynamics` | Diagram |
 | `control` | the block diagram of control loops (`all`: every one; a goal: its row) | `chirp \| goal tasks-running-held \| as control` | Diagram |
 | `process` | the process map of items moving through states | `chirp \| as process` | Diagram |
@@ -722,16 +722,20 @@ $system | materialization task | as datasheet of fields
 ```
 
 ```query
-$system | materialization task | items | first 5 | as datasheet per item (fields 8)
+$system | materialization task | items | first 5 | as datasheet per item fields 8
 ```
 
 Readings of one field (mean uses, p90 uses, max uses) are one table of their statistics under that field's
 description; a grouped reading (`count by rating`) is drawn as an aligned table.
 
-**A bracket of options.** After a shape that has declared options (`graph`, `datasheet`), a bracket may give them:
-`as datasheet (first 5)`, `as datasheet (fields 8)`, `as graph (nodes as schema)` (also `nodes as datasheet`). After
-any other shape a bracket is an error. Saying the same option in the bracket and in the panel's `draw:` is a `check`
-error: "say it once, in the query or in draw:".
+**Words after `as`.** A rendering's choices are words after its shape, `as KIND WORD VALUE ...`: each a word and its
+value, each said once, in any order. `as datasheet` takes `of fields` or `of readings` (what it lists), `per item` (one
+a thing) and `fields N` (the fields drawn before "N more fields"); `as graph` takes `nodes as schema` (also `nodes as
+datasheet`: each box its kind's datasheet). Any other shape takes none, and a word another shape takes is an error
+naming it. What changes the data is a step before `as`, never a word after it: `| first 5 | as datasheet per item`,
+`| show …`, `| sort …`. A panel's `draw:` sets the same options when the panel is saved; saying one in the query and in
+`draw:` is a `check` error: "say it once, in the query or in draw:". The bracket after `as` (`as graph (nodes as
+schema)`) is gone: it is an error that names the words (`ergostat check --migrate-queries` rewrites saved ones).
 
 **`as schema`** answers a materialization's fields as rows (with `type word`, `held`, `fill` and `inferred` among their
 columns) and is drawn by default as a datasheet of its fields: each field its name and its type's word ("inferred"
@@ -739,7 +743,7 @@ after it when not declared), its description, its values (the commonest, a range
 of 794") only when not full; the key in the head ("12 items · key question"). A panel naming `kind: table` draws its
 rows as a table.
 
-**The ERD.** `as graph (nodes as schema)` on materializations (`all | materializations | associations | as graph (nodes as schema)`; it is also how `associations | as graph` is drawn by default) draws each box as its kind's datasheet, up
+**The ERD.** `as graph nodes as schema` on materializations (`all | materializations | associations | as graph nodes as schema`; it is also how `associations | as graph` is drawn by default) draws each box as its kind's datasheet, up
 to 6 fields, "▸ N more fields" opening the rest over the graph; relation fields leave the box and become its edges,
 each with its fan-out ("4 → 12", "3 each (2–4)"). The layers follow the relations' declared `precedence:`.
 
@@ -1557,12 +1561,19 @@ an item with no sessions has none.
 
 ## 6. Language changelog
 
+### Words after `as`, not a bracket (owner, 2026-12-16)
+
+One way to choose a rendering in a query's text: `as KIND WORD VALUE ...` (`as graph nodes as schema`, `as datasheet
+per item fields 8`). What changes the data is a step before `as`: `as datasheet (first 5)` is `| first 5 | as
+datasheet`. The bracket after `as` is an error naming the words; `ergostat check --migrate-queries` rewrites saved
+queries. A panel's `draw:` stays, for what a panel saves.
+
 ### The datasheet (docs/bible/proposals/record-shape.md; 2026-12-16, by the coordinator on the owner's instruction)
 
-`as datasheet`, `as datasheet of fields`, `as datasheet of readings`, `as datasheet per item`; a bracket of a shape's
-declared options after it (`as datasheet (first 5)`, `as graph (nodes as schema)`), an error after a shape that has
-none, and a `check` error when `draw:` says the same option. `as schema` is drawn as a datasheet; `as graph (nodes as
-schema)` is the ERD. `items | as table` with no `show` has the items' own fields as its columns (at most 40).
+`as datasheet`, `as datasheet of fields`, `as datasheet of readings`, `as datasheet per item`; a shape's declared
+options as words after it (`as datasheet fields 8`, `as graph nodes as schema`), an error after a shape that has none,
+and a `check` error when `draw:` says the same option. `as schema` is drawn as a datasheet; `as graph nodes as schema`
+is the ERD. `items | as table` with no `show` has the items' own fields as its columns (at most 40).
 
 ### ergostat's own, a system of its own (owner, 2026-12-16)
 

@@ -31,12 +31,14 @@
    `first` (N, per item), `head` (false: no head line), `empty`. A click (`on: click: {set: VAR, from: field}`) is
    allowed on it (a schema's field).
 4. **The syntax** (`modelquery/parse.py`): `as datasheet`, `as datasheet of fields`, `as datasheet of readings`, and
-   an optional bracket of the component's declared options after the shape: `as graph (nodes as schema)` (also `nodes
-   as datasheet`), `as datasheet (first 5)`, `as datasheet (fields 8)`. `of` and `per` follow only `as datasheet`; a
-   bracket follows only a shape with declared options (graph, datasheet), otherwise an error. The grain is explicit:
+   the component's declared options as words after the shape, `as KIND WORD VALUE ...`: `as graph nodes as schema`
+   (also `nodes as datasheet`), `as datasheet fields 8`, `as datasheet per item fields 8`. `of`, `per` and `fields`
+   follow only `as datasheet`, `nodes` only `as graph`, otherwise an error. What changes the data is a step before
+   `as` (`| first 5 | as datasheet per item`). (The owner, 2026-12-16: one way to choose a rendering in a query; the
+   bracket first built here, `as graph (nodes as schema)`, `as datasheet (first 5)`, is an error naming the words.) The grain is explicit:
    `as datasheet` on a slice draws one datasheet, for the slice's focus (an item, a goal, a materialization, a part;
    more than one row is an error suggesting `per item`); `as datasheet per item` draws one per item, stacked (at most
-   20, then "and N more"), with no links between them. The query's bracket and the panel's `draw:` setting the same
+   20, then "and N more"), with no links between them. The query's words and the panel's `draw:` setting the same
    option is a `check` error ("say it once, in the query or in draw:").
 5. **`as schema`** answers the same rows as before (plus the columns `type word`, `held`, `fill`, `inferred`), drawn by
    C19 by default as a datasheet of the materialization's fields: each field its name and type's word on one line
@@ -46,8 +48,8 @@
 6. **The ERD.** C6 gets `node.datasheet: {of: fields, fields: N}`: each box its kind's datasheet, its name and facts,
    two lines of description, up to 6 fields (name, type word, what its items hold); "▸ N more fields" opens the box in
    place over the graph as a fold that does not grow the solved panel (chosen over reporting the opened size to the
-   solver; capped, with its own scroll). Relation fields leave the box and become its edges. `as graph (nodes as
-   schema)` on materializations is the ERD; it is also the default drawing of `associations | as graph`. Edges carry
+   solver; capped, with its own scroll). Relation fields leave the box and become its edges. `as graph nodes as
+   schema` on materializations is the ERD; it is also the default drawing of `associations | as graph`. Edges carry
    the fan-out: "4 → 12" (parents linked → children; "8 of 12 → 793" when not every parent links) and "3 each (2–4)"
    (the median a parent and its range; "1 : 1 each" for one-to-one). C6 also gets `edge.orders: FIELD` (empty: the
    edge does not decide the layers and is drawn where its ends fall: a one-to-one). Layers come from the relations'
@@ -71,7 +73,7 @@ out"*.
 - **A datasheet is how ONE thing is drawn**: a set of attributes of very different types (one number, a list, a map, all
   of the text), each laid out by its type and size, not in a grid of equal cells.
 - **A graph is how MANY linked things are arranged.** So a graph's nodes may be drawn as datasheets: an ERD is
-  `materializations | as graph (nodes as schema)`, each box the kind's fields.
+  `materializations | as graph nodes as schema`, each box the kind's fields.
 - **`as datasheet` alone** draws one thing, or several things without links, one under the other (or side by side).
 - **`as schema` stays** as the name of a materialization's datasheet of fields. Which attributes a datasheet shows (`of
   fields`, `of readings`) is a rendering option, not a step: no slice transform is needed (slice-invariant-audit.md).
@@ -155,7 +157,7 @@ Its size is told to the page solver as drawn, as C8's `format: shape` is (lib/la
 
 ### C6 gains one option: `node.datasheet`
 
-`draw: {node: {datasheet: {of: fields, fields: 6}}}`, written in the query as `(nodes as schema)` or `(nodes as datasheet)`:
+`draw: {node: {datasheet: {of: fields, fields: 6}}}`, written in the query as `nodes as schema` or `nodes as datasheet`:
 each node's box is C19 in `arrange: list`, square-cornered, ink-lined, a header rule under its name; "▸ N more fields"
 opens the box in place (the graph lays out again). It replaces `node.lines` for an ERD; `node.lines` stays for a
 plain box of words. A node of a block keeps `node.rung` (its rung's word before its name). Fields that are relations
@@ -186,15 +188,15 @@ option   = "nodes" "as" ( "datasheet" [ "of" ATTRS ] | "schema" )
 | `all \| materialization question \| as datasheet` | the kind's readings: objects, states, writers, readers |
 | `all \| goals \| as datasheet` | several goals, stacked, no links |
 | `all \| materialization hypothesis \| where answers = question/spec \| as datasheet (side by side)` | three hypotheses, a column each |
-| `all \| materializations \| as graph (nodes as schema)` | the ERD, each box a schema |
-| `all \| goal none-contested \| as graph (nodes as datasheet)` | the loop, each block its datasheet |
+| `all \| materializations \| as graph nodes as schema` | the ERD, each box a schema |
+| `all \| goal none-contested \| as graph nodes as datasheet` | the loop, each block its datasheet |
 | `all \| materialization cell \| count, mean uses \| as datasheet` | the readings as one datasheet |
 
 Two of these lean on the audit's slice, not only on these words: `where answers = question/spec` on a slice narrows
 the *restriction* to items (today it is refused: "answers is not a property of a part"; it runs as `... | items |
 where answers = question/spec`), and the ERD's edges are its relations (today `... | associations | as graph`). With
 today's steps the same renderings are `... | items | where answers = question/spec | as datasheet (side by side)` and
-`all | materializations | drop internal | associations | as graph (nodes as schema)`.
+`all | materializations | drop internal | associations | as graph nodes as schema`.
 
 **Checked against today's parser** (`ergostat/modelquery/parse.py`, run 2026-12-16):
 
@@ -217,6 +219,8 @@ today's steps the same renderings are `... | items | where answers = question/sp
 
 The comma form the owner first wrote (`as graph, nodes as datasheet`) reads well but a comma already joins nouns and
 columns; the bracket is unambiguous and is the audit's form for rendering options (`as table (count by state)`).
+(Superseded 2026-12-16 by the owner: the options are words after the shape, `as graph nodes as datasheet`; the
+bracket is an error naming them.)
 
 ## 6. What changes in the engine
 
@@ -238,7 +242,7 @@ columns; the bracket is unambiguous and is the audit's form for rendering option
 | an item | `all \| item dropout-llm \| as datasheet` | (d) |
 | a materialization's schema | `all \| materialization question \| as schema` | (a)'s boxes |
 | a goal | `all \| goal none-contested \| as datasheet` | (b) |
-| a feedback loop | `all \| goal none-contested \| as graph (nodes as datasheet)`; as one datasheet: `all \| loop none-contested \| as datasheet` (r, y, e, u now, its parts in order) | (c) |
+| a feedback loop | `all \| goal none-contested \| as graph nodes as datasheet`; as one datasheet: `all \| loop none-contested \| as datasheet` (r, y, e, u now, its parts in order) | (c) |
 | a block's or program's interface | `all \| block read-module \| as datasheet`: rung *program*; reads `lead` (its items in state wanted); writes `lead` (done, how, stale) and `module` (calls, imports, lines, read hash, stale, uses); event `module.read`; 77 runs | text below |
 | a run | `all \| materialization ergostat.run \| item RUN \| as datasheet`: block, outcome, took, cpu, saw, moved, the log's last lines | |
 | an event's data | C7's `open: datasheet`: an event row opens its `data` as a datasheet beside the log (C7 already opens a session's row in place) | |
@@ -247,7 +251,7 @@ columns; the bracket is unambiguous and is the audit's form for rendering option
 | several, no links | `all \| goals \| as datasheet` | |
 | side by side | `all \| materialization hypothesis \| where answers = question/spec \| as datasheet (side by side)` | (f) |
 | a diff in time | `all \| item question/spec \| against 1d ago \| as datasheet` | |
-| the ERD | `all \| materializations \| drop internal \| as graph (nodes as schema)`; with today's steps, `... \| associations \| as graph (nodes as schema)` | (a) |
+| the ERD | `all \| materializations \| drop internal \| as graph nodes as schema`; with today's steps, `... \| associations \| as graph nodes as schema` | (a) |
 
 Every query above parses today up to its `as` (checked: `loop none-contested`, `$system`, `against 1d ago`), except the
 item-less `where answers = …` noted in section 5.
@@ -263,7 +267,7 @@ Text first, then each rendered from the live instances at 1280 wide, light and d
 ### (a) The code-split ERD: datasheets in the boxes, fan-out on the edges, kinds by production
 
 ```
-all | materializations | drop internal | as graph (nodes as schema)
+all | materializations | drop internal | as graph nodes as schema
 
 ┌ question     4 items · key question ┐ answers ◂         ┌ hypothesis          12 items ┐ rates ◂          ┌ cell           793 items ┐
 │ one of the owner's questions about… │1  4 → 12     1..* │ one candidate split of a …   │1 8 of 12 → 793 0..*│ one module read, rated … │
@@ -313,7 +317,7 @@ stock: questions-contested · hold: "<= 0" · description: a contested question 
 ### (c) A feedback loop as a graph of datasheets
 
 ```
-all | goal none-contested | as graph (nodes as datasheet)
+all | goal none-contested | as graph nodes as datasheet
 
 r ≤ 0 →(Σ)─e→┌ rule keep-none-contested  relay ┐─u→┌ person owner      f(·) ┐- open: no flow -→┌ stock questions-contested  1/s ┐──y──┬→
        −↑    │ threshold on while … > 0         │wakes│ reads none-contested, … │                   │ now 1 question                 │    │
@@ -405,7 +409,7 @@ The same in all three: answers question/spec, tested yes, moved 0.
 | the owner's point | what this proposal does |
 |---|---|
 | Order the kinds by where the process starts | each kind's node gets `produced`, its writers' first event (code-split: question and review 04:15:41, hypothesis 04:15:41, module 04:15:42, lead 04:15:44, cell 04:15:46); the layered layout weighs earlier-left as a preference. A fact given to the solver, not a pinned column |
-| An ERD with fields in the boxes, collapsible and well spaced | `(nodes as schema)`: 6 fields a box, "▸ N more fields" opens it in place; relation fields leave the box as edges; boxes in columns with the edge words between them |
+| An ERD with fields in the boxes, collapsible and well spaced | `nodes as schema`: 6 fields a box, "▸ N more fields" opens it in place; relation fields leave the box as edges; boxes in columns with the edge words between them |
 | Fan-out on the edges | each relation's edge: `parents linked → children · median each (min–max)`. code-split: question → hypothesis 4 → 12, 3 each (2–4); hypothesis → cell 8 of 12 → 793, 52 each (17–192); question → cell 4 → 793, 100 each (17–576). So 4 questions → 12 hypotheses → 793 cells, as the owner asked to see |
 | Make `as schema` less wide: drop key and declared, shorten long values | as a datasheet it is not a table at all. In C1's table form: the key moves to the head's line ("key question"); `declared` stops being a column and an inferred field says *inferred* after its type (invariant 11 kept, the column gone); `commonest` cut at 40 characters with the whole on hover |
 | `review` stands alone: shares the question's id, no relation declared | a model fix, not an engine one. In `examples/code-split/ergostat.yaml`, `review:` gains `relations: {question: {materialization: question, inverse: review, cardinality: "1:1", precedence: false, role: is due for}}`. Drawn dashed in (a) until it is declared |
@@ -436,6 +440,7 @@ rendering every step's slice must take. The editor: C19's options from `DRAW`.
    S10 calls events "records of the record". `as record` beside "the record" will confuse. Keep it, or another word:
    *entry*, *profile*, *sheet*? (`schema` stays either way.)
 2. **The bracket.** `as graph (nodes as schema)` (proposed) or the owner's comma, `as graph, nodes as schema`?
+   (Decided 2026-12-16: neither; words after the shape, `as graph nodes as schema`.)
 3. **Default attributes.** Is `of fields` right for an item and `of readings` for every part (a goal, a block, a
    materialization)? A materialization's readings (objects, states, writers) versus its fields (its schema) is the case
    that needs the word.

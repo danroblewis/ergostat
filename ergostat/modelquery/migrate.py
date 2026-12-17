@@ -23,6 +23,7 @@ the doc's tables:
 | ``drop where kind = X`` | ``drop Xs`` | 20.1 |
 | ``loops`` as a listing | ``feedback`` | 6.2, D2 |
 | ``loops`` before a drawing or a selecting step | ``loops through …`` | 6.2, D2 |
+| ``as K (first N, …)`` (the bracket after ``as``) | ``first N \\| as K …`` (a data step before, the rest words) | 2026-12-16 |
 
 A ``where`` on rows (after a converting step) is never touched: it keeps its meaning (7.4).
 
@@ -152,6 +153,32 @@ def focused(kind: str, after: list[str]) -> bool:
 
 
 # ---------------------------------------------------------------- the rules
+_BRACKETED = re.compile(r"as\s+([a-z][\w-]*(?:\s+[\w-]+)*?)\s*\(([^()]*)\)")
+DATA_PHRASES = ("first",)            # a bracket's phrases that changed the data: a step before as now
+
+
+def unbracket(head: str, inside: str) -> tuple[list[str], str] | None:
+    """A rendering written with the old bracket after it (``graph``, ``nodes as schema``; the owner, 2026-12-16: one
+    way to choose a rendering, words after ``as``) in the words: the steps that go before ``as`` (``first 5``: what
+    changes the data) and the rendering with its words (``graph nodes as schema``). None when the bracket is empty."""
+    phrases = [" ".join(x.split()) for x in inside.split(",") if x.strip()]
+    if not phrases:
+        return None
+    steps = [x for x in phrases if x.split(" ", 1)[0] in DATA_PHRASES]
+    words = [x for x in phrases if x not in steps]
+    return steps, " ".join([" ".join(head.split()), *words])
+
+
+def _rewrite_bracket(step: str) -> list[str] | None:
+    """``as K (first N, fields M)`` as ``first N | as K fields M``; None when the step has no bracket after its
+    rendering (a fork, ``as (…)``, is left: its members' brackets are rewritten by hand)."""
+    m = _BRACKETED.fullmatch(step)
+    if not m:
+        return None
+    got = unbracket(m[1], m[2])
+    return None if got is None else [*got[0], f"as {got[1]}"]
+
+
 _AND = re.compile(r"\s+and\s+")
 
 
@@ -274,6 +301,10 @@ def migrate(old: str) -> Rewrite:
             used.append("loops (a listing) -> feedback")
             out.append("feedback")
             rows = True
+            continue
+        if w == "as" and (got := _rewrite_bracket(s)) is not None:
+            used.append("as K (options) -> data steps before as, the rest words after it")
+            out += got
             continue
         if w in EXPAND:
             rows = True

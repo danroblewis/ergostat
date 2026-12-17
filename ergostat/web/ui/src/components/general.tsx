@@ -1846,7 +1846,7 @@ export interface GraphData {
   fieldNames?: string[];
   /** the nodes' groups (S5 `group`: a model graph's systems) */
   groups?: (string | null)[];
-  /** each node's kind's datasheet (an ERD's boxes: `as graph (nodes as schema)`), by its place */
+  /** each node's kind's datasheet (an ERD's boxes: `as graph nodes as schema`), by its place */
   sheets?: (SheetBox | null)[];
   edges: { from: string; to: string; n: number; relation?: string; fields: Record<string, number | string | null> }[];
   units: Record<string, string>; materialization?: string; graphKind?: string;
@@ -1899,7 +1899,7 @@ type Words = string | string[];
 export interface GraphOptions {
   layout?: string; counts?: boolean; empty?: string;
   node?: { label?: string; value?: string; finished?: string; faded?: string; lines?: Words[];
-    /** each box its kind's datasheet (`as graph (nodes as schema)`: an ERD) */
+    /** each box its kind's datasheet (`as graph nodes as schema`: an ERD) */
     datasheet?: boolean | { of?: string; fields?: number };
     /** a field holding an agent's rung (none: `rung`, when the answer has it): a node with one is an agent's block,
      *  drawn as the Blocks diagram draws one with its rung's word in it; one without, a thing, a plain box */

@@ -596,7 +596,7 @@ The workhorse: most kinds become a table.
   kind's datasheet (C19): its name and facts, two lines of description, up to N fields (6), each its name, its type's
   word and what its items hold; "▸ N more fields" opens the box in place over the graph as a fold that does not grow
   the solved panel (capped, with its own scroll; chosen over telling the solver the opened size). Relation fields leave
-  the box and become its edges. Written in the query as `as graph (nodes as schema)` (or `nodes as datasheet`) on
+  the box and become its edges. Written in the query as `as graph nodes as schema` (or `nodes as datasheet`) on
   materializations; it is also the default drawing of `associations | as graph`. The edges carry the fan-out: "4 → 12"
   (parents linked → children; "8 of 12 → 793" when not every parent links) and "3 each (2–4)" (the median a parent
   and its range; "1 : 1 each" one-to-one). `edge.orders` (a field; empty: the edge does not decide the layers and is
@@ -918,9 +918,9 @@ its panel asks.
   heading, beside the name), `under` (a column said as a paragraph under the head's line), `rows` (the query whose
   answer it draws), `fields` (the attributes drawn before "N more fields"; a box in a graph: 6), `first` (per item: the
   datasheets drawn before "and N more"; 20), `head` (false: no head line, the page's own head says it), `empty`. A click
-  (`on: click: {set: VAR, from: field}`) is allowed on it (a schema's field). Its options may also be written in the
-  model query's bracket (`as datasheet (first 5)`, `as datasheet (fields 8)`); the same option in the bracket and in
-  `draw:` is a `check` error ("say it once, in the query or in draw:"). A page whose dashboard holds a head draws no
+  (`on: click: {set: VAR, from: field}`) is allowed on it (a schema's field). Its options may also be written as words
+  after the model query's `as` (`as datasheet fields 8`; what changes the data is a step before it, `| first 5 | as
+  datasheet per item`); the same option in the query and in `draw:` is a `check` error ("say it once, in the query or in draw:"). A page whose dashboard holds a head draws no
   title of its own (lib/designs `headed`). Its size is told to the solver as drawn (lib/layout/facts.ts).
 - **Taken over from C8** (its fields document's history, as built there): `layout: row` (ca40ff2ef: the fields as
   one row of labelled values, a page's head facts); the page's head (7de52ba1c, the sheet K-PageHead: `crumbs:
@@ -1763,7 +1763,8 @@ The configuration:
   reviewed in [record-shape-review.md](bible/proposals/record-shape-review.md), adopted with changes: named
   `datasheet` (the record is the event record); no new shape (S2's *datasheet* profile, not S14); C19 split out of C8,
   taking its fields, `layout: row`, `arrange: shape` and the page head, C8 left as text in a format; the model query's
-  `as datasheet` (`of fields`, `of readings`, `per item`, a bracket of options); `as schema` drawn by C19; C6's
+  `as datasheet` (`of fields`, `of readings`, `per item`, a bracket of options, the same day made words after `as` by the owner: `as graph nodes as schema`);
+  `as schema` drawn by C19; C6's
   `node.datasheet` and `edge.orders` (the ERD, fan-out on its edges, layers from the relations' `precedence:`);
   `items | as table` with no `show` drawing the items' own fields. Not built: the loop as a graph of datasheets,
   datasheets side by side, readings as bars.

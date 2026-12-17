@@ -18,7 +18,8 @@ None reads the record or a store: the graph is built once a model load, so typin
 from __future__ import annotations
 
 from .graph import EDGE_KINDS, NODE_KINDS, graph_of
-from .parse import EXPAND, MEASURES, PANELS, SAID, SELECT, SHAPE_STEPS, SHAPES, TESTS, QueryError, parse
+from .parse import (EXPAND, MEASURES, PANELS, SAID, SELECT, SHAPE_STEPS, SHAPES, TAIL, TAIL_ABOUT, TESTS, QueryError,
+                    parse)
 from .select import GOAL_STATES, PROPS
 
 MOST_PARTS = 400               # a kind's parts offered, at most (a model of thousands still completes the first)
@@ -363,6 +364,33 @@ def _renderings(model, head: str, values: dict, held: str | None) -> list[dict]:
     return out
 
 
+def _tail(kind: str, said: list[str]) -> list[dict]:
+    """The words after ``as KIND`` (parse.py TAIL: ``as KIND {WORD value}``): a word's values after it, else the words
+    not yet said."""
+    words = TAIL[kind]
+    seen: list[str] = []
+    want = None                                   # (the word whose value comes next)
+    for w in said:
+        if want == "nodes":
+            want = "nodes as" if w == "as" else None
+        elif want == "nodes as":
+            want = None
+        elif want is not None:
+            want = None
+        elif w in words and w not in seen:
+            seen.append(w)
+            want = w
+    if want == "nodes":
+        return [_opt("as", "how each node is drawn", "words")]
+    if want == "nodes as":
+        return [_opt("schema", "each node its kind's fields", "words"),
+                _opt("datasheet", "each node its kind's datasheet", "words")]
+    if want is not None:
+        v = words[want]
+        return [_opt(x, TAIL_ABOUT[want], "words") for x in (("4", "6", "8", "12") if v == "N" else v)]
+    return [_opt(w, TAIL_ABOUT.get(w, ""), "words") for w in words if w not in seen]
+
+
 def _columns(model, head: str, held: str | None) -> list[dict]:
     """The columns the rows held really have (rows.py's own lists; a materialization's items its declared fields too), or
     a slice's properties."""
@@ -496,6 +524,8 @@ def suggest(model, before: str, values: dict | None = None) -> dict:
                 "held": held}
     if first == "as" and len(seg) == 1:
         return {"from": at, "options": _renderings(model, pipe_text, values, held), "held": held}
+    if first == "as" and len(seg) >= 2 and seg[1].kind == "word" and seg[1].text in TAIL:
+        return {"from": at, "options": _tail(seg[1].text, [t.text for t in seg[2:]]), "held": held}
     if first == "as" and len(seg) == 2 and seg[1].text == "of" or first in ("since", "between") and len(seg) == 1:
         from datetime import date
         return {"from": at, "options": ([_opt("start", "the record's first event")] if first == "since" else [])

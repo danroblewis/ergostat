@@ -365,7 +365,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                          "datasheet: {of: fields, fields: N} (a box its kind's datasheet: what it is, its items and key, "
                          "its first N fields (6) each with its type and what its items hold, \"▸ N more fields\" "
                          "opening the rest over the graph, never growing it; its relations are its edges: the query's "
-                         "as graph (nodes as schema))}"),
+                         "as graph nodes as schema)}"),
         "edge": ("data", "what each edge says: {label: FIELD (none: n, a move's count), text: [TEMPLATE, ...] (its words, "
                          "a line each, templates over its fields), ends: {from: FIELD, to: FIELD} (words at each end, "
                          "beside the node they count: an association's multiplicities), dashed: FIELD (true, or the "
@@ -2189,8 +2189,8 @@ def _notes_problem(v) -> str | None:
 
 
 def _said_once(c, query, draw, what: str, w) -> bool:
-    """An option set by both the model query's bracket (``as graph (nodes as schema)``: the component's declared options
-    in words) and the panel's ``draw:``: refused, never one over the other, so the YAML and its query cannot disagree
+    """An option set by both the model query's words after ``as`` (``as graph nodes as schema``: the component's declared
+    options in words) and the panel's ``draw:``: refused, never one over the other, so the YAML and its query cannot disagree
     (decided 2026-12-16)."""
     from ..modelquery.parse import QueryError, parse
     if not isinstance(draw, dict):
@@ -2205,7 +2205,7 @@ def _said_once(c, query, draw, what: str, w) -> bool:
             continue
         set_ = (last.args.get("draw") or {}) if last is not None and last.name == "as" else {}
         for path in _both(set_, draw):
-            c.err(f"{what}.draw.{path}: its query's brackets set it already ({', '.join(last.args.get('options') or [])}):"
+            c.err(f"{what}.draw.{path}: its query's words set it already ({', '.join(last.args.get('options') or [])}):"
                   " say it once, in the query or in draw:", w, "bad-dashboard")
             return False
     return True

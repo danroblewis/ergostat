@@ -2761,7 +2761,7 @@ def _one_series(a: Asker, g: ModelGraph, n, c: str, gr) -> tuple[list | None, st
 
 def as_graph(st: State, at) -> dict:
     if st.rows is None and _sheets_asked(st) and any(st.g.nodes[i].kind == "materialization" for i in st.sel.parts):
-        from . import associations as AS            # (as graph (nodes as schema) of kinds of thing: the ER diagram,
+        from . import associations as AS            # (as graph nodes as schema of kinds of thing: the ER diagram,
         st.rows = AS.associations(st.a, st.g, st.sel.parts, at)   # its edges their associations: 2026-12-16)
         st.rows.doc = {"start": st.sel.start}
     if st.rows is not None and st.rows.kind == "moves":
@@ -2792,7 +2792,7 @@ def as_graph(st: State, at) -> dict:
 
 
 def _sheets_asked(st: State) -> bool:
-    """Whether the query's bracket draws each node as its datasheet (``as graph (nodes as schema)``)."""
+    """Whether the query's words draw each node as its datasheet (``as graph nodes as schema``)."""
     asked = getattr(st, "asked", None) or {}
     return bool(((asked.get("draw") or {}).get("node") or {}).get("datasheet"))
 
@@ -3620,7 +3620,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
                     "took_ms": round((time.monotonic() - t0) * 1000, 1)}
     bounded = bare in SECTIONS or bare == "member"
     shape, at = _shape(q, st)
-    st.asked = last.args if last is not None and last.name == "as" else {}   # (its rendering's words: of, per, the bracket)
+    st.asked = last.args if last is not None and last.name == "as" else {}   # (its rendering's words: of, per, its options)
     folded: list[str] = []
     if shape in VIEWS:
         if bounded:
@@ -3644,7 +3644,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     if named:                                        # (as stat: the kind of panel the query named, to draw it with)
         got = {**got, "panel": named}
     if last is not None and last.name == "as" and last.args.get("draw"):
-        got = {**got, "draw": _merged_draw(got.get("draw") or {}, last.args["draw"])}   # (the bracket's options)
+        got = {**got, "draw": _merged_draw(got.get("draw") or {}, last.args["draw"])}   # (the options its words set)
     parts = st.sel.focus_of if st.sel.focus_of is not None else \
         st.sel.first_of if st.sel.first_of is not None and st.rows is not None else len(st.sel.parts)
     out = {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": parts,
@@ -3664,7 +3664,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
 
 
 def _merged_draw(under: dict, over: dict) -> dict:
-    """The options an answer carries (its drawing's defaults) with those its query's bracket set over them, a map's
+    """The options an answer carries (its drawing's defaults) with those its query's words set over them, a map's
     keys merged (``node``: the box's lines kept, its datasheet added)."""
     out = dict(under)
     for k, v in over.items():

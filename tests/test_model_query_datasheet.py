@@ -1,6 +1,6 @@
 """C19, the datasheet (docs/bible/proposals/record-shape.md, decided 2026-12-16): ``as datasheet`` (its grain explicit:
-the slice's focus, or ``per item``), ``of fields`` / ``of readings``, a bracket of the component's declared options
-after the shape (``as graph (nodes as schema)``: the ERD), ``as schema`` in words a field, the ERD's fan-out and
+the slice's focus, or ``per item``), ``of fields`` / ``of readings``, the component's declared options in words
+after the shape (``as graph nodes as schema``: the ERD; the old bracket an error naming them), ``as schema`` in words a field, the ERD's fan-out and
 layers, ``items | as table`` with every own field, and the check refusing an option said twice."""
 
 from __future__ import annotations
@@ -51,20 +51,25 @@ def test_as_datasheet_of_and_per_are_read_after_its_shape():
     assert a.get("per") == "item"
 
 
-def test_a_bracket_of_options_sets_the_components_options_in_words():
-    a = last("all | where kind = materialization | as graph (nodes as schema)").args
+def test_words_after_the_shape_set_the_components_options():
+    a = last("all | where kind = materialization | as graph nodes as schema").args
     assert a["draw"] == {"node": {"datasheet": {"of": "fields"}}}
     assert a["options"] == ["nodes as schema"]
-    a = last("all | materialization run | as datasheet (first 5, fields 8)").args
-    assert a["draw"] == {"first": 5, "fields": 8}
+    a = last("all | materialization run | items | as datasheet per item fields 8").args
+    assert a["draw"] == {"fields": 8} and a["per"] == "item"
+    a = last("all | materialization run | as datasheet fields 8 of fields").args     # (in any order)
+    assert a["draw"] == {"fields": 8} and a["of"] == "fields"
+    a = last("all | as graph nodes as datasheet of fields").args
+    assert a["options"] == ["nodes as datasheet"]
 
 
 @pytest.mark.parametrize("text, said", [
     ("all | as table of fields", "of fields or of readings follows as datasheet"),
     ("all | as table per item", "as datasheet"),
-    ("all | as table (nodes as schema)", "takes no options in brackets"),
-    ("all | as graph ()", ""),
-    ("all | as graph (nodes as boxes)", "a node is drawn as schema or as datasheet"),
+    ("all | as table nodes as schema", "nodes follows as graph, not as table"),
+    ("all | as graph nodes as boxes", "a node is drawn as schema or as datasheet"),
+    ("all | as datasheet fields 8 fields 3", "fields is said once"),
+    ("all | as graph ()", "takes no bracket"),
 ])
 def test_what_cannot_follow_a_shape_is_said_where_it_is(text, said):
     with pytest.raises(QueryError) as e:
@@ -72,9 +77,35 @@ def test_what_cannot_follow_a_shape_is_said_where_it_is(text, said):
     assert said in e.value.reason
 
 
+@pytest.mark.parametrize("text, said", [
+    ("all | as graph (nodes as schema)", "write `as graph nodes as schema`"),
+    ("all | as datasheet (first 5)", "write `first 5 | as datasheet`"),
+    ("all | items | as datasheet per item (first 5, fields 8)", "write `first 5 | as datasheet per item fields 8`"),
+    ("all | as (datasheet (first 5); table)", "write `first 5 | datasheet`"),
+])
+def test_the_old_bracket_after_as_is_an_error_naming_the_words(text, said):
+    with pytest.raises(QueryError) as e:
+        parse(text)
+    assert said in e.value.reason
+
+
+@pytest.mark.parametrize("old, new", [
+    ("all | materializations | as graph (nodes as schema)", "all | materializations | as graph nodes as schema"),
+    ("all | materialization run | as datasheet (first 5, fields 8)",
+     "all | materialization run | first 5 | as datasheet fields 8"),
+    ("all | items | as datasheet per item (fields 8)", "all | items | as datasheet per item fields 8"),
+])
+def test_the_migration_rewrites_the_bracket_as_words(old, new):
+    from ergostat.modelquery.migrate import rewrite
+    got, rules = rewrite(old)
+    assert got == new and rules
+    parse(got)
+
+
 def test_each_member_of_a_fork_keeps_its_own_tail():
-    q = parse("all | materialization run | as (datasheet per item; table)")
-    assert q.steps[-1].name == "as"
+    q = parse("all | materialization run | as (datasheet per item fields 8; graph nodes as schema)")
+    a, b = q.steps[-1].args["fork"]
+    assert a["per"] == "item" and a["draw"] == {"fields": 8} and b["options"] == ["nodes as schema"]
 
 
 # ---- the engine
@@ -99,6 +130,12 @@ def test_per_item_a_datasheet_each_with_every_own_field(lab):
     assert got["profile"] == "datasheet" and len(got["heads"]) == len(got["rows"]) == 6
     assert {"species", "sepal_length"} <= {c["name"] for c in got["columns"]}
     assert all(h["kind"] == "flower" and h["link"] for h in got["heads"])
+
+
+def test_first_before_as_cuts_the_items_and_fields_after_it_is_the_drawings(lab):
+    got = ask(lab, "all | materialization flower | items | first 2 | as datasheet per item fields 3")
+    assert len(got["heads"]) == len(got["rows"]) == 2
+    assert got["draw"]["fields"] == 3
 
 
 def test_readings_of_one_field_carry_the_field_and_its_statistic(lab):
@@ -134,7 +171,7 @@ def test_items_as_a_table_with_no_show_has_every_own_field(lab):
 
 
 def test_the_erd_boxes_each_kind_as_its_datasheet_and_counts_each_edges_fan_out(lab):
-    got = ask(lab, "all | where kind = materialization | drop where internal | as graph (nodes as schema)")
+    got = ask(lab, "all | where kind = materialization | drop where internal | as graph nodes as schema")
     assert got["shape"] == "graph"
     assert got["draw"]["node"]["datasheet"] == {"of": "fields"}
     nodes = dict(zip(got["nodes"]["id"], got["nodes"]["sheets"], strict=True))
@@ -159,7 +196,7 @@ def test_an_option_said_in_the_query_and_in_draw_is_refused(tmp_path):
              "  kinds:\n"
              "    panels:\n"
              "      - name: Kinds\n"
-             "        query: {model: \"all | where kind = materialization | as graph (nodes as schema)\"}\n"
+             "        query: {model: \"all | where kind = materialization | as graph nodes as schema\"}\n"
              "        draw: {node: {datasheet: {of: fields}}}\n")
     f.write_text(f.read_text() + board)
     said = [str(x) for x in read(f)[1] if x.level == "error"]

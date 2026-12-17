@@ -10,8 +10,9 @@ const FIRST_KIND: Record<string, string> = { table: "table", series: "time-chart
   dynamics: "diagram", control: "diagram", process: "diagram", graph: "graph", points: "xy", distribution: "distribution",
   response: "frequency", pivot: "table", schema: "datasheet" };
 const AS_KINDS = ["stat", "bars", "spans", "decisions", "time-chart", "candlestick", "xy", "frequency", "transcript", "datasheet"];
-/** An `as` at a query's end, with what may follow its word (parse.py tail): `of fields`, `per item`, `(options)`. */
-const AS_END = /\|\s*as\s+([a-z-]+)(?:\s+of\s+[a-z]+)?(?:\s+per\s+[a-z]+)?(?:\s*\([^)]*\))?\s*$/;
+/** An `as` at a query's end, with the words that may follow its word (parse.py TAIL, `as KIND {WORD value}`): `of
+ *  fields`, `per item`, `fields 8`, `nodes as schema`. */
+const AS_END = /\|\s*as\s+(?!of\b)([a-z-]+)(?:\s+[a-z0-9-]+)*\s*$/;
 
 /** The kind a model query's last `as` draws it with (none: no `as`, a fork, or not a model query). */
 export function kindOfQuery(q: unknown): string | undefined {

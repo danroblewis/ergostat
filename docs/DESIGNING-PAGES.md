@@ -275,7 +275,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   `node` (`{label, value, finished, faded}`: each a field; `lines`: a box's lines of words under its name, each a
   template over the node's fields; `datasheet: {of: fields, fields: N}`: each box its kind's datasheet, up to N
   fields (6), "▸ N more fields" opening the rest over the graph without growing it, its relations its edges: the
-  ERD, `as graph (nodes as schema)`), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its
+  ERD, `as graph nodes as schema`), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its
   fields; `ends` (`{from: FIELD, to: FIELD}`): words at each end, the multiplicities; `dashed`: a field, true or the
   word inferred, drawn dashed; `link`: a field holding the address its click follows; `orders`: a field, empty: the
   edge does not decide the layers, drawn where its ends fall, a one-to-one), `group` (a field of the
@@ -315,8 +315,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   else the system). `heading` (1 to 3: a head of its own without breadcrumbs, its name, kind word and fields beside
   it), `columns` (with crumbs or heading: the fields beside the name, each as a table's column), `under` (a column
   said as a paragraph under the head's line). A page whose panels hold a head draws no title of its own. A click
-  (`on: click: {set: VAR, from: field}`) sets a variable from a schema's field. Options also come in the query's
-  bracket (`as datasheet (first 5)`); saying one both there and in `draw:` is a `check` error.
+  (`on: click: {set: VAR, from: field}`) sets a variable from a schema's field. Options also come as words after the
+  query's `as` (`as datasheet per item fields 8`); saying one both there and in `draw:` is a `check` error.
 - **`diagram`**: by the view its model query answers.
   - Blocks (`as control`): `layout` (row, system), `values` (live, none: the whole diagram's default live, with a
     Values button beside Fit for the viewer; a loop row's none; with values, what did not move in the window is drawn
