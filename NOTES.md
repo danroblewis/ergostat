@@ -29,6 +29,15 @@ and never reached CLAUDE.md, so later work brought colour back; the owner made i
   written from its data (its takeaway, `ergostat/layout/takeaways.py` `says`), none when there is nothing to say; a
   diagram drawn still and fitted, opened large in a dialog to pan and zoom. The word stays *panel*.
 
+## Invariant 15: a query is a slice until `as` (owner, 2026-12-16)
+
+The owner found that most queries they wrote broke, and nothing said what to try next. Only a handful worked reliably.
+The causes are design, not bugs: many steps convert the slice into their own table, renderings accept only some
+shapes, and the step names are a hand-written list rather than the model's kinds. The owner's rules, made an invariant:
+every step returns a slice; every slice renders in every `as` (thin or empty is an answer, a refusal never is); every
+name a rendering shows is a step; a rendering's options are choices on the page. The owner's check: try each query in
+several renderings, and use the names a diagram shows as the next step. Proposal: docs/proposals/query-totality.md.
+
 ## Invariant 14: solved, not composed (owner, 2026-12-06)
 
 Where ergostat uses a solver (today the page solver: which panels a page shows, their forms, sizes, places and the

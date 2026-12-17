@@ -80,6 +80,13 @@ commit.
     **It is a real constraint solver**: the page's panel specifications are variables it solves for under
     constraints, with an off-the-shelf solver, never hand-written search over summed scores; "why not" is
     answered by what made the alternative unsatisfiable.
+15. **A query is a slice until `as`.** In the model query language: (1) every step takes a slice and
+    returns a slice, narrowed or with readings added; no step changes the shape. (2) Every slice renders in every
+    `| as X`: a rendering draws what it can of the slice and says when that is little or nothing; it never refuses.
+    (3) Every name a rendering shows (a kind, a part, a relation, a state, a field) is usable as a step, and clicking
+    it appends that step. (4) A rendering's options are offered by the page as choices, never something the user
+    must know to type. The aim: almost any query a person writes is valid and tells them what the slice holds and
+    what they can do next. Judge every change to the language by these four rules, not by the case in front of you.
 
 ## Words
 
