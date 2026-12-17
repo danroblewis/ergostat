@@ -499,6 +499,12 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "candlestick": {"style": ("candle", "ohlc-bar", "hollow"), "up_is": ("good", "bad")},
 }
 LOG_FILTER = ("query", "unexplained", "scope", "runs", "remotes")      # a log's filter bar: what it holds
+# the slice picture (proposed, off the Bible until decided: docs/bible/proposals/slice-picture.md): what a query of the
+# new language holds with no `as` (slicequery/picture.py's view, the shape `slice`); its one option its empty words
+DRAW["slice-picture"] = {
+    "empty": ("text", "the words when the slice holds nothing (none: what the last step cut, and that a step earlier "
+                      "in the trail holds it)"),
+}
 COMPONENTS = tuple(DRAW)
 # the Process map's options (the Design Bible's C11; the component sheet K-Process, v3's proposals 1 and 4): drawn when
 # the diagram's model query answers ``as process``. Any of them draws the map on a fixed column grid (readable boxes:
@@ -934,6 +940,9 @@ def instead(kind: str, x: dict) -> str:
 # ---- what each kind is, for the page's panel editor (GET /api/panel-kinds): one sentence on what it shows and how,
 # and each option it takes: its type and what it does. tests/test_panel_kinds_schema.py checks every kind has both.
 ABOUT = {
+    "slice-picture": "Proposed: what a model query holds with no as: each held materialization's states as rows of "
+                     "items, its fields' values, the parts held, the relations leaving it and the steps' trail; every "
+                     "name a step.",
     "diagram": "One of the three diagrams (Dynamics, Blocks or Process) of the parts a model query selects "
                "(query: {model: \"$system | as dynamics\"}), as the Diagrams page draws it; reduced, to read at a "
                "cell's size.",

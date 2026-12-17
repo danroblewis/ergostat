@@ -297,6 +297,11 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   lines). An agent's log's end: `all | where kind = block and name = $agent | where log | show log | as document`,
   `draw: {format: log-tail, column: log, lines: 15}`, `quiet: true`. The old `kind: document` with `draw: {format:
   fields}` is still read, as a `datasheet` (with `arrange: list` when it said no arrange, layout, crumbs or heading).
+- **`slice-picture`** (proposed 2026-12-16, not adopted: docs/bible/proposals/slice-picture.md; drawn only for a
+  query of the new model query language with no `as`, answered by the new engine, `ergostat/slicequery`): what the
+  slice holds, by containment: the trail of steps with what each kept and cut, each held materialization's states as
+  rows of items (dots, or a bar past 2,400), its fields' commonest values, the parts held, and the relations leaving
+  it with what a click adds; every name a step appended to the query. `empty`: the words when it holds nothing.
 - **`datasheet`** (C19, `as datasheet`, `as schema`; adopted with changes 2026-12-16, by the coordinator on the owner's
   instruction, for the owner's review): one thing drawn by its attributes, each by its type and size (Bible C19):
   a head, a lede in the thing's own words, a red "off" line only when a goal is off, a grid of short values, maps of

@@ -68,7 +68,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const wrong = def.controls ? null : notADiagram(def.query);     // (another shape: said, never asked and waited on)
   const bare = def.query && typeof def.query === "object" && typeof def.query.bare === "string" ? def.query.bare : undefined;
   const got = useModelAnswer(def.id || "diagram", def.controls || wrong ? "" : asked, system == null ? words : { ...words, system }, varsFor(asked, "model", bound) || {},
-    undefined, undefined, bare);
+    undefined, undefined, bare, def.query && typeof def.query === "object" && typeof def.query.engine === "string" ? def.query.engine : undefined);
   const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   // (no layout said: the answer's own: row when its query is centred on goals, `goal X | as control`; modelquery)
   const row = view === "blocks" && (draw.layout ?? got.data?.layout) === "row";

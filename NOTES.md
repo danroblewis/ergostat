@@ -38,6 +38,24 @@ every step returns a slice; every slice renders in every `as` (thin or empty is 
 name a rendering shows is a step; a rendering's options are choices on the page. The owner's check: try each query in
 several renderings, and use the names a diagram shows as the next step. Proposal: docs/proposals/query-totality.md.
 
+**A new language and engine (owner, later on 2026-12-16).** An audit (33 findings) showed that the old engine answers
+something other than what is asked: caps that cut and then compute from the cut, sampling, radii, mixed time windows,
+heuristics, ad hoc graph operations. The retrofit redesign (query-language-v2.md) kept a "within two relations"
+radius, which the owner rejected as lazy graph querying. Decided: a new language and engine from a clean sheet
+(docs/proposals/query-language-fresh.md), taking nothing from the old semantics or algorithms, held to the principles
+added to invariant 15 in CLAUDE.md:
+- narrowing keeps what passes;
+- contents come with a thing, relations only by `follow`;
+- exact by default;
+- one time window;
+- formal semantics with an executable reference;
+- the slice picture is the main output;
+- a generated vocabulary;
+- reflective.
+
+The owner: "It's all about the slice... viewing the slice somehow in its entirety. By the time we get to the last
+step, we probably don't even need to do an `| as table`." The language comes first; a better slice renderer follows.
+
 ## Invariant 14: solved, not composed (owner, 2026-12-06)
 
 Where ergostat uses a solver (today the page solver: which panels a page shows, their forms, sizes, places and the

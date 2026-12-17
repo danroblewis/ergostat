@@ -10,11 +10,11 @@ export const DIAGRAM_EVERY = 5000;
 export function useModelAnswer(id: string, text: string, params: Record<string, unknown>, vars: Record<string, string[]> = {},
   every: number | null = DIAGRAM_EVERY, refreshKey?: unknown,
   /** asked as a section of a bare slice (the Query page, story 11): under its exploring bounds, systems folded past 120 parts */
-  bare?: string) {
+  bare?: string, engine?: string) {
   const panels = useMemo<Panel[]>(() => (text ? [{ id, title: "", form: "diagram",
     queries: [{ id: "diagram", source: "model", text, params, ...(Object.keys(vars).length ? { vars } : {}),
-      ...(bare ? { bare } : {}) }] }] : []),
-  [id, text, JSON.stringify(params), JSON.stringify(vars), bare]); // eslint-disable-line react-hooks/exhaustive-deps
+      ...(bare ? { bare } : {}), ...(engine ? { engine } : {}) }] }] : []),
+  [id, text, JSON.stringify(params), JSON.stringify(vars), bare, engine]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error } = usePanelResults(panels, { every, refreshKey });
   const r = byPanel.get(id)?.[0];
   return { data: r && !r.error ? r : undefined,

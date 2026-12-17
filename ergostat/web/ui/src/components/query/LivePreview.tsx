@@ -47,7 +47,8 @@ export function ModelNotes({ result, onCopy }: { result?: Result; onCopy?: (d: P
   const compiled: Compiled[] = result.compiled || [];
   const computed: { part: string; reading: string }[] = result.computed || [];
   const ofParts = compiled.filter((c) => c.part).length;
-  const size = DRAWN.has(shape) || shape === "series" ? null
+  const size = shape === "slice" ? `${Number(result.total ?? 0).toLocaleString("en-US")} held`
+    : DRAWN.has(shape) || shape === "series" ? null
     : shape === "log" ? plural((result.events || []).length, "event")
     : Array.isArray(result.rows) ? plural(Number(result.total ?? result.rows.length), "row") : null;
   const parts = typeof result.parts === "number" ? `${result.parts}${typeof result.of_parts === "number" ? ` of ${result.of_parts}` : ""} parts` : null;
@@ -59,6 +60,9 @@ export function ModelNotes({ result, onCopy }: { result?: Result; onCopy?: (d: P
     <div className="mq-notes">
       <p className="mq-meta small" data-testid="mq-meta">
         <strong>{[shape, size, parts, readings ? plural(readings, "reading") : null].filter(Boolean).join(" · ")}</strong>
+        {/* (answered by the new engine, slicequery: the text decided; said, with how long it took) */}
+        {result.engine === "slice" && <span className="muted">{" "}· the new engine{result.timing
+          ? `, ${(Number(result.timing.graph || 0) + Number(result.timing.slice || 0) + Number(result.timing.draw || 0)).toFixed(2)} s` : ""}</span>}
         {readings ? ` (${ofParts} compiled, ${computed.length} computed)` : ""}
       </p>
       {(compiled.length > 0 || computed.length > 0) && (

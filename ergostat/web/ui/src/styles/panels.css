@@ -564,3 +564,44 @@ article.panel.panel-source { outline: 1px dashed var(--accent); outline-offset: 
 .schema-held { font-variant-numeric: tabular-nums; }
 .schema-pick { font-weight: 600; }
 .schema-pick[aria-pressed="true"] { text-decoration: underline; }
+
+/* The slice picture (components/SlicePicture.tsx; proposed, docs/bible/proposals/slice-picture.md): ink what is held,
+   grey what was cut; the accent only for what a click does. */
+.slice-picture { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--sp-4); font-size: var(--text-sm);
+  line-height: var(--leading); color: var(--ink); }
+.slice-picture .sp-trail { border-right: var(--hair) solid var(--line); padding-right: var(--sp-3); min-width: 0; }
+.slice-picture .sp-trail ol { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
+.slice-picture .sp-trail li { display: grid; grid-template-columns: 1fr; margin-bottom: var(--sp-1); }
+.slice-picture .sp-trail li svg { margin: 1px 0; }
+.slice-picture .sp-trail-step { font-family: var(--mono); font-size: var(--canvas-sm); text-align: left; word-break: break-word; }
+.slice-picture .sp-trail-last .sp-trail-step { color: var(--ink); font-weight: 600; cursor: default; text-decoration: none; }
+.slice-picture .sp-h { font-size: var(--text-sm); font-weight: 600; margin: 0 0 var(--sp-1); color: var(--ink-2); }
+.slice-picture .sp-step { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.slice-picture .sp-step:hover, .slice-picture .sp-step:focus-visible { color: var(--accent); text-decoration: underline; }
+.slice-picture .sp-main { min-width: 0; }
+.slice-picture .sp-held { margin: 0 0 var(--sp-2); }
+.slice-picture .sp-box { border: var(--hair) solid var(--frame); padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); }
+.slice-picture .sp-box-context { border-style: dashed; }
+.slice-picture .sp-box-head { margin-bottom: var(--sp-1); }
+.slice-picture .sp-box-name { font-weight: 600; font-size: var(--text); }
+.slice-picture table { border-collapse: collapse; }
+.slice-picture th { text-align: left; font-weight: normal; padding: 1px var(--sp-2) 1px 0; vertical-align: top; white-space: nowrap; }
+.slice-picture td { padding: 1px var(--sp-2) 1px 0; vertical-align: top; }
+.slice-picture .sp-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slice-picture .sp-cut { color: var(--ancillary); }
+.slice-picture .sp-row-empty th, .slice-picture .sp-row-empty td { color: var(--ancillary); }
+.slice-picture .sp-dot-0 { fill: var(--ink); cursor: pointer; }
+.slice-picture .sp-dot-1 { fill: var(--area-3); cursor: pointer; }
+.slice-picture .sp-dot-2 { fill: var(--area-1); cursor: pointer; }
+.slice-picture .sp-dot:hover { fill: var(--accent); }
+.slice-picture .sp-area { fill: var(--ink); }
+.slice-picture .sp-area-cut { fill: var(--area-1); }
+.slice-picture .sp-bar { fill: var(--ink-2); }
+.slice-picture .sp-axis { stroke: var(--line-strong); stroke-width: 1; }
+.slice-picture .sp-fields { margin-top: var(--sp-2); border-top: var(--hair) solid var(--line); padding-top: var(--sp-1); }
+.slice-picture .sp-value { margin-right: var(--sp-3); white-space: nowrap; }
+.slice-picture .sp-names { white-space: normal; }
+.slice-picture .sp-boundary thead th { color: var(--muted); border-bottom: var(--hair) solid var(--line); }
+.slice-picture .sp-time { margin: var(--sp-2) 0; display: inline-grid; }
+.slice-picture .sp-time-ends { display: flex; justify-content: space-between; }
+.slice-picture .sp-notes { color: var(--muted); padding-left: var(--sp-4); margin: var(--sp-2) 0 0; }

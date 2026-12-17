@@ -387,6 +387,8 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
         p = dp
     values: dict = {k: str(v) for k, v in q.params if v is not None}
     values.update({k: v[0] if v else ALL for k, v in q.vars})
+    if _new_engine(q, values):
+        return _slice_asked(live, p, q, values, since, until, past)
     ev, ms = p.events, getattr(p, "measurements", None)
     version = (ev.generation() if hasattr(ev, "generation") else None, ev.last_seq() if hasattr(ev, "last_seq") else None,
                ms.version() if hasattr(ms, "version") else None)
@@ -408,6 +410,39 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
     finally:
         if other is None:
             kept.done(key)
+
+
+def _new_engine(q: SourceQuery, values: dict) -> bool:
+    """Whether the new engine answers: asked for it (``engine: slice``), or ``engine: auto`` (the Query page) and the
+    new grammar reads the text strictly (slicequery.is_new); else the model query engine, as before."""
+    if q.engine == "slice":
+        return True
+    if q.engine != "auto" or q.draft is not None:
+        return False
+    from ..slicequery import is_new
+    from ..slicequery.api import bind
+    return is_new(bind(q.text, {k: v for k, v in values.items() if isinstance(v, str)}))
+
+
+def _slice_asked(live, p, q: SourceQuery, values: dict, since: float, until: float, past: bool) -> dict:
+    """The new engine's answer (slicequery/api.py): the slice picture with no ``as``, else the rendering's data."""
+    from ..slicequery.api import ask
+    from ..slicequery.parse import QueryError as SliceError
+    import re
+    snap = None
+    if re.search(r"\|\s*as\s+(dynamics|control)\b", q.text) and hasattr(live, "snapshot"):
+        try:                                          # (only a diagram reads the state)
+            snap = live.snapshot(p, until - since, until if past else None)
+        except Exception:                             # (the diagrams then draw from the graph alone, said)
+            snap = None
+    try:
+        got = ask(p, q.text, {k: v for k, v in values.items() if isinstance(v, str)}, since, until, live=live, snap=snap)
+    except SliceError as e:
+        return {"id": q.id, "error": f"query: {e}", "error_kind": "refused", "read_log": False}
+    except Exception as e:                            # one query's failure is its own: the others still answer
+        log.warning("ergostat: slice query %s failed: %s", q.id, e, exc_info=True)
+        return {"id": q.id, "error": f"query: could not be answered ({type(e).__name__}: {e})", "read_log": False}
+    return {"id": q.id, **got, "read_log": False}
 
 
 def _model_asked(live, p, q: SourceQuery, values, since, until, points, past, work: Work, kept: Kept, key) -> dict:

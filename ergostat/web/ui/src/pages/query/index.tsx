@@ -60,7 +60,9 @@ export type Asked = { source: Src; text: string; kind: string; draw: Record<stri
 /** The query in source `s` as a component's `query:` entry (the events source drawn as a log: the log's `events:`). */
 function entryOf(s: Src, text: string, log: boolean): Record<string, unknown> {
   if (s === "events") return log ? { events: text, system: "$system" } : { source: "events", text };
-  return { [s]: text };
+  // (a model query here is asked with `engine: auto`: a text the new language reads is answered by the new engine,
+  //  ergostat/slicequery; any other, by the model query engine as before: the text decides)
+  return s === "model" ? { model: text, engine: "auto" } : { [s]: text };
 }
 
 /** The panel as it would be saved (a kept query's page, SavedQueryPage): its kind, its query, how it is drawn. */

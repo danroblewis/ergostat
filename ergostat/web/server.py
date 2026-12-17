@@ -881,6 +881,9 @@ def _query(live: Live, p, parts: list, q: dict, reader: bool = False):
         text = (q.get("text") or [""])[0]
         model = (q.get("source") or ["model"])[0] == "model" and p.model is not None
         got = problem(p.model, text) if model else None
+        from ..slicequery import is_new
+        if got and is_new(text):                   # (the old grammar refuses what the new language reads: the Query page
+            return {}                              #  asks it of the new engine, slicequery, whose notes say the rest)
         # (every finding, each with its severity: error, warning, info; panel=1: as a panel's, which needs as)
         said = diagnostics(p.model, text, panel=(q.get("panel") or [""])[0] == "1") if model and text.strip() else []
         return {**({"error": got["reason"], "error_span": got["at"]} if got else {}),

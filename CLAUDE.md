@@ -87,6 +87,19 @@ commit.
     it appends that step. (4) A rendering's options are offered by the page as choices, never something the user
     must know to type. The aim: almost any query a person writes is valid and tells them what the slice holds and
     what they can do next. Judge every change to the language by these four rules, not by the case in front of you.
+    **The language's principles** (owner, 2026-12-16, after an audit found 33 places where the old engine answered
+    something other than what was asked): (5) narrowing keeps what passes, and more filters never mean more content;
+    only an explicit `follow` widens. (6) A thing's contents come with it (a materialization's states, items, events);
+    things related to it come only by `follow REL`, and are shown at the boundary as cut relations with names and
+    counts; no radius. (7) Exact by default: no sampling, hidden caps or arbitrary limits; a bound exists only as part
+    of the query and is shown; no number is computed from cut data. (8) One time window per query, applied the same
+    way to every kind. (9) Formal semantics first: the data is a typed temporal graph, every step a defined function,
+    graph operations by standard algorithms, and an executable reference the engine is tested against. (10) The slice
+    picture is the main output: one visual, at-a-glance picture of the whole slice (containment, relations, volume,
+    time, what each step cut); `as` is optional, and text tables are not the default. (11) A small hand-written core;
+    the vocabulary is generated from the metamodel (one plural noun per kind, with optional names). (12) Reflective:
+    the metamodel is queried with the same language (`meta`). The new engine takes nothing from the old one's
+    semantics or algorithms; the stored data is the ground truth.
 
 ## Words
 

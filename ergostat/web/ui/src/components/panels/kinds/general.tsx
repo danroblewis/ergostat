@@ -26,6 +26,7 @@ import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { fill } from "../../../lib/says";
 import { Datasheet, type SheetColumn, type SheetHead } from "../../Datasheet";
+import { SlicePicture } from "../../SlicePicture";
 import { BarsView, coverOf, DocumentView, filledIn, graphOf, GraphView, headWord, type Crumb, rowsOf, SpansView, statHref, StatTiles, TableView, TimeChartView, type Band, type ColumnDef, type Mark,
   type Pick, type Row } from "../../general";
 import { FinishedNote, PAGE_SIZES, Pager } from "../../controls";
@@ -1197,7 +1198,35 @@ function FamilyFrame({ def, every, refreshKey, tools }: FrameProps) {   // (the 
   );
 }
 
+/** The slice picture (proposed: docs/bible/proposals/slice-picture.md): what a query of the new language with no `as`
+ *  holds (its answer's shape `slice`). A name clicked appends its step to the query, and a step of the trail asks that
+ *  prefix: on the Query page, in its address (the box shows it and it is asked); elsewhere, on the Query page. */
+function SlicePictureFrame({ def: declared, every, refreshKey, tools }: FrameProps) {
+  const def = declared.fit == null ? { ...declared, fit: true } : declared;
+  const c = useComponent(def, every ?? null, refreshKey);
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const data: any = (c.results || []).find((r) => (r as any).shape === "slice");
+  const ask = (q: string) => {
+    if (typeof window !== "undefined" && /(^|\/)query$/.test(window.location.pathname)) {
+      const n = new URLSearchParams(params);
+      n.set("q", q);
+      n.delete("kind");
+      n.delete("draw");
+      setParams(n);
+    } else navigate(scopeHref("", "query", new URLSearchParams({ source: "model", q }).toString()));
+  };
+  const step = (s: string) => ask(`${String(data?.query || "").trim()} | ${s}`);
+  return (
+    <Framed def={def} preset={c.preset} tools={tools} state={c}>
+      {() => (data ? <SlicePicture data={data} onStep={step} onQuery={ask} empty={typeof c.draw.empty === "string" ? c.draw.empty : undefined} />
+        : <p className="note">A slice picture draws what a query of the model holds, with no <code>as</code> (all | materializations NAME).</p>)}
+    </Framed>
+  );
+}
+
 export const GENERAL: Record<string, PanelKind> = {
+  "slice-picture": { label: "Slice picture (proposed)", needs: "query", Frame: SlicePictureFrame },
   table: { label: "Table", needs: "query", Frame: TableFrame },
   stat: { label: "Stat tiles", needs: "query", Frame: StatFrame },
   bars: { label: "Bars", needs: "query", Frame: BarsFrame },

@@ -195,6 +195,7 @@ const NEEDS: Record<string, { shapes: string[]; needs: string; ask: string }> = 
   frequency: { shapes: ["response"], needs: "a frequency response", ask: "ask a model query for a goal's response (goal NAME | as response)" },
   candlestick: { shapes: ["series"], needs: "open, high, low and close over time", ask: "ask a model query for parts' series (as series): it is asked as candles" },
   spans: { shapes: ["table"], needs: "an item and a start and end", ask: "ask for rows with a lane (or a label or id), a start and an end (select ... as start, ... as \"end\")" },
+  "slice-picture": { shapes: ["slice"], needs: "a slice of the model", ask: "ask a model query with no as (all | materializations NAME)" },
   graph: { shapes: ["graph"], needs: "a graph", ask: "ask a model query ending in | as graph, or SQL of nodes and edges" },
   log: { shapes: ["log"], needs: "a log of the record's events", ask: "write an events query, or a model query ending in | events | as log" },
   transcript: { shapes: ["log"], needs: "a session's events", ask: "ask a model query ending in | events | as log" },

@@ -73,7 +73,9 @@ export function expand(v: unknown, presets: Presets): { queries: Query[]; error?
       // materialization's draft as tried while it is edited (`draft`: the try's id, bound, never text)
       // (`bare`: a section of a bare slice on the Query page, asked under its exploring bounds: story 11)
       queries.push({ id: String(e.id ?? i), source: "model", text: String(e.model), params: words(e),
-        ...(e.draft ? { draft: String(e.draft) } : {}), ...(e.bare != null ? { bare: e.bare } : {}) });
+        ...(e.draft ? { draft: String(e.draft) } : {}), ...(e.bare != null ? { bare: e.bare } : {}),
+        // (`engine: auto`: the Query page's; a text the new grammar reads is answered by the new engine, slicequery)
+        ...(e.engine != null ? { engine: String(e.engine) } : {}) });
     } else if (e.sql != null || e.promql != null) {
       queries.push({ id: String(e.id ?? i), source: e.sql != null ? "sql" : "promql", text: String(e.sql ?? e.promql), params: words(e) });
     } else if (e.source) {
